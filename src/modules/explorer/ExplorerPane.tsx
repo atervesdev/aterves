@@ -34,9 +34,17 @@ import type {
   WorkspaceItem,
 } from "../../core/types";
 import { Dropdown, type DropdownOption } from "../../core/ui";
+import {
+  ZineAmbientWatermark,
+  ZineEmptyArt,
+  ZineKanjiStamp,
+} from "../../core/components/ZineArt";
 
 interface ExplorerPaneProps {
   t: Dictionary;
+  bilingual: boolean;
+  workspaceName: string;
+  workspaceJpLabel?: string;
   currentFullPath: string;
   activeRelDir: string;
   items: WorkspaceItem[];
@@ -143,6 +151,9 @@ const VIEW_OPTIONS: DropdownOption<ExplorerViewMode>[] = [
 
 export function ExplorerPane({
   t,
+  bilingual,
+  workspaceName,
+  workspaceJpLabel,
   currentFullPath,
   activeRelDir,
   items,
@@ -456,7 +467,7 @@ export function ExplorerPane({
 
         {/* Center Search */}
         <div
-          className="flex items-center gap-2.5 px-3 h-[30px] w-full rounded-[2px]"
+          className="atelier-input flex items-center gap-2.5 px-3 h-[30px] w-full border border-transparent"
           style={{ backgroundColor: "var(--bg-surface)" }}
         >
           <Search
@@ -572,10 +583,60 @@ export function ExplorerPane({
         </div>
       </div>
 
+      {/* Editorial Workspace / Folder Masthead (always visible — showcases active UI typography variant) */}
+      <div
+        className="shrink-0 px-5 py-3 border-b flex items-end justify-between gap-4 select-none"
+        style={{ borderColor: "var(--rule)" }}
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h1
+              className="atelier-display atelier-masthead-title text-[20px] leading-none truncate"
+              style={{ color: "var(--ink-primary)" }}
+            >
+              {activeRelDir
+                ? activeRelDir.split(/[\\/]/).filter(Boolean).pop()
+                : workspaceName.replace(/_/g, " ")}
+            </h1>
+            {bilingual && (
+              <ZineKanjiStamp
+                kanji="探"
+                label={activeRelDir ? `/${activeRelDir}` : workspaceJpLabel || "アトリエ"}
+                showSlash
+              />
+            )}
+          </div>
+          <div className="flex items-center gap-2 mt-1.5">
+            <span
+              className="jp-zine-slash inline-block w-7 h-[1.5px]"
+              style={{ backgroundColor: "var(--accent)", opacity: 0.78 }}
+              aria-hidden="true"
+            />
+            <span
+              className="font-mono-tech text-[9.5px] tracking-[0.14em] truncate"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              {activeRelDir
+                ? `${workspaceName.toUpperCase()} // ${activeRelDir}`
+                : "WORKSPACE ROOT"}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-baseline gap-3 shrink-0 font-mono-tech text-[10px] tracking-[0.14em]">
+          <span style={{ color: "var(--ink-muted)" }}>
+            <span style={{ color: "var(--accent)" }}>
+              {String(filtered.length).padStart(2, "0")}
+            </span>{" "}
+            {t.itemsCount}
+          </span>
+        </div>
+      </div>
+
       {/* Main Explorer Content */}
       <div
         ref={containerRef}
-        className="flex-1 overflow-y-auto select-none"
+        className="flex-1 overflow-y-auto select-none relative"
         onPointerDown={handleContainerPointerDown}
         onClick={handleContainerClick}
         onContextMenu={(e) => {
@@ -584,12 +645,16 @@ export function ExplorerPane({
           onContextMenu(e, null);
         }}
       >
+        {filtered.length > 0 && (
+          <ZineAmbientWatermark
+            kanji="探"
+            spine={workspaceJpLabel ? `${workspaceJpLabel}・探索` : "アトリエ・探索"}
+            bilingual={bilingual}
+          />
+        )}
         {filtered.length === 0 ? (
-          <div
-            className="h-full flex items-center justify-center text-[12px] font-light"
-            style={{ color: "var(--ink-faint)" }}
-          >
-            —
+          <div className="h-full flex items-center justify-center p-10">
+            <ZineEmptyArt variant="explorer" compact />
           </div>
         ) : viewMode === "details" ? (
           /* DETAILS VIEW */

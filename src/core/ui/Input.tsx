@@ -26,7 +26,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     <input
       ref={ref}
       className={cn(
-        "rounded-[2px] border border-rule-strong bg-elevated text-ink-primary font-light outline-none placeholder:text-ink-faint",
+        "atelier-input border border-rule-strong bg-elevated text-ink-primary font-light outline-none placeholder:text-ink-faint",
         INPUT_SIZES[size],
         mono && "font-mono-tech",
         className
@@ -47,7 +47,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       <textarea
         ref={ref}
         className={cn(
-          "w-full p-3 rounded-[2px] border border-rule-strong bg-elevated text-ink-primary text-[12px] font-light leading-relaxed outline-none resize-none placeholder:text-ink-faint",
+          "atelier-input w-full p-3 border border-rule-strong bg-elevated text-ink-primary text-[12px] font-light leading-relaxed outline-none resize-none placeholder:text-ink-faint",
           mono && "font-mono-tech",
           className
         )}
@@ -68,7 +68,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
       <select
         ref={ref}
         className={cn(
-          "w-full rounded-[2px] border border-rule-strong bg-elevated text-ink-primary font-light outline-none",
+          "atelier-input w-full border border-rule-strong bg-elevated text-ink-primary font-light outline-none",
           size === "sm" ? "h-8 px-2 text-[11.5px]" : "h-9 px-2.5 text-[12.5px]",
           className
         )}

@@ -189,14 +189,14 @@ export function Sidebar({
         >
           <div className="min-w-0">
             <div
-              className="text-[12.5px] font-normal tracking-[0.01em] truncate"
+              className="atelier-title text-[13px] truncate"
               style={{ color: "var(--ink-primary)" }}
             >
               {activeWorkspace ? activeWorkspace.name.toLowerCase() : "—"}
             </div>
             {bilingual && activeWorkspace?.jpLabel && (
               <div
-                className="text-[10px] font-extralight truncate"
+                className="font-jp-display text-[10px] tracking-[0.14em] font-extralight truncate"
                 style={{ color: "var(--ink-muted)" }}
               >
                 {activeWorkspace.jpLabel}
@@ -348,8 +348,8 @@ export function Sidebar({
               style={{ color: "var(--accent)" }}
             />
             <span
-              className="text-[12px] truncate"
-              style={{ fontWeight: notesOpen ? 400 : 300 }}
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: notesOpen ? 500 : 300 }}
             >
               {t.notesTitle}
             </span>
@@ -379,8 +379,8 @@ export function Sidebar({
               style={{ color: "var(--accent)" }}
             />
             <span
-              className="text-[12px] truncate"
-              style={{ fontWeight: moodboardOpen ? 400 : 300 }}
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: moodboardOpen ? 500 : 300 }}
             >
               {t.moodboardTitle}
             </span>
@@ -410,8 +410,8 @@ export function Sidebar({
               style={{ color: "var(--accent)" }}
             />
             <span
-              className="text-[12px] truncate"
-              style={{ fontWeight: youtubeOpen ? 400 : 300 }}
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: youtubeOpen ? 500 : 300 }}
             >
               {t.youtubeTitle}
             </span>
@@ -451,8 +451,8 @@ export function Sidebar({
               style={{ color: "var(--accent)" }}
             />
             <span
-              className="text-[12px] truncate"
-              style={{ fontWeight: ashtrayOpen || isAshtrayDrop ? 400 : 300 }}
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: ashtrayOpen || isAshtrayDrop ? 500 : 300 }}
             >
               {t.ashtrayTitle}
             </span>

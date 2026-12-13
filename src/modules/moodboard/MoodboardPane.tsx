@@ -13,7 +13,6 @@ import {
   ArrowLeft,
   Flame,
   GripHorizontal,
-  LayoutDashboard,
   Maximize2,
   Minus,
   Pencil,
@@ -27,6 +26,7 @@ import { getSubLabel } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { MoodboardEntry, MoodboardItem } from "../../core/types";
 import { Modal } from "../../core/ui";
+import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 import { openInBrowser, openWithDefault } from "../explorer/api";
 import { extractYoutubeVideoId, getYoutubeEmbedUrl } from "../youtube/api";
 import {
@@ -762,21 +762,14 @@ export function MoodboardPane({
           className="h-[46px] shrink-0 border-b px-5 flex items-center justify-between gap-4"
           style={{ borderColor: "var(--rule)" }}
         >
-          <div className="flex items-baseline gap-2.5">
+          <div className="flex items-center gap-2.5">
             <span
-              className="text-[11px] tracking-[0.2em] font-normal uppercase"
+              className="atelier-title text-[12px]"
               style={{ color: "var(--ink-primary)" }}
             >
               {t.moodboardTitle}
             </span>
-            {subLabel && (
-              <span
-                className="text-[10px] font-extralight"
-                style={{ color: "var(--ink-faint)" }}
-              >
-                {subLabel}
-              </span>
-            )}
+            {bilingual && <ZineKanjiStamp kanji="画" label={subLabel} />}
             {boards.length > 0 && (
               <span
                 className="font-mono-tech text-[10px]"
@@ -789,7 +782,7 @@ export function MoodboardPane({
 
           <button
             onClick={openCreateModal}
-            className="h-7 px-3 rounded-[2px] flex items-center gap-1.5 text-[11px] font-normal hover:opacity-90 transition-opacity cursor-pointer"
+            className="atelier-btn atelier-btn-accent h-7 px-3 flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
             style={{
               backgroundColor: "var(--accent)",
               color: "var(--accent-ink)",
@@ -802,20 +795,15 @@ export function MoodboardPane({
 
         {/* Boards List / Grid */}
         {boards.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-10 gap-4">
-            <LayoutDashboard
-              className="w-8 h-8 stroke-[1]"
-              style={{ color: "var(--ink-faint)", opacity: 0.45 }}
+          <div className="flex-1 flex flex-col items-center justify-center p-10 gap-5">
+            <ZineEmptyArt
+              variant="moodboard"
+              title={t.moodboardEmptyBoards}
+              bilingual={bilingual}
             />
-            <p
-              className="text-[12.5px] font-light tracking-[0.04em]"
-              style={{ color: "var(--ink-muted)" }}
-            >
-              {t.moodboardEmptyBoards}
-            </p>
             <button
               onClick={openCreateModal}
-              className="h-8 px-4 rounded-[2px] flex items-center gap-2 text-[11.5px] font-normal cursor-pointer hover:opacity-90 transition-opacity"
+              className="atelier-btn atelier-btn-accent h-8 px-4 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer"
               style={{
                 backgroundColor: "var(--accent)",
                 color: "var(--accent-ink)",
@@ -1252,12 +1240,12 @@ export function MoodboardPane({
             data-canvas-bg="true"
             className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-8 text-center"
           >
-            <p
-              className="text-[12.5px] font-light tracking-[0.04em] max-w-md"
-              style={{ color: "var(--ink-muted)" }}
-            >
-              {t.moodboardEmptyCanvas}
-            </p>
+            <ZineEmptyArt
+              variant="moodboard"
+              title={t.moodboardEmptyCanvas}
+              bilingual={bilingual}
+              compact
+            />
           </div>
         )}
 

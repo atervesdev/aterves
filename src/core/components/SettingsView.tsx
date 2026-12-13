@@ -7,10 +7,11 @@ import {
   Palette,
   Wrench,
 } from "lucide-react";
-import type { AccentMode, FontSizeMode, ThemeMode } from "../theme";
+import type { AccentMode, FontSizeMode, JpStyleMode, ThemeMode } from "../theme";
 import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
 import type { WorkspaceEntry } from "../types";
+import { ZineKanjiStamp } from "./ZineArt";
 import { AppearancePage } from "./settings/AppearancePage";
 import { WorkspacesPage } from "./settings/WorkspacesPage";
 import { ToolsPage } from "./settings/ToolsPage";
@@ -32,6 +33,8 @@ interface SettingsViewProps {
   onAccentChange: (accent: AccentMode) => void;
   fontSize: FontSizeMode;
   onFontSizeChange: (size: FontSizeMode) => void;
+  jpStyle: JpStyleMode;
+  onJpStyleChange: (style: JpStyleMode) => void;
   ffmpegPath: string;
   onFfmpegPathChange: (val: string) => void;
   ffprobePath: string;
@@ -103,6 +106,8 @@ export function SettingsView({
   onAccentChange,
   fontSize,
   onFontSizeChange,
+  jpStyle,
+  onJpStyleChange,
   ffmpegPath,
   onFfmpegPathChange,
   ffprobePath,
@@ -152,21 +157,14 @@ export function SettingsView({
         </div>
 
         {/* Section Title */}
-        <div className="px-4 pt-4 pb-2 flex items-baseline gap-2">
+        <div className="px-4 pt-4 pb-2 flex items-center gap-2">
           <span
             className="text-[10px] tracking-[0.2em] uppercase"
             style={{ color: "var(--ink-muted)" }}
           >
             {t.settingsTitle}
           </span>
-          {titleSub && (
-            <span
-              className="text-[10px] font-extralight"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              {titleSub}
-            </span>
-          )}
+          {bilingual && <ZineKanjiStamp kanji="設" label={titleSub} />}
         </div>
 
         {/* Page Links */}
@@ -214,7 +212,7 @@ export function SettingsView({
                   </div>
                   {secondary && (
                     <div
-                      className="text-[9.5px] font-extralight truncate"
+                      className="font-jp-display text-[9.5px] tracking-[0.12em] font-extralight truncate"
                       style={{ color: "var(--ink-faint)" }}
                     >
                       {secondary}
@@ -251,14 +249,14 @@ export function SettingsView({
               {currentMeta.index} //
             </span>
             <h1
-              className="text-[12px] tracking-[0.16em] uppercase font-normal"
+              className="atelier-title text-[13px]"
               style={{ color: "var(--ink-primary)" }}
             >
               {locale === "ja" ? currentMeta.labelJa : currentMeta.labelEn}
             </h1>
             {bilingual && (
               <span
-                className="text-[10.5px] font-extralight"
+                className="font-jp-display text-[10.5px] tracking-[0.14em] font-extralight"
                 style={{ color: "var(--ink-faint)" }}
               >
                 {locale === "ja" ? currentMeta.labelEn : currentMeta.labelJa}
@@ -290,6 +288,8 @@ export function SettingsView({
                 onAccentChange={onAccentChange}
                 fontSize={fontSize}
                 onFontSizeChange={onFontSizeChange}
+                jpStyle={jpStyle}
+                onJpStyleChange={onJpStyleChange}
               />
             )}
 

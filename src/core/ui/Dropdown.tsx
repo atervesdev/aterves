@@ -69,7 +69,7 @@ export function Dropdown<T extends string = string>({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "rounded-[2px] border flex items-center gap-1.5 transition-colors duration-100 cursor-pointer select-none",
+          "atelier-control border flex items-center gap-1.5 transition-colors duration-100 cursor-pointer select-none",
           size === "sm" ? "h-[26px] px-2 text-[10.5px]" : "h-[30px] px-2.5 text-[11.5px]"
         )}
         style={{
@@ -117,7 +117,7 @@ export function Dropdown<T extends string = string>({
         <div
           role="listbox"
           className={cn(
-            "absolute top-[calc(100%+4px)] z-50 min-w-[168px] py-1 rounded-[3px] border backdrop-blur-xl",
+            "atelier-modal absolute top-[calc(100%+4px)] z-50 min-w-[168px] py-1 border backdrop-blur-xl",
             align === "right" ? "right-0" : "left-0"
           )}
           style={{

@@ -54,16 +54,24 @@ export function Modal({
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "w-full border border-rule-strong rounded-[3px] bg-glass backdrop-blur-xl",
+          "atelier-modal w-full border border-rule-strong bg-glass backdrop-blur-xl",
           MODAL_WIDTHS[size],
           overflowHidden && "overflow-hidden",
           className
         )}
       >
         <div className="px-5 py-3.5 border-b border-rule flex items-center justify-between gap-2">
-          <div className="min-w-0 flex items-baseline gap-2.5">
-            {icon && <span className="self-center shrink-0">{icon}</span>}
-            <span className="text-[10.5px] tracking-[0.2em] font-normal uppercase text-ink-muted shrink-0">
+          <div className="min-w-0 flex items-center gap-2.5">
+            {icon ? (
+              <span className="self-center shrink-0">{icon}</span>
+            ) : (
+              <span
+                className="jp-zine-slash w-2.5 h-[1px] shrink-0"
+                style={{ backgroundColor: "var(--accent)", opacity: 0.7 }}
+                aria-hidden="true"
+              />
+            )}
+            <span className="atelier-title text-[11px] text-ink-primary shrink-0">
               {title}
             </span>
             {subtitle && (

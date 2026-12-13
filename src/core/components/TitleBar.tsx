@@ -1,13 +1,25 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X, Settings, Search } from "lucide-react";
 import type { Dictionary } from "../i18n";
+import type { JpStyleMode } from "../theme";
+import { ZineKanjiStamp } from "./ZineArt";
 
 interface TitleBarProps {
   t: Dictionary;
+  bilingual: boolean;
+  jpStyle: JpStyleMode;
+  onCycleJpStyle: () => void;
   settingsOpen: boolean;
   onToggleSettings: () => void;
   onOpenPalette: () => void;
 }
+
+const JP_STYLE_BADGE: Record<JpStyleMode, { jp: string; en: string }> = {
+  "tokyo-editorial": { jp: "東京", en: "Tokyo Editorial" },
+  "shibuya-street": { jp: "渋谷", en: "Shibuya Street" },
+  "kyoto-mincho": { jp: "京都", en: "Kyoto Mincho" },
+  "cyber-brutal": { jp: "電脳", en: "Neo Blueprint" },
+};
 
 function runWindowOp(op: (win: ReturnType<typeof getCurrentWindow>) => Promise<void>) {
   try {
@@ -20,10 +32,15 @@ function runWindowOp(op: (win: ReturnType<typeof getCurrentWindow>) => Promise<v
 
 export function TitleBar({
   t,
+  bilingual,
+  jpStyle,
+  onCycleJpStyle,
   settingsOpen,
   onToggleSettings,
   onOpenPalette,
 }: TitleBarProps) {
+  const badge = JP_STYLE_BADGE[jpStyle];
+
   return (
     <header
       data-tauri-drag-region
@@ -33,7 +50,7 @@ export function TitleBar({
         borderColor: "var(--rule)",
       }}
     >
-      {/* Left: Brand Only */}
+      {/* Left: Brand + Cohesive Japanese Editorial Mark */}
       <div data-tauri-drag-region className="flex items-center gap-2.5">
         <span
           className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
@@ -41,17 +58,41 @@ export function TitleBar({
         />
         <span
           data-tauri-drag-region
-          className="text-[11px] tracking-[0.24em] font-normal"
+          className="atelier-title text-[12px]"
+          style={{ color: "var(--ink-primary)" }}
         >
           {t.appName}
         </span>
+        {bilingual && <ZineKanjiStamp kanji="跡" label="アトリエ" showSlash />}
       </div>
 
-      {/* Right: Command Palette + Gear (Preferences) + Window Chrome */}
+      {/* Right: Style Variant Switcher + Command Palette + Gear + Window Chrome */}
       <div className="flex items-center gap-0.5">
         <button
+          onClick={onCycleJpStyle}
+          className="atelier-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            borderColor: "var(--rule-strong)",
+            color: "var(--ink-secondary)",
+          }}
+          title={`UI Style: ${badge.en} (${badge.jp}) — click to switch variant`}
+          aria-label={`Switch UI Style (${badge.en})`}
+        >
+          <span
+            className="w-1.5 h-1.5 shrink-0"
+            style={{
+              backgroundColor: "var(--accent)",
+              borderRadius: jpStyle === "kyoto-mincho" ? "999px" : "0px",
+            }}
+          />
+          <span className="font-jp-display text-[10px] tracking-[0.12em]">
+            {badge.jp}
+          </span>
+        </button>
+
+        <button
           onClick={onOpenPalette}
-          className="h-[22px] px-2 mr-1 flex items-center gap-1.5 border rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          className="atelier-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
             borderColor: "var(--rule)",
             color: "var(--ink-muted)",

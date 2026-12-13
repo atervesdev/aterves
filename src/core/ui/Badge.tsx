@@ -17,7 +17,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center px-1.5 py-0.5 rounded-[2px] text-[10px] leading-none",
+        "atelier-control inline-flex items-center px-1.5 py-0.5 text-[10px] leading-none",
         tone === "accent"
           ? "bg-accent-soft text-accent"
           : "bg-surface text-ink-muted border border-rule",
@@ -40,7 +40,7 @@ export function Kbd({
   return (
     <kbd
       className={cn(
-        "inline-flex items-center justify-center px-1.5 h-5 rounded-[2px] border border-rule-strong bg-surface text-ink-secondary font-mono-tech text-[10px] leading-none",
+        "atelier-control inline-flex items-center justify-center px-1.5 h-5 border border-rule-strong bg-surface text-ink-secondary font-mono-tech text-[10px] leading-none",
         className
       )}
     >

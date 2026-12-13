@@ -1,5 +1,5 @@
 import type { Dictionary, Locale } from "../../i18n";
-import type { AccentMode, FontSizeMode, ThemeMode } from "../../theme";
+import type { AccentMode, FontSizeMode, JpStyleMode, ThemeMode } from "../../theme";
 
 interface AppearancePageProps {
   t: Dictionary;
@@ -13,6 +13,8 @@ interface AppearancePageProps {
   onAccentChange: (accent: AccentMode) => void;
   fontSize: FontSizeMode;
   onFontSizeChange: (size: FontSizeMode) => void;
+  jpStyle: JpStyleMode;
+  onJpStyleChange: (style: JpStyleMode) => void;
 }
 
 const ACCENT_META: Record<
@@ -87,6 +89,88 @@ const FONT_SIZE_META: Record<
   },
 };
 
+const JP_STYLE_META: {
+  id: JpStyleMode;
+  code: string;
+  labelEn: string;
+  labelJa: string;
+  titleSample: string;
+  jpSample: string;
+  kanji: string;
+  displayFont: string;
+  jpFont: string;
+  btnRadius: string;
+  btnShadow: string;
+  btnBorder: string;
+  descEn: string;
+  descJa: string;
+}[] = [
+  {
+    id: "tokyo-editorial",
+    code: "01",
+    labelEn: "Tokyo Editorial",
+    labelJa: "東京・編集",
+    titleSample: "ATELIER",
+    jpSample: "アトリエ",
+    kanji: "編",
+    displayFont: '"Space Grotesk", "Zen Kaku Gothic New", sans-serif',
+    jpFont: '"Zen Kaku Gothic New", "Noto Sans JP", sans-serif',
+    btnRadius: "2px",
+    btnShadow: "none",
+    btnBorder: "1px solid var(--accent)",
+    descEn: "Space Grotesk + Zen Kaku · razor hairlines",
+    descJa: "端正なジオメトリック書体と建築的極細罫線",
+  },
+  {
+    id: "shibuya-street",
+    code: "02",
+    labelEn: "Shibuya Street",
+    labelJa: "渋谷・街角",
+    titleSample: "ATELIER",
+    jpSample: "アトリエ",
+    kanji: "跡",
+    displayFont: '"Syne", "Dela Gothic One", sans-serif',
+    jpFont: '"Dela Gothic One", "Zen Kaku Gothic New", sans-serif',
+    btnRadius: "0px",
+    btnShadow: "2px 2px 0 var(--ink-primary)",
+    btnBorder: "1.5px solid var(--ink-primary)",
+    descEn: "Syne + Dela Gothic · 0px cuts & ink shadows",
+    descJa: "極太ストリート書体・鋭角カットと版画影",
+  },
+  {
+    id: "kyoto-mincho",
+    code: "03",
+    labelEn: "Kyoto Mincho",
+    labelJa: "京都・明朝",
+    titleSample: "Atelier",
+    jpSample: "アトリエ",
+    kanji: "間",
+    displayFont: '"Cormorant Garamond", "Shippori Mincho", serif',
+    jpFont: '"Shippori Mincho", "Yu Mincho", serif',
+    btnRadius: "1px",
+    btnShadow: "none",
+    btnBorder: "3px double var(--accent)",
+    descEn: "Cormorant + Shippori Mincho · double keisen",
+    descJa: "明朝体セリフと二重罫線の文芸誌スタイル",
+  },
+  {
+    id: "cyber-brutal",
+    code: "04",
+    labelEn: "Neo Blueprint",
+    labelJa: "電脳・構造",
+    titleSample: "[ATELIER]",
+    jpSample: "アトリエ",
+    kanji: "構",
+    displayFont: '"DotGothic16", "JetBrains Mono", monospace',
+    jpFont: '"DotGothic16", "JetBrains Mono", monospace',
+    btnRadius: "0px",
+    btnShadow: "none",
+    btnBorder: "1px dashed var(--accent)",
+    descEn: "DotGothic16 + Mono · dashed blueprint UI",
+    descJa: "ドットゴシックと破線グリッドの電脳設計UI",
+  },
+];
+
 export function AppearancePage({
   t,
   locale,
@@ -99,6 +183,8 @@ export function AppearancePage({
   onAccentChange,
   fontSize,
   onFontSizeChange,
+  jpStyle,
+  onJpStyleChange,
 }: AppearancePageProps) {
   const themes: { id: ThemeMode; label: string }[] = [
     { id: "light", label: t.themeLight },
@@ -293,6 +379,124 @@ export function AppearancePage({
                   </div>
                   <div className="text-[10.5px] font-light text-ink-muted">
                     {locale === "ja" ? meta.descJa : meta.descEn}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Japanese Typography & Editorial Motif */}
+      <section
+        className="pt-8 border-t space-y-3.5"
+        style={{ borderColor: "var(--rule)" }}
+      >
+        <div className="flex items-center justify-between">
+          <div
+            className="atelier-title text-[10.5px]"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            {locale === "ja" ? "UIデザイン・日本語書体スタイル" : "UI Style & Japanese Typography"}
+          </div>
+          <span
+            className="font-mono-tech text-[9.5px]"
+            style={{ color: "var(--ink-faint)" }}
+          >
+            {locale === "ja" ? "タイトル・ボタン・枠線に反映" : "TITLES · BUTTONS · CARDS · ART"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          {JP_STYLE_META.map((opt) => {
+            const active = jpStyle === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onJpStyleChange(opt.id)}
+                className="atelier-card p-3 border text-left cursor-pointer space-y-2.5"
+                style={{
+                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
+                  borderColor: active ? "var(--accent)" : "var(--rule)",
+                }}
+              >
+                <div
+                  className="h-14 px-2.5 border flex items-center justify-between gap-2 overflow-hidden relative"
+                  style={{
+                    backgroundColor: "var(--bg-canvas)",
+                    borderColor: "var(--rule)",
+                    borderRadius: opt.btnRadius,
+                  }}
+                >
+                  {/* Live mini specimen: Title font + JP font + styled mini button */}
+                  <div className="min-w-0">
+                    <div
+                      className="text-[14px] leading-tight truncate"
+                      style={{
+                        fontFamily: opt.displayFont,
+                        fontWeight: opt.id === "shibuya-street" ? 700 : 500,
+                        fontStyle: opt.id === "kyoto-mincho" ? "italic" : "normal",
+                        letterSpacing: opt.id === "cyber-brutal" ? "0.08em" : "0.04em",
+                        color: "var(--ink-primary)",
+                      }}
+                    >
+                      {opt.titleSample}
+                    </div>
+                    <div
+                      className="text-[10px] tracking-[0.14em] mt-0.5 truncate"
+                      style={{
+                        fontFamily: opt.jpFont,
+                        color: "var(--ink-muted)",
+                      }}
+                    >
+                      {opt.jpSample}
+                    </div>
+                  </div>
+
+                  {/* Mini button preview showing real button physics of each variant */}
+                  <span
+                    className="px-2 py-1 text-[9.5px] shrink-0"
+                    style={{
+                      fontFamily: opt.displayFont,
+                      backgroundColor: active ? "var(--accent)" : "var(--bg-elevated)",
+                      color: active ? "var(--accent-ink)" : "var(--ink-primary)",
+                      borderRadius: opt.btnRadius,
+                      border: opt.btnBorder,
+                      boxShadow: opt.btnShadow,
+                    }}
+                  >
+                    {opt.kanji}
+                  </span>
+                </div>
+
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span
+                      className="text-[12px]"
+                      style={{
+                        fontFamily: opt.displayFont,
+                        color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      {locale === "ja" ? opt.labelJa : opt.labelEn}
+                    </span>
+                    <span
+                      className="text-[10px]"
+                      style={{
+                        fontFamily: opt.jpFont,
+                        color: active ? "var(--accent)" : "var(--ink-faint)",
+                      }}
+                    >
+                      {active ? "ACTIVE" : locale === "ja" ? opt.labelEn : opt.labelJa}
+                    </span>
+                  </div>
+                  <div
+                    className="text-[10.5px] font-light mt-0.5"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    {locale === "ja" ? opt.descJa : opt.descEn}
                   </div>
                 </div>
               </button>

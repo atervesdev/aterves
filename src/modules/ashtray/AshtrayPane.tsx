@@ -31,6 +31,7 @@ import type {
   FileCategory,
 } from "../../core/types";
 import { Dropdown, type DropdownOption } from "../../core/ui";
+import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 
 interface AshtrayPaneProps {
   t: Dictionary;
@@ -285,20 +286,19 @@ export function AshtrayPane({
         className="h-[46px] shrink-0 border-b px-4 grid grid-cols-[1fr_minmax(180px,380px)_1fr] items-center gap-3"
         style={{ borderColor: "var(--rule)" }}
       >
-        <div className="flex items-baseline gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span
-            className="text-[11px] tracking-[0.2em] font-normal uppercase shrink-0"
+            className="atelier-title text-[12px] shrink-0"
             style={{ color: "var(--ink-primary)" }}
           >
             {t.ashtrayTitle}
           </span>
-          {subLabel && (
-            <span
-              className="text-[10px] font-extralight hidden md:inline"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              {subLabel}
-            </span>
+          {bilingual && (
+            <ZineKanjiStamp
+              kanji="灰"
+              label={subLabel}
+              className="hidden md:inline-flex"
+            />
           )}
           {items.length > 0 && (
             <span
@@ -469,37 +469,11 @@ export function AshtrayPane({
       {/* Content */}
       {items.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center p-10 select-none">
-          <svg
-            viewBox="0 0 140 90"
-            fill="none"
-            className="w-[120px] h-[78px] mb-3"
-            style={{ color: "var(--ink-primary)" }}
-            aria-hidden="true"
-          >
-            <line
-              x1="24"
-              y1="68"
-              x2="116"
-              y2="68"
-              stroke="currentColor"
-              strokeWidth="0.75"
-              opacity="0.2"
-            />
-            <path
-              d="M70 58 C70 46, 62 42, 65 30 C68 20, 78 18, 74 10"
-              stroke="currentColor"
-              strokeWidth="0.9"
-              strokeLinecap="round"
-              opacity="0.22"
-            />
-            <circle cx="70" cy="60" r="1.6" fill="var(--accent)" opacity="0.55" />
-          </svg>
-          <p
-            className="text-[12.5px] font-light tracking-[0.04em]"
-            style={{ color: "var(--ink-muted)" }}
-          >
-            {t.ashtrayEmpty}
-          </p>
+          <ZineEmptyArt
+            variant="ashtray"
+            title={t.ashtrayEmpty}
+            bilingual={bilingual}
+          />
         </div>
       ) : filteredItems.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center p-10 gap-3 select-none">

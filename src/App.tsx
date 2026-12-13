@@ -410,6 +410,9 @@ export function App() {
 
       <TitleBar
         t={t}
+        bilingual={prefs.bilingual}
+        jpStyle={prefs.jpStyle}
+        onCycleJpStyle={prefs.cycleJpStyle}
         settingsOpen={screen === "settings"}
         onOpenPalette={() => {
           setContextMenu(null);
@@ -451,6 +454,8 @@ export function App() {
           onAccentChange={prefs.setAccentPersisted}
           fontSize={prefs.fontSize}
           onFontSizeChange={prefs.setFontSizePersisted}
+          jpStyle={prefs.jpStyle}
+          onJpStyleChange={prefs.setJpStylePersisted}
           ffmpegPath={prefs.ffmpegPath}
           onFfmpegPathChange={prefs.setFfmpegPath}
           ffprobePath={prefs.ffprobePath}
@@ -572,6 +577,9 @@ export function App() {
           ) : (
             <ExplorerPane
               t={t}
+              bilingual={prefs.bilingual}
+              workspaceName={ws.activeWorkspace.name}
+              workspaceJpLabel={ws.activeWorkspace.jpLabel}
               currentFullPath={ws.currentFullPath}
               activeRelDir={ws.activeRelDir}
               items={ws.items}

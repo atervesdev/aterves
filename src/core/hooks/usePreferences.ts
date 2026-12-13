@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   applyThemeAttributes,
+  JP_STYLE_ORDER,
   type AccentMode,
   type FontSizeMode,
+  type JpStyleMode,
   type ThemeMode,
 } from "../theme";
 import type { Locale } from "../i18n";
@@ -12,6 +14,7 @@ export function usePreferences() {
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [accent, setAccent] = useState<AccentMode>("ember");
   const [fontSize, setFontSize] = useState<FontSizeMode>("normal");
+  const [jpStyle, setJpStyle] = useState<JpStyleMode>("tokyo-editorial");
   const [locale, setLocale] = useState<Locale>("en");
   const [bilingual, setBilingual] = useState<boolean>(true);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
@@ -29,6 +32,14 @@ export function usePreferences() {
     if (prefs.fontSize === "small" || prefs.fontSize === "normal" || prefs.fontSize === "large") {
       setFontSize(prefs.fontSize);
     }
+    if (
+      prefs.jpStyle === "tokyo-editorial" ||
+      prefs.jpStyle === "shibuya-street" ||
+      prefs.jpStyle === "kyoto-mincho" ||
+      prefs.jpStyle === "cyber-brutal"
+    ) {
+      setJpStyle(prefs.jpStyle);
+    }
     if (prefs.locale === "en" || prefs.locale === "ja") {
       setLocale(prefs.locale);
     }
@@ -43,15 +54,15 @@ export function usePreferences() {
     if (prefs.ytDlpPath) setYtDlpPath(prefs.ytDlpPath);
   }, []);
 
-  // Apply theme, accent & font-size attributes to <html>
+  // Apply theme, accent, font-size & Japanese style attributes to <html>
   useEffect(() => {
-    applyThemeAttributes(theme, accent, fontSize);
+    applyThemeAttributes(theme, accent, fontSize, jpStyle);
     if (theme !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const listener = () => applyThemeAttributes("system", accent, fontSize);
+    const listener = () => applyThemeAttributes("system", accent, fontSize, jpStyle);
     mq.addEventListener("change", listener);
     return () => mq.removeEventListener("change", listener);
-  }, [theme, accent, fontSize]);
+  }, [theme, accent, fontSize, jpStyle]);
 
   const setThemePersisted = useCallback((next: ThemeMode) => {
     setTheme(next);
@@ -66,6 +77,20 @@ export function usePreferences() {
   const setFontSizePersisted = useCallback((next: FontSizeMode) => {
     setFontSize(next);
     void savePreference("fontSize", next);
+  }, []);
+
+  const setJpStylePersisted = useCallback((next: JpStyleMode) => {
+    setJpStyle(next);
+    void savePreference("jpStyle", next);
+  }, []);
+
+  const cycleJpStyle = useCallback(() => {
+    setJpStyle((prev) => {
+      const idx = JP_STYLE_ORDER.indexOf(prev);
+      const next = JP_STYLE_ORDER[(idx + 1) % JP_STYLE_ORDER.length];
+      void savePreference("jpStyle", next);
+      return next;
+    });
   }, []);
 
   const setLocalePersisted = useCallback((next: Locale) => {
@@ -95,6 +120,7 @@ export function usePreferences() {
     theme,
     accent,
     fontSize,
+    jpStyle,
     locale,
     bilingual,
     inspectorOpen,
@@ -108,6 +134,8 @@ export function usePreferences() {
     setThemePersisted,
     setAccentPersisted,
     setFontSizePersisted,
+    setJpStylePersisted,
+    cycleJpStyle,
     setLocalePersisted,
     setBilingualPersisted,
     openInspector,

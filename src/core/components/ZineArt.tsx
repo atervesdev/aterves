@@ -98,7 +98,7 @@ export function SidebarStreetMark({
             fontSize="9"
             fill="var(--accent)"
             opacity="0.82"
-            style={{ fontFamily: "var(--font-sans)", fontWeight: 300 }}
+            style={{ fontFamily: "var(--font-jp-display)", fontWeight: 300 }}
           >
             跡
           </text>
@@ -110,7 +110,7 @@ export function SidebarStreetMark({
           style={{ color: "var(--ink-faint)" }}
         >
           <span
-            className="text-[9.5px] tracking-[0.34em] font-extralight"
+            className="font-jp-display text-[9.5px] tracking-[0.34em] font-extralight"
             style={{ writingMode: "vertical-rl" }}
           >
             {bilingual ? jpLabel : "アトリエ"}
@@ -126,6 +126,443 @@ export function SidebarStreetMark({
         <span>TYO // {clock.date}</span>
         <span>{clock.time}</span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Shared Japanese zine header stamp + tracked katakana/kanji sub-label.
+ * Echoes the exact geometric kanji seal (`跡`) and angular slash grammar
+ * from `SidebarStreetMark` across pane headers, TitleBar, Inspector & Settings.
+ */
+export function ZineKanjiStamp({
+  kanji,
+  label,
+  showSlash = false,
+  className = "",
+}: {
+  kanji: string;
+  label?: string | null;
+  showSlash?: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 select-none shrink-0 ${className}`}
+    >
+      {showSlash && (
+        <span
+          className="jp-zine-slash inline-block w-3 h-[1px]"
+          style={{ backgroundColor: "var(--accent)", opacity: 0.65 }}
+          aria-hidden="true"
+        />
+      )}
+      <span className="jp-zine-stamp font-jp-display inline-flex items-center justify-center w-[17px] h-[17px] text-[9.5px] leading-none shrink-0">
+        {kanji}
+      </span>
+      {label && (
+        <span
+          className="font-jp-display text-[10px] tracking-[0.16em] font-light truncate"
+          style={{ color: "var(--ink-faint)" }}
+        >
+          {label}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export type ZineEmptyVariant =
+  | "explorer"
+  | "notes"
+  | "moodboard"
+  | "youtube"
+  | "ashtray";
+
+const EMPTY_META: Record<
+  ZineEmptyVariant,
+  { kanji: string; spine: string; index: string }
+> = {
+  explorer: { kanji: "探", spine: "探索・空室", index: "DIR // 00" },
+  notes: { kanji: "記", spine: "記録・余白", index: "LOG // 00" },
+  moodboard: { kanji: "画", spine: "画廊・白紙", index: "BRD // 00" },
+  youtube: { kanji: "映", spine: "映像・静画", index: "VID // 00" },
+  ashtray: { kanji: "灰", spine: "灰皿・残煙", index: "ASH // 00" },
+};
+
+/**
+ * Cohesive street-zine empty-state artwork shared across all Atelier panes.
+ * Uses the same architectural crosshair, sumi-wash angular slash strokes,
+ * speed-flick accent underline, boxed kanji seal, and vertical Japanese spine
+ * as `SidebarStreetMark` so the entire app speaks one unmistakable visual language.
+ */
+export function ZineEmptyArt({
+  variant,
+  title,
+  hint,
+  bilingual = true,
+  compact = false,
+}: {
+  variant: ZineEmptyVariant;
+  title?: string;
+  hint?: string;
+  bilingual?: boolean;
+  compact?: boolean;
+}) {
+  const meta = EMPTY_META[variant];
+
+  return (
+    <div className="flex flex-col items-center justify-center text-center select-none">
+      <div
+        className={`relative flex items-end justify-center gap-3 ${
+          compact ? "mb-3" : "mb-4"
+        }`}
+      >
+        {/* Main Street-Zine Vector Composition */}
+        <svg
+          viewBox="0 0 184 128"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={compact ? "w-[144px] h-[100px]" : "w-[176px] h-[122px]"}
+          style={{ color: "var(--ink-primary)" }}
+          aria-hidden="true"
+        >
+          {/* Architectural crosshair (signature SidebarStreetMark detail) */}
+          <path
+            d="M14 20 H28 M21 13 V27"
+            stroke="currentColor"
+            strokeWidth="0.75"
+            opacity="0.2"
+          />
+
+          {/* Ghosted oversized watermark kanji */}
+          <text
+            x="88"
+            y="84"
+            textAnchor="middle"
+            fontSize="60"
+            fill="currentColor"
+            opacity="0.048"
+            style={{ fontFamily: "var(--font-jp-display)", fontWeight: 300 }}
+          >
+            {meta.kanji}
+          </text>
+
+          {/* Variant-specific architectural / street-zine strokes */}
+          {variant === "explorer" && (
+            <>
+              <path
+                d="M26 46 L112 24 L82 68 L142 48"
+                stroke="currentColor"
+                strokeWidth="2.8"
+                strokeLinecap="square"
+                opacity="0.08"
+              />
+              <rect
+                x="44"
+                y="40"
+                width="74"
+                height="48"
+                stroke="currentColor"
+                strokeWidth="0.75"
+                strokeDasharray="3 3"
+                opacity="0.22"
+              />
+              <path
+                d="M34 74 L94 56 L68 96"
+                stroke="currentColor"
+                strokeWidth="1.05"
+                strokeLinecap="square"
+                opacity="0.28"
+              />
+              <path
+                d="M24 108 L108 94 L96 104 L158 92"
+                stroke="var(--accent)"
+                strokeWidth="1.15"
+                strokeLinecap="square"
+                opacity="0.72"
+              />
+            </>
+          )}
+
+          {variant === "notes" && (
+            <>
+              <path
+                d="M34 44 H134 M34 60 H116 M34 76 H96"
+                stroke="currentColor"
+                strokeWidth="0.75"
+                opacity="0.18"
+              />
+              <path
+                d="M28 84 L126 36"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="square"
+                opacity="0.09"
+              />
+              <path
+                d="M42 88 C68 68, 96 58, 138 42"
+                stroke="currentColor"
+                strokeWidth="1.1"
+                strokeLinecap="round"
+                opacity="0.3"
+              />
+              <path
+                d="M26 106 L110 92 L98 102 L156 90"
+                stroke="var(--accent)"
+                strokeWidth="1.15"
+                strokeLinecap="square"
+                opacity="0.72"
+              />
+            </>
+          )}
+
+          {variant === "moodboard" && (
+            <>
+              <rect
+                x="34"
+                y="34"
+                width="54"
+                height="40"
+                stroke="currentColor"
+                strokeWidth="0.85"
+                opacity="0.24"
+              />
+              <rect
+                x="78"
+                y="50"
+                width="58"
+                height="42"
+                stroke="currentColor"
+                strokeWidth="0.85"
+                opacity="0.18"
+              />
+              <path
+                d="M22 90 L146 38"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="square"
+                opacity="0.08"
+              />
+              <path
+                d="M28 108 L112 94 L100 104 L158 92"
+                stroke="var(--accent)"
+                strokeWidth="1.15"
+                strokeLinecap="square"
+                opacity="0.72"
+              />
+            </>
+          )}
+
+          {variant === "youtube" && (
+            <>
+              <rect
+                x="34"
+                y="38"
+                width="104"
+                height="56"
+                stroke="currentColor"
+                strokeWidth="0.8"
+                opacity="0.22"
+              />
+              <path
+                d="M78 56 L98 66 L78 76 Z"
+                stroke="currentColor"
+                strokeWidth="0.95"
+                opacity="0.32"
+              />
+              <path
+                d="M22 82 L148 44"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="square"
+                opacity="0.08"
+              />
+              <path
+                d="M26 108 L112 94 L100 104 L156 92"
+                stroke="var(--accent)"
+                strokeWidth="1.15"
+                strokeLinecap="square"
+                opacity="0.72"
+              />
+            </>
+          )}
+
+          {variant === "ashtray" && (
+            <>
+              <line
+                x1="28"
+                y1="98"
+                x2="152"
+                y2="98"
+                stroke="currentColor"
+                strokeWidth="0.75"
+                opacity="0.2"
+              />
+              <path
+                d="M90 88 C90 70, 76 66, 80 48 C84 34, 102 30, 96 16"
+                stroke="currentColor"
+                strokeWidth="1"
+                strokeLinecap="round"
+                opacity="0.28"
+              />
+              <path
+                d="M94 88 C102 74, 110 66, 104 52 C98 40, 82 38, 86 24"
+                stroke="currentColor"
+                strokeWidth="0.65"
+                strokeLinecap="round"
+                opacity="0.14"
+              />
+              <path
+                d="M36 82 L144 48"
+                stroke="currentColor"
+                strokeWidth="0.9"
+                opacity="0.22"
+              />
+              <path
+                d="M48 90 L124 66"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                opacity="0.08"
+              />
+              <circle cx="90" cy="90" r="2" fill="var(--accent)" opacity="0.88" />
+              <circle
+                cx="90"
+                cy="90"
+                r="5"
+                stroke="var(--accent)"
+                strokeWidth="0.6"
+                opacity="0.3"
+              />
+            </>
+          )}
+
+          {/* Minimalist geometric kanji stamp outline (matching SidebarStreetMark) */}
+          <rect
+            x="146"
+            y="18"
+            width="17"
+            height="17"
+            stroke="var(--accent)"
+            strokeWidth="0.9"
+            opacity="0.65"
+          />
+          <text
+            x="154.5"
+            y="30"
+            textAnchor="middle"
+            fontSize="9.5"
+            fill="var(--accent)"
+            opacity="0.85"
+            style={{ fontFamily: "var(--font-jp-display)", fontWeight: 300 }}
+          >
+            {meta.kanji}
+          </text>
+        </svg>
+
+        {/* Vertical Japanese Spine */}
+        {bilingual && (
+          <span
+            className="font-jp-display text-[9.5px] tracking-[0.34em] font-extralight pb-2"
+            style={{ writingMode: "vertical-rl", color: "var(--ink-faint)" }}
+          >
+            {meta.spine}
+          </span>
+        )}
+      </div>
+
+      <div
+        className="font-mono-tech text-[9.5px] tracking-[0.18em] mb-1.5"
+        style={{ color: "var(--ink-faint)" }}
+      >
+        {meta.index}
+      </div>
+
+      {title && (
+        <p
+          className="text-[12.5px] font-light tracking-[0.04em] max-w-[420px]"
+          style={{ color: "var(--ink-secondary)" }}
+        >
+          {title}
+        </p>
+      )}
+
+      {hint && (
+        <p
+          className="font-mono-tech text-[10px] tracking-[0.06em] max-w-[440px] mt-1.5"
+          style={{ color: "var(--ink-faint)" }}
+        >
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Whisper-quiet ambient street-zine watermark anchored behind populated canvases
+ * (Explorer, Notes, Moodboard, YouTube, Ashtray) so the Japanese typographic
+ * atmosphere stays present even when workspaces are full of files.
+ */
+export function ZineAmbientWatermark({
+  kanji,
+  spine,
+  bilingual = true,
+}: {
+  kanji: string;
+  spine: string;
+  bilingual?: boolean;
+}) {
+  return (
+    <div
+      className="pointer-events-none select-none absolute right-5 bottom-4 z-0 flex items-end gap-2.5 overflow-hidden"
+      aria-hidden="true"
+    >
+      <svg
+        viewBox="0 0 120 88"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="w-[104px] h-[76px]"
+        style={{ color: "var(--ink-primary)" }}
+      >
+        <path
+          d="M12 18 H24 M18 12 V24"
+          stroke="currentColor"
+          strokeWidth="0.7"
+          opacity="0.16"
+        />
+        <text
+          x="64"
+          y="64"
+          textAnchor="middle"
+          fontSize="54"
+          fill="currentColor"
+          opacity="0.04"
+          style={{ fontFamily: "var(--font-jp-display)", fontWeight: 400 }}
+        >
+          {kanji}
+        </text>
+        <path
+          d="M16 78 L78 68 L70 75 L112 67"
+          stroke="var(--accent)"
+          strokeWidth="1"
+          strokeLinecap="square"
+          opacity="0.32"
+        />
+      </svg>
+
+      {bilingual && (
+        <span
+          className="font-jp-display text-[9px] tracking-[0.34em] font-extralight pb-1.5"
+          style={{
+            writingMode: "vertical-rl",
+            color: "var(--ink-faint)",
+            opacity: 0.45,
+          }}
+        >
+          {spine}
+        </span>
+      )}
     </div>
   );
 }
@@ -212,7 +649,14 @@ export function DossierEmptyArt({
 
           {/* Single lit ember point at base of smoke */}
           <circle cx="110" cy="146" r="2.2" fill="var(--accent)" opacity="0.9" />
-          <circle cx="110" cy="146" r="5.5" stroke="var(--accent)" strokeWidth="0.6" opacity="0.3" />
+          <circle
+            cx="110"
+            cy="146"
+            r="5.5"
+            stroke="var(--accent)"
+            strokeWidth="0.6"
+            opacity="0.3"
+          />
 
           {/* Ghosted oversized watermark kanji */}
           <text
@@ -222,7 +666,7 @@ export function DossierEmptyArt({
             fontSize="54"
             fill="currentColor"
             opacity="0.045"
-            style={{ fontFamily: "var(--font-sans)", fontWeight: 200 }}
+            style={{ fontFamily: "var(--font-jp-display)", fontWeight: 200 }}
           >
             間
           </text>
@@ -236,7 +680,7 @@ export function DossierEmptyArt({
             {workspaceName.replace(/_/g, " ")}
           </div>
           <div
-            className="text-[10.5px] font-extralight tracking-[0.12em] mt-1"
+            className="font-jp-display text-[10.5px] font-extralight tracking-[0.14em] mt-1"
             style={{ color: "var(--ink-faint)" }}
           >
             {jpLabel}

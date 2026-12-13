@@ -53,7 +53,123 @@
 
   --font-sans: "Inter", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --font-display: "Space Grotesk", "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --font-jp-display: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --font-jp-serif: "Shippori Mincho", "Yu Mincho", serif;
+  --font-ui-control: "Space Grotesk", "Zen Kaku Gothic New", "Inter", sans-serif;
+  --ui-radius: 2px;
+  --ui-card-radius: 2px;
+  --ui-border-style: solid;
+  --ui-border-width: 1px;
+  --ui-btn-shadow: none;
+  --ui-btn-shadow-accent: none;
+  --ui-card-shadow: none;
+  --ui-title-weight: 500;
+  --ui-title-tracking: 0.14em;
+  --ui-title-transform: uppercase;
+  --ui-btn-tracking: 0.08em;
+  --ui-btn-transform: none;
   --font-scale: 1.12;
+}
+
+/* ============================================================================
+   Japanese UI Style Variants — Real Typography, Controls, Borders & Rhythm
+   ============================================================================ */
+
+/* 01. Tokyo Editorial — Architectural Zine & Crisp Geometric Studio */
+:root[data-jp-style="tokyo-editorial"] {
+  --font-sans: "Inter", "Zen Kaku Gothic New", "Noto Sans JP", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --font-jp-display: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --font-ui-control: "Space Grotesk", "Zen Kaku Gothic New", sans-serif;
+  --ui-radius: 2px;
+  --ui-card-radius: 2px;
+  --ui-border-style: solid;
+  --ui-border-width: 1px;
+  --ui-btn-shadow: none;
+  --ui-btn-shadow-accent: none;
+  --ui-card-shadow: none;
+  --ui-title-weight: 500;
+  --ui-title-tracking: 0.16em;
+  --ui-title-transform: uppercase;
+  --ui-btn-tracking: 0.08em;
+  --ui-btn-transform: none;
+  --jp-stamp-border: 1px solid var(--accent);
+  --jp-stamp-bg: transparent;
+  --jp-stamp-transform: none;
+  --jp-slash-transform: none;
+}
+
+/* 02. Shibuya Street — Bold Poster Display, Sharp 0px Cuts & Hard Ink Shadows */
+:root[data-jp-style="shibuya-street"] {
+  --font-sans: "Space Grotesk", "Zen Kaku Gothic New", "Noto Sans JP", system-ui, sans-serif;
+  --font-display: "Syne", "Dela Gothic One", "Zen Kaku Gothic New", sans-serif;
+  --font-jp-display: "Dela Gothic One", "Zen Kaku Gothic New", sans-serif;
+  --font-ui-control: "Space Grotesk", "Zen Kaku Gothic New", sans-serif;
+  --ui-radius: 0px;
+  --ui-card-radius: 0px;
+  --ui-border-style: solid;
+  --ui-border-width: 1.5px;
+  --ui-btn-shadow: 2px 2px 0 var(--ink-primary);
+  --ui-btn-shadow-accent: 2.5px 2.5px 0 var(--ink-primary);
+  --ui-card-shadow: 2px 2px 0 var(--rule-strong);
+  --ui-title-weight: 700;
+  --ui-title-tracking: 0.06em;
+  --ui-title-transform: uppercase;
+  --ui-btn-tracking: 0.1em;
+  --ui-btn-transform: uppercase;
+  --jp-stamp-border: 1.5px solid var(--accent);
+  --jp-stamp-bg: var(--accent-soft);
+  --jp-stamp-transform: skewX(-10deg);
+  --jp-slash-transform: skewX(-28deg);
+}
+
+/* 03. Kyoto Mincho — Literary Print Monograph, Serif Display & Double Keisen */
+:root[data-jp-style="kyoto-mincho"] {
+  --font-sans: "Inter", "Shippori Mincho", "Noto Sans JP", system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", "Shippori Mincho", "Yu Mincho", serif;
+  --font-jp-display: "Shippori Mincho", "Yu Mincho", serif;
+  --font-ui-control: "Shippori Mincho", "Cormorant Garamond", Georgia, serif;
+  --ui-radius: 1px;
+  --ui-card-radius: 1px;
+  --ui-border-style: double;
+  --ui-border-width: 3px;
+  --ui-btn-shadow: none;
+  --ui-btn-shadow-accent: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  --ui-card-shadow: none;
+  --ui-title-weight: 600;
+  --ui-title-tracking: 0.12em;
+  --ui-title-transform: none;
+  --ui-btn-tracking: 0.1em;
+  --ui-btn-transform: none;
+  --jp-stamp-border: 2px double var(--accent);
+  --jp-stamp-bg: transparent;
+  --jp-stamp-transform: none;
+  --jp-slash-transform: none;
+}
+
+/* 04. Neo Blueprint (Cyber-Brutal) — DotGothic16 Pixel-Gothic & Technical Hardware */
+:root[data-jp-style="cyber-brutal"] {
+  --font-sans: "JetBrains Mono", "Noto Sans JP", monospace;
+  --font-display: "DotGothic16", "JetBrains Mono", monospace;
+  --font-jp-display: "DotGothic16", "JetBrains Mono", monospace;
+  --font-ui-control: "JetBrains Mono", "DotGothic16", monospace;
+  --ui-radius: 0px;
+  --ui-card-radius: 0px;
+  --ui-border-style: dashed;
+  --ui-border-width: 1px;
+  --ui-btn-shadow: none;
+  --ui-btn-shadow-accent: 0 0 0 1px var(--accent);
+  --ui-card-shadow: none;
+  --ui-title-weight: 400;
+  --ui-title-tracking: 0.12em;
+  --ui-title-transform: uppercase;
+  --ui-btn-tracking: 0.1em;
+  --ui-btn-transform: uppercase;
+  --jp-stamp-border: 1px dashed var(--accent);
+  --jp-stamp-bg: transparent;
+  --jp-stamp-transform: none;
+  --jp-slash-transform: none;
 }
 
 /* Font Size Presets (small = original 1x, normal = default 1.12x, large = 1.25x) */
@@ -148,6 +264,198 @@ body,
 .font-mono-tech {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.font-jp-display {
+  font-family: var(--font-jp-display);
+}
+
+.font-jp-serif {
+  font-family: var(--font-jp-serif);
+}
+
+.jp-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+.jp-zine-stamp {
+  border: var(--jp-stamp-border, 1px solid var(--accent));
+  background-color: var(--jp-stamp-bg, transparent);
+  color: var(--accent);
+  opacity: 0.85;
+  transform: var(--jp-stamp-transform, none);
+}
+
+.jp-zine-slash {
+  transform: var(--jp-slash-transform, none);
+}
+
+/* ============================================================================
+   Semantic Variant-Aware UI Classes (Titles, Buttons, Cards, Controls)
+   ============================================================================ */
+
+.atelier-display {
+  font-family: var(--font-display);
+  font-weight: var(--ui-title-weight);
+  letter-spacing: var(--ui-title-tracking);
+  text-transform: var(--ui-title-transform);
+}
+
+.atelier-title {
+  font-family: var(--font-display);
+  font-weight: var(--ui-title-weight);
+  letter-spacing: var(--ui-title-tracking);
+  text-transform: var(--ui-title-transform);
+}
+
+.atelier-control {
+  font-family: var(--font-ui-control);
+  border-radius: var(--ui-radius);
+  letter-spacing: var(--ui-btn-tracking);
+}
+
+.atelier-btn {
+  font-family: var(--font-ui-control);
+  border-radius: var(--ui-radius);
+  letter-spacing: var(--ui-btn-tracking);
+  text-transform: var(--ui-btn-transform);
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.atelier-btn-accent {
+  box-shadow: var(--ui-btn-shadow-accent);
+}
+.atelier-btn-accent:hover:not(:disabled) {
+  opacity: 0.94;
+}
+:root[data-jp-style="shibuya-street"] .atelier-btn-accent:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3.5px 3.5px 0 var(--ink-primary);
+}
+:root[data-jp-style="shibuya-street"] .atelier-btn-accent:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink-primary);
+}
+
+.atelier-btn-primary {
+  box-shadow: var(--ui-btn-shadow);
+}
+:root[data-jp-style="shibuya-street"] .atelier-btn-primary {
+  box-shadow: 2.5px 2.5px 0 var(--accent);
+}
+:root[data-jp-style="shibuya-street"] .atelier-btn-primary:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3.5px 3.5px 0 var(--accent);
+}
+:root[data-jp-style="shibuya-street"] .atelier-btn-primary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--accent);
+}
+
+.atelier-btn-outline {
+  border-style: var(--ui-border-style);
+  border-width: 1px;
+}
+:root[data-jp-style="shibuya-street"] .atelier-btn-outline {
+  border-width: 1.5px;
+  border-color: var(--ink-primary);
+}
+:root[data-jp-style="kyoto-mincho"] .atelier-btn-outline {
+  border-style: double;
+  border-width: 3px;
+}
+:root[data-jp-style="cyber-brutal"] .atelier-btn-outline {
+  border-style: dashed;
+}
+
+.atelier-card {
+  border-radius: var(--ui-card-radius);
+  box-shadow: var(--ui-card-shadow);
+  transition: transform 110ms ease, box-shadow 110ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+:root[data-jp-style="shibuya-street"] .atelier-card {
+  border-width: 1.5px;
+}
+:root[data-jp-style="shibuya-street"] .atelier-card:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--accent);
+  border-color: var(--ink-primary) !important;
+}
+:root[data-jp-style="kyoto-mincho"] .atelier-card {
+  border-style: double;
+  border-width: 3px;
+}
+:root[data-jp-style="cyber-brutal"] .atelier-card {
+  border-style: dashed;
+}
+:root[data-jp-style="cyber-brutal"] .atelier-card:hover {
+  border-color: var(--accent) !important;
+}
+
+.atelier-input {
+  border-radius: var(--ui-radius);
+  border-style: var(--ui-border-style);
+}
+:root[data-jp-style="kyoto-mincho"] .atelier-input {
+  border-style: solid;
+}
+:root[data-jp-style="cyber-brutal"] .atelier-input {
+  font-family: var(--font-mono);
+  border-style: dashed;
+}
+:root[data-jp-style="shibuya-street"] .atelier-input {
+  border-width: 1.5px;
+}
+
+.atelier-modal {
+  border-radius: var(--ui-card-radius);
+}
+:root[data-jp-style="shibuya-street"] .atelier-modal {
+  border-width: 1.5px;
+  border-color: var(--ink-primary);
+  box-shadow: 5px 5px 0 var(--accent);
+}
+:root[data-jp-style="kyoto-mincho"] .atelier-modal {
+  border-style: double;
+  border-width: 3px;
+}
+:root[data-jp-style="cyber-brutal"] .atelier-modal {
+  border-style: dashed;
+}
+
+/* Variant-specific Cyber-Brutal bracket flourish on accent/primary buttons */
+:root[data-jp-style="cyber-brutal"] .atelier-btn-accent::before,
+:root[data-jp-style="cyber-brutal"] .atelier-btn-primary::before {
+  content: "[";
+  opacity: 0.7;
+  margin-right: 2px;
+}
+:root[data-jp-style="cyber-brutal"] .atelier-btn-accent::after,
+:root[data-jp-style="cyber-brutal"] .atelier-btn-primary::after {
+  content: "]";
+  opacity: 0.7;
+  margin-left: 2px;
+}
+
+/* Variant-specific Kyoto Mincho subtle italic flourish on display mastheads */
+:root[data-jp-style="kyoto-mincho"] .atelier-masthead-title {
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+:root[data-jp-style="shibuya-street"] .atelier-masthead-title {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+:root[data-jp-style="cyber-brutal"] .atelier-masthead-title {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:root[data-jp-style="tokyo-editorial"] .atelier-masthead-title {
+  font-weight: 500;
+  letter-spacing: -0.015em;
 }
 
 /* Whisper-thin modern scrollbars */

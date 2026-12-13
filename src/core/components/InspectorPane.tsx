@@ -31,6 +31,7 @@ import type {
   WorkspaceEntry,
   WorkspaceItem,
 } from "../types";
+import { ZineKanjiStamp } from "./ZineArt";
 
 interface InspectorPaneProps {
   t: Dictionary;
@@ -76,6 +77,15 @@ function QuickActionIcon({ icon }: { icon?: QuickAction["icon"] }) {
       return <Sparkles className={cls} />;
   }
 }
+
+const QUICK_ACTION_JP: Record<string, string> = {
+  note: "記録",
+  file: "新規",
+  folder: "階層",
+  paste: "貼付",
+  youtube: "映像",
+  moodboard: "画廊",
+};
 
 export function InspectorPane({
   t,
@@ -138,20 +148,15 @@ export function InspectorPane({
         className="h-[46px] shrink-0 px-5 border-b flex items-center justify-between"
         style={{ borderColor: "var(--rule)" }}
       >
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-center gap-2">
           <span
-            className="text-[10px] tracking-[0.18em] font-normal"
-            style={{ color: "var(--ink-muted)" }}
+            className="atelier-title text-[10.5px]"
+            style={{ color: "var(--ink-primary)" }}
           >
             {headerTitle}
           </span>
-          {subTitle && (
-            <span
-              className="text-[9.5px] font-extralight"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              {subTitle}
-            </span>
+          {bilingual && (
+            <ZineKanjiStamp kanji={item ? "検" : "速"} label={subTitle} />
           )}
         </div>
 
@@ -185,16 +190,19 @@ export function InspectorPane({
           {/* Top: Extensible Module Quick Actions + Recent Notes */}
           <div className="space-y-4">
             <div className="space-y-2">
-              {quickActions.map((action) => {
+              {quickActions.map((action, idx) => {
                 const label = action.labelKey ? t[action.labelKey] : action.label ?? action.id;
                 const desc = action.descriptionKey
                   ? t[action.descriptionKey]
                   : action.description;
+                const jpMicro = action.icon ? QUICK_ACTION_JP[action.icon] : undefined;
                 return (
                   <button
                     key={`${action.moduleId}:${action.id}`}
                     onClick={() => onRunQuickAction(action)}
-                    className="w-full px-3 py-2.5 rounded-[2px] border flex items-start justify-between gap-2.5 text-left transition-colors duration-100 cursor-pointer hover:bg-[var(--bg-hover)]"
+                    className={`atelier-card w-full px-3 py-2.5 border flex items-start justify-between gap-2.5 text-left cursor-pointer hover:bg-[var(--bg-hover)] ${
+                      action.accent ? "atelier-btn-accent" : ""
+                    }`}
                     style={{
                       backgroundColor: action.accent
                         ? "var(--accent-soft)"
@@ -206,6 +214,16 @@ export function InspectorPane({
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
                       <span
+                        className="font-mono-tech text-[9px] mt-0.5 shrink-0"
+                        style={{
+                          color: action.accent
+                            ? "var(--accent)"
+                            : "var(--ink-faint)",
+                        }}
+                      >
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <span
                         className="mt-0.5"
                         style={{
                           color: action.accent
@@ -216,11 +234,21 @@ export function InspectorPane({
                         <QuickActionIcon icon={action.icon} />
                       </span>
                       <div className="min-w-0">
-                        <div
-                          className="text-[12px] font-normal truncate"
-                          style={{ color: "var(--ink-primary)" }}
-                        >
-                          {label}
+                        <div className="flex items-baseline gap-1.5 min-w-0">
+                          <span
+                            className="atelier-control text-[12px] font-normal truncate"
+                            style={{ color: "var(--ink-primary)" }}
+                          >
+                            {label}
+                          </span>
+                          {bilingual && jpMicro && (
+                            <span
+                              className="font-jp-display text-[9px] tracking-[0.12em] shrink-0"
+                              style={{ color: "var(--ink-faint)" }}
+                            >
+                              {jpMicro}
+                            </span>
+                          )}
                         </div>
                         {desc && (
                           <div
@@ -362,8 +390,8 @@ export function InspectorPane({
                   textAnchor="middle"
                   fontSize="54"
                   fill="currentColor"
-                  opacity="0.045"
-                  style={{ fontFamily: "var(--font-sans)", fontWeight: 200 }}
+                  opacity="0.055"
+                  style={{ fontFamily: "var(--font-jp-display)", fontWeight: 300 }}
                 >
                   間
                 </text>
@@ -371,14 +399,14 @@ export function InspectorPane({
 
               <div className="text-center mt-1">
                 <div
-                  className="text-[12px] tracking-[0.14em] font-light uppercase"
+                  className="atelier-title text-[12.5px]"
                   style={{ color: "var(--ink-secondary)" }}
                 >
                   {workspace.name.replace(/_/g, " ")}
                 </div>
                 {workspace.jpLabel && (
                   <div
-                    className="text-[10.5px] font-extralight tracking-[0.12em] mt-1"
+                    className="font-jp-display text-[10.5px] font-extralight tracking-[0.16em] mt-1"
                     style={{ color: "var(--ink-faint)" }}
                   >
                     {workspace.jpLabel}
@@ -712,7 +740,7 @@ export function InspectorPane({
               <div className="space-y-2">
                 <button
                   onClick={() => onOpenInEditor(item)}
-                  className="w-full h-8 px-3 rounded-[2px] flex items-center justify-between text-[11.5px] font-normal transition-opacity duration-100 hover:opacity-90 cursor-pointer"
+                  className="atelier-btn atelier-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
                   style={{
                     backgroundColor: "var(--ink-primary)",
                     color: "var(--bg-canvas)",
@@ -731,7 +759,7 @@ export function InspectorPane({
                   item.ext.toLowerCase() === "htm") && (
                   <button
                     onClick={() => onOpenInBrowser(item.path)}
-                    className="w-full h-8 px-3 rounded-[2px] border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                    className="atelier-btn atelier-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                     style={{
                       borderColor: "var(--rule-strong)",
                       color: "var(--ink-primary)",
@@ -752,7 +780,7 @@ export function InspectorPane({
               <div className="space-y-2">
                 <button
                   onClick={() => onOpenMediaStudio(item)}
-                  className="w-full h-8 px-3 rounded-[2px] flex items-center justify-between text-[11.5px] font-normal transition-opacity duration-100 hover:opacity-90 cursor-pointer"
+                  className="atelier-btn atelier-btn-accent w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
                   style={{
                     backgroundColor: "var(--accent)",
                     color: "var(--accent-ink)",
@@ -769,7 +797,7 @@ export function InspectorPane({
 
                 <button
                   onClick={() => onTriggerMediaJob(item, "AUTO-COMPRESS → 8MB")}
-                  className="w-full h-8 px-3 rounded-[2px] border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                  className="atelier-btn atelier-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                   style={{
                     borderColor: "var(--rule-strong)",
                     color: "var(--ink-primary)",
@@ -787,7 +815,7 @@ export function InspectorPane({
             <div className="space-y-2">
               <button
                 onClick={() => onOpenInEditor(item)}
-                className="w-full h-8 px-3 rounded-[2px] flex items-center justify-between text-[11.5px] font-normal transition-opacity duration-100 hover:opacity-90 cursor-pointer"
+                className="atelier-btn atelier-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
                 style={{
                   backgroundColor: "var(--ink-primary)",
                   color: "var(--bg-canvas)",
@@ -804,7 +832,7 @@ export function InspectorPane({
 
               <button
                 onClick={() => onOpenImageStudio(item)}
-                className="w-full h-8 px-3 rounded-[2px] border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                className="atelier-btn atelier-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                 style={{
                   borderColor: "var(--rule-strong)",
                   color: "var(--ink-primary)",

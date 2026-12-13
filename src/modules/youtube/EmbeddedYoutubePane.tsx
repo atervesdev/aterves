@@ -3,13 +3,13 @@ import {
   ExternalLink,
   Film,
   Music,
-  Play,
   Plus,
   Trash2,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../../core/i18n";
 import { getSubLabel } from "../../core/i18n";
 import type { EmbeddedYoutubeItem } from "../../core/types";
+import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 import { extractYoutubeVideoId, getYoutubeEmbedUrl } from "./api";
 
 interface EmbeddedYoutubePaneProps {
@@ -199,21 +199,14 @@ export function EmbeddedYoutubePane({
         className="h-[46px] shrink-0 px-6 border-b flex items-center justify-between gap-4"
         style={{ borderColor: "var(--rule)" }}
       >
-        <div className="flex items-baseline gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span
-            className="text-[11px] tracking-[0.18em] font-normal uppercase"
+            className="atelier-title text-[12px]"
             style={{ color: "var(--ink-primary)" }}
           >
             {t.youtubeTitle}
           </span>
-          {subTitle && (
-            <span
-              className="text-[10.5px] font-extralight"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              {subTitle}
-            </span>
-          )}
+          {bilingual && <ZineKanjiStamp kanji="映" label={subTitle} />}
           <span
             className="font-mono-tech text-[10px] ml-1"
             style={{ color: "var(--ink-faint)" }}
@@ -224,7 +217,7 @@ export function EmbeddedYoutubePane({
 
         <button
           onClick={() => setShowAddBar((v) => !v)}
-          className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+          className="atelier-btn atelier-btn-outline h-7 px-2.5 border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
           style={{
             borderColor: "var(--rule-strong)",
             color: "var(--ink-primary)",
@@ -273,7 +266,7 @@ export function EmbeddedYoutubePane({
           <button
             type="submit"
             disabled={!quickVid}
-            className="h-8 px-3.5 rounded-[2px] text-[11.5px] font-normal cursor-pointer disabled:opacity-35 disabled:cursor-default"
+            className="atelier-btn atelier-btn-primary h-8 px-3.5 text-[11.5px] font-normal cursor-pointer disabled:opacity-35 disabled:cursor-default"
             style={{
               backgroundColor: "var(--ink-primary)",
               color: "var(--bg-canvas)",
@@ -287,27 +280,12 @@ export function EmbeddedYoutubePane({
       {/* Body: Straight YouTube Embeds List */}
       {items.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center px-8 text-center">
-          <div
-            className="w-11 h-11 rounded-[2px] border flex items-center justify-center mb-4"
-            style={{
-              borderColor: "var(--rule-strong)",
-              color: "var(--ink-faint)",
-            }}
-          >
-            <Play className="w-4 h-4 stroke-[1.3]" />
-          </div>
-          <p
-            className="text-[13px] font-light mb-1.5"
-            style={{ color: "var(--ink-secondary)" }}
-          >
-            {t.youtubeEmpty}
-          </p>
-          <p
-            className="font-mono-tech text-[10.5px] tracking-[0.06em]"
-            style={{ color: "var(--ink-faint)" }}
-          >
-            {t.youtubePasteHint}
-          </p>
+          <ZineEmptyArt
+            variant="youtube"
+            title={t.youtubeEmpty}
+            hint={t.youtubePasteHint}
+            bilingual={bilingual}
+          />
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">

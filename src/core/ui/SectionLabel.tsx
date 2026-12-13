@@ -26,8 +26,9 @@ export function SectionLabel({
     <>
       {children}
       {bilingualSub && (
-        <span className="ml-1.5 text-ink-faint font-light normal-case tracking-normal">
-          // {bilingualSub}
+        <span className="font-jp-display ml-2 text-ink-faint font-light normal-case tracking-[0.14em]">
+          <span className="text-accent/65 mr-1">/</span>
+          {bilingualSub}
         </span>
       )}
     </>

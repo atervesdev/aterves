@@ -7,7 +7,6 @@ import {
   Pin,
   Plus,
   Search,
-  StickyNote,
   Trash2,
   X,
 } from "lucide-react";
@@ -32,6 +31,7 @@ import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import type { Dictionary, Locale } from "../../core/i18n";
 import { getSubLabel } from "../../core/i18n";
 import type { NoteItem } from "../../core/types";
+import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 import {
   createAtelierTheme,
   getLanguageExtension,
@@ -299,20 +299,19 @@ export function NotesPane({
         className="h-[46px] shrink-0 px-5 border-b grid grid-cols-[1fr_minmax(180px,360px)_1fr] items-center gap-3"
         style={{ borderColor: "var(--rule)" }}
       >
-        <div className="flex items-baseline gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span
-            className="text-[11px] tracking-[0.18em] font-normal uppercase shrink-0"
+            className="atelier-title text-[12px] shrink-0"
             style={{ color: "var(--ink-primary)" }}
           >
             {t.notesTitle}
           </span>
-          {subTitle && (
-            <span
-              className="text-[10.5px] font-extralight hidden md:inline"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              {subTitle}
-            </span>
+          {bilingual && (
+            <ZineKanjiStamp
+              kanji="記"
+              label={subTitle}
+              className="hidden md:inline-flex"
+            />
           )}
           <span
             className="font-mono-tech text-[10px] shrink-0"
@@ -358,7 +357,7 @@ export function NotesPane({
         <div className="flex items-center justify-end gap-2">
           <button
             onClick={() => void handleCreateBlank()}
-            className="h-7 px-3 rounded-[2px] flex items-center gap-1.5 text-[11px] font-normal transition-opacity hover:opacity-90 cursor-pointer"
+            className="atelier-btn atelier-btn-accent h-7 px-3 flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
             style={{
               backgroundColor: "var(--accent)",
               color: "var(--accent-ink)",
@@ -373,27 +372,12 @@ export function NotesPane({
       {/* Body */}
       {notes.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center px-8 text-center select-none">
-          <div
-            className="w-11 h-11 rounded-[2px] border flex items-center justify-center mb-4"
-            style={{
-              borderColor: "var(--rule-strong)",
-              color: "var(--ink-faint)",
-            }}
-          >
-            <StickyNote className="w-4 h-4 stroke-[1.3]" />
-          </div>
-          <p
-            className="text-[13px] font-light mb-1.5"
-            style={{ color: "var(--ink-secondary)" }}
-          >
-            {t.notesEmpty}
-          </p>
-          <p
-            className="font-mono-tech text-[10.5px] tracking-[0.06em] max-w-[440px]"
-            style={{ color: "var(--ink-faint)" }}
-          >
-            {t.notesPasteHint}
-          </p>
+          <ZineEmptyArt
+            variant="notes"
+            title={t.notesEmpty}
+            hint={t.notesPasteHint}
+            bilingual={bilingual}
+          />
         </div>
       ) : (
         <div className="flex-1 min-h-0 flex overflow-hidden">
