@@ -76,4 +76,18 @@ export const MOCK_ITEMS: WorkspaceItem[] = [
     tags: ["SCRIPT"],
     note: "Two-pass bitrate calculator.",
   },
+  {
+    id: "F-0004",
+    index: "04",
+    name: "issue_04_shotlist.csv",
+    ext: "CSV",
+    category: "text",
+    path: "D:\\Workspaces\\shibuya_zine_04\\issue_04_shotlist.csv",
+    relPath: "issue_04_shotlist.csv",
+    sizeBytes: 312,
+    sizeLabel: "312 B",
+    modified: "2026-12-13 18:20",
+    tags: ["INDEX"],
+    note: "Shot list and asset status ledger for Issue 04.",
+  },
 ];

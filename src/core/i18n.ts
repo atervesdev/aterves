@@ -104,6 +104,26 @@ export interface Dictionary {
   editorSave: string;
   editorSaved: string;
   editorUnsaved: string;
+  // CSV Editor
+  csvViewTable: string;
+  csvViewSource: string;
+  csvToggleView: string;
+  csvFilterPlaceholder: string;
+  csvHeaderRow: string;
+  csvDelimiter: string;
+  csvRow: string;
+  csvCol: string;
+  csvAddRow: string;
+  csvAddCol: string;
+  csvDeleteRow: string;
+  csvDeleteCol: string;
+  csvSortColumn: string;
+  csvEmpty: string;
+  csvInitTable: string;
+  csvNoMatches: string;
+  csvNoRows: string;
+  csvRowsLabel: string;
+  csvColsLabel: string;
   // New File Modal
   newFileTitle: string;
   newFileNamePlaceholder: string;
@@ -259,6 +279,25 @@ export const dictionaries: Record<Locale, Dictionary> = {
     editorSave: "Save",
     editorSaved: "Saved",
     editorUnsaved: "Unsaved changes",
+    csvViewTable: "Table",
+    csvViewSource: "Raw",
+    csvToggleView: "Switch between Table and Raw CSV",
+    csvFilterPlaceholder: "Filter rows...",
+    csvHeaderRow: "Use first row as column headers",
+    csvDelimiter: "Field delimiter",
+    csvRow: "Row",
+    csvCol: "Col",
+    csvAddRow: "Insert row",
+    csvAddCol: "Insert column",
+    csvDeleteRow: "Delete row",
+    csvDeleteCol: "Delete column",
+    csvSortColumn: "Sort column",
+    csvEmpty: "This CSV file is empty.",
+    csvInitTable: "Initialize 3 × 3 Table",
+    csvNoMatches: "No rows match your filter.",
+    csvNoRows: "No data rows.",
+    csvRowsLabel: "rows",
+    csvColsLabel: "cols",
     newFileTitle: "NEW FILE",
     newFileNamePlaceholder: "name or name.ext",
     newFileFormat: "FORMAT",
@@ -407,6 +446,25 @@ export const dictionaries: Record<Locale, Dictionary> = {
     editorSave: "保存",
     editorSaved: "保存済",
     editorUnsaved: "未保存の変更",
+    csvViewTable: "テーブル",
+    csvViewSource: "Raw",
+    csvToggleView: "テーブル表示 / Raw CSV 切替",
+    csvFilterPlaceholder: "行を絞り込み...",
+    csvHeaderRow: "先頭行をヘッダーとして扱う",
+    csvDelimiter: "区切り文字",
+    csvRow: "行",
+    csvCol: "列",
+    csvAddRow: "行を挿入",
+    csvAddCol: "列を挿入",
+    csvDeleteRow: "行を削除",
+    csvDeleteCol: "列を削除",
+    csvSortColumn: "列で並び替え",
+    csvEmpty: "このCSVファイルは空です。",
+    csvInitTable: "3 × 3 テーブルを作成",
+    csvNoMatches: "一致する行がありません。",
+    csvNoRows: "データ行がありません。",
+    csvRowsLabel: "行",
+    csvColsLabel: "列",
     newFileTitle: "新規ファイル",
     newFileNamePlaceholder: "ファイル名 または name.ext",
     newFileFormat: "形式",

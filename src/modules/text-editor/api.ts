@@ -21,6 +21,12 @@ def calc_video_bitrate(target_mb: float, duration_sec: float) -> int:
 if __name__ == "__main__":
     print(calc_video_bitrate(8.0, 42.8))
 `,
+  csv: `ID,Title,Format,Duration,Status,Notes
+01,Rain Alley Reel,MP4,00:42.8,RAW,"Handheld 24fps, outside quiet bar"
+02,Shibuya Spread 04,PNG,—,FINAL,Print-ready 300dpi master
+03,Midnight Matchstick,WAV,03:18.4,MIXED,Stem bounce at 48kHz / 24-bit
+04,Cover Typography,SVG,—,DRAFT,"Monospace craft, ember accent"
+`,
 };
 
 export async function readTextFile(path: string, fallbackName = "untitled.txt"): Promise<TextFilePayload> {

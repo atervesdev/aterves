@@ -1,5 +1,6 @@
 import { registerModules } from "../core/registry";
 import { ashtrayModule } from "./ashtray";
+import { csvEditorModule } from "./csv-editor";
 import { explorerModule } from "./explorer";
 import { imageEditorModule } from "./image-editor";
 import { mediaModule } from "./media";
@@ -22,6 +23,7 @@ export function registerBuiltinModules(): void {
   initialized = true;
 
   registerModules([
+    csvEditorModule,
     textEditorModule,
     imageEditorModule,
     explorerModule,

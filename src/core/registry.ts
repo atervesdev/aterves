@@ -52,6 +52,9 @@ function filterTree(
     if (node.extensions && (!extLower || !node.extensions.includes(extLower))) {
       continue;
     }
+    if (node.excludeExtensions && extLower && node.excludeExtensions.includes(extLower)) {
+      continue;
+    }
     if (node.children) {
       const filteredChildren = filterTree(node.children, target, category, extLower);
       if (filteredChildren.length === 0) continue;

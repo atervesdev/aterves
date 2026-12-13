@@ -12,6 +12,7 @@ const USUAL_FORMATS = [
   { ext: ".ts", label: "TypeScript" },
   { ext: ".js", label: "JavaScript" },
   { ext: ".json", label: "JSON" },
+  { ext: ".csv", label: "CSV Table" },
   { ext: ".yaml", label: "YAML" },
   { ext: ".sh", label: "Shell" },
 ] as const;

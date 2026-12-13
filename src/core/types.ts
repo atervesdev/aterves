@@ -97,6 +97,8 @@ export interface ContextAction {
   categories?: FileCategory[];
   /** Optional file extensions (lowercase without dot, e.g. ["html", "htm"]) */
   extensions?: string[];
+  /** Optional file extensions to exclude (lowercase without dot, e.g. ["csv", "tsv"]) */
+  excludeExtensions?: string[];
   group: "core" | "create" | "media" | "metadata" | "danger";
   children?: ContextAction[];
 }
