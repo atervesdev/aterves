@@ -345,12 +345,7 @@ export function Sidebar({
           <span className="flex items-center gap-2 min-w-0">
             <StickyNote
               className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
-              style={{
-                color:
-                  notesOpen || notesCount > 0
-                    ? "var(--accent)"
-                    : "var(--ink-faint)",
-              }}
+              style={{ color: "var(--accent)" }}
             />
             <span
               className="text-[12px] truncate"
@@ -381,12 +376,7 @@ export function Sidebar({
           <span className="flex items-center gap-2 min-w-0">
             <LayoutDashboard
               className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
-              style={{
-                color:
-                  moodboardOpen || moodboardCount > 0
-                    ? "var(--accent)"
-                    : "var(--ink-faint)",
-              }}
+              style={{ color: "var(--accent)" }}
             />
             <span
               className="text-[12px] truncate"
@@ -417,12 +407,7 @@ export function Sidebar({
           <span className="flex items-center gap-2 min-w-0">
             <PlaySquare
               className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
-              style={{
-                color:
-                  youtubeOpen || youtubeCount > 0
-                    ? "var(--accent)"
-                    : "var(--ink-faint)",
-              }}
+              style={{ color: "var(--accent)" }}
             />
             <span
               className="text-[12px] truncate"
@@ -463,12 +448,7 @@ export function Sidebar({
           <span className="flex items-center gap-2 min-w-0">
             <Flame
               className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
-              style={{
-                color:
-                  isAshtrayDrop || ashtrayOpen || ashtrayCount > 0
-                    ? "var(--accent)"
-                    : "var(--ink-faint)",
-              }}
+              style={{ color: "var(--accent)" }}
             />
             <span
               className="text-[12px] truncate"
