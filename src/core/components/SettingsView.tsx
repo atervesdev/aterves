@@ -1,10 +1,23 @@
-import { useEffect, useState } from "react";
-import { ArrowLeft, FolderOpen } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowLeft,
+  Blocks,
+  FolderOpen,
+  Keyboard,
+  Palette,
+  Wrench,
+} from "lucide-react";
 import type { AccentMode, ThemeMode } from "../theme";
 import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
-import { checkMediaTools, type MediaToolsStatus } from "../../modules/media/api";
-import { savePreference } from "../../modules/preferences/api";
+import type { WorkspaceEntry } from "../types";
+import { AppearancePage } from "./settings/AppearancePage";
+import { WorkspacesPage } from "./settings/WorkspacesPage";
+import { ToolsPage } from "./settings/ToolsPage";
+import { ModulesPage } from "./settings/ModulesPage";
+import { ShortcutsPage } from "./settings/ShortcutsPage";
+
+type SettingsPageId = "appearance" | "workspaces" | "tools" | "modules" | "shortcuts";
 
 interface SettingsViewProps {
   t: Dictionary;
@@ -20,15 +33,59 @@ interface SettingsViewProps {
   onFfmpegPathChange: (val: string) => void;
   ffprobePath: string;
   onFfprobePathChange: (val: string) => void;
+  ytDlpPath: string;
+  onYtDlpPathChange: (val: string) => void;
+  workspaces: WorkspaceEntry[];
+  activeWorkspaceId: string;
+  onSelectWorkspace: (id: string) => void;
+  onRemoveWorkspace: (id: string) => void;
   onBack: () => void;
   onOpenOnboarding: () => void;
 }
 
-const ACCENT_SWATCHES: Record<AccentMode, string> = {
-  ember: "#d93829",
-  brass: "#9c7844",
-  mono: "#525256",
-};
+const PAGES: {
+  id: SettingsPageId;
+  index: string;
+  labelEn: string;
+  labelJa: string;
+  icon: typeof Palette;
+}[] = [
+  {
+    id: "appearance",
+    index: "01",
+    labelEn: "Appearance",
+    labelJa: "外観・言語",
+    icon: Palette,
+  },
+  {
+    id: "workspaces",
+    index: "02",
+    labelEn: "Workspaces",
+    labelJa: "ワークスペース",
+    icon: FolderOpen,
+  },
+  {
+    id: "tools",
+    index: "03",
+    labelEn: "Tools & Binaries",
+    labelJa: "外部ツール",
+    icon: Wrench,
+  },
+  {
+    id: "modules",
+    index: "04",
+    labelEn: "Modules",
+    labelJa: "モジュール",
+    icon: Blocks,
+  },
+  {
+    id: "shortcuts",
+    index: "05",
+    labelEn: "Shortcuts & About",
+    labelJa: "操作・情報",
+    icon: Keyboard,
+  },
+];
 
 export function SettingsView({
   t,
@@ -44,57 +101,40 @@ export function SettingsView({
   onFfmpegPathChange,
   ffprobePath,
   onFfprobePathChange,
+  ytDlpPath,
+  onYtDlpPathChange,
+  workspaces,
+  activeWorkspaceId,
+  onSelectWorkspace,
+  onRemoveWorkspace,
   onBack,
   onOpenOnboarding,
 }: SettingsViewProps) {
-  const [toolsStatus, setToolsStatus] = useState<MediaToolsStatus | null>(null);
-
-  useEffect(() => {
-    void checkMediaTools().then(setToolsStatus).catch(console.error);
-  }, [ffmpegPath, ffprobePath]);
-
+  const [activePage, setActivePage] = useState<SettingsPageId>("appearance");
+  const currentMeta = PAGES.find((p) => p.id === activePage) ?? PAGES[0];
   const titleSub = getSubLabel("settingsTitle", locale, bilingual);
 
-  const themes: { id: ThemeMode; label: string }[] = [
-    { id: "light", label: t.themeLight },
-    { id: "dark", label: t.themeDark },
-    { id: "system", label: t.themeSystem },
-  ];
-
-  const accents: { id: AccentMode; label: string }[] = [
-    { id: "ember", label: t.accentEmber },
-    { id: "brass", label: t.accentBrass },
-    { id: "mono", label: t.accentMono },
-  ];
-
   return (
-    <main
-      className="flex-1 overflow-y-auto flex justify-center px-8 py-10"
+    <div
+      className="flex-1 flex min-h-0 overflow-hidden"
       style={{ backgroundColor: "var(--bg-canvas)" }}
     >
-      <div className="w-full max-w-[560px]">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-6 mb-8 border-b" style={{ borderColor: "var(--rule)" }}>
-          <div className="flex items-baseline gap-3">
-            <h1
-              className="text-[18px] font-light tracking-[0.14em]"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              {t.settingsTitle}
-            </h1>
-            {titleSub && (
-              <span
-                className="text-[11px] font-extralight"
-                style={{ color: "var(--ink-faint)" }}
-              >
-                {titleSub}
-              </span>
-            )}
-          </div>
-
+      {/* Left Settings Navigation Rail */}
+      <aside
+        className="w-[216px] shrink-0 border-r flex flex-col overflow-hidden select-none"
+        style={{
+          backgroundColor: "var(--bg-surface)",
+          borderColor: "var(--rule)",
+        }}
+      >
+        {/* 46px Top Back Header matching app rhythm */}
+        <div
+          className="h-[46px] shrink-0 px-3 border-b flex items-center"
+          style={{ borderColor: "var(--rule)" }}
+        >
           <button
             onClick={onBack}
-            className="h-7 px-2.5 flex items-center gap-1.5 text-[12px] font-light rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            className="w-full h-8 px-2 flex items-center gap-2 text-[12px] font-light rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
             style={{ color: "var(--ink-secondary)" }}
           >
             <ArrowLeft className="w-3.5 h-3.5 stroke-[1.3]" />
@@ -102,236 +142,177 @@ export function SettingsView({
           </button>
         </div>
 
-        {/* Appearance */}
-        <section className="mb-10 space-y-5">
-          <div
-            className="text-[10px] tracking-[0.18em]"
+        {/* Section Title */}
+        <div className="px-4 pt-4 pb-2 flex items-baseline gap-2">
+          <span
+            className="text-[10px] tracking-[0.2em] uppercase"
             style={{ color: "var(--ink-muted)" }}
           >
-            {t.settingsAppearance}
-          </div>
-
-          {/* Theme Mode */}
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[13px] font-light" style={{ color: "var(--ink-primary)" }}>
-              {t.settingsTheme}
-            </span>
-            <div className="flex items-center gap-1">
-              {themes.map((opt) => {
-                const active = theme === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    onClick={() => onThemeChange(opt.id)}
-                    className="h-7 px-3 rounded-[2px] text-[11px] tracking-[0.08em] transition-colors cursor-pointer"
-                    style={{
-                      backgroundColor: active ? "var(--ink-primary)" : "var(--bg-surface)",
-                      color: active ? "var(--bg-canvas)" : "var(--ink-secondary)",
-                      fontWeight: active ? 400 : 300,
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Accent */}
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[13px] font-light" style={{ color: "var(--ink-primary)" }}>
-              {t.settingsAccent}
-            </span>
-            <div className="flex items-center gap-1">
-              {accents.map((opt) => {
-                const active = accent === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    onClick={() => onAccentChange(opt.id)}
-                    className="h-7 px-3 rounded-[2px] text-[11px] tracking-[0.08em] flex items-center gap-2 transition-colors cursor-pointer"
-                    style={{
-                      backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
-                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                      fontWeight: active ? 400 : 300,
-                    }}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: ACCENT_SWATCHES[opt.id] }}
-                    />
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* Language */}
-        <section
-          className="pt-8 mb-10 border-t space-y-5"
-          style={{ borderColor: "var(--rule)" }}
-        >
-          <div
-            className="text-[10px] tracking-[0.18em]"
-            style={{ color: "var(--ink-muted)" }}
-          >
-            {t.settingsLanguage}
-          </div>
-
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[13px] font-light" style={{ color: "var(--ink-primary)" }}>
-              EN / 日本語
-            </span>
-            <div className="flex items-center gap-1">
-              {(
-                [
-                  { id: "en", label: "English" },
-                  { id: "ja", label: "日本語" },
-                ] as const
-              ).map((opt) => {
-                const active = locale === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    onClick={() => onLocaleChange(opt.id)}
-                    className="h-7 px-3 rounded-[2px] text-[11.5px] transition-colors cursor-pointer"
-                    style={{
-                      backgroundColor: active ? "var(--ink-primary)" : "var(--bg-surface)",
-                      color: active ? "var(--bg-canvas)" : "var(--ink-secondary)",
-                      fontWeight: active ? 400 : 300,
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="text-[13px] font-light" style={{ color: "var(--ink-primary)" }}>
-                {t.settingsBilingual}
-              </div>
-              <div className="text-[11px] font-light" style={{ color: "var(--ink-muted)" }}>
-                {t.settingsBilingualDesc}
-              </div>
-            </div>
-            <button
-              onClick={() => onBilingualChange(!bilingual)}
-              className="h-7 px-3 rounded-[2px] text-[11px] tracking-[0.08em] transition-colors cursor-pointer"
-              style={{
-                backgroundColor: bilingual ? "var(--accent-soft)" : "var(--bg-surface)",
-                color: bilingual ? "var(--accent)" : "var(--ink-muted)",
-              }}
-            >
-              {bilingual ? "ON" : "OFF"}
-            </button>
-          </div>
-        </section>
-
-        {/* Media Tools (FFmpeg / FFprobe) */}
-        <section
-          className="pt-8 mb-10 border-t space-y-4"
-          style={{ borderColor: "var(--rule)" }}
-        >
-          <div className="flex items-center justify-between">
+            {t.settingsTitle}
+          </span>
+          {titleSub && (
             <span
-              className="text-[10px] tracking-[0.18em]"
-              style={{ color: "var(--ink-muted)" }}
+              className="text-[10px] font-extralight"
+              style={{ color: "var(--ink-faint)" }}
             >
-              {t.settingsMediaTools}
+              {titleSub}
             </span>
-            {toolsStatus && (
-              <span
-                className="font-mono-tech text-[10px]"
+          )}
+        </div>
+
+        {/* Page Links */}
+        <nav className="flex-1 overflow-y-auto px-2.5 py-1 space-y-0.5">
+          {PAGES.map((page) => {
+            const active = page.id === activePage;
+            const Icon = page.icon;
+            const primary = locale === "ja" ? page.labelJa : page.labelEn;
+            const secondary = bilingual
+              ? locale === "ja"
+                ? page.labelEn
+                : page.labelJa
+              : null;
+
+            return (
+              <button
+                key={page.id}
+                onClick={() => setActivePage(page.id)}
+                className="w-full px-2.5 py-2 rounded-[2px] flex items-center gap-2.5 text-left hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                 style={{
-                  color: toolsStatus.ffmpegFound
-                    ? "var(--ink-secondary)"
-                    : "var(--accent)",
+                  backgroundColor: active ? "var(--bg-active)" : "transparent",
+                  color: active ? "var(--ink-primary)" : "var(--ink-muted)",
                 }}
               >
-                {toolsStatus.ffmpegFound ? "ffmpeg ready" : "ffmpeg not found"}
+                <span
+                  className="font-mono-tech text-[9.5px] shrink-0"
+                  style={{
+                    color: active ? "var(--accent)" : "var(--ink-faint)",
+                  }}
+                >
+                  {page.index}
+                </span>
+                <Icon
+                  className="w-3.5 h-3.5 stroke-[1.3] shrink-0"
+                  style={{
+                    color: active ? "var(--ink-primary)" : "var(--ink-faint)",
+                  }}
+                />
+                <div className="min-w-0">
+                  <div
+                    className="text-[12px] truncate"
+                    style={{ fontWeight: active ? 400 : 300 }}
+                  >
+                    {primary}
+                  </div>
+                  {secondary && (
+                    <div
+                      className="text-[9.5px] font-extralight truncate"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {secondary}
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Colophon Footnote */}
+        <div
+          className="px-4 py-3 border-t font-mono-tech text-[9.5px] flex items-center justify-between"
+          style={{ borderColor: "var(--rule)", color: "var(--ink-faint)" }}
+        >
+          <span>ATELIER</span>
+          <span>v0.1.0</span>
+        </div>
+      </aside>
+
+      {/* Right Content Pane */}
+      <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        {/* 46px Page Header Bar */}
+        <div
+          className="h-[46px] shrink-0 px-8 border-b flex items-center justify-between"
+          style={{ borderColor: "var(--rule)" }}
+        >
+          <div className="flex items-baseline gap-2.5">
+            <span
+              className="font-mono-tech text-[10.5px]"
+              style={{ color: "var(--accent)" }}
+            >
+              {currentMeta.index} //
+            </span>
+            <h1
+              className="text-[12px] tracking-[0.16em] uppercase font-normal"
+              style={{ color: "var(--ink-primary)" }}
+            >
+              {locale === "ja" ? currentMeta.labelJa : currentMeta.labelEn}
+            </h1>
+            {bilingual && (
+              <span
+                className="text-[10.5px] font-extralight"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                {locale === "ja" ? currentMeta.labelEn : currentMeta.labelJa}
               </span>
             )}
           </div>
 
-          <div className="space-y-3">
-            <div>
-              <label
-                className="block font-mono-tech text-[10px] mb-1"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                FFMPEG PATH (blank = system PATH)
-              </label>
-              <input
-                type="text"
-                value={ffmpegPath}
-                onChange={(e) => {
-                  onFfmpegPathChange(e.target.value);
-                  void savePreference("ffmpegPath", e.target.value);
-                }}
-                placeholder="ffmpeg"
-                className="w-full h-8 px-2.5 rounded-[2px] border bg-transparent font-mono-tech text-[11.5px] font-light outline-none placeholder:text-[var(--ink-faint)]"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              />
-            </div>
-
-            <div>
-              <label
-                className="block font-mono-tech text-[10px] mb-1"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                FFPROBE PATH (blank = system PATH)
-              </label>
-              <input
-                type="text"
-                value={ffprobePath}
-                onChange={(e) => {
-                  onFfprobePathChange(e.target.value);
-                  void savePreference("ffprobePath", e.target.value);
-                }}
-                placeholder="ffprobe"
-                className="w-full h-8 px-2.5 rounded-[2px] border bg-transparent font-mono-tech text-[11.5px] font-light outline-none placeholder:text-[var(--ink-faint)]"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* Workspace */}
-        <section
-          className="pt-8 border-t space-y-4"
-          style={{ borderColor: "var(--rule)" }}
-        >
-          <div
-            className="text-[10px] tracking-[0.18em]"
-            style={{ color: "var(--ink-muted)" }}
+          <span
+            className="font-mono-tech text-[10px]"
+            style={{ color: "var(--ink-faint)" }}
           >
-            {t.settingsWorkspace}
-          </div>
+            ESC TO RETURN
+          </span>
+        </div>
 
-          <button
-            onClick={onOpenOnboarding}
-            className="h-9 px-4 rounded-[2px] border flex items-center gap-2 text-[12px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-            style={{
-              borderColor: "var(--rule-strong)",
-              color: "var(--ink-primary)",
-            }}
-          >
-            <FolderOpen className="w-3.5 h-3.5 stroke-[1.3]" />
-            <span>{t.settingsChangeFolder}</span>
-          </button>
-        </section>
-      </div>
-    </main>
+        {/* Scrollable Page Body */}
+        <div className="flex-1 overflow-y-auto px-8 py-8">
+          <div className="max-w-[640px]">
+            {activePage === "appearance" && (
+              <AppearancePage
+                t={t}
+                locale={locale}
+                onLocaleChange={onLocaleChange}
+                bilingual={bilingual}
+                onBilingualChange={onBilingualChange}
+                theme={theme}
+                onThemeChange={onThemeChange}
+                accent={accent}
+                onAccentChange={onAccentChange}
+              />
+            )}
+
+            {activePage === "workspaces" && (
+              <WorkspacesPage
+                t={t}
+                workspaces={workspaces}
+                activeWorkspaceId={activeWorkspaceId}
+                onSelectWorkspace={(id) => {
+                  onSelectWorkspace(id);
+                  onBack();
+                }}
+                onAddWorkspace={onOpenOnboarding}
+                onRemoveWorkspace={onRemoveWorkspace}
+              />
+            )}
+
+            {activePage === "tools" && (
+              <ToolsPage
+                ffmpegPath={ffmpegPath}
+                onFfmpegPathChange={onFfmpegPathChange}
+                ffprobePath={ffprobePath}
+                onFfprobePathChange={onFfprobePathChange}
+                ytDlpPath={ytDlpPath}
+                onYtDlpPathChange={onYtDlpPathChange}
+              />
+            )}
+
+            {activePage === "modules" && <ModulesPage bilingual={bilingual} />}
+
+            {activePage === "shortcuts" && <ShortcutsPage />}
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }

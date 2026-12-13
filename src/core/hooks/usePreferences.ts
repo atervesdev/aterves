@@ -11,6 +11,7 @@ export function usePreferences() {
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
   const [ffmpegPath, setFfmpegPath] = useState<string>("");
   const [ffprobePath, setFfprobePath] = useState<string>("");
+  const [ytDlpPath, setYtDlpPath] = useState<string>("");
 
   const applyLoadedPreferences = useCallback((prefs: Record<string, string>) => {
     if (prefs.theme === "light" || prefs.theme === "dark" || prefs.theme === "system") {
@@ -30,6 +31,7 @@ export function usePreferences() {
     }
     if (prefs.ffmpegPath) setFfmpegPath(prefs.ffmpegPath);
     if (prefs.ffprobePath) setFfprobePath(prefs.ffprobePath);
+    if (prefs.ytDlpPath) setYtDlpPath(prefs.ytDlpPath);
   }, []);
 
   // Apply theme & accent attributes to <html>
@@ -83,8 +85,10 @@ export function usePreferences() {
     inspectorOpen,
     ffmpegPath,
     ffprobePath,
+    ytDlpPath,
     setFfmpegPath,
     setFfprobePath,
+    setYtDlpPath,
     applyLoadedPreferences,
     setThemePersisted,
     setAccentPersisted,

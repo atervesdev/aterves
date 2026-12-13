@@ -5,5 +5,7 @@ pub mod media;
 pub mod metadata;
 pub mod preferences;
 pub mod quick_create;
+pub mod smart_clipboard;
 pub mod text_editor;
 pub mod workspaces;
+pub mod youtube;

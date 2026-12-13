@@ -4,6 +4,7 @@ import { isTauriRuntime } from "../ipc";
 import { MOCK_FOLDERS, MOCK_ITEMS, MOCK_WORKSPACES } from "../mockData";
 import type {
   AshtrayItem,
+  EmbeddedYoutubeItem,
   FolderNode,
   MediaSpecs,
   WorkspaceEntry,
@@ -14,6 +15,7 @@ import {
   addWorkspace,
   listWorkspaces,
   pickFolderDialog,
+  removeWorkspace,
   updateWorkspaceMemo,
   watchWorkspace,
 } from "../../modules/workspaces/api";
@@ -32,6 +34,12 @@ import {
 } from "../../modules/ashtray/api";
 import { saveFileMetadata } from "../../modules/metadata/api";
 import { probeMedia } from "../../modules/media/api";
+import {
+  addEmbeddedYoutube,
+  listEmbeddedYoutube,
+  removeEmbeddedYoutube,
+  updateEmbeddedYoutube,
+} from "../../modules/youtube/api";
 
 interface UseWorkspaceOptions {
   applyLoadedPreferences: (prefs: Record<string, string>) => void;
@@ -50,6 +58,8 @@ export function useWorkspace({
   const [items, setItems] = useState<WorkspaceItem[]>([]);
   const [ashtrayItems, setAshtrayItems] = useState<AshtrayItem[]>([]);
   const [ashtrayOpen, setAshtrayOpen] = useState<boolean>(false);
+  const [youtubeItems, setYoutubeItems] = useState<EmbeddedYoutubeItem[]>([]);
+  const [youtubeOpen, setYoutubeOpen] = useState<boolean>(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
 
@@ -60,14 +70,16 @@ export function useWorkspace({
   const refreshWorkspaceFiles = useCallback(async (wsId: string, relDir: string) => {
     if (!isTauriRuntime() || !wsId) return;
     try {
-      const [dirItems, tree, ash] = await Promise.all([
+      const [dirItems, tree, ash, yt] = await Promise.all([
         listDirectory(wsId, relDir),
         listFolderTree(wsId),
         listAshtray(wsId),
+        listEmbeddedYoutube(wsId),
       ]);
       setItems(dirItems);
       setFolderTree(tree);
       setAshtrayItems(ash);
+      setYoutubeItems(yt);
     } catch (err) {
       console.error("Failed to refresh workspace files:", err);
     }
@@ -189,11 +201,13 @@ export function useWorkspace({
     setSelectedId(null);
     setEditingItemId(null);
     setAshtrayOpen(false);
+    setYoutubeOpen(false);
     void savePreference("activeWorkspaceId", wsId);
   }, []);
 
   const navigateToDir = useCallback((rel: string) => {
     setAshtrayOpen(false);
+    setYoutubeOpen(false);
     setActiveRelDir(rel);
     setSelectedId(null);
     setEditingItemId(null);
@@ -434,6 +448,78 @@ export function useWorkspace({
     setAshtrayItems([]);
   }, [activeWorkspace, activeRelDir, refreshWorkspaceFiles]);
 
+  const addYoutubeItem = useCallback(
+    async (videoId: string, url: string, title: string) => {
+      if (!activeWorkspaceId) return;
+      if (isTauriRuntime()) {
+        const added = await addEmbeddedYoutube(
+          activeWorkspaceId,
+          videoId,
+          url,
+          title
+        );
+        setYoutubeItems((prev) => [added, ...prev]);
+        return;
+      }
+      setYoutubeItems((prev) => [
+        {
+          id: `YT-${Date.now()}`,
+          workspaceId: activeWorkspaceId,
+          videoId,
+          url,
+          title: title || `YouTube (${videoId})`,
+          note: "",
+          createdAt: Math.floor(Date.now() / 1000),
+        },
+        ...prev,
+      ]);
+    },
+    [activeWorkspaceId]
+  );
+
+  const updateYoutubeItem = useCallback(
+    async (id: string, title: string, note: string) => {
+      setYoutubeItems((prev) =>
+        prev.map((it) => (it.id === id ? { ...it, title, note } : it))
+      );
+      if (isTauriRuntime()) {
+        await updateEmbeddedYoutube(id, title, note).catch(console.error);
+      }
+    },
+    []
+  );
+
+  const removeYoutubeItem = useCallback(async (id: string) => {
+    setYoutubeItems((prev) => prev.filter((it) => it.id !== id));
+    if (isTauriRuntime()) {
+      await removeEmbeddedYoutube(id).catch(console.error);
+    }
+  }, []);
+
+  const deleteWorkspace = useCallback(
+    async (wsId: string) => {
+      if (isTauriRuntime()) {
+        await removeWorkspace(wsId);
+      }
+      setWorkspaces((prev) => {
+        const next = prev.filter((w) => w.id !== wsId);
+        if (activeWorkspaceId === wsId) {
+          const fallback = next[0]?.id ?? "";
+          setActiveWorkspaceId(fallback);
+          setActiveRelDir("");
+          setSelectedId(null);
+          setEditingItemId(null);
+          void savePreference("activeWorkspaceId", fallback);
+          if (!fallback) {
+            setScreen("onboarding");
+          }
+        }
+        return next;
+      });
+    },
+    [activeWorkspaceId, setScreen]
+  );
+
   return {
     hydrated,
     workspaces,
@@ -447,6 +533,9 @@ export function useWorkspace({
     ashtrayItems,
     ashtrayOpen,
     setAshtrayOpen,
+    youtubeItems,
+    youtubeOpen,
+    setYoutubeOpen,
     selectedId,
     setSelectedId,
     selectedItem,
@@ -468,5 +557,9 @@ export function useWorkspace({
     retrieveAshtray,
     burnAshtray,
     emptyAshtray,
+    addYoutubeItem,
+    updateYoutubeItem,
+    removeYoutubeItem,
+    deleteWorkspace,
   };
 }

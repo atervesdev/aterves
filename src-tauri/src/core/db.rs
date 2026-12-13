@@ -78,6 +78,19 @@ impl AppState {
                 name TEXT PRIMARY KEY,
                 value INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS embedded_youtube (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                video_id TEXT NOT NULL,
+                url TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                note TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_youtube_workspace ON embedded_youtube(workspace_id);
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;

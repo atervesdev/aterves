@@ -18,6 +18,9 @@ pub struct MediaToolsStatusDto {
     pub ffmpeg_version: String,
     pub ffprobe_found: bool,
     pub ffprobe_path: String,
+    pub yt_dlp_found: bool,
+    pub yt_dlp_path: String,
+    pub yt_dlp_version: String,
 }
 
 fn get_pref(conn: &Connection, key: &str) -> Option<String> {
@@ -42,9 +45,9 @@ pub fn resolve_binary(conn: &Connection, pref_key: &str, default_bin: &str) -> S
     default_bin.to_string()
 }
 
-fn probe_version(bin: &str) -> (bool, String) {
+fn probe_version_flag(bin: &str, flag: &str) -> (bool, String) {
     let mut cmd = Command::new(bin);
-    cmd.arg("-version");
+    cmd.arg(flag);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
@@ -61,8 +64,10 @@ fn probe_version(bin: &str) -> (bool, String) {
 pub fn check_tools(conn: &Connection) -> MediaToolsStatusDto {
     let ffmpeg_bin = resolve_binary(conn, "ffmpegPath", "ffmpeg");
     let ffprobe_bin = resolve_binary(conn, "ffprobePath", "ffprobe");
-    let (ffmpeg_found, ffmpeg_version) = probe_version(&ffmpeg_bin);
-    let (ffprobe_found, _) = probe_version(&ffprobe_bin);
+    let yt_dlp_bin = resolve_binary(conn, "ytDlpPath", "yt-dlp");
+    let (ffmpeg_found, ffmpeg_version) = probe_version_flag(&ffmpeg_bin, "-version");
+    let (ffprobe_found, _) = probe_version_flag(&ffprobe_bin, "-version");
+    let (yt_dlp_found, yt_dlp_version) = probe_version_flag(&yt_dlp_bin, "--version");
 
     MediaToolsStatusDto {
         ffmpeg_found,
@@ -70,5 +75,8 @@ pub fn check_tools(conn: &Connection) -> MediaToolsStatusDto {
         ffmpeg_version,
         ffprobe_found,
         ffprobe_path: ffprobe_bin,
+        yt_dlp_found,
+        yt_dlp_path: yt_dlp_bin,
+        yt_dlp_version,
     }
 }

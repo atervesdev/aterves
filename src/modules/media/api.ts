@@ -7,6 +7,9 @@ export interface MediaToolsStatus {
   ffmpegVersion: string;
   ffprobeFound: boolean;
   ffprobePath: string;
+  ytDlpFound: boolean;
+  ytDlpPath: string;
+  ytDlpVersion: string;
 }
 
 export interface ProbeResult {
@@ -59,6 +62,9 @@ export async function checkMediaTools(): Promise<MediaToolsStatus> {
       ffmpegVersion: "",
       ffprobeFound: false,
       ffprobePath: "ffprobe",
+      ytDlpFound: false,
+      ytDlpPath: "yt-dlp",
+      ytDlpVersion: "",
     };
   }
   return tauriInvoke<MediaToolsStatus>("check_media_tools");

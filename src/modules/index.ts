@@ -5,7 +5,9 @@ import { imageEditorModule } from "./image-editor";
 import { mediaModule } from "./media";
 import { metadataModule } from "./metadata";
 import { quickCreateModule } from "./quick-create";
+import { smartClipboardModule } from "./smart-clipboard";
 import { textEditorModule } from "./text-editor";
+import { youtubeModule } from "./youtube";
 
 let initialized = false;
 
@@ -27,5 +29,7 @@ export function registerBuiltinModules(): void {
     mediaModule,
     metadataModule,
     ashtrayModule,
+    smartClipboardModule,
+    youtubeModule,
   ]);
 }

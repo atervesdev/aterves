@@ -60,6 +60,16 @@ pub fn run() {
             modules::image_editor::inspect_image_exif,
             modules::image_editor::run_image_edit,
             modules::image_editor::split_image,
+            // Smart Clipboard module
+            modules::smart_clipboard::create_file_with_content,
+            modules::smart_clipboard::save_clipboard_image,
+            modules::smart_clipboard::download_url_to_file,
+            // Embedded YouTube module
+            modules::youtube::list_embedded_youtube,
+            modules::youtube::add_embedded_youtube,
+            modules::youtube::update_embedded_youtube,
+            modules::youtube::remove_embedded_youtube,
+            modules::youtube::download_youtube_video,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

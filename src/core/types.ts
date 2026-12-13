@@ -59,6 +59,16 @@ export interface AshtrayItem {
   deletedAt: string;
 }
 
+export interface EmbeddedYoutubeItem {
+  id: string;
+  workspaceId: string;
+  videoId: string;
+  url: string;
+  title: string;
+  note: string;
+  createdAt: number;
+}
+
 export interface DragState {
   item: WorkspaceItem;
   x: number;
@@ -108,6 +118,7 @@ export interface ModuleRuntimeContext {
   selectedId: string | null;
   editingItemId: string | null;
   ashtrayOpen: boolean;
+  youtubeOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
   locale: Locale;
@@ -121,6 +132,8 @@ export interface ModuleRuntimeContext {
   closeEditor: () => void;
   openItem: (item: WorkspaceItem) => void;
   navigateToDir: (relDir: string) => void;
+  openYoutube: () => void;
+  addEmbeddedYoutubeItem: (videoId: string, url: string, title: string) => Promise<void>;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;
   closeModal: () => void;

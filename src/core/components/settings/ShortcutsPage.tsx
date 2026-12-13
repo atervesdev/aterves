@@ -1,0 +1,75 @@
+const SHORTCUTS = [
+  { keys: "Ctrl + V", action: "Smart Clipboard (paste text, image, URL, or YouTube)" },
+  { keys: "Ctrl + N", action: "Create new file in current folder" },
+  { keys: "Enter", action: "Open selected folder or inline editor" },
+  { keys: "F2", action: "Rename selected file or folder" },
+  { keys: "Delete", action: "Flick selected item to Ashtray (soft delete)" },
+  { keys: "Ctrl + Drag", action: "Copy item into target folder instead of moving" },
+  { keys: "Esc", action: "Close modal, exit editor, or return to workspace" },
+];
+
+export function ShortcutsPage() {
+  return (
+    <div className="space-y-8">
+      <section className="space-y-3">
+        <div
+          className="text-[10px] tracking-[0.18em] uppercase"
+          style={{ color: "var(--ink-muted)" }}
+        >
+          KEYBOARD & GESTURES
+        </div>
+
+        <div
+          className="border rounded-[2px] divide-y"
+          style={{
+            borderColor: "var(--rule)",
+            backgroundColor: "var(--bg-surface)",
+          }}
+        >
+          {SHORTCUTS.map((row) => (
+            <div
+              key={row.keys}
+              className="px-4 py-2.5 flex items-center justify-between gap-4"
+              style={{ borderColor: "var(--rule)" }}
+            >
+              <span
+                className="text-[12.5px] font-light"
+                style={{ color: "var(--ink-primary)" }}
+              >
+                {row.action}
+              </span>
+              <kbd
+                className="font-mono-tech text-[10.5px] px-2 py-0.5 rounded-[2px] border shrink-0"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  backgroundColor: "var(--bg-elevated)",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                {row.keys}
+              </kbd>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section
+        className="pt-6 border-t space-y-2"
+        style={{ borderColor: "var(--rule)" }}
+      >
+        <div
+          className="text-[10px] tracking-[0.18em] uppercase"
+          style={{ color: "var(--ink-muted)" }}
+        >
+          COLOPHON
+        </div>
+        <div className="text-[13px] font-light" style={{ color: "var(--ink-primary)" }}>
+          Atelier <span className="font-mono-tech text-[11px]" style={{ color: "var(--ink-muted)" }}>v0.1.0</span>
+        </div>
+        <p className="text-[11.5px] font-light leading-relaxed" style={{ color: "var(--ink-muted)" }}>
+          Small Core, Tiny Modules — Tauri v2 + React + local SQLite ledger. Zero hidden files written into your watched directories.
+        </p>
+      </section>
+    </div>
+  );
+}

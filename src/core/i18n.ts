@@ -128,6 +128,27 @@ export interface Dictionary {
   onboardingStep1: string;
   onboardingStep2: string;
   onboardingStep3: string;
+  // Embedded YouTube
+  youtubeTitle: string;
+  youtubeEmpty: string;
+  youtubePasteHint: string;
+  youtubeAddUrl: string;
+  youtubeTitlePlaceholder: string;
+  youtubeEmbedAction: string;
+  youtubeRemove: string;
+  // Smart Clipboard
+  clipTextTitle: string;
+  clipImageTitle: string;
+  clipUrlTitle: string;
+  clipYoutubeTitle: string;
+  clipYoutubeFormat: string;
+  clipDownloadYtdlp: string;
+  clipImageFromUrl: string;
+  clipImageFromClipboard: string;
+  clipDownloadImage: string;
+  clipAddImage: string;
+  clipUrlFetchRaw: string;
+  clipUrlSaveText: string;
 }
 
 export const dictionaries: Record<Locale, Dictionary> = {
@@ -248,6 +269,25 @@ export const dictionaries: Record<Locale, Dictionary> = {
     onboardingStep1: "01 // WATCHED DIRECTORY",
     onboardingStep2: "02 // SQLITE METADATA",
     onboardingStep3: "03 // TINY MODULES",
+    youtubeTitle: "Embedded YouTube",
+    youtubeEmpty: "No embedded YouTube videos yet.",
+    youtubePasteHint: "PRESS CTRL+V WITH A YOUTUBE URL ANYWHERE TO EMBED OR DOWNLOAD",
+    youtubeAddUrl: "Add URL",
+    youtubeTitlePlaceholder: "Optional title...",
+    youtubeEmbedAction: "Embed",
+    youtubeRemove: "Remove",
+    clipTextTitle: "PASTE AS NEW FILE",
+    clipImageTitle: "PASTE IMAGE",
+    clipUrlTitle: "PASTE URL",
+    clipYoutubeTitle: "YOUTUBE LINK DETECTED",
+    clipYoutubeFormat: "yt-dlp format",
+    clipDownloadYtdlp: "Download (yt-dlp)",
+    clipImageFromUrl: "Download image from URL",
+    clipImageFromClipboard: "Save image from clipboard",
+    clipDownloadImage: "Download Image",
+    clipAddImage: "Add Image",
+    clipUrlFetchRaw: "Download Raw Content",
+    clipUrlSaveText: "Save Link as File",
   },
   ja: {
     appName: "ATELIER",
@@ -366,6 +406,25 @@ export const dictionaries: Record<Locale, Dictionary> = {
     onboardingStep1: "01 // フォルダ監視",
     onboardingStep2: "02 // SQLITE 台帳",
     onboardingStep3: "03 // 小規模モジュール",
+    youtubeTitle: "埋め込みYouTube",
+    youtubeEmpty: "埋め込み動画はまだありません。",
+    youtubePasteHint: "YouTube URLをコピーして Ctrl+V で埋め込みまたはダウンロード",
+    youtubeAddUrl: "URLを追加",
+    youtubeTitlePlaceholder: "タイトル（任意）...",
+    youtubeEmbedAction: "埋め込む",
+    youtubeRemove: "削除",
+    clipTextTitle: "新規ファイルとして貼付",
+    clipImageTitle: "画像を貼付",
+    clipUrlTitle: "URLを貼付",
+    clipYoutubeTitle: "YouTubeリンクを検出",
+    clipYoutubeFormat: "yt-dlp 形式",
+    clipDownloadYtdlp: "ダウンロード (yt-dlp)",
+    clipImageFromUrl: "URLから画像をダウンロード",
+    clipImageFromClipboard: "クリップボードから画像を保存",
+    clipDownloadImage: "画像をダウンロード",
+    clipAddImage: "画像を追加",
+    clipUrlFetchRaw: "リンク先を取得保存",
+    clipUrlSaveText: "URLをファイルに保存",
   },
 };
 

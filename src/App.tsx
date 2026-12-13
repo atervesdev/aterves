@@ -32,6 +32,9 @@ import { StatusBar } from "./core/components/StatusBar";
 import { ExplorerPane } from "./modules/explorer/ExplorerPane";
 import { openInBrowser, openWithDefault } from "./modules/explorer/api";
 import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
+import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
+import { downloadYoutubeVideo } from "./modules/youtube/api";
+import { handleSmartPasteEvent } from "./modules/smart-clipboard";
 import {
   IMAGE_STUDIO_MODAL_ID,
   MEDIA_STUDIO_MODAL_ID,
@@ -97,6 +100,13 @@ export function App() {
     setActiveModal(null);
   }, []);
 
+  const openYoutube = useCallback(() => {
+    ws.setYoutubeOpen(true);
+    ws.setAshtrayOpen(false);
+    ws.setEditingItemId(null);
+    ws.setSelectedId(null);
+  }, [ws.setYoutubeOpen, ws.setAshtrayOpen, ws.setEditingItemId, ws.setSelectedId]);
+
   const moduleCtx: ModuleRuntimeContext = {
     screen,
     activeWorkspace: ws.activeWorkspace,
@@ -107,6 +117,7 @@ export function App() {
     selectedId: ws.selectedId,
     editingItemId: ws.editingItemId,
     ashtrayOpen: ws.ashtrayOpen,
+    youtubeOpen: ws.youtubeOpen,
     activeModal,
     t,
     locale: prefs.locale,
@@ -118,6 +129,8 @@ export function App() {
     closeEditor: () => ws.setEditingItemId(null),
     openItem,
     navigateToDir: ws.navigateToDir,
+    openYoutube,
+    addEmbeddedYoutubeItem: ws.addYoutubeItem,
     openInspector: prefs.openInspector,
     openModal,
     closeModal,
@@ -125,6 +138,15 @@ export function App() {
     addTag: ws.addTag,
     flickToAsh: ws.flickToAsh,
   };
+
+  // Global Smart Clipboard paste listener (Ctrl+V)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      void handleSmartPasteEvent(e, moduleCtx);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  });
 
   // Global keyboard shortcuts: delegate to registered modules first, then shell Escape
   useEffect(() => {
@@ -159,6 +181,7 @@ export function App() {
   const showInspector =
     prefs.inspectorOpen &&
     !ws.ashtrayOpen &&
+    !ws.youtubeOpen &&
     !activeEditorModule?.hideInspectorWhenEditing;
 
   const dragBadgeLabel = dragState
@@ -229,6 +252,12 @@ export function App() {
           onFfmpegPathChange={prefs.setFfmpegPath}
           ffprobePath={prefs.ffprobePath}
           onFfprobePathChange={prefs.setFfprobePath}
+          ytDlpPath={prefs.ytDlpPath}
+          onYtDlpPathChange={prefs.setYtDlpPath}
+          workspaces={ws.workspaces}
+          activeWorkspaceId={ws.activeWorkspaceId}
+          onSelectWorkspace={ws.selectWorkspace}
+          onRemoveWorkspace={(id) => void ws.deleteWorkspace(id)}
           onBack={() => setScreen("workspace")}
           onOpenOnboarding={() => void ws.pickWatchedFolder()}
         />
@@ -244,17 +273,51 @@ export function App() {
             folderTree={ws.folderTree}
             activeRelDir={ws.activeRelDir}
             onNavigateDir={ws.navigateToDir}
+            youtubeOpen={ws.youtubeOpen}
+            youtubeCount={ws.youtubeItems.length}
+            onOpenYoutube={openYoutube}
             ashtrayOpen={ws.ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={() => {
               ws.setAshtrayOpen(true);
+              ws.setYoutubeOpen(false);
               ws.setEditingItemId(null);
               ws.setSelectedId(null);
             }}
             dragState={dragState}
           />
 
-          {ws.ashtrayOpen ? (
+          {ws.youtubeOpen ? (
+            <EmbeddedYoutubePane
+              t={t}
+              locale={prefs.locale}
+              bilingual={prefs.bilingual}
+              items={ws.youtubeItems}
+              onAdd={(vid, url, title) => void ws.addYoutubeItem(vid, url, title)}
+              onUpdate={(id, title, note) => void ws.updateYoutubeItem(id, title, note)}
+              onRemove={(id) => void ws.removeYoutubeItem(id)}
+              onDownload={(url, format) => {
+                if (!ws.activeWorkspace) return;
+                void downloadYoutubeVideo(
+                  ws.activeWorkspace.id,
+                  ws.activeRelDir,
+                  url,
+                  format
+                ).catch((err) => {
+                  reportJob({
+                    id: `yt-err-${Date.now()}`,
+                    moduleId: "youtube",
+                    label: "error",
+                    targetFile: `yt-dlp (${format})`,
+                    progress: 0,
+                    status: "error",
+                    detail: typeof err === "string" ? err : String(err),
+                  });
+                });
+              }}
+              onOpenExternal={(url) => void openInBrowser(url).catch(console.error)}
+            />
+          ) : ws.ashtrayOpen ? (
             <AshtrayPane
               t={t}
               locale={prefs.locale}
