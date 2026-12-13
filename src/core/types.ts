@@ -203,6 +203,7 @@ export interface ModuleRuntimeContext {
   youtubeOpen: boolean;
   moodboardOpen: boolean;
   notesOpen: boolean;
+  aiOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
   locale: Locale;
@@ -222,6 +223,7 @@ export interface ModuleRuntimeContext {
   addEmbeddedYoutubeItem: (videoId: string, url: string, title: string) => Promise<void>;
   openNotes: (noteId?: string | null) => void;
   addQuickNote: (title: string, content: string) => Promise<NoteItem | null>;
+  openAi: (chatId?: string | null) => void;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;
   closeModal: () => void;

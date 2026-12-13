@@ -34,6 +34,7 @@ import type {
 import { ZineKanjiStamp } from "./ZineArt";
 
 interface InspectorPaneProps {
+  open?: boolean;
   t: Dictionary;
   locale: Locale;
   bilingual: boolean;
@@ -85,9 +86,11 @@ const QUICK_ACTION_JP: Record<string, string> = {
   paste: "貼付",
   youtube: "映像",
   moodboard: "画廊",
+  sparkles: "対話",
 };
 
 export function InspectorPane({
+  open = true,
   t,
   locale,
   bilingual,
@@ -137,12 +140,24 @@ export function InspectorPane({
 
   return (
     <aside
-      className="w-[296px] shrink-0 border-l flex flex-col overflow-y-auto"
+      aria-hidden={!open}
+      inert={!open || undefined}
+      className="atelier-sidebar-shell shrink-0 overflow-hidden"
       style={{
-        backgroundColor: "var(--bg-surface)",
-        borderColor: "var(--rule)",
+        width: open ? 296 : 0,
       }}
     >
+      <div
+        className={`w-[296px] h-full border-l flex flex-col overflow-y-auto ${
+          open
+            ? "atelier-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
+            : "atelier-sidebar-layer opacity-0 translate-x-4 pointer-events-none"
+        }`}
+        style={{
+          backgroundColor: "var(--bg-surface)",
+          borderColor: "var(--rule)",
+        }}
+      >
       {/* Header with Edit Metadata + Collapse Button */}
       <div
         className="h-[46px] shrink-0 px-5 border-b flex items-center justify-between"
@@ -965,6 +980,7 @@ export function InspectorPane({
           </div>
         </div>
       )}
+      </div>
     </aside>
   );
 }

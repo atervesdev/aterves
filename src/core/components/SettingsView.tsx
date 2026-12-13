@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Keyboard,
   Palette,
+  Sparkles,
   Wrench,
 } from "lucide-react";
 import type { AccentMode, FontSizeMode, JpStyleMode, ThemeMode } from "../theme";
@@ -17,8 +18,10 @@ import { WorkspacesPage } from "./settings/WorkspacesPage";
 import { ToolsPage } from "./settings/ToolsPage";
 import { ModulesPage } from "./settings/ModulesPage";
 import { ShortcutsPage } from "./settings/ShortcutsPage";
+import { AiPage } from "./settings/AiPage";
+import type { AiSettingsConfig } from "../../modules/ai/types";
 
-export type SettingsPageId = "appearance" | "workspaces" | "tools" | "modules" | "shortcuts";
+export type SettingsPageId = "appearance" | "workspaces" | "tools" | "ai" | "modules" | "shortcuts";
 
 interface SettingsViewProps {
   t: Dictionary;
@@ -41,6 +44,8 @@ interface SettingsViewProps {
   onFfprobePathChange: (val: string) => void;
   ytDlpPath: string;
   onYtDlpPathChange: (val: string) => void;
+  aiSettings: AiSettingsConfig;
+  onUpdateAiSettings: (patch: Partial<AiSettingsConfig>) => void;
   workspaces: WorkspaceEntry[];
   activeWorkspaceId: string;
   onSelectWorkspace: (id: string) => void;
@@ -78,15 +83,22 @@ const PAGES: {
     icon: Wrench,
   },
   {
-    id: "modules",
+    id: "ai",
     index: "04",
+    labelEn: "AI & Models",
+    labelJa: "AI・モデル",
+    icon: Sparkles,
+  },
+  {
+    id: "modules",
+    index: "05",
     labelEn: "Modules",
     labelJa: "モジュール",
     icon: Blocks,
   },
   {
     id: "shortcuts",
-    index: "05",
+    index: "06",
     labelEn: "Shortcuts & About",
     labelJa: "操作・情報",
     icon: Keyboard,
@@ -114,6 +126,8 @@ export function SettingsView({
   onFfprobePathChange,
   ytDlpPath,
   onYtDlpPathChange,
+  aiSettings,
+  onUpdateAiSettings,
   workspaces,
   activeWorkspaceId,
   onSelectWorkspace,
@@ -238,43 +252,45 @@ export function SettingsView({
       <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
         {/* 46px Page Header Bar */}
         <div
-          className="h-[46px] shrink-0 px-8 border-b flex items-center justify-between"
+          className="h-[46px] shrink-0 px-6 sm:px-10 border-b flex items-center"
           style={{ borderColor: "var(--rule)" }}
         >
-          <div className="flex items-baseline gap-2.5">
-            <span
-              className="font-mono-tech text-[10.5px]"
-              style={{ color: "var(--accent)" }}
-            >
-              {currentMeta.index} //
-            </span>
-            <h1
-              className="atelier-title text-[13px]"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              {locale === "ja" ? currentMeta.labelJa : currentMeta.labelEn}
-            </h1>
-            {bilingual && (
+          <div className="max-w-[740px] mx-auto w-full flex items-center justify-between gap-4">
+            <div className="flex items-baseline gap-2.5 min-w-0">
               <span
-                className="font-jp-display text-[10.5px] tracking-[0.14em] font-extralight"
-                style={{ color: "var(--ink-faint)" }}
+                className="font-mono-tech text-[10.5px] shrink-0"
+                style={{ color: "var(--accent)" }}
               >
-                {locale === "ja" ? currentMeta.labelEn : currentMeta.labelJa}
+                {currentMeta.index} //
               </span>
-            )}
-          </div>
+              <h1
+                className="atelier-title text-[13px] truncate"
+                style={{ color: "var(--ink-primary)" }}
+              >
+                {locale === "ja" ? currentMeta.labelJa : currentMeta.labelEn}
+              </h1>
+              {bilingual && (
+                <span
+                  className="font-jp-display text-[10.5px] tracking-[0.14em] font-extralight truncate"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  {locale === "ja" ? currentMeta.labelEn : currentMeta.labelJa}
+                </span>
+              )}
+            </div>
 
-          <span
-            className="font-mono-tech text-[10px]"
-            style={{ color: "var(--ink-faint)" }}
-          >
-            ESC TO RETURN
-          </span>
+            <span
+              className="font-mono-tech text-[10px] shrink-0"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              ESC TO RETURN
+            </span>
+          </div>
         </div>
 
         {/* Scrollable Page Body */}
-        <div className="flex-1 overflow-y-auto px-8 py-8">
-          <div className="max-w-[640px]">
+        <div className="flex-1 overflow-y-auto px-6 sm:px-10 py-8 pb-14">
+          <div className="max-w-[740px] mx-auto w-full">
             {activePage === "appearance" && (
               <AppearancePage
                 t={t}
@@ -315,6 +331,13 @@ export function SettingsView({
                 onFfprobePathChange={onFfprobePathChange}
                 ytDlpPath={ytDlpPath}
                 onYtDlpPathChange={onYtDlpPathChange}
+              />
+            )}
+
+            {activePage === "ai" && (
+              <AiPage
+                aiSettings={aiSettings}
+                onUpdateAiSettings={onUpdateAiSettings}
               />
             )}
 

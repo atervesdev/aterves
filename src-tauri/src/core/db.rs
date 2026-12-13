@@ -1,8 +1,10 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use rusqlite::{params, Connection};
+use tokio::sync::Notify;
 
 use super::watcher::WatcherHandle;
 
@@ -10,6 +12,7 @@ pub struct AppState {
     pub db: Mutex<Connection>,
     pub watcher: Mutex<Option<WatcherHandle>>,
     pub app_data_dir: PathBuf,
+    pub ai_cancellations: Mutex<HashMap<String, Arc<Notify>>>,
 }
 
 impl AppState {
@@ -143,6 +146,36 @@ impl AppState {
             );
 
             CREATE INDEX IF NOT EXISTS idx_notes_workspace ON notes(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS ai_chats (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT 'New Chat',
+                model TEXT NOT NULL DEFAULT '',
+                system_prompt TEXT NOT NULL DEFAULT '',
+                params_json TEXT NOT NULL DEFAULT '{}',
+                pinned INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_ai_chats_workspace ON ai_chats(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS ai_messages (
+                id TEXT PRIMARY KEY,
+                chat_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL DEFAULT '',
+                reasoning TEXT NOT NULL DEFAULT '',
+                attachments_json TEXT NOT NULL DEFAULT '[]',
+                model TEXT NOT NULL DEFAULT '',
+                usage_json TEXT NOT NULL DEFAULT '{}',
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY(chat_id) REFERENCES ai_chats(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_ai_messages_chat ON ai_messages(chat_id, created_at);
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;
@@ -171,6 +204,7 @@ impl AppState {
             db: Mutex::new(conn),
             watcher: Mutex::new(None),
             app_data_dir,
+            ai_cancellations: Mutex::new(HashMap::new()),
         })
     }
 }

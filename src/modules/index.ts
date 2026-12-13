@@ -1,4 +1,5 @@
 import { registerModules } from "../core/registry";
+import { aiModule } from "./ai";
 import { ashtrayModule } from "./ashtray";
 import { csvEditorModule } from "./csv-editor";
 import { explorerModule } from "./explorer";
@@ -35,5 +36,6 @@ export function registerBuiltinModules(): void {
     smartClipboardModule,
     youtubeModule,
     notesModule,
+    aiModule,
   ]);
 }

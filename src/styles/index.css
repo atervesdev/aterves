@@ -599,3 +599,153 @@ body,
 .text-\[15px\] { font-size: calc(15px * var(--font-scale)); }
 .text-\[16px\] { font-size: calc(16px * var(--font-scale)); }
 .text-\[36px\] { font-size: calc(36px * var(--font-scale)); }
+
+/* ============================================================================
+   Atelier AI Chat Markdown & Editorial Syntax Highlighting
+   ============================================================================ */
+
+.atelier-markdown {
+  color: var(--ink-primary);
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.68;
+  font-weight: 300;
+}
+.atelier-markdown > *:first-child {
+  margin-top: 0;
+}
+.atelier-markdown > *:last-child {
+  margin-bottom: 0;
+}
+.atelier-markdown p {
+  margin: 0.6em 0;
+}
+.atelier-markdown h1,
+.atelier-markdown h2,
+.atelier-markdown h3,
+.atelier-markdown h4 {
+  color: var(--ink-primary);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  margin-top: 1.15em;
+  margin-bottom: 0.45em;
+}
+.atelier-markdown h1 { font-size: 1.45em; font-weight: 300; border-bottom: 1px solid var(--rule); padding-bottom: 0.25em; }
+.atelier-markdown h2 { font-size: 1.25em; }
+.atelier-markdown h3 { font-size: 1.08em; font-weight: 500; }
+.atelier-markdown h4 { font-size: 1em; font-weight: 500; color: var(--ink-secondary); }
+.atelier-markdown strong {
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+.atelier-markdown em {
+  font-style: italic;
+}
+.atelier-markdown ul,
+.atelier-markdown ol {
+  margin: 0.55em 0;
+  padding-left: 1.45em;
+}
+.atelier-markdown ul {
+  list-style-type: disc;
+}
+.atelier-markdown ol {
+  list-style-type: decimal;
+}
+.atelier-markdown li {
+  margin: 0.25em 0;
+}
+.atelier-markdown li::marker {
+  color: var(--accent);
+}
+.atelier-markdown input[type="checkbox"] {
+  accent-color: var(--accent);
+  margin-right: 0.45em;
+}
+
+/* Highlight.js mapped directly to Atelier editorial syntax tokens */
+.atelier-markdown .hljs {
+  color: var(--ink-primary);
+  background: transparent;
+}
+.atelier-markdown .hljs-keyword,
+.atelier-markdown .hljs-selector-tag,
+.atelier-markdown .hljs-literal,
+.atelier-markdown .hljs-section,
+.atelier-markdown .hljs-link,
+.atelier-markdown .hljs-meta .hljs-keyword {
+  color: var(--syn-keyword);
+}
+.atelier-markdown .hljs-string,
+.atelier-markdown .hljs-regexp,
+.atelier-markdown .hljs-addition,
+.atelier-markdown .hljs-attribute,
+.atelier-markdown .hljs-meta .hljs-string {
+  color: var(--syn-string);
+}
+.atelier-markdown .hljs-title,
+.atelier-markdown .hljs-title\.function_,
+.atelier-markdown .hljs-function,
+.atelier-markdown .hljs-built_in,
+.atelier-markdown .hljs-name {
+  color: var(--syn-func);
+}
+.atelier-markdown .hljs-number,
+.atelier-markdown .hljs-symbol,
+.atelier-markdown .hljs-bullet,
+.atelier-markdown .hljs-variable,
+.atelier-markdown .hljs-template-variable {
+  color: var(--syn-number);
+}
+.atelier-markdown .hljs-type,
+.atelier-markdown .hljs-title\.class_,
+.atelier-markdown .hljs-class,
+.atelier-markdown .hljs-attr,
+.atelier-markdown .hljs-selector-class,
+.atelier-markdown .hljs-selector-id {
+  color: var(--syn-type);
+}
+.atelier-markdown .hljs-comment,
+.atelier-markdown .hljs-quote,
+.atelier-markdown .hljs-deletion,
+.atelier-markdown .hljs-meta {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+
+/* ============================================================================
+   Smooth Collapsible Sidebar Transitions (Left Rail & Right Inspector/Drawers)
+   ============================================================================ */
+
+:root {
+  --sidebar-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sidebar-duration: 260ms;
+}
+
+.atelier-sidebar-shell {
+  transition: width var(--sidebar-duration) var(--sidebar-ease);
+  will-change: width;
+}
+
+.atelier-sidebar-layer {
+  transition:
+    opacity 180ms ease,
+    transform var(--sidebar-duration) var(--sidebar-ease);
+  will-change: opacity, transform;
+}
+
+.atelier-sidebar-layer-enter {
+  transition:
+    opacity 220ms ease 50ms,
+    transform var(--sidebar-duration) var(--sidebar-ease);
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atelier-sidebar-shell,
+  .atelier-sidebar-layer,
+  .atelier-sidebar-layer-enter {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+}

@@ -9,6 +9,11 @@ import {
 } from "../theme";
 import type { Locale } from "../i18n";
 import { savePreference } from "../../modules/preferences/api";
+import {
+  DEFAULT_AI_SETTINGS,
+  parseAiSettingsFromPrefs,
+  type AiSettingsConfig,
+} from "../../modules/ai/types";
 
 export function usePreferences() {
   const [theme, setTheme] = useState<ThemeMode>("light");
@@ -21,6 +26,7 @@ export function usePreferences() {
   const [ffmpegPath, setFfmpegPath] = useState<string>("");
   const [ffprobePath, setFfprobePath] = useState<string>("");
   const [ytDlpPath, setYtDlpPath] = useState<string>("");
+  const [aiSettings, setAiSettings] = useState<AiSettingsConfig>(DEFAULT_AI_SETTINGS);
 
   const applyLoadedPreferences = useCallback((prefs: Record<string, string>) => {
     if (prefs.theme === "light" || prefs.theme === "dark" || prefs.theme === "system") {
@@ -52,6 +58,7 @@ export function usePreferences() {
     if (prefs.ffmpegPath) setFfmpegPath(prefs.ffmpegPath);
     if (prefs.ffprobePath) setFfprobePath(prefs.ffprobePath);
     if (prefs.ytDlpPath) setYtDlpPath(prefs.ytDlpPath);
+    setAiSettings(parseAiSettingsFromPrefs(prefs));
   }, []);
 
   // Apply theme, accent, font-size & Japanese style attributes to <html>
@@ -116,6 +123,49 @@ export function usePreferences() {
     });
   }, []);
 
+  const updateAiSettingsPersisted = useCallback((patch: Partial<AiSettingsConfig>) => {
+    setAiSettings((prev) => {
+      const next: AiSettingsConfig = {
+        ...prev,
+        ...patch,
+        defaultParams: patch.defaultParams
+          ? { ...prev.defaultParams, ...patch.defaultParams }
+          : prev.defaultParams,
+      };
+      if (patch.providerMode !== undefined) {
+        void savePreference("aiProviderMode", next.providerMode);
+      }
+      if (patch.baseUrl !== undefined) {
+        void savePreference("aiBaseUrl", next.baseUrl);
+      }
+      if (patch.apiKey !== undefined) {
+        void savePreference("aiApiKey", next.apiKey);
+      }
+      if (patch.defaultModel !== undefined) {
+        void savePreference("aiDefaultModel", next.defaultModel);
+      }
+      if (patch.defaultSystemPrompt !== undefined) {
+        void savePreference("aiSystemPrompt", next.defaultSystemPrompt);
+      }
+      if (patch.customInstruction !== undefined) {
+        void savePreference("aiCustomInstruction", next.customInstruction);
+      }
+      if (patch.userNickname !== undefined) {
+        void savePreference("aiUserNickname", next.userNickname);
+      }
+      if (patch.userOccupation !== undefined) {
+        void savePreference("aiUserOccupation", next.userOccupation);
+      }
+      if (patch.userAbout !== undefined) {
+        void savePreference("aiUserAbout", next.userAbout);
+      }
+      if (patch.defaultParams !== undefined) {
+        void savePreference("aiDefaultParams", JSON.stringify(next.defaultParams));
+      }
+      return next;
+    });
+  }, []);
+
   return {
     theme,
     accent,
@@ -127,9 +177,11 @@ export function usePreferences() {
     ffmpegPath,
     ffprobePath,
     ytDlpPath,
+    aiSettings,
     setFfmpegPath,
     setFfprobePath,
     setYtDlpPath,
+    updateAiSettingsPersisted,
     applyLoadedPreferences,
     setThemePersisted,
     setAccentPersisted,

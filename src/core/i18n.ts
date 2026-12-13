@@ -239,6 +239,16 @@ export interface Dictionary {
   clipSaveQuickNote: string;
   quickActionNewFileDesc: string;
   quickActionNewFolderDesc: string;
+  // AI Chat
+  aiTitle: string;
+  aiNewChat: string;
+  aiSearchPlaceholder: string;
+  aiEmptyThreads: string;
+  aiWelcomeTitle: string;
+  aiWelcomeHint: string;
+  aiInputPlaceholder: string;
+  aiQuickActionLabel: string;
+  aiQuickActionDesc: string;
 }
 
 export const dictionaries: Record<Locale, Dictionary> = {
@@ -463,6 +473,16 @@ export const dictionaries: Record<Locale, Dictionary> = {
     clipSaveQuickNote: "Quick Note",
     quickActionNewFileDesc: "Create a text or code file",
     quickActionNewFolderDesc: "Create a folder here",
+    aiTitle: "AI Chat",
+    aiNewChat: "New Chat",
+    aiSearchPlaceholder: "Search chats...",
+    aiEmptyThreads: "No chats yet. Start a conversation below.",
+    aiWelcomeTitle: "Quiet Studio Assistant",
+    aiWelcomeHint:
+      "Chat with local Ollama or any OpenAI-compatible API. Attach workspace files or images, tune top-k / context / temperature, and save replies to Notes.",
+    aiInputPlaceholder: "Ask anything… (Enter to send, Shift+Enter for newline)",
+    aiQuickActionLabel: "AI Chat",
+    aiQuickActionDesc: "Chat with Ollama or OpenAI-compatible models",
   },
   ja: {
     appName: "ATELIER",
@@ -685,6 +705,16 @@ export const dictionaries: Record<Locale, Dictionary> = {
     clipSaveQuickNote: "クイックノート",
     quickActionNewFileDesc: "新規ファイルを作成",
     quickActionNewFolderDesc: "新規フォルダを作成",
+    aiTitle: "AIチャット",
+    aiNewChat: "新規チャット",
+    aiSearchPlaceholder: "チャットを検索...",
+    aiEmptyThreads: "チャットはまだありません。",
+    aiWelcomeTitle: "スタジオAIアシスタント",
+    aiWelcomeHint:
+      "ローカルのOllamaやOpenAI互換APIと対話できます。ファイルや画像の添付、Top-K・コンテキスト長・温度の調整、ノート保存に対応しています。",
+    aiInputPlaceholder: "メッセージを入力… (Enter で送信、Shift+Enter で改行)",
+    aiQuickActionLabel: "AIチャット",
+    aiQuickActionDesc: "OllamaやOpenAI互換モデルと対話",
   },
 };
 

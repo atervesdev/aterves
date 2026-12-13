@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
   Flame,
+  Folder,
   LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
   PlaySquare,
   Plus,
+  Sparkles,
   StickyNote,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
@@ -28,12 +32,18 @@ interface SidebarProps {
   notesOpen: boolean;
   notesCount: number;
   onOpenNotes: () => void;
+  aiOpen: boolean;
+  aiCount: number;
+  onOpenAi: () => void;
   youtubeOpen: boolean;
   youtubeCount: number;
   onOpenYoutube: () => void;
   ashtrayOpen: boolean;
   ashtrayCount: number;
   onOpenAshtray: () => void;
+  onOpenExplorer: () => void;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
   dragState: DragState | null;
 }
 
@@ -43,6 +53,7 @@ function FolderTreeItem({
   ashtrayOpen,
   onNavigateDir,
   dragState,
+  dropEnabled,
   depth,
 }: {
   node: FolderNode;
@@ -50,6 +61,7 @@ function FolderTreeItem({
   ashtrayOpen: boolean;
   onNavigateDir: (relDir: string) => void;
   dragState: DragState | null;
+  dropEnabled: boolean;
   depth: number;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -83,8 +95,8 @@ function FolderTreeItem({
         )}
 
         <button
-          data-drop-kind="folder"
-          data-drop-rel={node.relPath}
+          data-drop-kind={dropEnabled ? "folder" : undefined}
+          data-drop-rel={dropEnabled ? node.relPath : undefined}
           onClick={() => onNavigateDir(node.relPath)}
           className="flex-1 min-w-0 px-1.5 h-7 flex items-center gap-2 text-left rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
@@ -128,6 +140,7 @@ function FolderTreeItem({
             ashtrayOpen={ashtrayOpen}
             onNavigateDir={onNavigateDir}
             dragState={dragState}
+            dropEnabled={dropEnabled}
             depth={depth + 1}
           />
         ))}
@@ -151,17 +164,30 @@ export function Sidebar({
   notesOpen,
   notesCount,
   onOpenNotes,
+  aiOpen,
+  aiCount,
+  onOpenAi,
   youtubeOpen,
   youtubeCount,
   onOpenYoutube,
   ashtrayOpen,
   ashtrayCount,
   onOpenAshtray,
+  onOpenExplorer,
+  collapsed,
+  onToggleCollapse,
   dragState,
 }: SidebarProps) {
   const [wsOpen, setWsOpen] = useState(false);
   const [treeExpanded, setTreeExpanded] = useState(true);
-  const explorerActive = !ashtrayOpen && !youtubeOpen && !moodboardOpen && !notesOpen;
+  const explorerActive =
+    !ashtrayOpen && !youtubeOpen && !moodboardOpen && !notesOpen && !aiOpen;
+
+  useEffect(() => {
+    if (collapsed) {
+      setWsOpen(false);
+    }
+  }, [collapsed]);
 
   const activeWorkspace =
     workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
@@ -170,19 +196,195 @@ export function Sidebar({
     dragState?.dropKind === "folder" && dragState.dropRelDir === "";
   const isAshtrayDrop = dragState?.dropKind === "ashtray";
 
+  const railItems = [
+    {
+      key: "ai",
+      active: aiOpen,
+      count: aiCount,
+      label: t.aiTitle,
+      onClick: onOpenAi,
+      icon: Sparkles,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "notes",
+      active: notesOpen,
+      count: notesCount,
+      label: t.notesTitle,
+      onClick: onOpenNotes,
+      icon: StickyNote,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "moodboard",
+      active: moodboardOpen,
+      count: moodboardCount,
+      label: t.moodboardTitle,
+      onClick: onOpenMoodboard,
+      icon: LayoutDashboard,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "youtube",
+      active: youtubeOpen,
+      count: youtubeCount,
+      label: t.youtubeTitle,
+      onClick: onOpenYoutube,
+      icon: PlaySquare,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "ashtray",
+      active: ashtrayOpen,
+      count: ashtrayCount,
+      label: t.ashtrayTitle,
+      onClick: onOpenAshtray,
+      icon: Flame,
+      isDrop: isAshtrayDrop,
+      dropKind: "ashtray",
+    },
+  ];
+
   return (
     <aside
-      className="w-[196px] shrink-0 border-r flex flex-col overflow-hidden px-2.5 py-3 select-none"
+      className="atelier-sidebar-shell relative shrink-0 border-r overflow-hidden select-none"
       style={{
+        width: collapsed ? 46 : 196,
         backgroundColor: "var(--bg-surface)",
         borderColor: "var(--rule)",
       }}
     >
-      {/* Compact Workspace Switcher */}
-      <div className="relative mb-4">
+      {/* Collapsed Icon Rail Layer */}
+      <div
+        aria-hidden={!collapsed}
+        inert={!collapsed || undefined}
+        className={`w-[46px] h-full absolute inset-y-0 left-0 flex flex-col items-center py-2.5 px-1.5 ${
+          collapsed
+            ? "atelier-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
+            : "atelier-sidebar-layer opacity-0 -translate-x-2 pointer-events-none"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          className="w-8 h-8 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer mb-2"
+          style={{ color: "var(--ink-muted)" }}
+          title="Expand sidebar"
+          aria-label="Expand sidebar"
+        >
+          <PanelLeftOpen className="w-3.5 h-3.5 stroke-[1.3]" />
+        </button>
+
+        <button
+          type="button"
+          data-drop-kind={collapsed ? "folder" : undefined}
+          data-drop-rel={collapsed ? "" : undefined}
+          onClick={onOpenExplorer}
+          className="relative w-8 h-8 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            backgroundColor: isRootDrop
+              ? "var(--accent-soft)"
+              : explorerActive
+              ? "var(--bg-active)"
+              : "transparent",
+            color:
+              isRootDrop || explorerActive
+                ? "var(--accent)"
+                : "var(--ink-muted)",
+            outline: isRootDrop ? "1px solid var(--accent)" : "none",
+          }}
+          title={
+            activeWorkspace ? `${activeWorkspace.name.toLowerCase()} (/)` : "/"
+          }
+          aria-label={activeWorkspace ? activeWorkspace.name : "Explorer"}
+        >
+          {explorerActive && (
+            <span
+              className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r-[1px]"
+              style={{ backgroundColor: "var(--accent)" }}
+            />
+          )}
+          <Folder className="w-3.5 h-3.5 stroke-[1.3]" />
+        </button>
+
+        <div
+          className="w-5 border-t my-2"
+          style={{ borderColor: "var(--rule)" }}
+        />
+
+        <div className="flex flex-col items-center gap-1">
+          {railItems.map((item) => {
+            const Icon = item.icon;
+            const titleText =
+              item.count > 0 ? `${item.label} (${item.count})` : item.label;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                data-drop-kind={collapsed ? item.dropKind : undefined}
+                onClick={item.onClick}
+                className="relative w-8 h-8 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                style={{
+                  backgroundColor: item.isDrop
+                    ? "var(--accent-soft)"
+                    : item.active
+                    ? "var(--bg-active)"
+                    : "transparent",
+                  color:
+                    item.isDrop || item.active
+                      ? "var(--accent)"
+                      : "var(--ink-muted)",
+                  outline: item.isDrop ? "1px solid var(--accent)" : "none",
+                }}
+                title={titleText}
+                aria-label={item.label}
+              >
+                {item.active && (
+                  <span
+                    className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r-[1px]"
+                    style={{ backgroundColor: "var(--accent)" }}
+                  />
+                )}
+                <Icon className="w-3.5 h-3.5 stroke-[1.3]" />
+              </button>
+            );
+          })}
+        </div>
+
+        {bilingual && (
+          <div
+            className="mt-auto pb-1 flex flex-col items-center pointer-events-none"
+            style={{ color: "var(--ink-faint)" }}
+          >
+            <span
+              className="font-jp-display text-[9px] tracking-[0.28em] font-extralight"
+              style={{ writingMode: "vertical-rl" }}
+            >
+              {activeWorkspace?.jpLabel || "アトリエ"}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Expanded Sidebar Layer (fixed 196px width prevents text wrap/reflow during animation) */}
+      <div
+        aria-hidden={collapsed}
+        inert={collapsed || undefined}
+        className={`w-[196px] h-full flex flex-col px-2.5 py-3 ${
+          !collapsed
+            ? "atelier-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
+            : "atelier-sidebar-layer opacity-0 -translate-x-3 pointer-events-none"
+        }`}
+      >
+      {/* Compact Workspace Switcher + Collapse Toggle */}
+      <div className="relative mb-4 flex items-center gap-1">
         <button
           onClick={() => setWsOpen((v) => !v)}
-          className="w-full px-2.5 py-2 rounded-[3px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          className="flex-1 min-w-0 px-2.5 py-2 rounded-[3px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
             backgroundColor: wsOpen ? "var(--bg-active)" : "transparent",
           }}
@@ -210,6 +412,20 @@ export function Sidebar({
               transform: wsOpen ? "rotate(180deg)" : "rotate(0deg)",
             }}
           />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setWsOpen(false);
+            onToggleCollapse();
+          }}
+          className="w-7 h-7 shrink-0 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{ color: "var(--ink-faint)" }}
+          title="Collapse sidebar"
+          aria-label="Collapse sidebar"
+        >
+          <PanelLeftClose className="w-3.5 h-3.5 stroke-[1.3]" />
         </button>
 
         {wsOpen && (
@@ -289,8 +505,8 @@ export function Sidebar({
             />
           </button>
           <button
-            data-drop-kind="folder"
-            data-drop-rel=""
+            data-drop-kind={!collapsed ? "folder" : undefined}
+            data-drop-rel={!collapsed ? "" : undefined}
             onClick={() => onNavigateDir("")}
             className="flex-1 px-1.5 h-7 flex items-center gap-2 text-left rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
             style={{
@@ -327,13 +543,45 @@ export function Sidebar({
               ashtrayOpen={!explorerActive}
               onNavigateDir={onNavigateDir}
               dragState={dragState}
+              dropEnabled={!collapsed}
               depth={1}
             />
           ))}
       </nav>
 
-      {/* Notes + Moodboard + Embedded YouTube + Ashtray Section */}
+      {/* AI + Notes + Moodboard + Embedded YouTube + Ashtray Section */}
       <div className="pt-2.5 mt-2 border-t space-y-0.5" style={{ borderColor: "var(--rule)" }}>
+        <button
+          onClick={onOpenAi}
+          className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            backgroundColor: aiOpen ? "var(--bg-active)" : "transparent",
+            color: aiOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Sparkles
+              className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+              style={{ color: "var(--accent)" }}
+            />
+            <span
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: aiOpen ? 500 : 300 }}
+            >
+              {t.aiTitle}
+            </span>
+          </span>
+
+          {aiCount > 0 && (
+            <span
+              className="font-mono-tech text-[10px] shrink-0"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              {String(aiCount).padStart(2, "0")}
+            </span>
+          )}
+        </button>
+
         <button
           onClick={onOpenNotes}
           className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
@@ -428,7 +676,7 @@ export function Sidebar({
         </button>
 
         <button
-          data-drop-kind="ashtray"
+          data-drop-kind={!collapsed ? "ashtray" : undefined}
           onClick={onOpenAshtray}
           className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
@@ -476,6 +724,7 @@ export function Sidebar({
         jpLabel={activeWorkspace?.jpLabel || "アトリエ"}
         bilingual={bilingual}
       />
+      </div>
     </aside>
   );
 }

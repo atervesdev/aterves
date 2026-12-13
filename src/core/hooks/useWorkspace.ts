@@ -59,6 +59,17 @@ import {
   updateNote as updateNoteApi,
 } from "../../modules/notes/api";
 import { createFileWithContent } from "../../modules/smart-clipboard/api";
+import {
+  createAiChat,
+  deleteAiChat,
+  listAiChats,
+  updateAiChat,
+} from "../../modules/ai/api";
+import {
+  DEFAULT_AI_GEN_PARAMS,
+  type AiChatDto,
+  type AiGenParams,
+} from "../../modules/ai/types";
 
 interface UseWorkspaceOptions {
   applyLoadedPreferences: (prefs: Record<string, string>) => void;
@@ -85,6 +96,9 @@ export function useWorkspace({
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [notesOpen, setNotesOpen] = useState<boolean>(false);
+  const [aiChats, setAiChats] = useState<AiChatDto[]>([]);
+  const [activeAiChatId, setActiveAiChatId] = useState<string | null>(null);
+  const [aiOpen, setAiOpen] = useState<boolean>(false);
   const [selectedIds, setSelectedIdsState] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [fileClipboard, setFileClipboard] = useState<FileClipboardState | null>(null);
@@ -114,13 +128,14 @@ export function useWorkspace({
   const refreshWorkspaceFiles = useCallback(async (wsId: string, relDir: string) => {
     if (!isTauriRuntime() || !wsId) return;
     try {
-      const [dirItems, tree, ash, yt, boards, wsNotes] = await Promise.all([
+      const [dirItems, tree, ash, yt, boards, wsNotes, wsAiChats] = await Promise.all([
         listDirectory(wsId, relDir),
         listFolderTree(wsId),
         listAshtray(wsId),
         listEmbeddedYoutube(wsId),
         listMoodboards(wsId),
         listNotes(wsId),
+        listAiChats(wsId),
       ]);
       setItems(dirItems);
       setFolderTree(tree);
@@ -128,8 +143,12 @@ export function useWorkspace({
       setYoutubeItems(yt);
       setMoodboards(boards);
       setNotes(wsNotes);
+      setAiChats(wsAiChats);
       setActiveNoteId((prev) =>
         prev && wsNotes.some((n) => n.id === prev) ? prev : null
+      );
+      setActiveAiChatId((prev) =>
+        prev && wsAiChats.some((c) => c.id === prev) ? prev : null
       );
       setActiveMoodboardId((prev) =>
         prev && boards.some((b) => b.id === prev) ? prev : null
@@ -266,8 +285,10 @@ export function useWorkspace({
     setYoutubeOpen(false);
     setMoodboardOpen(false);
     setNotesOpen(false);
+    setAiOpen(false);
     setActiveMoodboardId(null);
     setActiveNoteId(null);
+    setActiveAiChatId(null);
     void savePreference("activeWorkspaceId", wsId);
   }, []);
 
@@ -276,6 +297,7 @@ export function useWorkspace({
     setYoutubeOpen(false);
     setMoodboardOpen(false);
     setNotesOpen(false);
+    setAiOpen(false);
     setActiveRelDir(rel);
     setSelectedId(null);
     setEditingItemId(null);
@@ -832,6 +854,139 @@ export function useWorkspace({
     [activeWorkspaceId, activeRelDir, refreshCurrent]
   );
 
+  const refreshAiChats = useCallback(async () => {
+    if (!isTauriRuntime() || !activeWorkspaceId) return;
+    const rows = await listAiChats(activeWorkspaceId).catch(() => []);
+    setAiChats(rows);
+  }, [activeWorkspaceId]);
+
+  const createNewAiChat = useCallback(
+    async (
+      title = "New Chat",
+      model = "",
+      systemPrompt = "",
+      params: AiGenParams = DEFAULT_AI_GEN_PARAMS
+    ): Promise<AiChatDto | null> => {
+      if (!activeWorkspaceId) return null;
+      const paramsJson = JSON.stringify(params);
+      if (isTauriRuntime()) {
+        const created = await createAiChat(
+          activeWorkspaceId,
+          title,
+          model,
+          systemPrompt,
+          paramsJson
+        ).catch((err) => {
+          console.error("Failed to create AI chat:", err);
+          return null;
+        });
+        if (created) {
+          setAiChats((prev) =>
+            [created, ...prev].sort(
+              (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt
+            )
+          );
+          setActiveAiChatId(created.id);
+        }
+        return created;
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const local: AiChatDto = {
+        id: `AI-${Date.now().toString().slice(-4)}`,
+        workspaceId: activeWorkspaceId,
+        title,
+        model,
+        systemPrompt,
+        paramsJson,
+        pinned: false,
+        messageCount: 0,
+        lastPreview: "",
+        createdAt: now,
+        updatedAt: now,
+      };
+      setAiChats((prev) => [local, ...prev]);
+      setActiveAiChatId(local.id);
+      return local;
+    },
+    [activeWorkspaceId]
+  );
+
+  const saveAiChat = useCallback(
+    async (
+      id: string,
+      title: string,
+      model: string,
+      systemPrompt: string,
+      params: AiGenParams,
+      pinned: boolean
+    ) => {
+      const paramsJson = JSON.stringify(params);
+      const now = Math.floor(Date.now() / 1000);
+      setAiChats((prev) =>
+        prev
+          .map((c) =>
+            c.id === id
+              ? { ...c, title, model, systemPrompt, paramsJson, pinned, updatedAt: now }
+              : c
+          )
+          .sort(
+            (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt
+          )
+      );
+      if (isTauriRuntime()) {
+        const updated = await updateAiChat(
+          id,
+          title,
+          model,
+          systemPrompt,
+          paramsJson,
+          pinned
+        ).catch((err) => {
+          console.error(err);
+          return null;
+        });
+        if (updated) {
+          setAiChats((prev) =>
+            prev
+              .map((c) => (c.id === id ? updated : c))
+              .sort(
+                (a, b) =>
+                  Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt
+              )
+          );
+        }
+      }
+    },
+    []
+  );
+
+  const removeAiChat = useCallback(async (id: string) => {
+    setAiChats((prev) => prev.filter((c) => c.id !== id));
+    setActiveAiChatId((prev) => (prev === id ? null : prev));
+    if (isTauriRuntime()) {
+      await deleteAiChat(id).catch(console.error);
+    }
+  }, []);
+
+  const exportAiChatToWorkspace = useCallback(
+    async (title: string, markdown: string) => {
+      if (!activeWorkspaceId) return;
+      const safeBase =
+        title
+          .replace(/[<>:"/\\|?*]/g, "_")
+          .replace(/\s+/g, "_")
+          .slice(0, 64) || "ai-chat";
+      const filename = safeBase.toLowerCase().endsWith(".md")
+        ? safeBase
+        : `${safeBase}.md`;
+      if (isTauriRuntime()) {
+        await createFileWithContent(activeWorkspaceId, activeRelDir, filename, markdown);
+        await refreshCurrent();
+      }
+    },
+    [activeWorkspaceId, activeRelDir, refreshCurrent]
+  );
+
   const deleteWorkspace = useCallback(
     async (wsId: string) => {
       if (isTauriRuntime()) {
@@ -883,6 +1038,16 @@ export function useWorkspace({
     setActiveNoteId,
     notesOpen,
     setNotesOpen,
+    aiChats,
+    activeAiChatId,
+    setActiveAiChatId,
+    aiOpen,
+    setAiOpen,
+    refreshAiChats,
+    createNewAiChat,
+    saveAiChat,
+    removeAiChat,
+    exportAiChatToWorkspace,
     addQuickNote,
     saveNoteItem,
     removeNoteItem,

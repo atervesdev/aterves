@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod ashtray;
 pub mod explorer;
 pub mod image_editor;

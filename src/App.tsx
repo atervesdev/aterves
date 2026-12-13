@@ -39,6 +39,7 @@ import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
 import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { NotesPane } from "./modules/notes/NotesPane";
+import { AiChatPane } from "./modules/ai/AiChatPane";
 import { downloadYoutubeVideo } from "./modules/youtube/api";
 import { handleSmartPasteEvent } from "./modules/smart-clipboard";
 import {
@@ -60,6 +61,7 @@ export function App() {
     item: WorkspaceItem | null;
   } | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal | null>(null);
+  const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
 
   const prefs = usePreferences();
   const ws = useWorkspace({
@@ -115,6 +117,7 @@ export function App() {
     ws.setAshtrayOpen(false);
     ws.setMoodboardOpen(false);
     ws.setNotesOpen(false);
+    ws.setAiOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [
@@ -122,6 +125,7 @@ export function App() {
     ws.setAshtrayOpen,
     ws.setMoodboardOpen,
     ws.setNotesOpen,
+    ws.setAiOpen,
     ws.setEditingItemId,
     ws.setSelectedId,
   ]);
@@ -132,6 +136,7 @@ export function App() {
     ws.setYoutubeOpen(false);
     ws.setMoodboardOpen(false);
     ws.setNotesOpen(false);
+    ws.setAiOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [
@@ -139,6 +144,7 @@ export function App() {
     ws.setYoutubeOpen,
     ws.setMoodboardOpen,
     ws.setNotesOpen,
+    ws.setAiOpen,
     ws.setEditingItemId,
     ws.setSelectedId,
   ]);
@@ -150,6 +156,7 @@ export function App() {
     ws.setAshtrayOpen(false);
     ws.setYoutubeOpen(false);
     ws.setNotesOpen(false);
+    ws.setAiOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [
@@ -158,6 +165,7 @@ export function App() {
     ws.setAshtrayOpen,
     ws.setYoutubeOpen,
     ws.setNotesOpen,
+    ws.setAiOpen,
     ws.setEditingItemId,
     ws.setSelectedId,
   ]);
@@ -172,11 +180,39 @@ export function App() {
       ws.setAshtrayOpen(false);
       ws.setYoutubeOpen(false);
       ws.setMoodboardOpen(false);
+      ws.setAiOpen(false);
       ws.setEditingItemId(null);
       ws.setSelectedId(null);
     },
     [
       ws.setActiveNoteId,
+      ws.setNotesOpen,
+      ws.setAshtrayOpen,
+      ws.setYoutubeOpen,
+      ws.setMoodboardOpen,
+      ws.setAiOpen,
+      ws.setEditingItemId,
+      ws.setSelectedId,
+    ]
+  );
+
+  const openAi = useCallback(
+    (chatId?: string | null) => {
+      setScreen("workspace");
+      if (chatId !== undefined) {
+        ws.setActiveAiChatId(chatId);
+      }
+      ws.setAiOpen(true);
+      ws.setNotesOpen(false);
+      ws.setAshtrayOpen(false);
+      ws.setYoutubeOpen(false);
+      ws.setMoodboardOpen(false);
+      ws.setEditingItemId(null);
+      ws.setSelectedId(null);
+    },
+    [
+      ws.setActiveAiChatId,
+      ws.setAiOpen,
       ws.setNotesOpen,
       ws.setAshtrayOpen,
       ws.setYoutubeOpen,
@@ -192,6 +228,7 @@ export function App() {
     ws.setYoutubeOpen(false);
     ws.setMoodboardOpen(false);
     ws.setNotesOpen(false);
+    ws.setAiOpen(false);
     ws.setEditingItemId(null);
   }, [
     ws.workspaces.length,
@@ -199,6 +236,7 @@ export function App() {
     ws.setYoutubeOpen,
     ws.setMoodboardOpen,
     ws.setNotesOpen,
+    ws.setAiOpen,
     ws.setEditingItemId,
   ]);
 
@@ -223,6 +261,7 @@ export function App() {
     youtubeOpen: ws.youtubeOpen,
     moodboardOpen: ws.moodboardOpen,
     notesOpen: ws.notesOpen,
+    aiOpen: ws.aiOpen,
     activeModal,
     t,
     locale: prefs.locale,
@@ -240,6 +279,7 @@ export function App() {
     addEmbeddedYoutubeItem: ws.addYoutubeItem,
     openNotes,
     addQuickNote: ws.addQuickNote,
+    openAi,
     openInspector: prefs.openInspector,
     openModal,
     closeModal,
@@ -325,6 +365,8 @@ export function App() {
       youtubeCount: ws.youtubeItems.length,
       notesOpen: ws.notesOpen,
       notesCount: ws.notes.length,
+      aiOpen: ws.aiOpen,
+      aiCount: ws.aiChats.length,
       editingItemId: ws.editingItemId,
       moduleCtx,
       onSelectWorkspace: ws.selectWorkspace,
@@ -335,6 +377,7 @@ export function App() {
       onOpenAshtray: openAshtray,
       onOpenYoutube: openYoutube,
       onOpenNotes: () => openNotes(),
+      onOpenAi: () => openAi(),
       onOpenSettings: openSettings,
       onEmptyAshtray: () => void ws.emptyAshtray(),
       onRefreshWorkspace: () => void ws.refreshCurrent(),
@@ -357,6 +400,7 @@ export function App() {
     openAshtray,
     openYoutube,
     openNotes,
+    openAi,
     openSettings,
     openItem,
   ]);
@@ -372,12 +416,21 @@ export function App() {
 
   const activeEditorModule = resolveEditorModule(ws.editingItem);
   const quickActions = getQuickActions();
+  const hasLeftSubPanel = ws.aiOpen || (ws.notesOpen && ws.notes.length > 0);
+
+  useEffect(() => {
+    setSidebarOverride(null);
+  }, [hasLeftSubPanel]);
+
+  const sidebarCollapsed = sidebarOverride ?? hasLeftSubPanel;
+
   const showInspector =
     prefs.inspectorOpen &&
     !ws.ashtrayOpen &&
     !ws.youtubeOpen &&
     !ws.moodboardOpen &&
     !ws.notesOpen &&
+    !ws.aiOpen &&
     !activeEditorModule?.hideInspectorWhenEditing;
 
   const dragBadgeLabel = dragState
@@ -462,6 +515,8 @@ export function App() {
           onFfprobePathChange={prefs.setFfprobePath}
           ytDlpPath={prefs.ytDlpPath}
           onYtDlpPathChange={prefs.setYtDlpPath}
+          aiSettings={prefs.aiSettings}
+          onUpdateAiSettings={prefs.updateAiSettingsPersisted}
           workspaces={ws.workspaces}
           activeWorkspaceId={ws.activeWorkspaceId}
           onSelectWorkspace={ws.selectWorkspace}
@@ -487,16 +542,45 @@ export function App() {
             notesOpen={ws.notesOpen}
             notesCount={ws.notes.length}
             onOpenNotes={() => openNotes()}
+            aiOpen={ws.aiOpen}
+            aiCount={ws.aiChats.length}
+            onOpenAi={() => openAi()}
             youtubeOpen={ws.youtubeOpen}
             youtubeCount={ws.youtubeItems.length}
             onOpenYoutube={openYoutube}
             ashtrayOpen={ws.ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}
+            onOpenExplorer={openExplorer}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={() =>
+              setSidebarOverride((prev) => !(prev ?? hasLeftSubPanel))
+            }
             dragState={dragState}
           />
 
-          {ws.notesOpen ? (
+          {ws.aiOpen ? (
+            <AiChatPane
+              t={t}
+              locale={prefs.locale}
+              bilingual={prefs.bilingual}
+              aiSettings={prefs.aiSettings}
+              chats={ws.aiChats}
+              activeChatId={ws.activeAiChatId}
+              workspaceItems={ws.items}
+              onSelectChat={ws.setActiveAiChatId}
+              onCreateChat={ws.createNewAiChat}
+              onUpdateChat={ws.saveAiChat}
+              onDeleteChat={ws.removeAiChat}
+              onRefreshChats={ws.refreshAiChats}
+              onSaveToNote={async (title, content) => {
+                await ws.addQuickNote(title, content);
+              }}
+              onExportChatToWorkspace={ws.exportAiChatToWorkspace}
+              onSaveDefaults={prefs.updateAiSettingsPersisted}
+              onOpenAiSettings={() => openSettings("ai")}
+            />
+          ) : ws.notesOpen ? (
             <NotesPane
               t={t}
               locale={prefs.locale}
@@ -601,32 +685,31 @@ export function App() {
             />
           )}
 
-          {showInspector && (
-            <InspectorPane
-              t={t}
-              locale={prefs.locale}
-              bilingual={prefs.bilingual}
-              workspace={ws.activeWorkspace}
-              itemCount={ws.items.length}
-              workspaceMemo={ws.activeWorkspace.memo}
-              onChangeWorkspaceMemo={ws.updateMemo}
-              quickActions={quickActions}
-              onRunQuickAction={(action) => dispatchQuickAction(action, moduleCtx)}
-              recentNotes={ws.notes}
-              onOpenNote={(id) => openNotes(id)}
-              item={ws.selectedItem}
-              onClose={prefs.toggleInspector}
-              onOpenInEditor={openInEditor}
-              onOpenInBrowser={(p) => void openInBrowser(p).catch(console.error)}
-              onOpenMediaStudio={(it) => openModal(MEDIA_STUDIO_MODAL_ID, { item: it })}
-              onOpenImageStudio={(it) => openModal(IMAGE_STUDIO_MODAL_ID, it)}
-              onUpdateMedia={ws.updateMedia}
-              onUpdateNote={ws.updateNote}
-              onAddTag={ws.addTag}
-              onRemoveTag={ws.removeTag}
-              onTriggerMediaJob={(it) => runQuickCompress(it, 8, moduleCtx)}
-            />
-          )}
+          <InspectorPane
+            open={showInspector}
+            t={t}
+            locale={prefs.locale}
+            bilingual={prefs.bilingual}
+            workspace={ws.activeWorkspace}
+            itemCount={ws.items.length}
+            workspaceMemo={ws.activeWorkspace.memo}
+            onChangeWorkspaceMemo={ws.updateMemo}
+            quickActions={quickActions}
+            onRunQuickAction={(action) => dispatchQuickAction(action, moduleCtx)}
+            recentNotes={ws.notes}
+            onOpenNote={(id) => openNotes(id)}
+            item={ws.selectedItem}
+            onClose={prefs.toggleInspector}
+            onOpenInEditor={openInEditor}
+            onOpenInBrowser={(p) => void openInBrowser(p).catch(console.error)}
+            onOpenMediaStudio={(it) => openModal(MEDIA_STUDIO_MODAL_ID, { item: it })}
+            onOpenImageStudio={(it) => openModal(IMAGE_STUDIO_MODAL_ID, it)}
+            onUpdateMedia={ws.updateMedia}
+            onUpdateNote={ws.updateNote}
+            onAddTag={ws.addTag}
+            onRemoveTag={ws.removeTag}
+            onTriggerMediaJob={(it) => runQuickCompress(it, 8, moduleCtx)}
+          />
         </div>
       )}
 

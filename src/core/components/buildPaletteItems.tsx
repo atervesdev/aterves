@@ -86,6 +86,8 @@ export interface BuildPaletteParams {
   youtubeCount: number;
   notesOpen: boolean;
   notesCount: number;
+  aiOpen: boolean;
+  aiCount: number;
   editingItemId: string | null;
   moduleCtx: ModuleRuntimeContext;
   // Actions
@@ -97,6 +99,7 @@ export interface BuildPaletteParams {
   onOpenAshtray: () => void;
   onOpenYoutube: () => void;
   onOpenNotes: () => void;
+  onOpenAi: () => void;
   onOpenSettings: (page?: SettingsPageId) => void;
   onEmptyAshtray: () => void;
   onRefreshWorkspace: () => void;
@@ -256,7 +259,14 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   });
 
   // 3. Navigation: Views, Settings Pages, Workspaces, Folders
-  if (p.screen === "settings" || p.ashtrayOpen || p.youtubeOpen || p.notesOpen || p.editingItemId) {
+  if (
+    p.screen === "settings" ||
+    p.ashtrayOpen ||
+    p.youtubeOpen ||
+    p.notesOpen ||
+    p.aiOpen ||
+    p.editingItemId
+  ) {
     result.push({
       id: "nav:explorer",
       section: "navigation",
@@ -277,6 +287,19 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   }
 
   if (p.activeWorkspace) {
+    result.push({
+      id: "nav:ai",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.aiTitle,
+      subLabel: p.bilingual ? otherDict.aiTitle : undefined,
+      keywords: [otherDict.aiTitle, "ai", "chat", "ollama", "llm", "openai", "gpt", "qwen"],
+      badge: p.aiCount > 0 ? String(p.aiCount) : undefined,
+      shortcut: "Ctrl+Shift+A",
+      icon: <Sparkles className={ICON_CLS} />,
+      run: () => p.onOpenAi(),
+    });
+
     result.push({
       id: "nav:notes",
       section: "navigation",
@@ -323,6 +346,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
     { id: "appearance", en: "Appearance", ja: "外観・言語", icon: Palette },
     { id: "workspaces", en: "Workspaces", ja: "ワークスペース", icon: FolderOpen },
     { id: "tools", en: "Tools & Binaries", ja: "外部ツール", icon: Wrench },
+    { id: "ai", en: "AI & Models", ja: "AI・モデル", icon: Sparkles },
     { id: "modules", en: "Modules", ja: "モジュール", icon: Blocks },
     { id: "shortcuts", en: "Shortcuts & About", ja: "操作・情報", icon: Keyboard },
   ];

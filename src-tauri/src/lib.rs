@@ -90,6 +90,19 @@ pub fn run() {
             modules::notes::create_note,
             modules::notes::update_note,
             modules::notes::delete_note,
+            // AI module
+            modules::ai::list_ai_chats,
+            modules::ai::create_ai_chat,
+            modules::ai::update_ai_chat,
+            modules::ai::delete_ai_chat,
+            modules::ai::list_ai_messages,
+            modules::ai::save_ai_message,
+            modules::ai::update_ai_message,
+            modules::ai::delete_ai_message,
+            modules::ai::truncate_ai_messages_from,
+            modules::ai::ai_list_models,
+            modules::ai::ai_stream_chat,
+            modules::ai::ai_cancel_stream,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
