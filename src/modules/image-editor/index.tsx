@@ -45,10 +45,22 @@ async function executeSplitImage(req: SplitImageRequest, ctx: ModuleRuntimeConte
 
 export const imageEditorModule: AtelierModule = {
   id: "image-editor",
-  code: "MOD.07",
+  code: "MOD.08",
+  order: 8,
+  category: "editors",
+  editorPriority: 10,
   name: "Image Editor",
   jpName: "画像編集",
   enabled: true,
+  docs: {
+    summary: "Canvas-based image viewer and editor with crop, rotate, adjustments, and export tools.",
+    capabilities: [
+      "Zoom/pan image inspection with full-canvas workspace",
+      "Crop, transform, filters, and non-destructive export",
+    ],
+    shortcuts: ["Enter", "Esc"],
+    aiContext: "Inline image viewer and canvas editor for cropping, rotating, adjusting, and exporting images.",
+  },
   hideInspectorWhenEditing: true,
   contextActions: [
     {

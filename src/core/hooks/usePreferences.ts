@@ -159,6 +159,9 @@ export function usePreferences() {
       if (patch.userAbout !== undefined) {
         void savePreference("aiUserAbout", next.userAbout);
       }
+      if (patch.includeAtelierContext !== undefined) {
+        void savePreference("aiIncludeAtelierContext", String(next.includeAtelierContext));
+      }
       if (patch.defaultParams !== undefined) {
         void savePreference("aiDefaultParams", JSON.stringify(next.defaultParams));
       }

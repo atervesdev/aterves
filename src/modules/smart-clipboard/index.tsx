@@ -82,10 +82,22 @@ export async function handleSmartPasteEvent(
 
 export const smartClipboardModule: AtelierModule = {
   id: "smart-clipboard",
-  code: "MOD.08",
+  code: "MOD.04",
+  order: 4,
+  category: "workspace",
   name: "Smart Clipboard",
   jpName: "貼付解析",
   enabled: true,
+  docs: {
+    summary: "Intercepts Ctrl+V pastes to save clipboard images, text snippets, URLs, or YouTube links straight into the workspace.",
+    capabilities: [
+      "Paste screenshots/images directly as PNG files",
+      "Paste text/code into a new file or Quick Note",
+      "Detect YouTube URLs or direct asset URLs to save/download",
+    ],
+    shortcuts: ["Ctrl+V"],
+    aiContext: "Parses Ctrl+V clipboard pastes to save images, code/text files, Quick Notes, or download/embed URLs.",
+  },
   contextActions: [],
   renderModal: (ctx) => {
     if (ctx.activeModal?.id !== SMART_CLIPBOARD_MODAL_ID) return null;

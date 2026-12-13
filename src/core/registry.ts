@@ -25,11 +25,13 @@ export function registerModules(mods: AtelierModule[]): void {
 }
 
 export function getModules(): AtelierModule[] {
-  return registeredModules;
+  return [...registeredModules].sort(
+    (a, b) => (a.order ?? 999) - (b.order ?? 999)
+  );
 }
 
 export function getEnabledModules(): AtelierModule[] {
-  return registeredModules.filter((m) => m.enabled);
+  return getModules().filter((m) => m.enabled);
 }
 
 export function getModuleById(id: string): AtelierModule | undefined {
@@ -111,12 +113,30 @@ export function resolveEditorModule(
   item: WorkspaceItem | null | undefined
 ): AtelierModule | null {
   if (!item) return null;
-  for (const mod of getEnabledModules()) {
-    if (mod.canEdit?.(item) && mod.renderEditor) {
-      return mod;
-    }
-  }
-  return null;
+  const candidates = getEnabledModules()
+    .filter((mod) => mod.canEdit?.(item) && mod.renderEditor)
+    .sort((a, b) => (b.editorPriority ?? 0) - (a.editorPriority ?? 0));
+  return candidates[0] ?? null;
+}
+
+/**
+ * Build a compact, token-efficient summary of Atelier's enabled modules
+ * suitable for injecting into AI system context when enabled.
+ */
+export function buildAtelierModulesContext(): string {
+  const mods = getEnabledModules();
+  if (mods.length === 0) return "";
+
+  const lines = mods.map((m) => {
+    const desc = m.docs?.aiContext || m.docs?.summary || m.name;
+    return `- ${m.code} ${m.name}: ${desc}`;
+  });
+
+  return [
+    "[Atelier Workspace Modules]",
+    "The user is working inside Atelier, a modular desktop workspace & creative studio app with these active modules:",
+    ...lines,
+  ].join("\n");
 }
 
 export function dispatchModuleKeyDown(

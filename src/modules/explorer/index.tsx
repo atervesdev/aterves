@@ -30,9 +30,21 @@ function getSelectedTargets(
 export const explorerModule: AtelierModule = {
   id: "explorer",
   code: "MOD.01",
+  order: 1,
+  category: "workspace",
   name: "Explorer",
   jpName: "閲覧",
   enabled: true,
+  docs: {
+    summary: "Browse, select, drag-and-drop, copy/cut/paste, and rename files across watched workspaces.",
+    capabilities: [
+      "Folder tree & breadcrumb navigation",
+      "Multi-select, drag-and-drop move/copy, inline rename",
+      "Reveal in OS Explorer, open in terminal, or open HTML in browser",
+    ],
+    shortcuts: ["Enter", "F2", "Ctrl+C / X / V", "Backspace"],
+    aiContext: "Workspace file browser with multi-select, drag-and-drop, copy/cut/paste, rename, and OS shell actions.",
+  },
   contextActions: [
     {
       id: "open-in-browser",

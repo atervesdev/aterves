@@ -195,3 +195,78 @@ export function deriveChatTitle(text: string): string {
   if (!cleaned) return "New Chat";
   return cleaned.length > 52 ? `${cleaned.slice(0, 52)}…` : cleaned;
 }
+
+export function sanitizeGeneratedTitle(raw: string): string {
+  const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const firstLine = withoutThink
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  if (!firstLine) return "";
+
+  const cleaned = firstLine
+    .replace(/^(title|chat title|summary)\s*:\s*/i, "")
+    .replace(/^[-*•#>\s]+/, "")
+    .replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, "")
+    .replace(/[.!?。！？:：]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned) return "";
+  return cleaned.length > 56 ? `${cleaned.slice(0, 56).trimEnd()}…` : cleaned;
+}
+
+export async function generateAiChatTitle(input: {
+  baseUrl: string;
+  apiKey: string;
+  providerMode: AiProviderMode;
+  model: string;
+  userMessage: string;
+  assistantMessage: string;
+}): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+
+  const userSnippet = input.userMessage.trim().slice(0, 400);
+  const assistantSnippet = input.assistantMessage.trim().slice(0, 400);
+  if (!userSnippet && !assistantSnippet) return null;
+
+  try {
+    const done = await streamAiChat({
+      streamId: `title-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      baseUrl: input.baseUrl,
+      apiKey: input.apiKey,
+      providerMode: input.providerMode,
+      model: input.model,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Generate a concise 3 to 5 word title summarizing the conversation. Match the user's language. Reply with ONLY the title—no quotes, no markdown, no prefixes, no trailing punctuation.",
+          attachments: [],
+        },
+        {
+          role: "user",
+          content: `User: ${userSnippet}\n\nAssistant: ${assistantSnippet}`,
+          attachments: [],
+        },
+      ],
+      params: {
+        think: false,
+        temperature: 0.3,
+        topP: 0.9,
+        topK: 20,
+        minP: 0.0,
+        maxTokens: 32,
+        numCtx: 1024,
+        repeatPenalty: 1.0,
+        presencePenalty: 0.0,
+        frequencyPenalty: 0.0,
+      },
+    });
+
+    const title = sanitizeGeneratedTitle(done.content);
+    return title || null;
+  } catch {
+    return null;
+  }
+}

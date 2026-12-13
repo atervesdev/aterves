@@ -236,12 +236,32 @@ export interface ModuleRuntimeContext {
   pasteFileClipboard: () => Promise<boolean>;
 }
 
+export type ModuleCategory = "workspace" | "editors" | "studio";
+
+export interface ModuleDocs {
+  /** Short 1-line human description shown in Settings → Modules */
+  summary: string;
+  /** Key user-facing capabilities / features */
+  capabilities: string[];
+  /** Optional keyboard shortcuts */
+  shortcuts?: string[];
+  /** Compact, token-efficient context sentence for AI prompts */
+  aiContext: string;
+}
+
 export interface AtelierModule {
   id: string;
   code: string;
+  /** Display order in Settings → Modules and AI context (1..N) */
+  order?: number;
+  category?: ModuleCategory;
   name: string;
   jpName: string;
   enabled: boolean;
+  /** Higher priority wins when multiple editors match a file (e.g. CSV over Text) */
+  editorPriority?: number;
+  /** Structured documentation & AI context for this module */
+  docs?: ModuleDocs;
   contextActions?: ContextAction[];
   /** Quick Actions shown in the right panel when no file is selected */
   quickActions?: QuickAction[];

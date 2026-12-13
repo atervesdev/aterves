@@ -11,9 +11,21 @@ interface QuickNotePayload {
 export const notesModule: AtelierModule = {
   id: "notes",
   code: "MOD.10",
+  order: 10,
+  category: "studio",
   name: "Notes",
   jpName: "ノート",
   enabled: true,
+  docs: {
+    summary: "Workspace-scoped Markdown scratchpad and notes library with pinning, quick capture, and .md export.",
+    capabilities: [
+      "Create, pin, search, and edit Markdown notes per workspace",
+      "Quick Note capture modal from anywhere via Alt+N",
+      "Export any note as a Markdown file into the workspace",
+    ],
+    shortcuts: ["Alt+N"],
+    aiContext: "Per-workspace Markdown notes library with pinning, Alt+N quick capture, and export to workspace files.",
+  },
   contextActions: [],
   quickActions: [
     {

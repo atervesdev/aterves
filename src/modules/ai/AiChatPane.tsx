@@ -35,6 +35,7 @@ import {
   deriveChatTitle,
   deleteAiMessage,
   fetchAiModels,
+  generateAiChatTitle,
   listAiMessages,
   saveAiMessage,
   streamAiChat,
@@ -219,6 +220,7 @@ export function AiChatPane({
   // Title rename state
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const manuallyRenamedChatIdsRef = useRef<Set<string>>(new Set());
 
   // Composer state
   const [draft, setDraft] = useState("");
@@ -509,6 +511,39 @@ export function AiChatPane({
             setMessages((prev) => [...prev, saved]);
           }
           await onRefreshChats();
+
+          // Silent background AI title summary after the first completed exchange
+          const isFirstExchange =
+            !done.aborted &&
+            finalContent.trim().length > 0 &&
+            historyMessages.length === 1 &&
+            historyMessages[0].role === "user" &&
+            !manuallyRenamedChatIdsRef.current.has(chat.id);
+
+          if (isFirstExchange) {
+            const firstUserText = historyMessages[0].content;
+            const chatSnapshot = chat;
+            void generateAiChatTitle({
+              baseUrl: aiSettings.baseUrl,
+              apiKey: aiSettings.apiKey,
+              providerMode: aiSettings.providerMode,
+              model: targetModel,
+              userMessage: firstUserText,
+              assistantMessage: finalContent,
+            }).then((smartTitle) => {
+              if (!smartTitle || manuallyRenamedChatIdsRef.current.has(chatSnapshot.id)) {
+                return;
+              }
+              void onUpdateChat(
+                chatSnapshot.id,
+                smartTitle,
+                targetModel,
+                chatSnapshot.systemPrompt,
+                genParams,
+                chatSnapshot.pinned
+              );
+            });
+          }
         }
       } catch (err) {
         const msg = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
@@ -525,7 +560,7 @@ export function AiChatPane({
         setStreamingReasoning("");
       }
     },
-    [aiSettings, chatModel, systemPrompt, params, onRefreshChats, scheduleStreamFlush, flushStreamBuffers]
+    [aiSettings, chatModel, systemPrompt, params, onRefreshChats, onUpdateChat, scheduleStreamFlush, flushStreamBuffers]
   );
 
   const handleStopStream = () => {
@@ -759,6 +794,7 @@ export function AiChatPane({
     const next = renameDraft.trim();
     setRenamingChatId(null);
     if (!next || next === chat.title) return;
+    manuallyRenamedChatIdsRef.current.add(chat.id);
     await onUpdateChat(
       chat.id,
       next,

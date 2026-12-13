@@ -4,10 +4,23 @@ import { TextEditorPane } from "./TextEditorPane";
 
 export const textEditorModule: AtelierModule = {
   id: "text-editor",
-  code: "MOD.05",
+  code: "MOD.06",
+  order: 6,
+  category: "editors",
+  editorPriority: 10,
   name: "Text Editor",
   jpName: "エディタ",
   enabled: true,
+  docs: {
+    summary: "Built-in CodeMirror 6 editor with syntax highlighting and Obsidian-style Markdown live preview.",
+    capabilities: [
+      "Syntax highlighting for JS/TS, Rust, Python, HTML/CSS, JSON, YAML, SQL, Markdown",
+      "Obsidian-style live Markdown preview with checkboxes and headings",
+      "In-file search/replace and Ctrl+S save",
+    ],
+    shortcuts: ["Enter", "Ctrl+S", "Ctrl+F", "Esc"],
+    aiContext: "CodeMirror 6 code and Markdown live-preview editor for text and source code files.",
+  },
   contextActions: [
     {
       id: "edit-in-atelier",

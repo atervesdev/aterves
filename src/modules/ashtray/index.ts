@@ -2,10 +2,21 @@ import type { AtelierModule } from "../../core/types";
 
 export const ashtrayModule: AtelierModule = {
   id: "ashtray",
-  code: "MOD.06",
+  code: "MOD.05",
+  order: 5,
+  category: "workspace",
   name: "Ashtray",
   jpName: "灰皿",
   enabled: true,
+  docs: {
+    summary: "Soft-delete staging bin where discarded workspace or moodboard items can be restored or permanently burned.",
+    capabilities: [
+      "Flick files or drag-and-drop items to Ashtray instead of immediate deletion",
+      "Restore items back to workspace or moodboard, or permanently burn",
+    ],
+    shortcuts: ["Delete"],
+    aiContext: "Reversible trash bin (Delete key or drag-drop) supporting restore to workspace/moodboard or permanent burn.",
+  },
   contextActions: [
     {
       id: "flick-to-ash",

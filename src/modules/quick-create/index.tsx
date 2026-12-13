@@ -10,9 +10,20 @@ export const NEW_FOLDER_MODAL_ID = "quick-create:new-folder";
 export const quickCreateModule: AtelierModule = {
   id: "quick-create",
   code: "MOD.02",
+  order: 2,
+  category: "workspace",
   name: "Quick Create",
   jpName: "雛形生成",
   enabled: true,
+  docs: {
+    summary: "Create new files from templates or new folders inside the active workspace directory.",
+    capabilities: [
+      "New file modal with boilerplate templates (Markdown, JSON, code, CSV)",
+      "New folder modal inside current directory",
+    ],
+    shortcuts: ["Ctrl+N", "Ctrl+Shift+N"],
+    aiContext: "Creates new files (with templates) and folders in the current workspace directory (Ctrl+N, Ctrl+Shift+N).",
+  },
   contextActions: [
     {
       id: "new-file",

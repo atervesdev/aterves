@@ -1,3 +1,5 @@
+import { buildAtelierModulesContext } from "../../core/registry";
+
 export type AiProviderMode = "ollama" | "openai" | "openai-extended";
 
 export interface AiProviderPreset {
@@ -100,6 +102,7 @@ export interface AiSettingsConfig {
   userNickname: string;
   userOccupation: string;
   userAbout: string;
+  includeAtelierContext: boolean;
   defaultParams: AiGenParams;
 }
 
@@ -109,11 +112,12 @@ export const DEFAULT_AI_SETTINGS: AiSettingsConfig = {
   apiKey: "",
   defaultModel: "qwen3.5:9b",
   defaultSystemPrompt:
-    "You are a concise, thoughtful studio assistant inside Atelier. Use clean Markdown when formatting code, tables, or structured notes.",
+    "You are a helpful, concise, and thoughtful assistant. Use clean Markdown when formatting code, tables, or structured notes.",
   customInstruction: "",
   userNickname: "",
   userOccupation: "",
   userAbout: "",
+  includeAtelierContext: false,
   defaultParams: { ...DEFAULT_AI_GEN_PARAMS },
 };
 
@@ -121,7 +125,11 @@ export function composeEffectiveSystemPrompt(
   systemPrompt: string,
   personalization?: Pick<
     AiSettingsConfig,
-    "customInstruction" | "userNickname" | "userOccupation" | "userAbout"
+    | "customInstruction"
+    | "userNickname"
+    | "userOccupation"
+    | "userAbout"
+    | "includeAtelierContext"
   >
 ): string {
   const sections: string[] = [];
@@ -131,6 +139,13 @@ export function composeEffectiveSystemPrompt(
   }
 
   if (personalization) {
+    if (personalization.includeAtelierContext) {
+      const atelierContext = buildAtelierModulesContext();
+      if (atelierContext) {
+        sections.push(atelierContext);
+      }
+    }
+
     const custom = personalization.customInstruction.trim();
     if (custom) {
       sections.push(`[Custom Instructions from User]\n${custom}`);
@@ -286,6 +301,7 @@ export function parseAiSettingsFromPrefs(prefs: Record<string, string>): AiSetti
     userNickname: prefs.aiUserNickname ?? "",
     userOccupation: prefs.aiUserOccupation ?? "",
     userAbout: prefs.aiUserAbout ?? "",
+    includeAtelierContext: prefs.aiIncludeAtelierContext === "true",
     defaultParams: parseAiParams(prefs.aiDefaultParams || "", DEFAULT_AI_GEN_PARAMS),
   };
 }

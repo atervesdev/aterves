@@ -10,10 +10,22 @@ export function isCsvExtension(ext: string): boolean {
 
 export const csvEditorModule: AtelierModule = {
   id: "csv-editor",
-  code: "MOD.10",
+  code: "MOD.07",
+  order: 7,
+  category: "editors",
+  editorPriority: 20,
   name: "CSV Editor",
   jpName: "CSVエディタ",
   enabled: true,
+  docs: {
+    summary: "Spreadsheet-style tabular editor for CSV and TSV files with inline cell editing and row/column tools.",
+    capabilities: [
+      "Grid view for .csv and .tsv files with keyboard navigation",
+      "Add/remove rows and columns, search/filter, and instant save",
+    ],
+    shortcuts: ["Enter", "Ctrl+S", "Esc"],
+    aiContext: "Spreadsheet grid editor for .csv and .tsv files with cell editing and row/column management.",
+  },
   contextActions: [
     {
       id: "edit-csv-in-atelier",

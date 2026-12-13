@@ -105,10 +105,21 @@ export function runQuickCompress(
 
 export const mediaModule: AtelierModule = {
   id: "media-ffmpeg",
-  code: "MOD.04",
+  code: "MOD.09",
+  order: 9,
+  category: "editors",
   name: "FFmpeg Media",
   jpName: "映像圧縮",
   enabled: true,
+  docs: {
+    summary: "FFmpeg/ffprobe-powered Media & Image Studio for transcoding, target-size compression, and format conversion.",
+    capabilities: [
+      "One-click auto-compress video to target MB (e.g. 8MB)",
+      "FFmpeg Media Studio modal for audio/video transcoding and trimming",
+      "Batch/custom image format & quality conversion",
+    ],
+    aiContext: "FFmpeg-powered video, audio, and image transcoding/compression studio with background job progress.",
+  },
   contextActions: [
     {
       id: "cat-media",

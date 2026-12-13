@@ -1,23 +1,25 @@
 import { registerModules } from "../core/registry";
-import { aiModule } from "./ai";
-import { ashtrayModule } from "./ashtray";
-import { csvEditorModule } from "./csv-editor";
 import { explorerModule } from "./explorer";
+import { quickCreateModule } from "./quick-create";
+import { metadataModule } from "./metadata";
+import { smartClipboardModule } from "./smart-clipboard";
+import { ashtrayModule } from "./ashtray";
+import { textEditorModule } from "./text-editor";
+import { csvEditorModule } from "./csv-editor";
 import { imageEditorModule } from "./image-editor";
 import { mediaModule } from "./media";
-import { metadataModule } from "./metadata";
 import { notesModule } from "./notes";
-import { quickCreateModule } from "./quick-create";
-import { smartClipboardModule } from "./smart-clipboard";
-import { textEditorModule } from "./text-editor";
+import { moodboardModule } from "./moodboard";
 import { youtubeModule } from "./youtube";
+import { aiModule } from "./ai";
 
 let initialized = false;
 
 /**
- * Single registration point for all Atelier feature modules.
+ * Single registration point for all Atelier feature modules (MOD.01 → MOD.13).
+ * Display order is controlled by `order`, and editor precedence by `editorPriority`.
  * To add a new feature module:
- *   1. Create `src/modules/<feature>/index.tsx` exporting an `AtelierModule`.
+ *   1. Create `src/modules/<feature>/index.ts(x)` exporting an `AtelierModule`.
  *   2. Add it to the array below.
  */
 export function registerBuiltinModules(): void {
@@ -25,17 +27,21 @@ export function registerBuiltinModules(): void {
   initialized = true;
 
   registerModules([
-    csvEditorModule,
-    textEditorModule,
-    imageEditorModule,
+    // Core Workspace (MOD.01 – MOD.05)
     explorerModule,
     quickCreateModule,
-    mediaModule,
     metadataModule,
-    ashtrayModule,
     smartClipboardModule,
-    youtubeModule,
+    ashtrayModule,
+    // Editors & Media (MOD.06 – MOD.09)
+    textEditorModule,
+    csvEditorModule,
+    imageEditorModule,
+    mediaModule,
+    // Studio Tools (MOD.10 – MOD.13)
     notesModule,
+    moodboardModule,
+    youtubeModule,
     aiModule,
   ]);
 }

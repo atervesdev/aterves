@@ -630,6 +630,7 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
                 userNickname: "",
                 userOccupation: "",
                 userAbout: "",
+                includeAtelierContext: false,
               })
             }
             className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
@@ -786,6 +787,43 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
               color: "var(--ink-primary)",
             }}
           />
+        </div>
+
+        {/* Include Atelier Modules Context Toggle */}
+        <div
+          className="flex items-center justify-between gap-4 pt-3 border-t"
+          style={{ borderColor: "var(--rule)" }}
+        >
+          <div>
+            <div className="text-[11.5px] font-normal" style={{ color: "var(--ink-primary)" }}>
+              Include Atelier Modules Context
+            </div>
+            <div className="text-[10px] font-light" style={{ color: "var(--ink-muted)" }}>
+              Share a compact summary of active Atelier modules (MOD.01–MOD.13) with the AI
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateAiSettings({
+                includeAtelierContext: !aiSettings.includeAtelierContext,
+              })
+            }
+            className="h-7 px-3 rounded-[2px] border font-mono-tech text-[10px] tracking-[0.1em] cursor-pointer shrink-0"
+            style={{
+              backgroundColor: aiSettings.includeAtelierContext
+                ? "var(--accent)"
+                : "var(--bg-elevated)",
+              borderColor: aiSettings.includeAtelierContext
+                ? "var(--accent)"
+                : "var(--rule-strong)",
+              color: aiSettings.includeAtelierContext
+                ? "var(--accent-ink)"
+                : "var(--ink-muted)",
+            }}
+          >
+            {aiSettings.includeAtelierContext ? "ON" : "OFF"}
+          </button>
         </div>
       </section>
 

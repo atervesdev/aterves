@@ -3,9 +3,21 @@ import type { AtelierModule } from "../../core/types";
 export const metadataModule: AtelierModule = {
   id: "metadata",
   code: "MOD.03",
+  order: 3,
+  category: "workspace",
   name: "Metadata DB",
   jpName: "台帳管理",
   enabled: true,
+  docs: {
+    summary: "Attach persistent tags, notes, and media telemetry specs to any workspace file in SQLite.",
+    capabilities: [
+      "Inspector dossier with editable tags & per-file notes",
+      "Quick-tag presets via right-click context menu",
+      "Editable media specs (codec, bitrate, resolution, FPS, duration)",
+    ],
+    shortcuts: ["E"],
+    aiContext: "Stores per-file tags, notes, and media specs in local SQLite, editable from the right Inspector pane (E).",
+  },
   contextActions: [
     {
       id: "cat-metadata",
