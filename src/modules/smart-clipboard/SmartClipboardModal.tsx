@@ -8,9 +8,9 @@ import {
   Link2,
   Music,
   PlaySquare,
-  X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
+import { Button, Input, Modal, SegmentedButton, cn } from "../../core/ui";
 import { getYoutubeThumbnail } from "../youtube/api";
 import type { SmartClipboardPayload } from "./classifier";
 
@@ -97,15 +97,7 @@ export function SmartClipboardModal({
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, []);
 
   const runAction = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -121,13 +113,13 @@ export function SmartClipboardModal({
 
   const headerIcon =
     payload.kind === "youtube" ? (
-      <PlaySquare className="w-3.5 h-3.5 stroke-[1.3]" style={{ color: "var(--accent)" }} />
+      <PlaySquare className="w-3.5 h-3.5 stroke-[1.3] text-accent" />
     ) : payload.kind === "image" ? (
-      <ImageIcon className="w-3.5 h-3.5 stroke-[1.3]" style={{ color: "var(--accent)" }} />
+      <ImageIcon className="w-3.5 h-3.5 stroke-[1.3] text-accent" />
     ) : payload.kind === "url" ? (
-      <Link2 className="w-3.5 h-3.5 stroke-[1.3]" style={{ color: "var(--accent)" }} />
+      <Link2 className="w-3.5 h-3.5 stroke-[1.3] text-accent" />
     ) : (
-      <Clipboard className="w-3.5 h-3.5 stroke-[1.3]" style={{ color: "var(--accent)" }} />
+      <Clipboard className="w-3.5 h-3.5 stroke-[1.3] text-accent" />
     );
 
   const headerTitle =
@@ -145,456 +137,295 @@ export function SmartClipboardModal({
       : { filename: name.trim(), hasManualExt: true };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0, 0, 0, 0.28)" }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[440px] border rounded-[3px] backdrop-blur-xl"
-        style={{
-          backgroundColor: "var(--bg-glass)",
-          borderColor: "var(--rule-strong)",
-        }}
-      >
-        {/* Header */}
-        <div
-          className="px-5 py-3.5 border-b flex items-center justify-between"
-          style={{ borderColor: "var(--rule)" }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            {headerIcon}
-            <span
-              className="text-[10.5px] tracking-[0.18em] font-normal uppercase truncate"
-              style={{ color: "var(--ink-muted)" }}
-            >
-              {headerTitle}
+    <Modal title={headerTitle} icon={headerIcon} size="md" onClose={onClose}>
+      {/* Body by payload kind */}
+      {payload.kind === "youtube" ? (
+        <div className="p-5 space-y-4">
+          <div className="relative aspect-video rounded-[2px] overflow-hidden border border-rule bg-black">
+            <img
+              src={getYoutubeThumbnail(payload.videoId)}
+              alt={payload.videoId}
+              className="w-full h-full object-cover"
+            />
+            <span className="absolute bottom-2 right-2 font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[2px] bg-black/75 text-white">
+              {payload.videoId}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-6 h-6 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-            style={{ color: "var(--ink-muted)" }}
-            aria-label="Close"
-          >
-            <X className="w-3.5 h-3.5 stroke-[1.3]" />
-          </button>
-        </div>
 
-        {/* Body by payload kind */}
-        {payload.kind === "youtube" ? (
-          <div className="p-5 space-y-4">
-            <div
-              className="relative aspect-video rounded-[2px] overflow-hidden border bg-black"
-              style={{ borderColor: "var(--rule)" }}
-            >
-              <img
-                src={getYoutubeThumbnail(payload.videoId)}
-                alt={payload.videoId}
-                className="w-full h-full object-cover"
-              />
-              <span
-                className="absolute bottom-2 right-2 font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[2px]"
-                style={{ backgroundColor: "rgba(0,0,0,0.75)", color: "#fff" }}
-              >
-                {payload.videoId}
-              </span>
-            </div>
+          <div className="font-mono-tech text-[10.5px] truncate px-2.5 py-1.5 rounded-[2px] border border-rule bg-elevated text-ink-muted">
+            {payload.url}
+          </div>
 
-            <div
-              className="font-mono-tech text-[10.5px] truncate px-2.5 py-1.5 rounded-[2px] border"
-              style={{
-                borderColor: "var(--rule)",
-                backgroundColor: "var(--bg-elevated)",
-                color: "var(--ink-muted)",
-              }}
-            >
-              {payload.url}
-            </div>
+          <Input
+            ref={inputRef}
+            type="text"
+            value={ytTitle}
+            onChange={(e) => setYtTitle(e.target.value)}
+            placeholder={t.youtubeTitlePlaceholder}
+            className="w-full text-[12.5px]"
+          />
 
-            <input
-              ref={inputRef}
-              type="text"
-              value={ytTitle}
-              onChange={(e) => setYtTitle(e.target.value)}
-              placeholder={t.youtubeTitlePlaceholder}
-              className="w-full h-9 px-3 rounded-[2px] border bg-transparent text-[12.5px] font-light outline-none placeholder:text-[var(--ink-faint)]"
-              style={{
-                borderColor: "var(--rule-strong)",
-                backgroundColor: "var(--bg-elevated)",
-                color: "var(--ink-primary)",
-              }}
-            />
-
-            {/* yt-dlp format toggle */}
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-[11px] font-light"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                {t.clipYoutubeFormat}
-              </span>
-              <div className="flex items-center gap-1">
-                {(["mp4", "mp3"] as const).map((fmt) => {
-                  const active = ytFormat === fmt;
-                  return (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => setYtFormat(fmt)}
-                      className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[10.5px] cursor-pointer"
-                      style={{
-                        borderColor: active ? "var(--accent)" : "var(--rule)",
-                        backgroundColor: active ? "var(--accent-soft)" : "transparent",
-                        color: active ? "var(--accent)" : "var(--ink-secondary)",
-                      }}
-                    >
-                      {fmt === "mp4" ? (
-                        <Film className="w-3 h-3 stroke-[1.3]" />
-                      ) : (
-                        <Music className="w-3 h-3 stroke-[1.3]" />
-                      )}
-                      <span>{fmt.toUpperCase()}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {error && (
-              <p className="text-[11px]" style={{ color: "var(--accent)" }}>
-                {error}
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void runAction(() =>
-                    onEmbedYoutube(
-                      payload.videoId,
-                      payload.url,
-                      ytTitle.trim()
-                    )
-                  )
-                }
-                className="h-8 px-3.5 rounded-[2px] border flex items-center gap-1.5 text-[11.5px] font-normal hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                <PlaySquare className="w-3.5 h-3.5 stroke-[1.3]" />
-                <span>{t.youtubeEmbedAction}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void runAction(() => onDownloadYoutube(payload.url, ytFormat))
-                }
-                className="h-8 px-4 rounded-[2px] flex items-center gap-1.5 text-[11.5px] font-normal cursor-pointer disabled:opacity-40"
-                style={{
-                  backgroundColor: "var(--ink-primary)",
-                  color: "var(--bg-canvas)",
-                }}
-              >
-                <Download className="w-3.5 h-3.5 stroke-[1.3]" />
-                <span>{t.clipDownloadYtdlp}</span>
-              </button>
+          {/* yt-dlp format toggle */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-light text-ink-muted">
+              {t.clipYoutubeFormat}
+            </span>
+            <div className="flex items-center gap-1">
+              {(["mp4", "mp3"] as const).map((fmt) => (
+                <SegmentedButton
+                  key={fmt}
+                  active={ytFormat === fmt}
+                  tone="accent-outline"
+                  size="sm"
+                  mono
+                  className="text-[10.5px]"
+                  onClick={() => setYtFormat(fmt)}
+                >
+                  {fmt === "mp4" ? (
+                    <Film className="w-3 h-3 stroke-[1.3]" />
+                  ) : (
+                    <Music className="w-3 h-3 stroke-[1.3]" />
+                  )}
+                  <span>{fmt.toUpperCase()}</span>
+                </SegmentedButton>
+              ))}
             </div>
           </div>
-        ) : payload.kind === "image" ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!resolved.filename || busy) return;
-              if (payload.source === "clipboard" && payload.base64Data) {
+
+          {error && <p className="text-[11px] text-accent">{error}</p>}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
                 void runAction(() =>
-                  onSaveClipboardImage(resolved.filename, payload.base64Data!)
-                );
-              } else if (payload.sourceUrl) {
-                void runAction(() =>
-                  onDownloadUrl(payload.sourceUrl!, resolved.filename)
-                );
+                  onEmbedYoutube(
+                    payload.videoId,
+                    payload.url,
+                    ytTitle.trim()
+                  )
+                )
               }
-            }}
-            className="p-5 space-y-4"
-          >
-            <div
-              className="max-h-[210px] rounded-[2px] overflow-hidden border flex items-center justify-center p-2"
-              style={{
-                borderColor: "var(--rule)",
-                backgroundColor: "var(--bg-elevated)",
-              }}
             >
-              <img
-                src={payload.previewUrl}
-                alt="Clipboard preview"
-                className="max-h-[190px] max-w-full object-contain"
-              />
-            </div>
+              <PlaySquare className="w-3.5 h-3.5 stroke-[1.3]" />
+              <span>{t.youtubeEmbedAction}</span>
+            </Button>
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[10.5px]">
-                <span style={{ color: "var(--ink-muted)" }}>
-                  {payload.source === "url" ? t.clipImageFromUrl : t.clipImageFromClipboard}
-                </span>
-                {payload.sizeLabel && (
-                  <span
-                    className="font-mono-tech"
-                    style={{ color: "var(--ink-faint)" }}
-                  >
-                    {payload.sizeLabel}
-                  </span>
-                )}
-              </div>
-
-              <input
-                ref={inputRef}
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full h-9 px-3 rounded-[2px] border bg-transparent text-[13px] font-light outline-none"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  backgroundColor: "var(--bg-elevated)",
-                  color: "var(--ink-primary)",
-                }}
-              />
-            </div>
-
-            {error && (
-              <p className="text-[11px]" style={{ color: "var(--accent)" }}>
-                {error}
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={onClose}
-                className="h-8 px-3.5 rounded-[2px] text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{ color: "var(--ink-secondary)" }}
-              >
-                {t.newFileCancel}
-              </button>
-              <button
-                type="submit"
-                disabled={!resolved.filename || busy}
-                className="h-8 px-4 rounded-[2px] flex items-center gap-1.5 text-[11.5px] font-normal cursor-pointer disabled:opacity-35"
-                style={{
-                  backgroundColor: "var(--ink-primary)",
-                  color: "var(--bg-canvas)",
-                }}
-              >
-                <Download className="w-3.5 h-3.5 stroke-[1.3]" />
-                <span>
-                  {payload.source === "url" ? t.clipDownloadImage : t.clipAddImage}
-                </span>
-              </button>
-            </div>
-          </form>
-        ) : (
-          /* Text / Code / Raw URL -> Add New File Modal */
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!resolved.filename || busy) return;
-              if (payload.kind === "url" && urlSaveMode === "download") {
-                void runAction(() => onDownloadUrl(payload.url, resolved.filename));
-              } else {
-                const body = payload.kind === "url" ? payload.url : payload.content;
-                void runAction(() => onSaveTextFile(resolved.filename, body));
+            <Button
+              variant="primary"
+              disabled={busy}
+              className="px-4"
+              onClick={() =>
+                void runAction(() => onDownloadYoutube(payload.url, ytFormat))
               }
-            }}
-            className="p-5 space-y-4"
-          >
-            {/* Preview Box */}
-            <pre
-              className="max-h-[110px] overflow-hidden p-2.5 rounded-[2px] border font-mono-tech text-[10.5px] leading-relaxed whitespace-pre-wrap break-all"
-              style={{
-                borderColor: "var(--rule)",
-                backgroundColor: "var(--bg-elevated)",
-                color: "var(--ink-secondary)",
-              }}
             >
-              {(payload.kind === "url" ? payload.url : payload.content).slice(0, 320)}
-            </pre>
+              <Download className="w-3.5 h-3.5 stroke-[1.3]" />
+              <span>{t.clipDownloadYtdlp}</span>
+            </Button>
+          </div>
+        </div>
+      ) : payload.kind === "image" ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!resolved.filename || busy) return;
+            if (payload.source === "clipboard" && payload.base64Data) {
+              void runAction(() =>
+                onSaveClipboardImage(resolved.filename, payload.base64Data!)
+              );
+            } else if (payload.sourceUrl) {
+              void runAction(() =>
+                onDownloadUrl(payload.sourceUrl!, resolved.filename)
+              );
+            }
+          }}
+          className="p-5 space-y-4"
+        >
+          <div className="max-h-[210px] rounded-[2px] overflow-hidden border border-rule bg-elevated flex items-center justify-center p-2">
+            <img
+              src={payload.previewUrl}
+              alt="Clipboard preview"
+              className="max-h-[190px] max-w-full object-contain"
+            />
+          </div>
 
-            {/* URL Save Mode Toggle */}
-            {payload.kind === "url" && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setUrlSaveMode("download")}
-                  className="flex-1 h-7 px-2.5 rounded-[2px] border text-[11px] font-light cursor-pointer"
-                  style={{
-                    borderColor:
-                      urlSaveMode === "download" ? "var(--accent)" : "var(--rule)",
-                    backgroundColor:
-                      urlSaveMode === "download" ? "var(--accent-soft)" : "transparent",
-                    color:
-                      urlSaveMode === "download"
-                        ? "var(--accent)"
-                        : "var(--ink-secondary)",
-                  }}
-                >
-                  {t.clipUrlFetchRaw}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUrlSaveMode("link")}
-                  className="flex-1 h-7 px-2.5 rounded-[2px] border text-[11px] font-light cursor-pointer"
-                  style={{
-                    borderColor:
-                      urlSaveMode === "link" ? "var(--accent)" : "var(--rule)",
-                    backgroundColor:
-                      urlSaveMode === "link" ? "var(--accent-soft)" : "transparent",
-                    color:
-                      urlSaveMode === "link"
-                        ? "var(--accent)"
-                        : "var(--ink-secondary)",
-                  }}
-                >
-                  {t.clipUrlSaveText}
-                </button>
-              </div>
-            )}
-
-            {/* Name + Format Dropdown Row */}
-            <div className="flex items-stretch gap-2">
-              <input
-                ref={inputRef}
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t.newFileNamePlaceholder}
-                className="flex-1 h-9 px-3 rounded-[2px] border bg-transparent text-[13px] font-light outline-none placeholder:text-[var(--ink-faint)]"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  backgroundColor: "var(--bg-elevated)",
-                  color: "var(--ink-primary)",
-                }}
-              />
-
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setDropdownOpen((v) => !v)}
-                  className="h-9 px-3 rounded-[2px] border flex items-center gap-2 font-mono-tech text-[11.5px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                  style={{
-                    borderColor: "var(--rule-strong)",
-                    backgroundColor: "var(--bg-elevated)",
-                    color: resolved.hasManualExt
-                      ? "var(--ink-faint)"
-                      : "var(--ink-primary)",
-                    opacity: resolved.hasManualExt ? 0.55 : 1,
-                  }}
-                  title={t.newFileFormat}
-                >
-                  <span>{format}</span>
-                  <ChevronDown className="w-3 h-3 stroke-[1.3]" />
-                </button>
-
-                {dropdownOpen && (
-                  <div
-                    className="absolute right-0 top-[calc(100%+4px)] w-[148px] max-h-[210px] overflow-y-auto border rounded-[3px] py-1 z-50 backdrop-blur-xl"
-                    style={{
-                      backgroundColor: "var(--bg-elevated)",
-                      borderColor: "var(--rule-strong)",
-                    }}
-                  >
-                    {FORMAT_OPTIONS.map((opt) => {
-                      const active = opt.ext === format;
-                      return (
-                        <button
-                          key={opt.ext}
-                          type="button"
-                          onClick={() => {
-                            setFormat(opt.ext);
-                            setDropdownOpen(false);
-                            inputRef.current?.focus();
-                          }}
-                          className="w-full px-3 py-1.5 flex items-center justify-between text-left hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                        >
-                          <span
-                            className="font-mono-tech text-[11px]"
-                            style={{
-                              color: active
-                                ? "var(--accent)"
-                                : "var(--ink-primary)",
-                            }}
-                          >
-                            {opt.ext}
-                          </span>
-                          <span
-                            className="text-[10.5px] font-light"
-                            style={{ color: "var(--ink-muted)" }}
-                          >
-                            {opt.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="min-h-[18px] flex items-center justify-between text-[11px]">
-              {resolved.filename ? (
-                <span
-                  className="font-mono-tech text-[11px]"
-                  style={{ color: "var(--ink-secondary)" }}
-                >
-                  → {resolved.filename}
-                </span>
-              ) : (
-                <span
-                  className="font-light"
-                  style={{ color: "var(--ink-muted)" }}
-                >
-                  {t.newFileManualHint}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[10.5px]">
+              <span className="text-ink-muted">
+                {payload.source === "url"
+                  ? t.clipImageFromUrl
+                  : t.clipImageFromClipboard}
+              </span>
+              {payload.sizeLabel && (
+                <span className="font-mono-tech text-ink-faint">
+                  {payload.sizeLabel}
                 </span>
               )}
             </div>
 
-            {error && (
-              <p className="text-[11px]" style={{ color: "var(--accent)" }}>
-                {error}
-              </p>
-            )}
+            <Input
+              ref={inputRef}
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full"
+            />
+          </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+          {error && <p className="text-[11px] text-accent">{error}</p>}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button variant="ghost" onClick={onClose}>
+              {t.newFileCancel}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!resolved.filename || busy}
+              className="px-4"
+            >
+              <Download className="w-3.5 h-3.5 stroke-[1.3]" />
+              <span>
+                {payload.source === "url" ? t.clipDownloadImage : t.clipAddImage}
+              </span>
+            </Button>
+          </div>
+        </form>
+      ) : (
+        /* Text / Code / Raw URL -> Add New File Modal */
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!resolved.filename || busy) return;
+            if (payload.kind === "url" && urlSaveMode === "download") {
+              void runAction(() => onDownloadUrl(payload.url, resolved.filename));
+            } else {
+              const body = payload.kind === "url" ? payload.url : payload.content;
+              void runAction(() => onSaveTextFile(resolved.filename, body));
+            }
+          }}
+          className="p-5 space-y-4"
+        >
+          {/* Preview Box */}
+          <pre className="max-h-[110px] overflow-hidden p-2.5 rounded-[2px] border border-rule bg-elevated text-ink-secondary font-mono-tech text-[10.5px] leading-relaxed whitespace-pre-wrap break-all">
+            {(payload.kind === "url" ? payload.url : payload.content).slice(0, 320)}
+          </pre>
+
+          {/* URL Save Mode Toggle */}
+          {payload.kind === "url" && (
+            <div className="flex items-center gap-1.5">
+              <SegmentedButton
+                active={urlSaveMode === "download"}
+                tone="accent-outline"
+                size="sm"
+                className="flex-1 font-light"
+                onClick={() => setUrlSaveMode("download")}
+              >
+                {t.clipUrlFetchRaw}
+              </SegmentedButton>
+              <SegmentedButton
+                active={urlSaveMode === "link"}
+                tone="accent-outline"
+                size="sm"
+                className="flex-1 font-light"
+                onClick={() => setUrlSaveMode("link")}
+              >
+                {t.clipUrlSaveText}
+              </SegmentedButton>
+            </div>
+          )}
+
+          {/* Name + Format Dropdown Row */}
+          <div className="flex items-stretch gap-2">
+            <Input
+              ref={inputRef}
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t.newFileNamePlaceholder}
+              className="flex-1"
+            />
+
+            <div className="relative">
               <button
                 type="button"
-                onClick={onClose}
-                className="h-8 px-3.5 rounded-[2px] text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{ color: "var(--ink-secondary)" }}
+                onClick={() => setDropdownOpen((v) => !v)}
+                className={cn(
+                  "h-9 px-3 rounded-[2px] border border-rule-strong bg-elevated flex items-center gap-2 font-mono-tech text-[11.5px] font-light hover:bg-hover transition-colors cursor-pointer",
+                  resolved.hasManualExt
+                    ? "text-ink-faint opacity-55"
+                    : "text-ink-primary"
+                )}
+                title={t.newFileFormat}
               >
-                {t.newFileCancel}
+                <span>{format}</span>
+                <ChevronDown className="w-3 h-3 stroke-[1.3]" />
               </button>
-              <button
-                type="submit"
-                disabled={!resolved.filename || busy}
-                className="h-8 px-4 rounded-[2px] text-[11.5px] font-normal cursor-pointer disabled:opacity-35"
-                style={{
-                  backgroundColor: "var(--ink-primary)",
-                  color: "var(--bg-canvas)",
-                }}
-              >
-                {t.newFileCreate}
-              </button>
+
+              {dropdownOpen && (
+                <div className="absolute right-0 top-[calc(100%+4px)] w-[148px] max-h-[210px] overflow-y-auto border border-rule-strong bg-elevated rounded-[3px] py-1 z-50 backdrop-blur-xl">
+                  {FORMAT_OPTIONS.map((opt) => {
+                    const active = opt.ext === format;
+                    return (
+                      <button
+                        key={opt.ext}
+                        type="button"
+                        onClick={() => {
+                          setFormat(opt.ext);
+                          setDropdownOpen(false);
+                          inputRef.current?.focus();
+                        }}
+                        className="w-full px-3 py-1.5 flex items-center justify-between text-left hover:bg-hover transition-colors cursor-pointer"
+                      >
+                        <span
+                          className={cn(
+                            "font-mono-tech text-[11px]",
+                            active ? "text-accent" : "text-ink-primary"
+                          )}
+                        >
+                          {opt.ext}
+                        </span>
+                        <span className="text-[10.5px] font-light text-ink-muted">
+                          {opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          </form>
-        )}
-      </div>
-    </div>
+          </div>
+
+          <div className="min-h-[18px] flex items-center justify-between text-[11px]">
+            {resolved.filename ? (
+              <span className="font-mono-tech text-[11px] text-ink-secondary">
+                → {resolved.filename}
+              </span>
+            ) : (
+              <span className="font-light text-ink-muted">
+                {t.newFileManualHint}
+              </span>
+            )}
+          </div>
+
+          {error && <p className="text-[11px] text-accent">{error}</p>}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button variant="ghost" onClick={onClose}>
+              {t.newFileCancel}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!resolved.filename || busy}
+              className="px-4"
+            >
+              {t.newFileCreate}
+            </Button>
+          </div>
+        </form>
+      )}
+    </Modal>
   );
 }

@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { Play, Terminal, Sliders, X } from "lucide-react";
+import { Play, Sliders, Terminal } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
+import {
+  Button,
+  Input,
+  Modal,
+  SectionLabel,
+  SegmentedButton,
+  Select,
+  Textarea,
+  cn,
+} from "../../core/ui";
 import type { FfmpegJobRequest } from "./api";
 
 interface MediaStudioModalProps {
@@ -126,17 +136,6 @@ export function MediaStudioModal({
       : "-c:v libx264 -crf 23 -pix_fmt yuv420p -c:a aac -b:a 128k"
   );
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
-
   const handleRun = (e: React.FormEvent) => {
     e.preventDefault();
     const outName = outputFilename.trim();
@@ -168,418 +167,274 @@ export function MediaStudioModal({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0, 0, 0, 0.28)" }}
+    <Modal
+      title="FFMPEG STUDIO"
+      subtitle={`${item.name} (${item.sizeLabel})`}
+      size="xl"
+      overflowHidden
+      onClose={onClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[540px] border rounded-[3px] backdrop-blur-xl overflow-hidden"
-        style={{
-          backgroundColor: "var(--bg-glass)",
-          borderColor: "var(--rule-strong)",
-        }}
-      >
-        {/* Header */}
-        <div
-          className="px-5 py-3.5 border-b flex items-center justify-between"
-          style={{ borderColor: "var(--rule)" }}
+      {/* Mode Tabs: Visual UI | Raw Command */}
+      <div className="px-5 pt-3 border-b border-rule flex items-center gap-4">
+        <button
+          type="button"
+          onClick={() => setTab("ui")}
+          className={cn(
+            "pb-2.5 text-[11.5px] flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer",
+            tab === "ui"
+              ? "border-accent text-ink-primary font-normal"
+              : "border-transparent text-ink-muted font-light"
+          )}
         >
-          <div className="min-w-0 flex items-baseline gap-2.5">
-            <span
-              className="text-[10.5px] tracking-[0.2em] font-normal shrink-0"
-              style={{ color: "var(--ink-muted)" }}
-            >
-              FFMPEG STUDIO
-            </span>
-            <span
-              className="font-mono-tech text-[11px] truncate"
-              style={{ color: "var(--ink-secondary)" }}
-            >
-              {item.name} ({item.sizeLabel})
-            </span>
-          </div>
+          <Sliders className="w-3.5 h-3.5 stroke-[1.3]" />
+          <span>{t.mediaUiMode}</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-6 h-6 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-            style={{ color: "var(--ink-muted)" }}
-          >
-            <X className="w-3.5 h-3.5 stroke-[1.3]" />
-          </button>
-        </div>
-
-        {/* Mode Tabs: Visual UI | Raw Command */}
-        <div
-          className="px-5 pt-3 border-b flex items-center gap-4"
-          style={{ borderColor: "var(--rule)" }}
+        <button
+          type="button"
+          onClick={() => setTab("raw")}
+          className={cn(
+            "pb-2.5 text-[11.5px] flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer",
+            tab === "raw"
+              ? "border-accent text-ink-primary font-normal"
+              : "border-transparent text-ink-muted font-light"
+          )}
         >
-          <button
-            type="button"
-            onClick={() => setTab("ui")}
-            className="pb-2.5 text-[11.5px] flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer"
-            style={{
-              borderColor: tab === "ui" ? "var(--accent)" : "transparent",
-              color: tab === "ui" ? "var(--ink-primary)" : "var(--ink-muted)",
-              fontWeight: tab === "ui" ? 400 : 300,
-            }}
-          >
-            <Sliders className="w-3.5 h-3.5 stroke-[1.3]" />
-            <span>{t.mediaUiMode}</span>
-          </button>
+          <Terminal className="w-3.5 h-3.5 stroke-[1.3]" />
+          <span>{t.mediaRawMode}</span>
+        </button>
+      </div>
 
-          <button
-            type="button"
-            onClick={() => setTab("raw")}
-            className="pb-2.5 text-[11.5px] flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer"
-            style={{
-              borderColor: tab === "raw" ? "var(--accent)" : "transparent",
-              color: tab === "raw" ? "var(--ink-primary)" : "var(--ink-muted)",
-              fontWeight: tab === "raw" ? 400 : 300,
-            }}
-          >
-            <Terminal className="w-3.5 h-3.5 stroke-[1.3]" />
-            <span>{t.mediaRawMode}</span>
-          </button>
-        </div>
+      <form onSubmit={handleRun} className="p-5 space-y-4">
+        {tab === "ui" ? (
+          <>
+            {/* Format Pills */}
+            <div>
+              <SectionLabel className="mb-2">FORMAT</SectionLabel>
+              <div className="flex flex-wrap gap-1.5">
+                {FORMAT_OPTIONS.map((opt) => (
+                  <SegmentedButton
+                    key={opt.id}
+                    active={format === opt.id}
+                    tone="ink"
+                    size="sm"
+                    onClick={() => setFormat(opt.id)}
+                  >
+                    {opt.label}
+                  </SegmentedButton>
+                ))}
+              </div>
+            </div>
 
-        <form onSubmit={handleRun} className="p-5 space-y-4">
-          {tab === "ui" ? (
-            <>
-              {/* Format Pills */}
-              <div>
-                <div
-                  className="text-[10px] tracking-[0.16em] mb-2"
-                  style={{ color: "var(--ink-muted)" }}
-                >
-                  FORMAT
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {FORMAT_OPTIONS.map((opt) => {
-                    const active = format === opt.id;
-                    return (
-                      <button
+            {/* Compression Mode (for video formats) */}
+            {!isAudioOnly && format !== "gif" && (
+              <div className="space-y-3 pt-2 border-t border-rule">
+                <div className="flex items-center justify-between">
+                  <SectionLabel as="span">COMPRESSION</SectionLabel>
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: "target", label: "Target Size (MB)" },
+                        { id: "quality", label: "Quality (CRF)" },
+                      ] as const
+                    ).map((opt) => (
+                      <SegmentedButton
                         key={opt.id}
-                        type="button"
-                        onClick={() => setFormat(opt.id)}
-                        className="h-7 px-2.5 rounded-[2px] text-[11px] transition-colors cursor-pointer"
-                        style={{
-                          backgroundColor: active
-                            ? "var(--ink-primary)"
-                            : "var(--bg-surface)",
-                          color: active
-                            ? "var(--bg-canvas)"
-                            : "var(--ink-secondary)",
-                          fontWeight: active ? 400 : 300,
-                        }}
+                        active={strategy === opt.id}
+                        tone="accent"
+                        size="xs"
+                        className="px-2.5 text-[10.5px]"
+                        onClick={() => setStrategy(opt.id)}
                       >
                         {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Compression Mode (for video formats) */}
-              {!isAudioOnly && format !== "gif" && (
-                <div className="space-y-3 pt-2 border-t" style={{ borderColor: "var(--rule)" }}>
-                  <div className="flex items-center justify-between">
-                    <span
-                      className="text-[10px] tracking-[0.16em]"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      COMPRESSION
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {(
-                        [
-                          { id: "target", label: "Target Size (MB)" },
-                          { id: "quality", label: "Quality (CRF)" },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setStrategy(opt.id)}
-                          className="h-6 px-2.5 rounded-[2px] text-[10.5px] cursor-pointer"
-                          style={{
-                            backgroundColor:
-                              strategy === opt.id
-                                ? "var(--accent-soft)"
-                                : "var(--bg-surface)",
-                            color:
-                              strategy === opt.id
-                                ? "var(--accent)"
-                                : "var(--ink-muted)",
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
+                      </SegmentedButton>
+                    ))}
                   </div>
+                </div>
 
-                  {strategy === "target" ? (
-                    <div className="flex items-center gap-2">
-                      {[8, 25, 50, 100].map((mb) => (
-                        <button
-                          key={mb}
-                          type="button"
-                          onClick={() => setTargetMb(String(mb))}
-                          className="h-7 px-3 rounded-[2px] font-mono-tech text-[11px] cursor-pointer"
-                          style={{
-                            backgroundColor:
-                              targetMb === String(mb)
-                                ? "var(--accent)"
-                                : "var(--bg-surface)",
-                            color:
-                              targetMb === String(mb)
-                                ? "var(--accent-ink)"
-                                : "var(--ink-secondary)",
-                          }}
-                        >
-                          {mb} MB
-                        </button>
-                      ))}
-                      <input
-                        type="number"
-                        min={1}
-                        step="0.5"
-                        value={targetMb}
-                        onChange={(e) => setTargetMb(e.target.value)}
-                        className="w-20 h-7 px-2 rounded-[2px] border bg-transparent font-mono-tech text-[11px] outline-none"
-                        style={{
-                          borderColor: "var(--rule-strong)",
-                          color: "var(--ink-primary)",
-                        }}
-                        placeholder="MB"
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min={16}
-                        max={36}
-                        value={crf}
-                        onChange={(e) => setCrf(Number(e.target.value))}
-                        className="flex-1 accent-[var(--accent)] cursor-pointer"
-                      />
-                      <span
-                        className="font-mono-tech text-[11px] w-16 text-right"
-                        style={{ color: "var(--ink-primary)" }}
+                {strategy === "target" ? (
+                  <div className="flex items-center gap-2">
+                    {[8, 25, 50, 100].map((mb) => (
+                      <SegmentedButton
+                        key={mb}
+                        active={targetMb === String(mb)}
+                        tone="accent-solid"
+                        size="sm"
+                        mono
+                        className="px-3"
+                        onClick={() => setTargetMb(String(mb))}
                       >
-                        CRF {crf}
-                      </span>
-                    </div>
-                  )}
+                        {mb} MB
+                      </SegmentedButton>
+                    ))}
+                    <Input
+                      type="number"
+                      min={1}
+                      step="0.5"
+                      size="xs"
+                      mono
+                      value={targetMb}
+                      onChange={(e) => setTargetMb(e.target.value)}
+                      className="w-20 bg-transparent"
+                      placeholder="MB"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      min={16}
+                      max={36}
+                      value={crf}
+                      onChange={(e) => setCrf(Number(e.target.value))}
+                      className="flex-1 accent-[var(--accent)] cursor-pointer"
+                    />
+                    <span className="font-mono-tech text-[11px] w-16 text-right text-ink-primary">
+                      CRF {crf}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Video Scale / FPS / Audio Row */}
+            <div className="grid grid-cols-3 gap-3 pt-2 border-t border-rule">
+              {!isAudioOnly && (
+                <div>
+                  <SectionLabel className="text-[9.5px] tracking-[0.14em] mb-1.5">
+                    SCALE
+                  </SectionLabel>
+                  <Select
+                    value={maxHeight}
+                    onChange={(e) => setMaxHeight(Number(e.target.value))}
+                  >
+                    <option value={0}>Original</option>
+                    <option value={1080}>1080p</option>
+                    <option value={720}>720p</option>
+                    <option value={480}>480p</option>
+                  </Select>
                 </div>
               )}
 
-              {/* Video Scale / FPS / Audio Row */}
-              <div
-                className="grid grid-cols-3 gap-3 pt-2 border-t"
-                style={{ borderColor: "var(--rule)" }}
-              >
-                {!isAudioOnly && (
-                  <div>
-                    <div
-                      className="text-[9.5px] tracking-[0.14em] mb-1.5"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      SCALE
-                    </div>
-                    <select
-                      value={maxHeight}
-                      onChange={(e) => setMaxHeight(Number(e.target.value))}
-                      className="w-full h-8 px-2 rounded-[2px] border text-[11.5px] font-light outline-none"
-                      style={{
-                        borderColor: "var(--rule-strong)",
-                        backgroundColor: "var(--bg-elevated)",
-                        color: "var(--ink-primary)",
-                      }}
-                    >
-                      <option value={0}>Original</option>
-                      <option value={1080}>1080p</option>
-                      <option value={720}>720p</option>
-                      <option value={480}>480p</option>
-                    </select>
-                  </div>
-                )}
-
-                {!isAudioOnly && (
-                  <div>
-                    <div
-                      className="text-[9.5px] tracking-[0.14em] mb-1.5"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      FPS
-                    </div>
-                    <select
-                      value={fps}
-                      onChange={(e) => setFps(Number(e.target.value))}
-                      className="w-full h-8 px-2 rounded-[2px] border text-[11.5px] font-light outline-none"
-                      style={{
-                        borderColor: "var(--rule-strong)",
-                        backgroundColor: "var(--bg-elevated)",
-                        color: "var(--ink-primary)",
-                      }}
-                    >
-                      <option value={0}>Original</option>
-                      <option value={60}>60 FPS</option>
-                      <option value={30}>30 FPS</option>
-                      <option value={24}>24 FPS</option>
-                    </select>
-                  </div>
-                )}
-
-                {format !== "gif" && format !== "wav" && format !== "flac" && (
-                  <div>
-                    <div
-                      className="text-[9.5px] tracking-[0.14em] mb-1.5"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      AUDIO
-                    </div>
-                    <select
-                      value={muteAudio ? -1 : audioKbps}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (v === -1) setMuteAudio(true);
-                        else {
-                          setMuteAudio(false);
-                          setAudioKbps(v);
-                        }
-                      }}
-                      className="w-full h-8 px-2 rounded-[2px] border text-[11.5px] font-light outline-none"
-                      style={{
-                        borderColor: "var(--rule-strong)",
-                        backgroundColor: "var(--bg-elevated)",
-                        color: "var(--ink-primary)",
-                      }}
-                    >
-                      <option value={96}>96 kbps</option>
-                      <option value={128}>128 kbps</option>
-                      <option value={192}>192 kbps</option>
-                      <option value={320}>320 kbps</option>
-                      {!isAudioOnly && <option value={-1}>Mute (-an)</option>}
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              {/* Generated CLI Preview */}
-              <div
-                className="p-2.5 rounded-[2px] border font-mono-tech text-[10.5px] leading-relaxed break-all"
-                style={{
-                  borderColor: "var(--rule)",
-                  backgroundColor: "var(--bg-surface)",
-                  color: "var(--ink-secondary)",
-                }}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span style={{ color: "var(--ink-faint)" }}>COMMAND PREVIEW</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRawArgs(
-                        generatedArgsPreview.replace(/<[^>]+>/g, "-b:v 1400k")
-                      );
-                      setTab("raw");
-                    }}
-                    className="text-[10px] hover:underline cursor-pointer"
-                    style={{ color: "var(--accent)" }}
+              {!isAudioOnly && (
+                <div>
+                  <SectionLabel className="text-[9.5px] tracking-[0.14em] mb-1.5">
+                    FPS
+                  </SectionLabel>
+                  <Select
+                    value={fps}
+                    onChange={(e) => setFps(Number(e.target.value))}
                   >
-                    Edit raw →
-                  </button>
+                    <option value={0}>Original</option>
+                    <option value={60}>60 FPS</option>
+                    <option value={30}>30 FPS</option>
+                    <option value={24}>24 FPS</option>
+                  </Select>
                 </div>
-                <code>
-                  ffmpeg -i "{item.name}" {generatedArgsPreview} "{outputFilename}"
-                </code>
-              </div>
-            </>
-          ) : (
-            /* Raw FFmpeg CLI Mode */
-            <div className="space-y-3">
-              <div
-                className="text-[11px] font-light leading-relaxed"
-                style={{ color: "var(--ink-secondary)" }}
-              >
-                Pass real FFmpeg arguments directly. Use{" "}
-                <code className="font-mono-tech">{"{input}"}</code> and{" "}
-                <code className="font-mono-tech">{"{output}"}</code> placeholders,
-                or type flags only (input &amp; output are added automatically).
-              </div>
-              <textarea
-                autoFocus
-                value={rawArgs}
-                onChange={(e) => setRawArgs(e.target.value)}
-                rows={4}
-                placeholder="-c:v libx264 -crf 22 -vf scale=1280:-2 -c:a aac -b:a 128k"
-                className="w-full p-3 rounded-[2px] border font-mono-tech text-[12px] font-light leading-relaxed outline-none resize-none"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  backgroundColor: "var(--bg-elevated)",
-                  color: "var(--ink-primary)",
-                }}
-              />
-            </div>
-          )}
+              )}
 
-          {/* Output Filename + Run */}
-          <div
-            className="pt-3 border-t flex items-end gap-3"
-            style={{ borderColor: "var(--rule)" }}
-          >
-            <div className="flex-1 min-w-0">
-              <label
-                className="block text-[9.5px] tracking-[0.16em] mb-1.5"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                OUTPUT FILE
-              </label>
-              <input
-                type="text"
-                value={outputFilename}
-                onChange={(e) => {
-                  setOutputFilename(e.target.value);
-                  setOutputEditedManually(true);
-                }}
-                className="w-full h-8 px-2.5 rounded-[2px] border font-mono-tech text-[11.5px] font-light outline-none"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  backgroundColor: "var(--bg-elevated)",
-                  color: "var(--ink-primary)",
-                }}
-              />
+              {format !== "gif" && format !== "wav" && format !== "flac" && (
+                <div>
+                  <SectionLabel className="text-[9.5px] tracking-[0.14em] mb-1.5">
+                    AUDIO
+                  </SectionLabel>
+                  <Select
+                    value={muteAudio ? -1 : audioKbps}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (v === -1) setMuteAudio(true);
+                      else {
+                        setMuteAudio(false);
+                        setAudioKbps(v);
+                      }
+                    }}
+                  >
+                    <option value={96}>96 kbps</option>
+                    <option value={128}>128 kbps</option>
+                    <option value={192}>192 kbps</option>
+                    <option value={320}>320 kbps</option>
+                    {!isAudioOnly && <option value={-1}>Mute (-an)</option>}
+                  </Select>
+                </div>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-8 px-3 rounded-[2px] text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-              style={{ color: "var(--ink-secondary)" }}
-            >
-              {t.newFileCancel}
-            </button>
-
-            <button
-              type="submit"
-              disabled={!outputFilename.trim() || outputFilename.trim() === item.name}
-              className="h-8 px-4 rounded-[2px] flex items-center gap-1.5 text-[11.5px] font-normal transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-35 disabled:cursor-default"
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-ink)",
-              }}
-            >
-              <Play className="w-3 h-3 stroke-[1.6]" />
-              <span>{t.mediaRun}</span>
-            </button>
+            {/* Generated CLI Preview */}
+            <div className="p-2.5 rounded-[2px] border border-rule bg-surface text-ink-secondary font-mono-tech text-[10.5px] leading-relaxed break-all">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-ink-faint">COMMAND PREVIEW</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRawArgs(
+                      generatedArgsPreview.replace(/<[^>]+>/g, "-b:v 1400k")
+                    );
+                    setTab("raw");
+                  }}
+                  className="text-[10px] text-accent hover:underline cursor-pointer"
+                >
+                  Edit raw →
+                </button>
+              </div>
+              <code>
+                ffmpeg -i "{item.name}" {generatedArgsPreview} "{outputFilename}"
+              </code>
+            </div>
+          </>
+        ) : (
+          /* Raw FFmpeg CLI Mode */
+          <div className="space-y-3">
+            <div className="text-[11px] font-light leading-relaxed text-ink-secondary">
+              Pass real FFmpeg arguments directly. Use{" "}
+              <code className="font-mono-tech">{"{input}"}</code> and{" "}
+              <code className="font-mono-tech">{"{output}"}</code> placeholders,
+              or type flags only (input &amp; output are added automatically).
+            </div>
+            <Textarea
+              autoFocus
+              mono
+              value={rawArgs}
+              onChange={(e) => setRawArgs(e.target.value)}
+              rows={4}
+              placeholder="-c:v libx264 -crf 22 -vf scale=1280:-2 -c:a aac -b:a 128k"
+            />
           </div>
-        </form>
-      </div>
-    </div>
+        )}
+
+        {/* Output Filename + Run */}
+        <div className="pt-3 border-t border-rule flex items-end gap-3">
+          <div className="flex-1 min-w-0">
+            <SectionLabel as="label" className="text-[9.5px] mb-1.5">
+              OUTPUT FILE
+            </SectionLabel>
+            <Input
+              type="text"
+              size="sm"
+              mono
+              value={outputFilename}
+              onChange={(e) => {
+                setOutputFilename(e.target.value);
+                setOutputEditedManually(true);
+              }}
+              className="w-full"
+            />
+          </div>
+
+          <Button variant="ghost" onClick={onClose} className="px-3">
+            {t.newFileCancel}
+          </Button>
+
+          <Button
+            type="submit"
+            variant="accent"
+            disabled={!outputFilename.trim() || outputFilename.trim() === item.name}
+            className="px-4"
+          >
+            <Play className="w-3 h-3 stroke-[1.6]" />
+            <span>{t.mediaRun}</span>
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

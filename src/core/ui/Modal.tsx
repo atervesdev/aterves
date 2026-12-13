@@ -1,0 +1,89 @@
+import { useEffect, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { Button } from "./Button";
+import { cn } from "./cn";
+
+export type ModalSize = "sm" | "md" | "lg" | "xl";
+
+export interface ModalProps {
+  title: string;
+  subtitle?: ReactNode;
+  icon?: ReactNode;
+  size?: ModalSize;
+  overflowHidden?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+}
+
+const MODAL_WIDTHS: Record<ModalSize, string> = {
+  sm: "max-w-[380px]",
+  md: "max-w-[440px]",
+  lg: "max-w-[490px]",
+  xl: "max-w-[540px]",
+};
+
+export function Modal({
+  title,
+  subtitle,
+  icon,
+  size = "md",
+  overflowHidden = false,
+  onClose,
+  children,
+  className,
+}: ModalProps) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/26"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        className={cn(
+          "w-full border border-rule-strong rounded-[3px] bg-glass backdrop-blur-xl",
+          MODAL_WIDTHS[size],
+          overflowHidden && "overflow-hidden",
+          className
+        )}
+      >
+        <div className="px-5 py-3.5 border-b border-rule flex items-center justify-between gap-2">
+          <div className="min-w-0 flex items-baseline gap-2.5">
+            {icon && <span className="self-center shrink-0">{icon}</span>}
+            <span className="text-[10.5px] tracking-[0.2em] font-normal uppercase text-ink-muted shrink-0">
+              {title}
+            </span>
+            {subtitle && (
+              <span className="font-mono-tech text-[11px] text-ink-secondary truncate">
+                {subtitle}
+              </span>
+            )}
+          </div>
+          <Button
+            variant="icon"
+            size="sm"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X className="w-3.5 h-3.5 stroke-[1.3]" />
+          </Button>
+        </div>
+
+        {children}
+      </div>
+    </div>
+  );
+}
