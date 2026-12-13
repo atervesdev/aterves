@@ -248,6 +248,8 @@ export function App() {
           onThemeChange={prefs.setThemePersisted}
           accent={prefs.accent}
           onAccentChange={prefs.setAccentPersisted}
+          fontSize={prefs.fontSize}
+          onFontSizeChange={prefs.setFontSizePersisted}
           ffmpegPath={prefs.ffmpegPath}
           onFfmpegPathChange={prefs.setFfmpegPath}
           ffprobePath={prefs.ffprobePath}

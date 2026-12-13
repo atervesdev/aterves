@@ -36,7 +36,9 @@ export function createAtelierTheme(isMarkdownLive: boolean): Extension {
       height: "100%",
       backgroundColor: "var(--bg-canvas)",
       color: "var(--ink-primary)",
-      fontSize: isMarkdownLive ? "14px" : "13px",
+      fontSize: isMarkdownLive
+        ? "calc(14px * var(--font-scale, 1.12))"
+        : "calc(13px * var(--font-scale, 1.12))",
       fontFamily: isMarkdownLive ? "var(--font-sans)" : "var(--font-mono)",
       fontWeight: "300",
     },
@@ -73,7 +75,7 @@ export function createAtelierTheme(isMarkdownLive: boolean): Extension {
       borderRight: "1px solid var(--rule)",
       paddingRight: "6px",
       fontFamily: "var(--font-mono)",
-      fontSize: "11.5px",
+      fontSize: "calc(11.5px * var(--font-scale, 1.12))",
       userSelect: "none",
     },
     ".cm-activeLineGutter": {

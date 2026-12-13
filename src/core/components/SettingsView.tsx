@@ -7,7 +7,7 @@ import {
   Palette,
   Wrench,
 } from "lucide-react";
-import type { AccentMode, ThemeMode } from "../theme";
+import type { AccentMode, FontSizeMode, ThemeMode } from "../theme";
 import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
 import type { WorkspaceEntry } from "../types";
@@ -29,6 +29,8 @@ interface SettingsViewProps {
   onThemeChange: (mode: ThemeMode) => void;
   accent: AccentMode;
   onAccentChange: (accent: AccentMode) => void;
+  fontSize: FontSizeMode;
+  onFontSizeChange: (size: FontSizeMode) => void;
   ffmpegPath: string;
   onFfmpegPathChange: (val: string) => void;
   ffprobePath: string;
@@ -97,6 +99,8 @@ export function SettingsView({
   onThemeChange,
   accent,
   onAccentChange,
+  fontSize,
+  onFontSizeChange,
   ffmpegPath,
   onFfmpegPathChange,
   ffprobePath,
@@ -279,6 +283,8 @@ export function SettingsView({
                 onThemeChange={onThemeChange}
                 accent={accent}
                 onAccentChange={onAccentChange}
+                fontSize={fontSize}
+                onFontSizeChange={onFontSizeChange}
               />
             )}
 

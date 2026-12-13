@@ -1,5 +1,5 @@
 import type { Dictionary, Locale } from "../../i18n";
-import type { AccentMode, ThemeMode } from "../../theme";
+import type { AccentMode, FontSizeMode, ThemeMode } from "../../theme";
 
 interface AppearancePageProps {
   t: Dictionary;
@@ -11,6 +11,8 @@ interface AppearancePageProps {
   onThemeChange: (mode: ThemeMode) => void;
   accent: AccentMode;
   onAccentChange: (accent: AccentMode) => void;
+  fontSize: FontSizeMode;
+  onFontSizeChange: (size: FontSizeMode) => void;
 }
 
 const ACCENT_META: Record<
@@ -61,6 +63,30 @@ const THEME_PREVIEW: Record<
   },
 };
 
+const FONT_SIZE_META: Record<
+  FontSizeMode,
+  { previewPx: number; scaleLabel: string; descEn: string; descJa: string }
+> = {
+  small: {
+    previewPx: 13,
+    scaleLabel: "100%",
+    descEn: "Compact density",
+    descJa: "コンパクト表示",
+  },
+  normal: {
+    previewPx: 15,
+    scaleLabel: "112%",
+    descEn: "Balanced default",
+    descJa: "標準バランス",
+  },
+  large: {
+    previewPx: 17,
+    scaleLabel: "125%",
+    descEn: "Comfortable reading",
+    descJa: "読みやすい大きめ",
+  },
+};
+
 export function AppearancePage({
   t,
   locale,
@@ -71,6 +97,8 @@ export function AppearancePage({
   onThemeChange,
   accent,
   onAccentChange,
+  fontSize,
+  onFontSizeChange,
 }: AppearancePageProps) {
   const themes: { id: ThemeMode; label: string }[] = [
     { id: "light", label: t.themeLight },
@@ -82,6 +110,12 @@ export function AppearancePage({
     { id: "ember", label: t.accentEmber },
     { id: "brass", label: t.accentBrass },
     { id: "mono", label: t.accentMono },
+  ];
+
+  const fontSizes: { id: FontSizeMode; label: string }[] = [
+    { id: "small", label: t.fontSizeSmall },
+    { id: "normal", label: t.fontSizeNormal },
+    { id: "large", label: t.fontSizeLarge },
   ];
 
   return (
@@ -198,6 +232,66 @@ export function AppearancePage({
                     className="text-[10.5px] font-light"
                     style={{ color: "var(--ink-muted)" }}
                   >
+                    {locale === "ja" ? meta.descJa : meta.descEn}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Font Size Preset */}
+      <section className="pt-8 border-t border-rule space-y-3.5">
+        <div className="text-[10px] tracking-[0.18em] uppercase text-ink-muted">
+          {t.settingsFontSize}
+        </div>
+
+        <div className="grid grid-cols-3 gap-3">
+          {fontSizes.map((opt) => {
+            const active = fontSize === opt.id;
+            const meta = FONT_SIZE_META[opt.id];
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onFontSizeChange(opt.id)}
+                className="p-3 rounded-[2px] border text-left transition-colors cursor-pointer space-y-2"
+                style={{
+                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
+                  borderColor: active ? "var(--accent)" : "var(--rule)",
+                }}
+              >
+                <div className="flex items-baseline justify-between h-6">
+                  <span
+                    className="font-light leading-none"
+                    style={{
+                      fontSize: `${meta.previewPx}px`,
+                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                    }}
+                  >
+                    Aa
+                  </span>
+                  <span
+                    className="font-mono-tech text-[9.5px]"
+                    style={{
+                      color: active ? "var(--accent)" : "var(--ink-faint)",
+                    }}
+                  >
+                    {active ? "ACTIVE" : meta.scaleLabel}
+                  </span>
+                </div>
+                <div>
+                  <div
+                    className="text-[11.5px] tracking-[0.1em]"
+                    style={{
+                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                      fontWeight: active ? 500 : 300,
+                    }}
+                  >
+                    {opt.label}
+                  </div>
+                  <div className="text-[10.5px] font-light text-ink-muted">
                     {locale === "ja" ? meta.descJa : meta.descEn}
                   </div>
                 </div>

@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { applyThemeAttributes, type AccentMode, type ThemeMode } from "../theme";
+import {
+  applyThemeAttributes,
+  type AccentMode,
+  type FontSizeMode,
+  type ThemeMode,
+} from "../theme";
 import type { Locale } from "../i18n";
 import { savePreference } from "../../modules/preferences/api";
 
 export function usePreferences() {
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [accent, setAccent] = useState<AccentMode>("ember");
+  const [fontSize, setFontSize] = useState<FontSizeMode>("normal");
   const [locale, setLocale] = useState<Locale>("en");
   const [bilingual, setBilingual] = useState<boolean>(true);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
@@ -19,6 +25,9 @@ export function usePreferences() {
     }
     if (prefs.accent === "ember" || prefs.accent === "brass" || prefs.accent === "mono") {
       setAccent(prefs.accent);
+    }
+    if (prefs.fontSize === "small" || prefs.fontSize === "normal" || prefs.fontSize === "large") {
+      setFontSize(prefs.fontSize);
     }
     if (prefs.locale === "en" || prefs.locale === "ja") {
       setLocale(prefs.locale);
@@ -34,15 +43,15 @@ export function usePreferences() {
     if (prefs.ytDlpPath) setYtDlpPath(prefs.ytDlpPath);
   }, []);
 
-  // Apply theme & accent attributes to <html>
+  // Apply theme, accent & font-size attributes to <html>
   useEffect(() => {
-    applyThemeAttributes(theme, accent);
+    applyThemeAttributes(theme, accent, fontSize);
     if (theme !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const listener = () => applyThemeAttributes("system", accent);
+    const listener = () => applyThemeAttributes("system", accent, fontSize);
     mq.addEventListener("change", listener);
     return () => mq.removeEventListener("change", listener);
-  }, [theme, accent]);
+  }, [theme, accent, fontSize]);
 
   const setThemePersisted = useCallback((next: ThemeMode) => {
     setTheme(next);
@@ -52,6 +61,11 @@ export function usePreferences() {
   const setAccentPersisted = useCallback((next: AccentMode) => {
     setAccent(next);
     void savePreference("accent", next);
+  }, []);
+
+  const setFontSizePersisted = useCallback((next: FontSizeMode) => {
+    setFontSize(next);
+    void savePreference("fontSize", next);
   }, []);
 
   const setLocalePersisted = useCallback((next: Locale) => {
@@ -80,6 +94,7 @@ export function usePreferences() {
   return {
     theme,
     accent,
+    fontSize,
     locale,
     bilingual,
     inspectorOpen,
@@ -92,6 +107,7 @@ export function usePreferences() {
     applyLoadedPreferences,
     setThemePersisted,
     setAccentPersisted,
+    setFontSizePersisted,
     setLocalePersisted,
     setBilingualPersisted,
     openInspector,

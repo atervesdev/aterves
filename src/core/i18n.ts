@@ -112,6 +112,10 @@ export interface Dictionary {
   settingsAppearance: string;
   settingsTheme: string;
   settingsAccent: string;
+  settingsFontSize: string;
+  fontSizeSmall: string;
+  fontSizeNormal: string;
+  fontSizeLarge: string;
   settingsLanguage: string;
   settingsBilingual: string;
   settingsBilingualDesc: string;
@@ -253,6 +257,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
     settingsAppearance: "APPEARANCE",
     settingsTheme: "Theme",
     settingsAccent: "Accent",
+    settingsFontSize: "Font Size",
+    fontSizeSmall: "Small",
+    fontSizeNormal: "Normal",
+    fontSizeLarge: "Large",
     settingsLanguage: "LANGUAGE",
     settingsBilingual: "Bilingual sub-labels",
     settingsBilingualDesc: "Show secondary EN/JP labels on section titles",
@@ -390,6 +398,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
     settingsAppearance: "外観",
     settingsTheme: "テーマ",
     settingsAccent: "アクセント",
+    settingsFontSize: "文字サイズ",
+    fontSizeSmall: "小",
+    fontSizeNormal: "標準",
+    fontSizeLarge: "大",
     settingsLanguage: "言語",
     settingsBilingual: "日英併記ラベル",
     settingsBilingualDesc: "セクション見出しに補助ラベルを表示する",
