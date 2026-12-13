@@ -1,11 +1,18 @@
 const SHORTCUTS = [
-  { keys: "Ctrl + V", action: "Smart Clipboard (paste text, image, URL, or YouTube)" },
+  { keys: "Ctrl + K", action: "Open Command Palette (commands, folders, workspaces, files)" },
+  { keys: "Ctrl + V", action: "Smart Clipboard (paste files, text, image, URL, or YouTube)" },
   { keys: "Ctrl + N", action: "Create new file in current folder" },
+  { keys: "Ctrl + Shift + N", action: "Create new folder in current folder" },
+  { keys: "Ctrl + C / X", action: "Copy or cut selected items" },
+  { keys: "Ctrl + Shift + C", action: "Copy path of selected items or current folder" },
+  { keys: "Alt + R", action: "Reveal selected item or current folder in Explorer" },
+  { keys: "Alt + T", action: "Open selected item or current folder in Terminal" },
   { keys: "Enter", action: "Open selected folder or inline editor" },
+  { keys: "Backspace", action: "Navigate up to parent folder" },
   { keys: "F2", action: "Rename selected file or folder" },
   { keys: "Delete", action: "Flick selected item to Ashtray (soft delete)" },
   { keys: "Ctrl + Drag", action: "Copy item into target folder instead of moving" },
-  { keys: "Esc", action: "Close modal, exit editor, or return to workspace" },
+  { keys: "Esc", action: "Close palette, modal, exit editor, or return to workspace" },
 ];
 
 export function ShortcutsPage() {

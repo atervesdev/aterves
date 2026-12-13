@@ -1,11 +1,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, X, Settings } from "lucide-react";
+import { Minus, Square, X, Settings, Search } from "lucide-react";
 import type { Dictionary } from "../i18n";
 
 interface TitleBarProps {
   t: Dictionary;
   settingsOpen: boolean;
   onToggleSettings: () => void;
+  onOpenPalette: () => void;
 }
 
 function runWindowOp(op: (win: ReturnType<typeof getCurrentWindow>) => Promise<void>) {
@@ -17,7 +18,12 @@ function runWindowOp(op: (win: ReturnType<typeof getCurrentWindow>) => Promise<v
   }
 }
 
-export function TitleBar({ t, settingsOpen, onToggleSettings }: TitleBarProps) {
+export function TitleBar({
+  t,
+  settingsOpen,
+  onToggleSettings,
+  onOpenPalette,
+}: TitleBarProps) {
   return (
     <header
       data-tauri-drag-region
@@ -41,8 +47,24 @@ export function TitleBar({ t, settingsOpen, onToggleSettings }: TitleBarProps) {
         </span>
       </div>
 
-      {/* Right: Gear (Preferences) + Window Chrome */}
+      {/* Right: Command Palette + Gear (Preferences) + Window Chrome */}
       <div className="flex items-center gap-0.5">
+        <button
+          onClick={onOpenPalette}
+          className="h-[22px] px-2 mr-1 flex items-center gap-1.5 border rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            borderColor: "var(--rule)",
+            color: "var(--ink-muted)",
+          }}
+          title={`${t.paletteTitle} (Ctrl+K)`}
+          aria-label={t.paletteTitle}
+        >
+          <Search className="w-3 h-3 stroke-[1.35]" />
+          <span className="font-mono-tech text-[9.5px] tracking-[0.06em]">
+            Ctrl+K
+          </span>
+        </button>
+
         <button
           onClick={onToggleSettings}
           className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"

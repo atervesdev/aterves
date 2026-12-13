@@ -181,6 +181,26 @@ export interface Dictionary {
   clipAddImage: string;
   clipUrlFetchRaw: string;
   clipUrlSaveText: string;
+  // Command Palette
+  paletteTitle: string;
+  palettePlaceholder: string;
+  paletteEmpty: string;
+  paletteSectionRecent: string;
+  paletteSectionSelection: string;
+  paletteSectionCommands: string;
+  paletteSectionNavigation: string;
+  paletteSectionFiles: string;
+  paletteSectionAppearance: string;
+  paletteToggleInspector: string;
+  paletteRefreshWorkspace: string;
+  paletteParentFolder: string;
+  paletteWorkspaceRoot: string;
+  paletteAddWorkspace: string;
+  paletteOpenSettings: string;
+  paletteBackToWorkspace: string;
+  paletteSwitchWorkspace: string;
+  paletteJumpFolder: string;
+  paletteOpenExplorer: string;
 }
 
 export const dictionaries: Record<Locale, Dictionary> = {
@@ -350,6 +370,25 @@ export const dictionaries: Record<Locale, Dictionary> = {
     clipAddImage: "Add Image",
     clipUrlFetchRaw: "Download Raw Content",
     clipUrlSaveText: "Save Link as File",
+    paletteTitle: "COMMAND PALETTE",
+    palettePlaceholder: "Type a command, folder, workspace, or file...",
+    paletteEmpty: "No matching commands or items.",
+    paletteSectionRecent: "RECENT",
+    paletteSectionSelection: "SELECTED ITEM",
+    paletteSectionCommands: "COMMANDS",
+    paletteSectionNavigation: "NAVIGATION",
+    paletteSectionFiles: "FILES IN FOLDER",
+    paletteSectionAppearance: "APPEARANCE & UI",
+    paletteToggleInspector: "Toggle Inspector Pane",
+    paletteRefreshWorkspace: "Refresh Workspace",
+    paletteParentFolder: "Go to Parent Folder",
+    paletteWorkspaceRoot: "Go to Workspace Root",
+    paletteAddWorkspace: "Add Watched Folder...",
+    paletteOpenSettings: "Open Preferences",
+    paletteBackToWorkspace: "Return to Workspace",
+    paletteSwitchWorkspace: "Switch Workspace",
+    paletteJumpFolder: "Folder",
+    paletteOpenExplorer: "Open Explorer",
   },
   ja: {
     appName: "ATELIER",
@@ -517,6 +556,25 @@ export const dictionaries: Record<Locale, Dictionary> = {
     clipAddImage: "画像を追加",
     clipUrlFetchRaw: "リンク先を取得保存",
     clipUrlSaveText: "URLをファイルに保存",
+    paletteTitle: "コマンドパレット",
+    palettePlaceholder: "コマンド・フォルダ・ワークスペース・ファイルを検索...",
+    paletteEmpty: "一致するコマンドや項目がありません。",
+    paletteSectionRecent: "最近の操作",
+    paletteSectionSelection: "選択中の項目",
+    paletteSectionCommands: "コマンド",
+    paletteSectionNavigation: "移動・切替",
+    paletteSectionFiles: "このフォルダのファイル",
+    paletteSectionAppearance: "外観・表示",
+    paletteToggleInspector: "詳細パネルを表示/非表示",
+    paletteRefreshWorkspace: "ワークスペースを再読み込み",
+    paletteParentFolder: "上のフォルダへ移動",
+    paletteWorkspaceRoot: "ワークスペースのルートへ移動",
+    paletteAddWorkspace: "監視フォルダを追加...",
+    paletteOpenSettings: "環境設定を開く",
+    paletteBackToWorkspace: "ワークスペースに戻る",
+    paletteSwitchWorkspace: "ワークスペース切替",
+    paletteJumpFolder: "フォルダ",
+    paletteOpenExplorer: "エクスプローラーを表示",
   },
 };
 

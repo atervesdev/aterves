@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Blocks,
@@ -17,11 +17,12 @@ import { ToolsPage } from "./settings/ToolsPage";
 import { ModulesPage } from "./settings/ModulesPage";
 import { ShortcutsPage } from "./settings/ShortcutsPage";
 
-type SettingsPageId = "appearance" | "workspaces" | "tools" | "modules" | "shortcuts";
+export type SettingsPageId = "appearance" | "workspaces" | "tools" | "modules" | "shortcuts";
 
 interface SettingsViewProps {
   t: Dictionary;
   locale: Locale;
+  initialPage?: SettingsPageId;
   onLocaleChange: (locale: Locale) => void;
   bilingual: boolean;
   onBilingualChange: (bilingual: boolean) => void;
@@ -92,6 +93,7 @@ const PAGES: {
 export function SettingsView({
   t,
   locale,
+  initialPage = "appearance",
   onLocaleChange,
   bilingual,
   onBilingualChange,
@@ -114,7 +116,10 @@ export function SettingsView({
   onBack,
   onOpenOnboarding,
 }: SettingsViewProps) {
-  const [activePage, setActivePage] = useState<SettingsPageId>("appearance");
+  const [activePage, setActivePage] = useState<SettingsPageId>(initialPage);
+  useEffect(() => {
+    setActivePage(initialPage);
+  }, [initialPage]);
   const currentMeta = PAGES.find((p) => p.id === activePage) ?? PAGES[0];
   const titleSub = getSubLabel("settingsTitle", locale, bilingual);
 

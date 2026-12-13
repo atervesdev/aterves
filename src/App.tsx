@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { dictionaries } from "./core/i18n";
 import {
   dispatchModuleAction,
@@ -22,11 +22,13 @@ import { useDragAndDrop } from "./core/hooks/useDragAndDrop";
 // Core Shell Components
 import { TitleBar } from "./core/components/TitleBar";
 import { OnboardingView } from "./core/components/OnboardingView";
-import { SettingsView } from "./core/components/SettingsView";
+import { SettingsView, type SettingsPageId } from "./core/components/SettingsView";
 import { Sidebar } from "./core/components/Sidebar";
 import { InspectorPane } from "./core/components/InspectorPane";
 import { ContextMenu } from "./core/components/ContextMenu";
 import { StatusBar } from "./core/components/StatusBar";
+import { CommandPalette, type PaletteItem } from "./core/components/CommandPalette";
+import { buildPaletteItems } from "./core/components/buildPaletteItems";
 
 // Feature Module Panes & Helpers
 import { ExplorerPane } from "./modules/explorer/ExplorerPane";
@@ -45,6 +47,9 @@ export function App() {
   const [screen, setScreen] = useState<"onboarding" | "workspace" | "settings">(
     "workspace"
   );
+  const [settingsPage, setSettingsPage] = useState<SettingsPageId>("appearance");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [recentCommandIds, setRecentCommandIds] = useState<string[]>([]);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -101,11 +106,32 @@ export function App() {
   }, []);
 
   const openYoutube = useCallback(() => {
+    setScreen("workspace");
     ws.setYoutubeOpen(true);
     ws.setAshtrayOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [ws.setYoutubeOpen, ws.setAshtrayOpen, ws.setEditingItemId, ws.setSelectedId]);
+
+  const openAshtray = useCallback(() => {
+    setScreen("workspace");
+    ws.setAshtrayOpen(true);
+    ws.setYoutubeOpen(false);
+    ws.setEditingItemId(null);
+    ws.setSelectedId(null);
+  }, [ws.setAshtrayOpen, ws.setYoutubeOpen, ws.setEditingItemId, ws.setSelectedId]);
+
+  const openExplorer = useCallback(() => {
+    setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
+    ws.setAshtrayOpen(false);
+    ws.setYoutubeOpen(false);
+    ws.setEditingItemId(null);
+  }, [ws.workspaces.length, ws.setAshtrayOpen, ws.setYoutubeOpen, ws.setEditingItemId]);
+
+  const openSettings = useCallback((page: SettingsPageId = "appearance") => {
+    setSettingsPage(page);
+    setScreen("settings");
+  }, []);
 
   const moduleCtx: ModuleRuntimeContext = {
     screen,
@@ -157,9 +183,18 @@ export function App() {
     return () => window.removeEventListener("paste", onPaste);
   });
 
-  // Global keyboard shortcuts: delegate to registered modules first, then shell Escape
+  // Global keyboard shortcuts: Ctrl+K palette, registered modules, then shell Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setContextMenu(null);
+        setPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      if (paletteOpen) return;
+
       const targetEl = e.target as HTMLElement | null;
       const tag = targetEl?.tagName;
       const inInput =
@@ -187,6 +222,71 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
+
+  const paletteItems = useMemo(() => {
+    if (!paletteOpen) return [];
+    return buildPaletteItems({
+      screen,
+      t,
+      locale: prefs.locale,
+      bilingual: prefs.bilingual,
+      theme: prefs.theme,
+      accent: prefs.accent,
+      fontSize: prefs.fontSize,
+      inspectorOpen: prefs.inspectorOpen,
+      workspaces: ws.workspaces,
+      activeWorkspace: ws.activeWorkspace,
+      activeRelDir: ws.activeRelDir,
+      folderTree: ws.folderTree,
+      items: ws.items,
+      selectedItem: ws.selectedItem,
+      selectedCount: ws.selectedIds.length,
+      ashtrayOpen: ws.ashtrayOpen,
+      ashtrayCount: ws.ashtrayItems.length,
+      youtubeOpen: ws.youtubeOpen,
+      youtubeCount: ws.youtubeItems.length,
+      editingItemId: ws.editingItemId,
+      moduleCtx,
+      onSelectWorkspace: ws.selectWorkspace,
+      onAddWorkspace: () => void ws.pickWatchedFolder(),
+      onNavigateDir: ws.navigateToDir,
+      onNavigateUp: ws.navigateUp,
+      onOpenExplorer: openExplorer,
+      onOpenAshtray: openAshtray,
+      onOpenYoutube: openYoutube,
+      onOpenSettings: openSettings,
+      onEmptyAshtray: () => void ws.emptyAshtray(),
+      onRefreshWorkspace: () => void ws.refreshCurrent(),
+      onOpenItem: openItem,
+      onToggleInspector: prefs.toggleInspector,
+      onThemeChange: prefs.setThemePersisted,
+      onAccentChange: prefs.setAccentPersisted,
+      onFontSizeChange: prefs.setFontSizePersisted,
+      onLocaleChange: prefs.setLocalePersisted,
+      onBilingualChange: prefs.setBilingualPersisted,
+    });
+  }, [
+    paletteOpen,
+    screen,
+    t,
+    prefs,
+    ws,
+    moduleCtx,
+    openExplorer,
+    openAshtray,
+    openYoutube,
+    openSettings,
+    openItem,
+  ]);
+
+  const handleExecutePaletteItem = useCallback((item: PaletteItem) => {
+    setPaletteOpen(false);
+    setRecentCommandIds((prev) => [
+      item.id,
+      ...prev.filter((id) => id !== item.id),
+    ].slice(0, 5));
+    item.run();
+  }, []);
 
   const activeEditorModule = resolveEditorModule(ws.editingItem);
   const showInspector =
@@ -226,6 +326,10 @@ export function App() {
       <TitleBar
         t={t}
         settingsOpen={screen === "settings"}
+        onOpenPalette={() => {
+          setContextMenu(null);
+          setPaletteOpen(true);
+        }}
         onToggleSettings={() =>
           setScreen((prev) =>
             prev === "settings"
@@ -252,6 +356,7 @@ export function App() {
         <SettingsView
           t={t}
           locale={prefs.locale}
+          initialPage={settingsPage}
           onLocaleChange={prefs.setLocalePersisted}
           bilingual={prefs.bilingual}
           onBilingualChange={prefs.setBilingualPersisted}
@@ -291,12 +396,7 @@ export function App() {
             onOpenYoutube={openYoutube}
             ashtrayOpen={ws.ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
-            onOpenAshtray={() => {
-              ws.setAshtrayOpen(true);
-              ws.setYoutubeOpen(false);
-              ws.setEditingItemId(null);
-              ws.setSelectedId(null);
-            }}
+            onOpenAshtray={openAshtray}
             dragState={dragState}
           />
 
@@ -457,6 +557,23 @@ export function App() {
         mod.renderModal ? (
           <Fragment key={mod.id}>{mod.renderModal(moduleCtx)}</Fragment>
         ) : null
+      )}
+
+      {paletteOpen && (
+        <CommandPalette
+          t={t}
+          locale={prefs.locale}
+          bilingual={prefs.bilingual}
+          items={paletteItems}
+          recentIds={recentCommandIds}
+          selectionLabel={
+            ws.selectedIds.length > 1 && ws.selectedItem
+              ? `${ws.selectedItem.name} (+${ws.selectedIds.length - 1})`
+              : ws.selectedItem?.name ?? null
+          }
+          onExecute={handleExecutePaletteItem}
+          onClose={() => setPaletteOpen(false)}
+        />
       )}
     </div>
   );

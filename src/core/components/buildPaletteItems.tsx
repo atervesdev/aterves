@@ -1,0 +1,504 @@
+import {
+  ArrowUp,
+  Blocks,
+  Command,
+  FileCode2,
+  FileText,
+  Film,
+  Flame,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Globe,
+  Home,
+  Image as ImageIcon,
+  Keyboard,
+  Languages,
+  Music,
+  Palette,
+  PanelRight,
+  RefreshCw,
+  Settings,
+  Sparkles,
+  SunMoon,
+  Trash2,
+  Type,
+  Wrench,
+  Youtube,
+} from "lucide-react";
+import { dictionaries, type Dictionary, type Locale } from "../i18n";
+import { dispatchModuleAction, getContextActionsFor, getModuleById } from "../registry";
+import type { AccentMode, FontSizeMode, ThemeMode } from "../theme";
+import type {
+  FileCategory,
+  FolderNode,
+  ModuleRuntimeContext,
+  WorkspaceEntry,
+  WorkspaceItem,
+} from "../types";
+import {
+  flattenContextActions,
+  flattenFolderTree,
+  type PaletteItem,
+} from "./CommandPalette";
+import type { SettingsPageId } from "./SettingsView";
+
+const ICON_CLS = "w-3.5 h-3.5 stroke-[1.35]";
+
+function categoryIcon(category: FileCategory) {
+  switch (category) {
+    case "folder":
+      return <Folder className={ICON_CLS} />;
+    case "code":
+      return <FileCode2 className={ICON_CLS} />;
+    case "video":
+      return <Film className={ICON_CLS} />;
+    case "audio":
+      return <Music className={ICON_CLS} />;
+    case "image":
+      return <ImageIcon className={ICON_CLS} />;
+    default:
+      return <FileText className={ICON_CLS} />;
+  }
+}
+
+export interface BuildPaletteParams {
+  screen: "onboarding" | "workspace" | "settings";
+  t: Dictionary;
+  locale: Locale;
+  bilingual: boolean;
+  theme: ThemeMode;
+  accent: AccentMode;
+  fontSize: FontSizeMode;
+  inspectorOpen: boolean;
+  workspaces: WorkspaceEntry[];
+  activeWorkspace: WorkspaceEntry | undefined;
+  activeRelDir: string;
+  folderTree: FolderNode[];
+  items: WorkspaceItem[];
+  selectedItem: WorkspaceItem | null;
+  selectedCount: number;
+  ashtrayOpen: boolean;
+  ashtrayCount: number;
+  youtubeOpen: boolean;
+  youtubeCount: number;
+  editingItemId: string | null;
+  moduleCtx: ModuleRuntimeContext;
+  // Actions
+  onSelectWorkspace: (id: string) => void;
+  onAddWorkspace: () => void;
+  onNavigateDir: (relDir: string) => void;
+  onNavigateUp: () => void;
+  onOpenExplorer: () => void;
+  onOpenAshtray: () => void;
+  onOpenYoutube: () => void;
+  onOpenSettings: (page?: SettingsPageId) => void;
+  onEmptyAshtray: () => void;
+  onRefreshWorkspace: () => void;
+  onOpenItem: (item: WorkspaceItem) => void;
+  onToggleInspector: () => void;
+  onThemeChange: (mode: ThemeMode) => void;
+  onAccentChange: (accent: AccentMode) => void;
+  onFontSizeChange: (size: FontSizeMode) => void;
+  onLocaleChange: (locale: Locale) => void;
+  onBilingualChange: (next: boolean) => void;
+}
+
+const BACKGROUND_ONLY_IDS = new Set([
+  "new-file",
+  "new-folder",
+  "paste-item",
+]);
+
+export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
+  const result: PaletteItem[] = [];
+  const otherDict = dictionaries[p.locale === "en" ? "ja" : "en"];
+  const inWorkspace = p.screen === "workspace" && Boolean(p.activeWorkspace);
+  const inExplorer =
+    inWorkspace && !p.ashtrayOpen && !p.youtubeOpen && !p.editingItemId;
+
+  // 1. Selected Item Contextual Actions (auto-pulled from Module Registry)
+  if (inExplorer && p.selectedItem) {
+    const sel = p.selectedItem;
+    const rawActions = getContextActionsFor("item", sel.category, sel.ext);
+    const flattened = flattenContextActions(rawActions, p.locale);
+
+    for (const entry of flattened) {
+      if (BACKGROUND_ONLY_IDS.has(entry.action.id)) continue;
+      const mod = getModuleById(entry.action.moduleId);
+      result.push({
+        id: `sel:${entry.action.moduleId}:${entry.action.id}`,
+        section: "selection",
+        filterKind: "command",
+        label: entry.label,
+        subLabel: entry.subLabel ?? sel.name,
+        keywords: [...entry.keywords, sel.name, sel.ext, mod?.name ?? "", mod?.jpName ?? ""],
+        badge: mod?.code,
+        shortcut: entry.action.shortcut,
+        accent: entry.action.accent,
+        icon: <Sparkles className={ICON_CLS} />,
+        run: () => dispatchModuleAction(entry.action, sel, p.moduleCtx),
+      });
+    }
+  }
+
+  // 2. Workspace & Creation Commands (auto-pulled from background context actions + shell)
+  if (inWorkspace) {
+    const bgActions = flattenContextActions(
+      getContextActionsFor("background"),
+      p.locale
+    );
+    for (const entry of bgActions) {
+      if (
+        entry.action.id === "paste-item" &&
+        (!p.moduleCtx.fileClipboard || p.moduleCtx.fileClipboard.items.length === 0)
+      ) {
+        continue;
+      }
+      const mod = getModuleById(entry.action.moduleId);
+      result.push({
+        id: `bg:${entry.action.moduleId}:${entry.action.id}`,
+        section: "commands",
+        filterKind: "command",
+        label: entry.label,
+        subLabel: entry.subLabel,
+        keywords: [...entry.keywords, mod?.name ?? "", mod?.jpName ?? ""],
+        badge: mod?.code,
+        shortcut: entry.action.shortcut,
+        icon: <Command className={ICON_CLS} />,
+        run: () => {
+          if (!inExplorer) p.onOpenExplorer();
+          dispatchModuleAction(entry.action, null, p.moduleCtx);
+        },
+      });
+    }
+
+    if (p.activeRelDir !== "") {
+      result.push({
+        id: "cmd:nav-up",
+        section: "commands",
+        filterKind: "command",
+        label: p.t.paletteParentFolder,
+        keywords: [otherDict.paletteParentFolder, "parent", "up", ".."],
+        shortcut: "backspace",
+        icon: <ArrowUp className={ICON_CLS} />,
+        run: () => {
+          p.onOpenExplorer();
+          p.onNavigateUp();
+        },
+      });
+      result.push({
+        id: "cmd:nav-root",
+        section: "commands",
+        filterKind: "command",
+        label: p.t.paletteWorkspaceRoot,
+        subLabel: p.activeWorkspace?.name,
+        keywords: [otherDict.paletteWorkspaceRoot, "root", "home"],
+        icon: <Home className={ICON_CLS} />,
+        run: () => {
+          p.onOpenExplorer();
+          p.onNavigateDir("");
+        },
+      });
+    }
+
+    result.push({
+      id: "cmd:refresh",
+      section: "commands",
+      filterKind: "command",
+      label: p.t.paletteRefreshWorkspace,
+      keywords: [otherDict.paletteRefreshWorkspace, "refresh", "reload", "sync"],
+      icon: <RefreshCw className={ICON_CLS} />,
+      run: () => p.onRefreshWorkspace(),
+    });
+
+    if (p.ashtrayCount > 0) {
+      result.push({
+        id: "cmd:empty-ashtray",
+        section: "commands",
+        filterKind: "command",
+        label: p.t.ashtrayClear,
+        keywords: [otherDict.ashtrayClear, "ashtray", "empty", "burn", "trash", "clear"],
+        badge: String(p.ashtrayCount),
+        accent: true,
+        icon: <Trash2 className={ICON_CLS} />,
+        run: () => p.onEmptyAshtray(),
+      });
+    }
+  }
+
+  result.push({
+    id: "cmd:add-workspace",
+    section: "commands",
+    filterKind: "command",
+    label: p.t.paletteAddWorkspace,
+    keywords: [otherDict.paletteAddWorkspace, "add", "watch", "folder", "workspace"],
+    icon: <FolderPlus className={ICON_CLS} />,
+    run: () => p.onAddWorkspace(),
+  });
+
+  // 3. Navigation: Views, Settings Pages, Workspaces, Folders
+  if (p.screen === "settings" || p.ashtrayOpen || p.youtubeOpen || p.editingItemId) {
+    result.push({
+      id: "nav:explorer",
+      section: "navigation",
+      filterKind: "command",
+      label:
+        p.screen === "settings" ? p.t.paletteBackToWorkspace : p.t.paletteOpenExplorer,
+      keywords: [
+        otherDict.paletteBackToWorkspace,
+        otherDict.paletteOpenExplorer,
+        "explorer",
+        "workspace",
+        "files",
+        "back",
+      ],
+      icon: <FolderOpen className={ICON_CLS} />,
+      run: () => p.onOpenExplorer(),
+    });
+  }
+
+  if (p.activeWorkspace) {
+    result.push({
+      id: "nav:ashtray",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.ashtrayTitle,
+      subLabel: p.bilingual ? otherDict.ashtrayTitle : undefined,
+      keywords: [otherDict.ashtrayTitle, "ashtray", "trash", "deleted", "ash"],
+      badge: p.ashtrayCount > 0 ? String(p.ashtrayCount) : undefined,
+      icon: <Flame className={ICON_CLS} />,
+      run: () => p.onOpenAshtray(),
+    });
+
+    result.push({
+      id: "nav:youtube",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.youtubeTitle,
+      subLabel: p.bilingual ? otherDict.youtubeTitle : undefined,
+      keywords: [otherDict.youtubeTitle, "youtube", "video", "embed", "yt"],
+      badge: p.youtubeCount > 0 ? String(p.youtubeCount) : undefined,
+      icon: <Youtube className={ICON_CLS} />,
+      run: () => p.onOpenYoutube(),
+    });
+  }
+
+  const settingsPages: {
+    id: SettingsPageId;
+    en: string;
+    ja: string;
+    icon: typeof Settings;
+  }[] = [
+    { id: "appearance", en: "Appearance", ja: "外観・言語", icon: Palette },
+    { id: "workspaces", en: "Workspaces", ja: "ワークスペース", icon: FolderOpen },
+    { id: "tools", en: "Tools & Binaries", ja: "外部ツール", icon: Wrench },
+    { id: "modules", en: "Modules", ja: "モジュール", icon: Blocks },
+    { id: "shortcuts", en: "Shortcuts & About", ja: "操作・情報", icon: Keyboard },
+  ];
+
+  for (const page of settingsPages) {
+    const PageIcon = page.icon;
+    const label =
+      p.locale === "en"
+        ? `${p.t.settingsTitle}: ${page.en}`
+        : `${p.t.settingsTitle}: ${page.ja}`;
+    result.push({
+      id: `nav:settings:${page.id}`,
+      section: "navigation",
+      filterKind: "command",
+      label,
+      subLabel: p.bilingual ? (p.locale === "en" ? page.ja : page.en) : undefined,
+      keywords: [
+        "settings",
+        "preferences",
+        "環境設定",
+        page.en,
+        page.ja,
+        page.id,
+      ],
+      icon: <PageIcon className={ICON_CLS} />,
+      run: () => p.onOpenSettings(page.id),
+    });
+  }
+
+  // Workspaces
+  for (const ws of p.workspaces) {
+    const isCurrent = ws.id === p.activeWorkspace?.id;
+    result.push({
+      id: `nav:ws:${ws.id}`,
+      section: "navigation",
+      filterKind: "place",
+      label: ws.name,
+      subLabel: ws.path,
+      keywords: [
+        p.t.paletteSwitchWorkspace,
+        otherDict.paletteSwitchWorkspace,
+        "workspace",
+        ws.jpLabel,
+        ws.path,
+      ],
+      badge: isCurrent ? "ACTIVE" : "WS",
+      icon: <FolderOpen className={ICON_CLS} />,
+      run: () => {
+        p.onSelectWorkspace(ws.id);
+        p.onOpenExplorer();
+      },
+    });
+  }
+
+  // Folders in active workspace
+  if (p.activeWorkspace && p.folderTree.length > 0) {
+    const flatFolders = flattenFolderTree(p.folderTree);
+    for (const folder of flatFolders) {
+      const isCurrent = folder.relPath === p.activeRelDir;
+      result.push({
+        id: `nav:folder:${folder.relPath}`,
+        section: "navigation",
+        filterKind: "place",
+        label: folder.name,
+        subLabel: folder.relPath,
+        keywords: [
+          p.t.paletteJumpFolder,
+          otherDict.paletteJumpFolder,
+          "folder",
+          "dir",
+          folder.relPath,
+        ],
+        badge: isCurrent ? "HERE" : "DIR",
+        icon: <Folder className={ICON_CLS} />,
+        run: () => {
+          p.onOpenExplorer();
+          p.onNavigateDir(folder.relPath);
+        },
+      });
+    }
+  }
+
+  // 4. Files in Current Folder
+  if (p.activeWorkspace && p.items.length > 0) {
+    for (const item of p.items) {
+      result.push({
+        id: `file:${item.id}`,
+        section: "files",
+        filterKind: "file",
+        label: item.name,
+        subLabel: item.tags.length > 0 ? item.tags.map((t) => `#${t}`).join(" ") : item.sizeLabel,
+        keywords: [item.ext, item.category, ...item.tags, item.note],
+        badge: item.ext,
+        icon: categoryIcon(item.category),
+        run: () => {
+          p.onOpenExplorer();
+          p.onOpenItem(item);
+        },
+      });
+    }
+  }
+
+  // 5. Appearance & UI Toggles
+  result.push({
+    id: "ui:toggle-inspector",
+    section: "appearance",
+    filterKind: "command",
+    label: p.t.paletteToggleInspector,
+    keywords: [
+      otherDict.paletteToggleInspector,
+      "inspector",
+      "dossier",
+      "sidebar",
+      "panel",
+    ],
+    badge: p.inspectorOpen ? "ON" : "OFF",
+    icon: <PanelRight className={ICON_CLS} />,
+    run: () => p.onToggleInspector(),
+  });
+
+  const themes: { id: ThemeMode; label: string; other: string }[] = [
+    { id: "light", label: p.t.themeLight, other: otherDict.themeLight },
+    { id: "dark", label: p.t.themeDark, other: otherDict.themeDark },
+    { id: "system", label: p.t.themeSystem, other: otherDict.themeSystem },
+  ];
+  for (const th of themes) {
+    result.push({
+      id: `ui:theme:${th.id}`,
+      section: "appearance",
+      filterKind: "command",
+      label: `${p.t.settingsTheme}: ${th.label}`,
+      keywords: ["theme", "テーマ", th.id, th.label, th.other],
+      badge: p.theme === th.id ? "ACTIVE" : undefined,
+      icon: <SunMoon className={ICON_CLS} />,
+      run: () => p.onThemeChange(th.id),
+    });
+  }
+
+  const accents: { id: AccentMode; label: string; other: string }[] = [
+    { id: "ember", label: p.t.accentEmber, other: otherDict.accentEmber },
+    { id: "brass", label: p.t.accentBrass, other: otherDict.accentBrass },
+    { id: "mono", label: p.t.accentMono, other: otherDict.accentMono },
+  ];
+  for (const ac of accents) {
+    result.push({
+      id: `ui:accent:${ac.id}`,
+      section: "appearance",
+      filterKind: "command",
+      label: `${p.t.settingsAccent}: ${ac.label}`,
+      keywords: ["accent", "color", "アクセント", ac.id, ac.label, ac.other],
+      badge: p.accent === ac.id ? "ACTIVE" : undefined,
+      icon: <Palette className={ICON_CLS} />,
+      run: () => p.onAccentChange(ac.id),
+    });
+  }
+
+  const fontSizes: { id: FontSizeMode; label: string; other: string }[] = [
+    { id: "small", label: p.t.fontSizeSmall, other: otherDict.fontSizeSmall },
+    { id: "normal", label: p.t.fontSizeNormal, other: otherDict.fontSizeNormal },
+    { id: "large", label: p.t.fontSizeLarge, other: otherDict.fontSizeLarge },
+  ];
+  for (const fs of fontSizes) {
+    result.push({
+      id: `ui:fontsize:${fs.id}`,
+      section: "appearance",
+      filterKind: "command",
+      label: `${p.t.settingsFontSize}: ${fs.label}`,
+      keywords: ["font", "size", "text", "文字サイズ", fs.id, fs.label, fs.other],
+      badge: p.fontSize === fs.id ? "ACTIVE" : undefined,
+      icon: <Type className={ICON_CLS} />,
+      run: () => p.onFontSizeChange(fs.id),
+    });
+  }
+
+  result.push(
+    {
+      id: "ui:locale:en",
+      section: "appearance",
+      filterKind: "command",
+      label: `${p.t.settingsLanguage}: English`,
+      keywords: ["language", "english", "en", "言語", "英語"],
+      badge: p.locale === "en" ? "ACTIVE" : undefined,
+      icon: <Globe className={ICON_CLS} />,
+      run: () => p.onLocaleChange("en"),
+    },
+    {
+      id: "ui:locale:ja",
+      section: "appearance",
+      filterKind: "command",
+      label: `${p.t.settingsLanguage}: 日本語`,
+      keywords: ["language", "japanese", "ja", "jp", "言語", "日本語"],
+      badge: p.locale === "ja" ? "ACTIVE" : undefined,
+      icon: <Globe className={ICON_CLS} />,
+      run: () => p.onLocaleChange("ja"),
+    },
+    {
+      id: "ui:toggle-bilingual",
+      section: "appearance",
+      filterKind: "command",
+      label: p.t.settingsBilingual,
+      keywords: [otherDict.settingsBilingual, "bilingual", "en/jp", "併記"],
+      badge: p.bilingual ? "ON" : "OFF",
+      icon: <Languages className={ICON_CLS} />,
+      run: () => p.onBilingualChange(!p.bilingual),
+    }
+  );
+
+  return result;
+}
