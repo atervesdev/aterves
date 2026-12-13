@@ -5,6 +5,7 @@ import { explorerModule } from "./explorer";
 import { imageEditorModule } from "./image-editor";
 import { mediaModule } from "./media";
 import { metadataModule } from "./metadata";
+import { notesModule } from "./notes";
 import { quickCreateModule } from "./quick-create";
 import { smartClipboardModule } from "./smart-clipboard";
 import { textEditorModule } from "./text-editor";
@@ -33,5 +34,6 @@ export function registerBuiltinModules(): void {
     ashtrayModule,
     smartClipboardModule,
     youtubeModule,
+    notesModule,
   ]);
 }

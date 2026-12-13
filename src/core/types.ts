@@ -115,6 +115,29 @@ export interface EmbeddedYoutubeItem {
   createdAt: number;
 }
 
+export interface NoteItem {
+  id: string;
+  workspaceId: string;
+  title: string;
+  content: string;
+  pinned: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface QuickAction {
+  id: string;
+  moduleId: string;
+  labelKey?: keyof Dictionary;
+  label?: string;
+  descriptionKey?: keyof Dictionary;
+  description?: string;
+  shortcut?: string;
+  icon?: "note" | "file" | "folder" | "paste" | "youtube" | "moodboard" | "sparkles";
+  accent?: boolean;
+  order?: number;
+}
+
 export interface DragState {
   item: WorkspaceItem;
   items: WorkspaceItem[];
@@ -179,6 +202,7 @@ export interface ModuleRuntimeContext {
   ashtrayOpen: boolean;
   youtubeOpen: boolean;
   moodboardOpen: boolean;
+  notesOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
   locale: Locale;
@@ -196,6 +220,8 @@ export interface ModuleRuntimeContext {
   navigateUp: () => void;
   openYoutube: () => void;
   addEmbeddedYoutubeItem: (videoId: string, url: string, title: string) => Promise<void>;
+  openNotes: (noteId?: string | null) => void;
+  addQuickNote: (title: string, content: string) => Promise<NoteItem | null>;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;
   closeModal: () => void;
@@ -215,10 +241,17 @@ export interface AtelierModule {
   jpName: string;
   enabled: boolean;
   contextActions?: ContextAction[];
+  /** Quick Actions shown in the right panel when no file is selected */
+  quickActions?: QuickAction[];
   /** Handle context menu actions belonging to this module */
   onAction?: (
     action: ContextAction,
     item: WorkspaceItem | null,
+    ctx: ModuleRuntimeContext
+  ) => void | Promise<void>;
+  /** Handle Quick Action button clicks belonging to this module */
+  onQuickAction?: (
+    action: QuickAction,
     ctx: ModuleRuntimeContext
   ) => void | Promise<void>;
   /** Return true if this module provides an inline editor pane for `item` */

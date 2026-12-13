@@ -1,0 +1,586 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  Code2,
+  Download,
+  Eye,
+  Pin,
+  Plus,
+  Search,
+  StickyNote,
+  Trash2,
+  X,
+} from "lucide-react";
+import { EditorState, type Extension } from "@codemirror/state";
+import {
+  EditorView,
+  drawSelection,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from "@codemirror/view";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+} from "@codemirror/commands";
+import { bracketMatching, indentOnInput } from "@codemirror/language";
+import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import type { Dictionary, Locale } from "../../core/i18n";
+import { getSubLabel } from "../../core/i18n";
+import type { NoteItem } from "../../core/types";
+import {
+  createAtelierTheme,
+  getLanguageExtension,
+} from "../text-editor/atelierTheme";
+import { markdownLivePreview } from "../text-editor/markdownLivePreview";
+
+interface NotesPaneProps {
+  t: Dictionary;
+  locale: Locale;
+  bilingual: boolean;
+  notes: NoteItem[];
+  activeNoteId: string | null;
+  onSelectNote: (id: string | null) => void;
+  onCreateNote: (title: string, content: string) => Promise<NoteItem | null>;
+  onUpdateNote: (
+    id: string,
+    title: string,
+    content: string,
+    pinned: boolean
+  ) => Promise<void>;
+  onDeleteNote: (id: string) => Promise<void>;
+  onExportNoteToWorkspace: (note: NoteItem) => Promise<void>;
+}
+
+function formatNoteTime(unixSec: number): string {
+  if (!unixSec) return "";
+  const d = new Date(unixSec * 1000);
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (sameDay) {
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  return `${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+}
+
+function noteExcerpt(content: string): string {
+  const lines = content
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/^#+\s*/, ""))
+    .filter(Boolean);
+  if (lines.length === 0) return "—";
+  const joined = lines.slice(0, 2).join(" · ");
+  return joined.length > 96 ? `${joined.slice(0, 96)}…` : joined;
+}
+
+export function NotesPane({
+  t,
+  locale,
+  bilingual,
+  notes,
+  activeNoteId,
+  onSelectNote,
+  onCreateNote,
+  onUpdateNote,
+  onDeleteNote,
+  onExportNoteToWorkspace,
+}: NotesPaneProps) {
+  const [query, setQuery] = useState("");
+  const [mdMode, setMdMode] = useState<"live" | "source">("live");
+  const [titleDraft, setTitleDraft] = useState("");
+  const [justSaved, setJustSaved] = useState(false);
+  const [exported, setExported] = useState(false);
+
+  const subTitle = getSubLabel("notesTitle", locale, bilingual);
+
+  const filteredNotes = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return notes;
+    return notes.filter(
+      (n) =>
+        n.title.toLowerCase().includes(q) ||
+        n.content.toLowerCase().includes(q) ||
+        n.id.toLowerCase().includes(q)
+    );
+  }, [notes, query]);
+
+  const activeNote = useMemo(() => {
+    if (activeNoteId) {
+      const found = notes.find((n) => n.id === activeNoteId);
+      if (found) return found;
+    }
+    return filteredNotes[0] ?? notes[0] ?? null;
+  }, [activeNoteId, notes, filteredNotes]);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const currentContentRef = useRef<string>("");
+  const titleDraftRef = useRef<string>("");
+  const activeNoteRef = useRef<NoteItem | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
+
+  activeNoteRef.current = activeNote;
+  titleDraftRef.current = titleDraft;
+
+  useEffect(() => {
+    if (activeNote) {
+      setTitleDraft(activeNote.title);
+      currentContentRef.current = activeNote.content;
+    } else {
+      setTitleDraft("");
+      currentContentRef.current = "";
+    }
+  }, [activeNote?.id]);
+
+  const flushSave = useCallback(
+    async (explicitTitle?: string, explicitContent?: string) => {
+      const note = activeNoteRef.current;
+      if (!note) return;
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      const nextTitle = explicitTitle ?? titleDraftRef.current;
+      const nextContent =
+        explicitContent ??
+        viewRef.current?.state.doc.toString() ??
+        currentContentRef.current;
+
+      if (nextTitle === note.title && nextContent === note.content) return;
+      await onUpdateNote(note.id, nextTitle, nextContent, note.pinned);
+      setJustSaved(true);
+      window.setTimeout(() => setJustSaved(false), 1200);
+    },
+    [onUpdateNote]
+  );
+
+  const flushSaveRef = useRef(flushSave);
+  flushSaveRef.current = flushSave;
+
+  const scheduleAutoSave = useCallback(() => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      void flushSaveRef.current();
+    }, 550);
+  }, []);
+
+  // Mount CodeMirror 6 for the active note
+  useEffect(() => {
+    if (!activeNote || !containerRef.current) return;
+
+    const liveMd = mdMode === "live";
+    const extensions: Extension[] = [
+      history(),
+      drawSelection(),
+      EditorState.allowMultipleSelections.of(true),
+      indentOnInput(),
+      bracketMatching(),
+      closeBrackets(),
+      highlightSelectionMatches(),
+      keymap.of([
+        {
+          key: "Mod-s",
+          run: () => {
+            void flushSaveRef.current();
+            return true;
+          },
+        },
+        indentWithTab,
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        ...historyKeymap,
+        ...searchKeymap,
+      ]),
+      createAtelierTheme(liveMd),
+      ...getLanguageExtension("md"),
+      EditorView.lineWrapping,
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) {
+          currentContentRef.current = update.state.doc.toString();
+          scheduleAutoSave();
+        }
+      }),
+    ];
+
+    if (liveMd) {
+      extensions.push(markdownLivePreview);
+    } else {
+      extensions.push(
+        lineNumbers(),
+        highlightActiveLine(),
+        highlightActiveLineGutter()
+      );
+    }
+
+    const state = EditorState.create({
+      doc: currentContentRef.current,
+      extensions,
+    });
+
+    const view = new EditorView({
+      state,
+      parent: containerRef.current,
+    });
+    viewRef.current = view;
+
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        void flushSaveRef.current();
+      }
+      currentContentRef.current = view.state.doc.toString();
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, [activeNote?.id, mdMode, scheduleAutoSave]);
+
+  const handleCreateBlank = async () => {
+    await flushSave();
+    const created = await onCreateNote("Untitled Note", "");
+    if (created) {
+      onSelectNote(created.id);
+    }
+  };
+
+  const handleTogglePin = async () => {
+    if (!activeNote) return;
+    await flushSave();
+    await onUpdateNote(
+      activeNote.id,
+      titleDraftRef.current,
+      currentContentRef.current,
+      !activeNote.pinned
+    );
+  };
+
+  const handleDelete = async (id: string) => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const remaining = notes.filter((n) => n.id !== id);
+    await onDeleteNote(id);
+    if (activeNote?.id === id) {
+      onSelectNote(remaining[0]?.id ?? null);
+    }
+  };
+
+  const handleExport = async () => {
+    if (!activeNote) return;
+    await flushSave();
+    await onExportNoteToWorkspace({
+      ...activeNote,
+      title: titleDraftRef.current || activeNote.title,
+      content: currentContentRef.current,
+    });
+    setExported(true);
+    window.setTimeout(() => setExported(false), 1600);
+  };
+
+  return (
+    <main
+      className="flex-1 min-w-0 flex flex-col overflow-hidden"
+      style={{ backgroundColor: "var(--bg-canvas)" }}
+    >
+      {/* Top Bar (46px matching ExplorerPane & EmbeddedYoutubePane) */}
+      <div
+        className="h-[46px] shrink-0 px-5 border-b grid grid-cols-[1fr_minmax(180px,360px)_1fr] items-center gap-3"
+        style={{ borderColor: "var(--rule)" }}
+      >
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <span
+            className="text-[11px] tracking-[0.18em] font-normal uppercase shrink-0"
+            style={{ color: "var(--ink-primary)" }}
+          >
+            {t.notesTitle}
+          </span>
+          {subTitle && (
+            <span
+              className="text-[10.5px] font-extralight hidden md:inline"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              {subTitle}
+            </span>
+          )}
+          <span
+            className="font-mono-tech text-[10px] shrink-0"
+            style={{ color: "var(--ink-faint)" }}
+          >
+            {String(notes.length).padStart(2, "0")}
+          </span>
+        </div>
+
+        {/* Center Search */}
+        {notes.length > 0 ? (
+          <div
+            className="flex items-center gap-2 px-3 h-[30px] w-full rounded-[2px]"
+            style={{ backgroundColor: "var(--bg-surface)" }}
+          >
+            <Search
+              className="w-3.5 h-3.5 stroke-[1.3] shrink-0"
+              style={{ color: "var(--ink-muted)" }}
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.notesSearchPlaceholder}
+              className="w-full bg-transparent outline-none text-[12px] font-light placeholder:text-[var(--ink-faint)]"
+              style={{ color: "var(--ink-primary)" }}
+            />
+            {query && (
+              <button
+                onClick={() => setQuery("")}
+                className="w-4 h-4 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                <X className="w-3 h-3 stroke-[1.4]" />
+              </button>
+            )}
+          </div>
+        ) : (
+          <div />
+        )}
+
+        {/* Right: New Note */}
+        <div className="flex items-center justify-end gap-2">
+          <button
+            onClick={() => void handleCreateBlank()}
+            className="h-7 px-3 rounded-[2px] flex items-center gap-1.5 text-[11px] font-normal transition-opacity hover:opacity-90 cursor-pointer"
+            style={{
+              backgroundColor: "var(--accent)",
+              color: "var(--accent-ink)",
+            }}
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[1.5]" />
+            <span>{t.notesNew}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Body */}
+      {notes.length === 0 ? (
+        <div className="flex-1 flex flex-col items-center justify-center px-8 text-center select-none">
+          <div
+            className="w-11 h-11 rounded-[2px] border flex items-center justify-center mb-4"
+            style={{
+              borderColor: "var(--rule-strong)",
+              color: "var(--ink-faint)",
+            }}
+          >
+            <StickyNote className="w-4 h-4 stroke-[1.3]" />
+          </div>
+          <p
+            className="text-[13px] font-light mb-1.5"
+            style={{ color: "var(--ink-secondary)" }}
+          >
+            {t.notesEmpty}
+          </p>
+          <p
+            className="font-mono-tech text-[10.5px] tracking-[0.06em] max-w-[440px]"
+            style={{ color: "var(--ink-faint)" }}
+          >
+            {t.notesPasteHint}
+          </p>
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          {/* Left Note List */}
+          <div
+            className="w-[248px] shrink-0 border-r flex flex-col overflow-y-auto p-2 space-y-1 select-none"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--rule)",
+            }}
+          >
+            {filteredNotes.length === 0 ? (
+              <div
+                className="py-10 text-center text-[11.5px] font-light"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                {t.paletteEmpty}
+              </div>
+            ) : (
+              filteredNotes.map((note) => {
+                const selected = activeNote?.id === note.id;
+                return (
+                  <button
+                    key={note.id}
+                    onClick={() => {
+                      if (activeNote?.id !== note.id) {
+                        void flushSave();
+                        onSelectNote(note.id);
+                      }
+                    }}
+                    className="group w-full text-left px-2.5 py-2 rounded-[2px] border transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor: selected
+                        ? "var(--bg-active)"
+                        : "transparent",
+                      borderColor: selected ? "var(--rule-strong)" : "transparent",
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-0.5">
+                      <span
+                        className="text-[12.5px] truncate flex items-center gap-1.5 min-w-0"
+                        style={{
+                          color: selected
+                            ? "var(--ink-primary)"
+                            : "var(--ink-secondary)",
+                          fontWeight: selected ? 400 : 300,
+                        }}
+                      >
+                        {note.pinned && (
+                          <Pin
+                            className="w-2.5 h-2.5 stroke-[1.5] shrink-0"
+                            style={{ color: "var(--accent)" }}
+                          />
+                        )}
+                        <span className="truncate">{note.title}</span>
+                      </span>
+                      <span
+                        className="font-mono-tech text-[9.5px] shrink-0"
+                        style={{ color: "var(--ink-faint)" }}
+                      >
+                        {formatNoteTime(note.updatedAt)}
+                      </span>
+                    </div>
+                    <p
+                      className="text-[11px] font-light truncate"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      {noteExcerpt(note.content)}
+                    </p>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Right Note Editor */}
+          {activeNote ? (
+            <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+              {/* Note Toolbar */}
+              <div
+                className="h-[42px] shrink-0 px-5 border-b flex items-center justify-between gap-3"
+                style={{ borderColor: "var(--rule)" }}
+              >
+                <input
+                  type="text"
+                  value={titleDraft}
+                  onChange={(e) => {
+                    setTitleDraft(e.target.value);
+                    scheduleAutoSave();
+                  }}
+                  onBlur={() => void flushSave()}
+                  placeholder={t.notesTitlePlaceholder}
+                  className="flex-1 min-w-0 bg-transparent text-[14px] font-normal outline-none placeholder:text-[var(--ink-faint)]"
+                  style={{ color: "var(--ink-primary)" }}
+                />
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {justSaved && (
+                    <span
+                      className="font-mono-tech text-[10px] flex items-center gap-1 mr-1"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      <Check className="w-3 h-3 stroke-[1.5]" />
+                      {t.notesSaved}
+                    </span>
+                  )}
+
+                  <button
+                    onClick={() => void handleTogglePin()}
+                    className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    style={{
+                      borderColor: activeNote.pinned
+                        ? "var(--accent)"
+                        : "var(--rule)",
+                      color: activeNote.pinned
+                        ? "var(--accent)"
+                        : "var(--ink-muted)",
+                    }}
+                    title={activeNote.pinned ? t.notesUnpin : t.notesPin}
+                  >
+                    <Pin className="w-3 h-3 stroke-[1.35]" />
+                  </button>
+
+                  <button
+                    onClick={() =>
+                      setMdMode((m) => (m === "live" ? "source" : "live"))
+                    }
+                    className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    style={{
+                      borderColor: "var(--rule)",
+                      color: "var(--ink-muted)",
+                    }}
+                    title={mdMode === "live" ? "Source mode" : "Live preview"}
+                  >
+                    {mdMode === "live" ? (
+                      <>
+                        <Eye className="w-3 h-3 stroke-[1.35]" />
+                        <span className="hidden sm:inline">Live</span>
+                      </>
+                    ) : (
+                      <>
+                        <Code2 className="w-3 h-3 stroke-[1.35]" />
+                        <span className="hidden sm:inline">Source</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    onClick={() => void handleExport()}
+                    className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    style={{
+                      borderColor: "var(--rule)",
+                      color: exported ? "var(--accent)" : "var(--ink-muted)",
+                    }}
+                    title={t.notesExportMd}
+                  >
+                    {exported ? (
+                      <Check className="w-3 h-3 stroke-[1.4]" />
+                    ) : (
+                      <Download className="w-3 h-3 stroke-[1.35]" />
+                    )}
+                    <span className="hidden sm:inline">{t.notesExportMd}</span>
+                  </button>
+
+                  <button
+                    onClick={() => void handleDelete(activeNote.id)}
+                    className="h-7 w-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--accent-soft)] transition-colors cursor-pointer"
+                    style={{
+                      borderColor: "var(--rule)",
+                      color: "var(--accent)",
+                    }}
+                    title={t.notesDelete}
+                  >
+                    <Trash2 className="w-3 h-3 stroke-[1.35]" />
+                  </button>
+                </div>
+              </div>
+
+              {/* CodeMirror Markdown Surface */}
+              <div
+                ref={containerRef}
+                className="flex-1 min-h-0 overflow-hidden"
+              />
+            </div>
+          ) : null}
+        </div>
+      )}
+    </main>
+  );
+}

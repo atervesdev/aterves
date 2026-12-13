@@ -217,6 +217,28 @@ export interface Dictionary {
   moodboardDeleteConfirm: string;
   moodboardNotePlaceholder: string;
   moodboardDropHint: string;
+  // Quick Actions & Notes
+  quickActionsTitle: string;
+  quickActionsEmptyHint: string;
+  notesTitle: string;
+  notesNew: string;
+  notesQuickAdd: string;
+  notesQuickAddDesc: string;
+  notesOpenDesc: string;
+  notesSearchPlaceholder: string;
+  notesTitlePlaceholder: string;
+  notesBodyPlaceholder: string;
+  notesEmpty: string;
+  notesPasteHint: string;
+  notesPin: string;
+  notesUnpin: string;
+  notesDelete: string;
+  notesExportMd: string;
+  notesSaved: string;
+  notesSaveAction: string;
+  clipSaveQuickNote: string;
+  quickActionNewFileDesc: string;
+  quickActionNewFolderDesc: string;
 }
 
 export const dictionaries: Record<Locale, Dictionary> = {
@@ -420,6 +442,27 @@ export const dictionaries: Record<Locale, Dictionary> = {
     moodboardDeleteConfirm: "Move all items to Ashtray?",
     moodboardNotePlaceholder: "Write anything...",
     moodboardDropHint: "DROP TO PIN ON CANVAS",
+    quickActionsTitle: "QUICK ACTIONS",
+    quickActionsEmptyHint: "Select a file to inspect its details, or run a workspace action.",
+    notesTitle: "Notes",
+    notesNew: "New Note",
+    notesQuickAdd: "Quick Note",
+    notesQuickAddDesc: "Jot down a thought or snippet",
+    notesOpenDesc: "Browse and edit workspace notes",
+    notesSearchPlaceholder: "Search notes...",
+    notesTitlePlaceholder: "Note title (optional)...",
+    notesBodyPlaceholder: "Write in Markdown...",
+    notesEmpty: "No notes in this workspace yet.",
+    notesPasteHint: "PRESS CTRL+V ANYWHERE TO CAPTURE A QUICK NOTE, OR CLICK NEW NOTE",
+    notesPin: "Pin",
+    notesUnpin: "Unpin",
+    notesDelete: "Delete",
+    notesExportMd: "Export .md",
+    notesSaved: "Saved",
+    notesSaveAction: "Save Note",
+    clipSaveQuickNote: "Quick Note",
+    quickActionNewFileDesc: "Create a text or code file",
+    quickActionNewFolderDesc: "Create a folder here",
   },
   ja: {
     appName: "ATELIER",
@@ -621,6 +664,27 @@ export const dictionaries: Record<Locale, Dictionary> = {
     moodboardDeleteConfirm: "すべての項目を灰皿へ移動？",
     moodboardNotePlaceholder: "自由にメモを書く...",
     moodboardDropHint: "キャンバスにドロップして配置",
+    quickActionsTitle: "クイック操作",
+    quickActionsEmptyHint: "ファイルを選択すると詳細を表示します。ここから素早く操作できます。",
+    notesTitle: "ノート",
+    notesNew: "新規ノート",
+    notesQuickAdd: "クイックノート",
+    notesQuickAddDesc: "思いつきやメモを素早く記録",
+    notesOpenDesc: "ワークスペースのノートを開く",
+    notesSearchPlaceholder: "ノートを検索...",
+    notesTitlePlaceholder: "タイトル（任意）...",
+    notesBodyPlaceholder: "Markdown で記述...",
+    notesEmpty: "このワークスペースにはまだノートがありません。",
+    notesPasteHint: "どこでも Ctrl+V でクイックノート保存、または新規ノート作成",
+    notesPin: "ピン留め",
+    notesUnpin: "ピン解除",
+    notesDelete: "削除",
+    notesExportMd: ".md 書出",
+    notesSaved: "保存済",
+    notesSaveAction: "ノートを保存",
+    clipSaveQuickNote: "クイックノート",
+    quickActionNewFileDesc: "新規ファイルを作成",
+    quickActionNewFolderDesc: "新規フォルダを作成",
   },
 };
 

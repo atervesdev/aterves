@@ -64,6 +64,18 @@ export async function handleSmartPasteEvent(
   const payload = await classifyClipboard(e.clipboardData);
   if (!payload) return;
 
+  // When already on the Notes page, pasting text/URL captures a Quick Note instantly
+  if (ctx.notesOpen && (payload.kind === "text" || payload.kind === "url")) {
+    e.preventDefault();
+    const body = payload.kind === "url" ? payload.url : payload.content;
+    const title = payload.kind === "url" ? payload.host : "";
+    const created = await ctx.addQuickNote(title, body);
+    if (created) {
+      ctx.openNotes(created.id);
+    }
+    return;
+  }
+
   e.preventDefault();
   ctx.openModal(SMART_CLIPBOARD_MODAL_ID, payload);
 }
@@ -172,12 +184,18 @@ export const smartClipboardModule: AtelierModule = {
       ctx.openYoutube();
     };
 
+    const handleSaveQuickNote = async (title: string, content: string) => {
+      const created = await ctx.addQuickNote(title, content);
+      ctx.openNotes(created?.id ?? null);
+    };
+
     return (
       <SmartClipboardModal
         t={ctx.t}
         payload={payload}
         onClose={ctx.closeModal}
         onSaveTextFile={handleSaveTextFile}
+        onSaveQuickNote={handleSaveQuickNote}
         onSaveClipboardImage={handleSaveClipboardImage}
         onDownloadUrl={handleDownloadUrl}
         onDownloadYoutube={handleDownloadYoutube}

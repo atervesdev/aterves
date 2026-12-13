@@ -9,6 +9,7 @@ import type {
   FolderNode,
   MediaSpecs,
   MoodboardEntry,
+  NoteItem,
   WorkspaceEntry,
   WorkspaceItem,
 } from "../types";
@@ -50,6 +51,14 @@ import {
   removeEmbeddedYoutube,
   updateEmbeddedYoutube,
 } from "../../modules/youtube/api";
+import {
+  createNote,
+  deleteNote,
+  deriveNoteTitle,
+  listNotes,
+  updateNote as updateNoteApi,
+} from "../../modules/notes/api";
+import { createFileWithContent } from "../../modules/smart-clipboard/api";
 
 interface UseWorkspaceOptions {
   applyLoadedPreferences: (prefs: Record<string, string>) => void;
@@ -73,6 +82,9 @@ export function useWorkspace({
   const [moodboards, setMoodboards] = useState<MoodboardEntry[]>([]);
   const [activeMoodboardId, setActiveMoodboardId] = useState<string | null>(null);
   const [moodboardOpen, setMoodboardOpen] = useState<boolean>(false);
+  const [notes, setNotes] = useState<NoteItem[]>([]);
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
+  const [notesOpen, setNotesOpen] = useState<boolean>(false);
   const [selectedIds, setSelectedIdsState] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [fileClipboard, setFileClipboard] = useState<FileClipboardState | null>(null);
@@ -102,18 +114,23 @@ export function useWorkspace({
   const refreshWorkspaceFiles = useCallback(async (wsId: string, relDir: string) => {
     if (!isTauriRuntime() || !wsId) return;
     try {
-      const [dirItems, tree, ash, yt, boards] = await Promise.all([
+      const [dirItems, tree, ash, yt, boards, wsNotes] = await Promise.all([
         listDirectory(wsId, relDir),
         listFolderTree(wsId),
         listAshtray(wsId),
         listEmbeddedYoutube(wsId),
         listMoodboards(wsId),
+        listNotes(wsId),
       ]);
       setItems(dirItems);
       setFolderTree(tree);
       setAshtrayItems(ash);
       setYoutubeItems(yt);
       setMoodboards(boards);
+      setNotes(wsNotes);
+      setActiveNoteId((prev) =>
+        prev && wsNotes.some((n) => n.id === prev) ? prev : null
+      );
       setActiveMoodboardId((prev) =>
         prev && boards.some((b) => b.id === prev) ? prev : null
       );
@@ -248,7 +265,9 @@ export function useWorkspace({
     setAshtrayOpen(false);
     setYoutubeOpen(false);
     setMoodboardOpen(false);
+    setNotesOpen(false);
     setActiveMoodboardId(null);
+    setActiveNoteId(null);
     void savePreference("activeWorkspaceId", wsId);
   }, []);
 
@@ -256,6 +275,7 @@ export function useWorkspace({
     setAshtrayOpen(false);
     setYoutubeOpen(false);
     setMoodboardOpen(false);
+    setNotesOpen(false);
     setActiveRelDir(rel);
     setSelectedId(null);
     setEditingItemId(null);
@@ -581,6 +601,7 @@ export function useWorkspace({
           setMoodboardOpen(true);
           setAshtrayOpen(false);
           setYoutubeOpen(false);
+          setNotesOpen(false);
           setEditingItemId(null);
           setSelectedId(null);
         } catch (err) {
@@ -604,6 +625,7 @@ export function useWorkspace({
       setMoodboardOpen(true);
       setAshtrayOpen(false);
       setYoutubeOpen(false);
+      setNotesOpen(false);
     },
     [activeWorkspaceId, moodboards.length, setSelectedId]
   );
@@ -715,6 +737,101 @@ export function useWorkspace({
     }
   }, []);
 
+  const addQuickNote = useCallback(
+    async (title: string, content: string): Promise<NoteItem | null> => {
+      if (!activeWorkspaceId) return null;
+      if (isTauriRuntime()) {
+        const created = await createNote(activeWorkspaceId, title, content);
+        setNotes((prev) => {
+          const next = [created, ...prev.filter((n) => n.id !== created.id)];
+          return next.sort(
+            (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt
+          );
+        });
+        return created;
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const local: NoteItem = {
+        id: `NT-${Date.now()}`,
+        workspaceId: activeWorkspaceId,
+        title: deriveNoteTitle(title, content),
+        content,
+        pinned: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setNotes((prev) => [local, ...prev]);
+      return local;
+    },
+    [activeWorkspaceId]
+  );
+
+  const saveNoteItem = useCallback(
+    async (id: string, title: string, content: string, pinned: boolean) => {
+      const fallbackTitle = deriveNoteTitle(title, content);
+      const now = Math.floor(Date.now() / 1000);
+      setNotes((prev) =>
+        prev
+          .map((n) =>
+            n.id === id
+              ? { ...n, title: fallbackTitle, content, pinned, updatedAt: now }
+              : n
+          )
+          .sort(
+            (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt
+          )
+      );
+      if (isTauriRuntime()) {
+        const updated = await updateNoteApi(id, title, content, pinned).catch(
+          (err) => {
+            console.error(err);
+            return null;
+          }
+        );
+        if (updated) {
+          setNotes((prev) =>
+            prev
+              .map((n) => (n.id === id ? updated : n))
+              .sort(
+                (a, b) =>
+                  Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt
+              )
+          );
+        }
+      }
+    },
+    []
+  );
+
+  const removeNoteItem = useCallback(async (id: string) => {
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+    if (isTauriRuntime()) {
+      await deleteNote(id).catch(console.error);
+    }
+  }, []);
+
+  const exportNoteToWorkspace = useCallback(
+    async (note: NoteItem) => {
+      if (!activeWorkspaceId) return;
+      const safeBase =
+        note.title
+          .replace(/[<>:"/\\|?*]/g, "_")
+          .replace(/\s+/g, "_")
+          .slice(0, 64) || "note";
+      const filename = safeBase.toLowerCase().endsWith(".md")
+        ? safeBase
+        : `${safeBase}.md`;
+      const body = note.content.trim().startsWith("#")
+        ? note.content
+        : `# ${note.title}\n\n${note.content}`;
+      if (isTauriRuntime()) {
+        await createFileWithContent(activeWorkspaceId, activeRelDir, filename, body);
+        await refreshCurrent();
+      }
+    },
+    [activeWorkspaceId, activeRelDir, refreshCurrent]
+  );
+
   const deleteWorkspace = useCallback(
     async (wsId: string) => {
       if (isTauriRuntime()) {
@@ -761,6 +878,15 @@ export function useWorkspace({
     activeMoodboard,
     moodboardOpen,
     setMoodboardOpen,
+    notes,
+    activeNoteId,
+    setActiveNoteId,
+    notesOpen,
+    setNotesOpen,
+    addQuickNote,
+    saveNoteItem,
+    removeNoteItem,
+    exportNoteToWorkspace,
     createNewMoodboard,
     renameActiveMoodboard,
     deleteActiveMoodboard,

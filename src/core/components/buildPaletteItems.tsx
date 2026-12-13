@@ -20,6 +20,7 @@ import {
   RefreshCw,
   Settings,
   Sparkles,
+  StickyNote,
   SunMoon,
   Trash2,
   Type,
@@ -36,6 +37,7 @@ import type {
   WorkspaceEntry,
   WorkspaceItem,
 } from "../types";
+import { QUICK_NOTE_MODAL_ID } from "../../modules/notes";
 import {
   flattenContextActions,
   flattenFolderTree,
@@ -82,6 +84,8 @@ export interface BuildPaletteParams {
   ashtrayCount: number;
   youtubeOpen: boolean;
   youtubeCount: number;
+  notesOpen: boolean;
+  notesCount: number;
   editingItemId: string | null;
   moduleCtx: ModuleRuntimeContext;
   // Actions
@@ -92,6 +96,7 @@ export interface BuildPaletteParams {
   onOpenExplorer: () => void;
   onOpenAshtray: () => void;
   onOpenYoutube: () => void;
+  onOpenNotes: () => void;
   onOpenSettings: (page?: SettingsPageId) => void;
   onEmptyAshtray: () => void;
   onRefreshWorkspace: () => void;
@@ -115,7 +120,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   const otherDict = dictionaries[p.locale === "en" ? "ja" : "en"];
   const inWorkspace = p.screen === "workspace" && Boolean(p.activeWorkspace);
   const inExplorer =
-    inWorkspace && !p.ashtrayOpen && !p.youtubeOpen && !p.editingItemId;
+    inWorkspace && !p.ashtrayOpen && !p.youtubeOpen && !p.notesOpen && !p.editingItemId;
 
   // 1. Selected Item Contextual Actions (auto-pulled from Module Registry)
   if (inExplorer && p.selectedItem) {
@@ -203,6 +208,19 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
     }
 
     result.push({
+      id: "cmd:quick-note",
+      section: "commands",
+      filterKind: "command",
+      label: p.t.notesQuickAdd,
+      subLabel: p.t.notesQuickAddDesc,
+      keywords: [otherDict.notesQuickAdd, "note", "quick", "memo", "markdown", "jot"],
+      shortcut: "alt+n",
+      accent: true,
+      icon: <StickyNote className={ICON_CLS} />,
+      run: () => p.moduleCtx.openModal(QUICK_NOTE_MODAL_ID),
+    });
+
+    result.push({
       id: "cmd:refresh",
       section: "commands",
       filterKind: "command",
@@ -238,7 +256,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   });
 
   // 3. Navigation: Views, Settings Pages, Workspaces, Folders
-  if (p.screen === "settings" || p.ashtrayOpen || p.youtubeOpen || p.editingItemId) {
+  if (p.screen === "settings" || p.ashtrayOpen || p.youtubeOpen || p.notesOpen || p.editingItemId) {
     result.push({
       id: "nav:explorer",
       section: "navigation",
@@ -259,6 +277,18 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   }
 
   if (p.activeWorkspace) {
+    result.push({
+      id: "nav:notes",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.notesTitle,
+      subLabel: p.bilingual ? otherDict.notesTitle : undefined,
+      keywords: [otherDict.notesTitle, "notes", "memo", "markdown", "quick note"],
+      badge: p.notesCount > 0 ? String(p.notesCount) : undefined,
+      icon: <StickyNote className={ICON_CLS} />,
+      run: () => p.onOpenNotes(),
+    });
+
     result.push({
       id: "nav:ashtray",
       section: "navigation",

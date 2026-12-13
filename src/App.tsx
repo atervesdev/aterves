@@ -3,8 +3,10 @@ import { dictionaries } from "./core/i18n";
 import {
   dispatchModuleAction,
   dispatchModuleKeyDown,
+  dispatchQuickAction,
   getContextActionsFor,
   getEnabledModules,
+  getQuickActions,
   resolveEditorModule,
 } from "./core/registry";
 import type {
@@ -36,6 +38,7 @@ import { openInBrowser, openWithDefault } from "./modules/explorer/api";
 import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
 import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
+import { NotesPane } from "./modules/notes/NotesPane";
 import { downloadYoutubeVideo } from "./modules/youtube/api";
 import { handleSmartPasteEvent } from "./modules/smart-clipboard";
 import {
@@ -111,12 +114,14 @@ export function App() {
     ws.setYoutubeOpen(true);
     ws.setAshtrayOpen(false);
     ws.setMoodboardOpen(false);
+    ws.setNotesOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [
     ws.setYoutubeOpen,
     ws.setAshtrayOpen,
     ws.setMoodboardOpen,
+    ws.setNotesOpen,
     ws.setEditingItemId,
     ws.setSelectedId,
   ]);
@@ -126,12 +131,14 @@ export function App() {
     ws.setAshtrayOpen(true);
     ws.setYoutubeOpen(false);
     ws.setMoodboardOpen(false);
+    ws.setNotesOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [
     ws.setAshtrayOpen,
     ws.setYoutubeOpen,
     ws.setMoodboardOpen,
+    ws.setNotesOpen,
     ws.setEditingItemId,
     ws.setSelectedId,
   ]);
@@ -142,6 +149,7 @@ export function App() {
     ws.setMoodboardOpen(true);
     ws.setAshtrayOpen(false);
     ws.setYoutubeOpen(false);
+    ws.setNotesOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [
@@ -149,21 +157,48 @@ export function App() {
     ws.setMoodboardOpen,
     ws.setAshtrayOpen,
     ws.setYoutubeOpen,
+    ws.setNotesOpen,
     ws.setEditingItemId,
     ws.setSelectedId,
   ]);
+
+  const openNotes = useCallback(
+    (noteId?: string | null) => {
+      setScreen("workspace");
+      if (noteId !== undefined) {
+        ws.setActiveNoteId(noteId);
+      }
+      ws.setNotesOpen(true);
+      ws.setAshtrayOpen(false);
+      ws.setYoutubeOpen(false);
+      ws.setMoodboardOpen(false);
+      ws.setEditingItemId(null);
+      ws.setSelectedId(null);
+    },
+    [
+      ws.setActiveNoteId,
+      ws.setNotesOpen,
+      ws.setAshtrayOpen,
+      ws.setYoutubeOpen,
+      ws.setMoodboardOpen,
+      ws.setEditingItemId,
+      ws.setSelectedId,
+    ]
+  );
 
   const openExplorer = useCallback(() => {
     setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
     ws.setAshtrayOpen(false);
     ws.setYoutubeOpen(false);
     ws.setMoodboardOpen(false);
+    ws.setNotesOpen(false);
     ws.setEditingItemId(null);
   }, [
     ws.workspaces.length,
     ws.setAshtrayOpen,
     ws.setYoutubeOpen,
     ws.setMoodboardOpen,
+    ws.setNotesOpen,
     ws.setEditingItemId,
   ]);
 
@@ -187,6 +222,7 @@ export function App() {
     ashtrayOpen: ws.ashtrayOpen,
     youtubeOpen: ws.youtubeOpen,
     moodboardOpen: ws.moodboardOpen,
+    notesOpen: ws.notesOpen,
     activeModal,
     t,
     locale: prefs.locale,
@@ -202,6 +238,8 @@ export function App() {
     navigateUp: ws.navigateUp,
     openYoutube,
     addEmbeddedYoutubeItem: ws.addYoutubeItem,
+    openNotes,
+    addQuickNote: ws.addQuickNote,
     openInspector: prefs.openInspector,
     openModal,
     closeModal,
@@ -285,6 +323,8 @@ export function App() {
       ashtrayCount: ws.ashtrayItems.length,
       youtubeOpen: ws.youtubeOpen,
       youtubeCount: ws.youtubeItems.length,
+      notesOpen: ws.notesOpen,
+      notesCount: ws.notes.length,
       editingItemId: ws.editingItemId,
       moduleCtx,
       onSelectWorkspace: ws.selectWorkspace,
@@ -294,6 +334,7 @@ export function App() {
       onOpenExplorer: openExplorer,
       onOpenAshtray: openAshtray,
       onOpenYoutube: openYoutube,
+      onOpenNotes: () => openNotes(),
       onOpenSettings: openSettings,
       onEmptyAshtray: () => void ws.emptyAshtray(),
       onRefreshWorkspace: () => void ws.refreshCurrent(),
@@ -315,6 +356,7 @@ export function App() {
     openExplorer,
     openAshtray,
     openYoutube,
+    openNotes,
     openSettings,
     openItem,
   ]);
@@ -329,11 +371,13 @@ export function App() {
   }, []);
 
   const activeEditorModule = resolveEditorModule(ws.editingItem);
+  const quickActions = getQuickActions();
   const showInspector =
     prefs.inspectorOpen &&
     !ws.ashtrayOpen &&
     !ws.youtubeOpen &&
     !ws.moodboardOpen &&
+    !ws.notesOpen &&
     !activeEditorModule?.hideInspectorWhenEditing;
 
   const dragBadgeLabel = dragState
@@ -435,6 +479,9 @@ export function App() {
             moodboardOpen={ws.moodboardOpen}
             moodboardCount={ws.moodboards.length}
             onOpenMoodboard={openMoodboard}
+            notesOpen={ws.notesOpen}
+            notesCount={ws.notes.length}
+            onOpenNotes={() => openNotes()}
             youtubeOpen={ws.youtubeOpen}
             youtubeCount={ws.youtubeItems.length}
             onOpenYoutube={openYoutube}
@@ -444,7 +491,20 @@ export function App() {
             dragState={dragState}
           />
 
-          {ws.moodboardOpen ? (
+          {ws.notesOpen ? (
+            <NotesPane
+              t={t}
+              locale={prefs.locale}
+              bilingual={prefs.bilingual}
+              notes={ws.notes}
+              activeNoteId={ws.activeNoteId}
+              onSelectNote={ws.setActiveNoteId}
+              onCreateNote={ws.addQuickNote}
+              onUpdateNote={ws.saveNoteItem}
+              onDeleteNote={ws.removeNoteItem}
+              onExportNoteToWorkspace={ws.exportNoteToWorkspace}
+            />
+          ) : ws.moodboardOpen ? (
             <MoodboardPane
               t={t}
               locale={prefs.locale}
@@ -542,6 +602,10 @@ export function App() {
               itemCount={ws.items.length}
               workspaceMemo={ws.activeWorkspace.memo}
               onChangeWorkspaceMemo={ws.updateMemo}
+              quickActions={quickActions}
+              onRunQuickAction={(action) => dispatchQuickAction(action, moduleCtx)}
+              recentNotes={ws.notes}
+              onOpenNote={(id) => openNotes(id)}
               item={ws.selectedItem}
               onClose={prefs.toggleInspector}
               onOpenInEditor={openInEditor}

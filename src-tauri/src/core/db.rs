@@ -130,6 +130,19 @@ impl AppState {
 
             CREATE INDEX IF NOT EXISTS idx_moodboard_items_board ON moodboard_items(board_id);
             CREATE INDEX IF NOT EXISTS idx_moodboard_items_workspace ON moodboard_items(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS notes (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL DEFAULT '',
+                pinned INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_notes_workspace ON notes(workspace_id);
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;

@@ -31,7 +31,34 @@ export const quickCreateModule: AtelierModule = {
       group: "create",
     },
   ],
+  quickActions: [
+    {
+      id: "new-file",
+      moduleId: "quick-create",
+      labelKey: "ctxNewFile",
+      descriptionKey: "quickActionNewFileDesc",
+      shortcut: "ctrl+n",
+      icon: "file",
+      order: 20,
+    },
+    {
+      id: "new-folder",
+      moduleId: "quick-create",
+      labelKey: "ctxNewFolder",
+      descriptionKey: "quickActionNewFolderDesc",
+      shortcut: "ctrl+shift+n",
+      icon: "folder",
+      order: 30,
+    },
+  ],
   onAction: (action, _item, ctx) => {
+    if (action.id === "new-file") {
+      ctx.openModal(NEW_FILE_MODAL_ID);
+    } else if (action.id === "new-folder") {
+      ctx.openModal(NEW_FOLDER_MODAL_ID);
+    }
+  },
+  onQuickAction: (action, ctx) => {
     if (action.id === "new-file") {
       ctx.openModal(NEW_FILE_MODAL_ID);
     } else if (action.id === "new-folder") {

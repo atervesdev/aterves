@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Flame, LayoutDashboard, PlaySquare, Plus } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Flame,
+  LayoutDashboard,
+  PlaySquare,
+  Plus,
+  StickyNote,
+} from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { DragState, FolderNode, WorkspaceEntry } from "../types";
 import { SidebarStreetMark } from "./ZineArt";
@@ -17,6 +25,9 @@ interface SidebarProps {
   moodboardOpen: boolean;
   moodboardCount: number;
   onOpenMoodboard: () => void;
+  notesOpen: boolean;
+  notesCount: number;
+  onOpenNotes: () => void;
   youtubeOpen: boolean;
   youtubeCount: number;
   onOpenYoutube: () => void;
@@ -137,6 +148,9 @@ export function Sidebar({
   moodboardOpen,
   moodboardCount,
   onOpenMoodboard,
+  notesOpen,
+  notesCount,
+  onOpenNotes,
   youtubeOpen,
   youtubeCount,
   onOpenYoutube,
@@ -147,7 +161,7 @@ export function Sidebar({
 }: SidebarProps) {
   const [wsOpen, setWsOpen] = useState(false);
   const [treeExpanded, setTreeExpanded] = useState(true);
-  const explorerActive = !ashtrayOpen && !youtubeOpen && !moodboardOpen;
+  const explorerActive = !ashtrayOpen && !youtubeOpen && !moodboardOpen && !notesOpen;
 
   const activeWorkspace =
     workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
@@ -318,8 +332,44 @@ export function Sidebar({
           ))}
       </nav>
 
-      {/* Moodboard + Embedded YouTube + Ashtray Section */}
+      {/* Notes + Moodboard + Embedded YouTube + Ashtray Section */}
       <div className="pt-2.5 mt-2 border-t space-y-0.5" style={{ borderColor: "var(--rule)" }}>
+        <button
+          onClick={onOpenNotes}
+          className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            backgroundColor: notesOpen ? "var(--bg-active)" : "transparent",
+            color: notesOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <StickyNote
+              className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+              style={{
+                color:
+                  notesOpen || notesCount > 0
+                    ? "var(--accent)"
+                    : "var(--ink-faint)",
+              }}
+            />
+            <span
+              className="text-[12px] truncate"
+              style={{ fontWeight: notesOpen ? 400 : 300 }}
+            >
+              {t.notesTitle}
+            </span>
+          </span>
+
+          {notesCount > 0 && (
+            <span
+              className="font-mono-tech text-[10px] shrink-0"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              {String(notesCount).padStart(2, "0")}
+            </span>
+          )}
+        </button>
+
         <button
           onClick={onOpenMoodboard}
           className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"

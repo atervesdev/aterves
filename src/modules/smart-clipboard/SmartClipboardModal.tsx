@@ -8,6 +8,7 @@ import {
   Link2,
   Music,
   PlaySquare,
+  StickyNote,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import { Button, Input, Modal, SegmentedButton, cn } from "../../core/ui";
@@ -33,6 +34,7 @@ interface SmartClipboardModalProps {
   payload: SmartClipboardPayload;
   onClose: () => void;
   onSaveTextFile: (filename: string, content: string) => Promise<void>;
+  onSaveQuickNote: (title: string, content: string) => Promise<void>;
   onSaveClipboardImage: (filename: string, base64Data: string) => Promise<void>;
   onDownloadUrl: (url: string, filename: string) => Promise<void>;
   onDownloadYoutube: (url: string, format: "mp4" | "mp3") => Promise<void>;
@@ -62,6 +64,7 @@ export function SmartClipboardModal({
   payload,
   onClose,
   onSaveTextFile,
+  onSaveQuickNote,
   onSaveClipboardImage,
   onDownloadUrl,
   onDownloadYoutube,
@@ -411,18 +414,38 @@ export function SmartClipboardModal({
 
           {error && <p className="text-[11px] text-accent">{error}</p>}
 
-          <div className="flex items-center justify-end gap-2 pt-1">
+          <div className="flex items-center justify-between gap-2 pt-1">
             <Button variant="ghost" onClick={onClose}>
               {t.newFileCancel}
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={!resolved.filename || busy}
-              className="px-4"
-            >
-              {t.newFileCreate}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  const body =
+                    payload.kind === "url" ? payload.url : payload.content;
+                  const noteTitle =
+                    name.trim() && !name.trim().startsWith("clip_")
+                      ? name.trim()
+                      : payload.kind === "url"
+                      ? payload.host
+                      : "";
+                  void runAction(() => onSaveQuickNote(noteTitle, body));
+                }}
+              >
+                <StickyNote className="w-3.5 h-3.5 stroke-[1.35] text-accent" />
+                <span>{t.clipSaveQuickNote}</span>
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!resolved.filename || busy}
+                className="px-4"
+              >
+                {t.newFileCreate}
+              </Button>
+            </div>
           </div>
         </form>
       )}

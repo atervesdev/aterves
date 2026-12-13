@@ -85,6 +85,11 @@ pub fn run() {
             modules::moodboard::add_moodboard_bytes_item,
             modules::moodboard::update_moodboard_item,
             modules::moodboard::flick_moodboard_item_to_ashtray,
+            // Notes module
+            modules::notes::list_notes,
+            modules::notes::create_note,
+            modules::notes::update_note,
+            modules::notes::delete_note,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

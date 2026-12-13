@@ -3,6 +3,7 @@ import type {
   ContextAction,
   FileCategory,
   ModuleRuntimeContext,
+  QuickAction,
   WorkspaceItem,
 } from "./types";
 
@@ -85,6 +86,25 @@ export function dispatchModuleAction(
   void Promise.resolve(mod.onAction(action, item, ctx)).catch((err) => {
     console.error(`[module:${mod.id}] action "${action.id}" failed:`, err);
   });
+}
+
+export function getQuickActions(): QuickAction[] {
+  return getEnabledModules()
+    .flatMap((m) => m.quickActions ?? [])
+    .sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+}
+
+export function dispatchQuickAction(
+  action: QuickAction,
+  ctx: ModuleRuntimeContext
+): void {
+  const mod = getModuleById(action.moduleId);
+  if (!mod || !mod.enabled) return;
+  if (mod.onQuickAction) {
+    void Promise.resolve(mod.onQuickAction(action, ctx)).catch((err) => {
+      console.error(`[module:${mod.id}] quickAction "${action.id}" failed:`, err);
+    });
+  }
 }
 
 export function resolveEditorModule(
