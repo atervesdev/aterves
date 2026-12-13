@@ -1,4 +1,5 @@
-import type { Dictionary } from "./i18n";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { Dictionary, Locale } from "./i18n";
 
 export type FileCategory = "folder" | "code" | "video" | "audio" | "image" | "text";
 
@@ -82,13 +83,79 @@ export interface ContextAction {
   children?: ContextAction[];
 }
 
+export interface ActiveModal {
+  id: string;
+  payload?: unknown;
+}
+
+export interface ModuleEditorProps {
+  item: WorkspaceItem;
+  t: Dictionary;
+  inspectorOpen: boolean;
+  onToggleInspector: () => void;
+  onClose: () => void;
+  ctx: ModuleRuntimeContext;
+}
+
+export interface ModuleRuntimeContext {
+  // Active workspace & UI state
+  screen: "onboarding" | "workspace" | "settings";
+  activeWorkspace: WorkspaceEntry | undefined;
+  activeWorkspaceId: string;
+  activeRelDir: string;
+  currentFullPath: string;
+  items: WorkspaceItem[];
+  selectedId: string | null;
+  editingItemId: string | null;
+  ashtrayOpen: boolean;
+  activeModal: ActiveModal | null;
+  t: Dictionary;
+  locale: Locale;
+  bilingual: boolean;
+
+  // Core actions exposed to modules
+  refreshWorkspace: () => Promise<void>;
+  setSelectedId: (id: string | null) => void;
+  setItems: Dispatch<SetStateAction<WorkspaceItem[]>>;
+  openInEditor: (item: WorkspaceItem) => void;
+  closeEditor: () => void;
+  openItem: (item: WorkspaceItem) => void;
+  navigateToDir: (relDir: string) => void;
+  openInspector: () => void;
+  openModal: (id: string, payload?: unknown) => void;
+  closeModal: () => void;
+  reportJob: (job: BackgroundJob | null) => void;
+  addTag: (itemId: string, tag: string) => void;
+  flickToAsh: (item: WorkspaceItem) => Promise<void>;
+}
+
 export interface AtelierModule {
   id: string;
   code: string;
   name: string;
   jpName: string;
   enabled: boolean;
-  contextActions: ContextAction[];
+  contextActions?: ContextAction[];
+  /** Handle context menu actions belonging to this module */
+  onAction?: (
+    action: ContextAction,
+    item: WorkspaceItem | null,
+    ctx: ModuleRuntimeContext
+  ) => void | Promise<void>;
+  /** Return true if this module provides an inline editor pane for `item` */
+  canEdit?: (item: WorkspaceItem) => boolean;
+  /** Hide the right-hand Inspector pane while this module's editor is active */
+  hideInspectorWhenEditing?: boolean;
+  /** Render the module's inline editor pane */
+  renderEditor?: (props: ModuleEditorProps) => ReactNode;
+  /** Render any modal owned by this module when `ctx.activeModal` matches */
+  renderModal?: (ctx: ModuleRuntimeContext) => ReactNode;
+  /** Handle global keyboard shortcuts owned by this module; return true if handled */
+  onKeyDown?: (
+    e: KeyboardEvent,
+    inInput: boolean,
+    ctx: ModuleRuntimeContext
+  ) => boolean | void;
 }
 
 export interface BackgroundJob {

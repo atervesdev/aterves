@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import type { Dictionary } from "../i18n";
+import type { Dictionary } from "../../core/i18n";
 
 interface RenameModalProps {
   t: Dictionary;

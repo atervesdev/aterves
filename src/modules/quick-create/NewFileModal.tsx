@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
-import type { Dictionary } from "../i18n";
+import type { Dictionary } from "../../core/i18n";
 
 const USUAL_FORMATS = [
   { ext: ".txt", label: "Text" },

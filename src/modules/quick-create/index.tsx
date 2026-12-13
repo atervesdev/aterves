@@ -1,0 +1,94 @@
+import { isTauriRuntime } from "../../core/ipc";
+import type { AtelierModule, WorkspaceItem } from "../../core/types";
+import { createFile } from "./api";
+import { NewFileModal } from "./NewFileModal";
+
+export const NEW_FILE_MODAL_ID = "quick-create:new-file";
+
+export const quickCreateModule: AtelierModule = {
+  id: "quick-create",
+  code: "MOD.02",
+  name: "Quick Create",
+  jpName: "雛形生成",
+  enabled: true,
+  contextActions: [
+    {
+      id: "new-file",
+      moduleId: "quick-create",
+      labelKey: "ctxNewFile",
+      shortcut: "ctrl+n",
+      target: "both",
+      group: "create",
+    },
+  ],
+  onAction: (action, _item, ctx) => {
+    if (action.id === "new-file") {
+      ctx.openModal(NEW_FILE_MODAL_ID);
+    }
+  },
+  onKeyDown: (e, _inInput, ctx) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
+      e.preventDefault();
+      if (ctx.screen === "workspace" && ctx.activeWorkspaceId && !ctx.ashtrayOpen) {
+        ctx.openModal(NEW_FILE_MODAL_ID);
+      }
+      return true;
+    }
+    return false;
+  },
+  renderModal: (ctx) => {
+    if (ctx.activeModal?.id !== NEW_FILE_MODAL_ID) return null;
+
+    const handleCreate = async (filename: string) => {
+      if (!ctx.activeWorkspace) return;
+      if (isTauriRuntime()) {
+        try {
+          const created = await createFile(
+            ctx.activeWorkspace.id,
+            ctx.activeRelDir,
+            filename
+          );
+          await ctx.refreshWorkspace();
+          ctx.setSelectedId(created.id);
+          if (created.category === "code" || created.category === "text") {
+            ctx.openInEditor(created);
+          }
+        } catch (err) {
+          console.error("Failed to create file:", err);
+        }
+        return;
+      }
+
+      const nextNum = String(ctx.items.length + 1).padStart(2, "0");
+      const lastDot = filename.lastIndexOf(".");
+      const extRaw =
+        lastDot > 0 && lastDot < filename.length - 1
+          ? filename.slice(lastDot + 1).toLowerCase()
+          : "file";
+      const newItem: WorkspaceItem = {
+        id: `F-${Date.now()}`,
+        index: nextNum,
+        name: filename,
+        ext: extRaw.toUpperCase(),
+        category: "code",
+        path: `${ctx.currentFullPath}\\${filename}`,
+        relPath: ctx.activeRelDir ? `${ctx.activeRelDir}/${filename}` : filename,
+        sizeBytes: 0,
+        sizeLabel: "0 B",
+        modified: "now",
+        tags: [],
+        note: "",
+      };
+      ctx.setItems((prev) => [newItem, ...prev]);
+      ctx.openInEditor(newItem);
+    };
+
+    return (
+      <NewFileModal
+        t={ctx.t}
+        onClose={ctx.closeModal}
+        onCreate={(filename) => void handleCreate(filename)}
+      />
+    );
+  },
+};

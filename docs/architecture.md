@@ -1,53 +1,76 @@
 # Atelier — Modular Architecture
 
 ## Philosophy: Small Core, Tiny Modules
-To keep Atelier easy to extend over time, the **Core** only provides shared infrastructure and UI slots. User-facing features are implemented as isolated **Modules**.
+To keep Atelier easy to extend over time, the **Core** only provides shared infrastructure, hooks, and UI slots. User-facing features are implemented as isolated, self-registering **Modules**.
 
 ```
 atelier/
 ├── docs/                  # Project & design documentation
 ├── src/                   # React + TypeScript + Tailwind frontend
-│   ├── core/              # Shell, Module Registry, IPC bindings, Job UI, Theme
+│   ├── core/              # Shell, Module Registry, Hooks, IPC bindings, Theme, i18n
+│   │   ├── components/    # Shell chrome (TitleBar, Sidebar, InspectorPane, ContextMenu, StatusBar)
+│   │   ├── hooks/         # Core shell hooks (usePreferences, useWorkspace, useBackgroundJobs, useDragAndDrop)
+│   │   ├── registry.ts    # Dynamic module registry & action/editor/shortcut dispatchers
+│   │   └── types.ts       # AtelierModule & ModuleRuntimeContext contracts
 │   └── modules/           # Self-contained frontend modules
+│       ├── index.ts       # Single manifest calling registerBuiltinModules()
+│       ├── ashtray/
 │       ├── explorer/
-│       ├── quick-create/
+│       ├── image-editor/
+│       ├── media/
 │       ├── metadata/
-│       └── media-ffmpeg/
+│       ├── preferences/
+│       ├── quick-create/
+│       ├── text-editor/
+│       └── workspaces/
 └── src-tauri/             # Rust backend
     └── src/
-        ├── core/          # App state, SQLite DB, FS watcher, Job Queue, Binary resolver
+        ├── core/          # App state, SQLite DB, FS ops, FS watcher, Binary resolver
         └── modules/       # Matching Rust commands/services per module
+            ├── ashtray/
             ├── explorer/
-            ├── quick-create/
+            ├── image_editor/
+            ├── media/
             ├── metadata/
-            └── media-ffmpeg/
+            ├── preferences/
+            ├── quick_create/
+            ├── text_editor/
+            └── workspaces/
 ```
 
 ## Core Primitives
-1. **Filesystem & Watcher (`core/fs`)**
+1. **Filesystem & Watcher (`src-tauri/src/core/fs_ops.rs`, `watcher.rs`)**
    - Fast directory traversal, file metadata reading, and live change events via `notify`.
-2. **SQLite Database (`core/db`)**
+2. **SQLite Database (`src-tauri/src/core/db.rs`)**
    - Stored in local AppData (`%LOCALAPPDATA%`) so watched folders are never polluted with hidden files.
-   - Tracks workspaces, file metadata, cached `ffprobe` stats, and namespaced per-module data.
-3. **Background Job Queue (`core/jobs`)**
-   - Runs long-lived tasks (FFmpeg compression/conversion, future Local AI indexing/inference) off the UI thread and streams progress/status events to the frontend.
-4. **Module Registry (`core/registry`)**
-   - Central registration point where each module declares what it contributes to the app without modifying core components.
+   - Tracks workspaces, file metadata, cached `ffprobe` stats, ashtray entries, and preferences.
+3. **Background Job Events (`src/core/hooks/useBackgroundJobs.ts`)**
+   - Streams progress/status events (`atelier://job-progress`) from long-lived Rust tasks (FFmpeg, image processing, future Local AI) to the StatusBar.
+4. **Module Registry (`src/core/registry.ts`)**
+   - Central registration point where each module declares what it contributes without modifying `App.tsx`.
 
-## Module Extension Points
-Each module can register into any combination of these hooks:
+## Module Extension Points (`AtelierModule`)
+Each module in `src/modules/<feature>/index.tsx` can implement any combination of these hooks:
 
 | Extension Point | Purpose | Example |
 | :--- | :--- | :--- |
-| **Sidebar Items** | Navigation entries or virtual views | Workspaces, Tags, Media Inbox |
-| **Context Menu Actions** | Right-click actions filtered by file type/extension | `Compress video...` (`.mp4`/`.mkv`), `New Python file` (folder) |
-| **Inspector Panels** | Details/widgets shown for the selected file or folder | Media specs (`ffprobe`), Tags & Notes editor |
-| **Toolbar / Command Actions** | Global or view-level shortcuts and commands | Quick-create modal, Workspace switcher |
-| **Background Jobs** | Long-running Rust tasks with progress reporting | FFmpeg transcode, Local AI tagging |
+| `contextActions` | Right-click menu items filtered by target, file category, or extension | `Compress video...` (`.mp4`/`.mkv`), `New file` |
+| `onAction(action, item, ctx)` | Executes actions owned by the module | Run FFmpeg job, open modal, apply quick tag |
+| `canEdit(item)` + `renderEditor(props)` | Provides an inline editor pane for matching files | `TextEditorPane` (`code`/`text`), `ImageEditorPane` (`image`) |
+| `hideInspectorWhenEditing` | Optionally hides the right-hand Inspector while the editor is open | `true` for `image-editor` |
+| `renderModal(ctx)` | Renders module-owned modals triggered via `ctx.openModal(id, payload)` | `MediaStudioModal`, `NewFileModal`, `RenameModal` |
+| `onKeyDown(e, inInput, ctx)` | Handles global keyboard shortcuts owned by the module | `Ctrl+N` (`quick-create`), `F2` (`explorer`), `Del` (`ashtray`) |
+
+## How to Add a New Feature Module
+1. **Frontend**: Create `src/modules/<my-feature>/`:
+   - `api.ts` — typed `tauriInvoke` wrappers (if calling Rust).
+   - UI components / pure helper functions.
+   - `index.tsx` — export `myFeatureModule: AtelierModule`.
+2. **Register**: Add `myFeatureModule` to `registerBuiltinModules()` in `src/modules/index.ts`.
+3. **Backend (optional)**: Create `src-tauri/src/modules/<my_feature>/mod.rs`, export it in `src-tauri/src/modules/mod.rs`, and add its `#[tauri::command]` functions to `tauri::generate_handler!` in `src-tauri/src/lib.rs`.
 
 ## Binary Resolution (FFmpeg & Future Tools)
 - `core/binaries` resolves external tools (`ffmpeg`, `ffprobe`) in order:
   1. User-configured path in Settings
   2. System `PATH`
   3. *(Future)* Bundled Tauri sidecar fallback
-- This keeps development lightweight while remaining distribution-ready.

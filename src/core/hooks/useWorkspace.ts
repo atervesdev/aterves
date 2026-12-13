@@ -1,0 +1,472 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { isTauriRuntime } from "../ipc";
+import { MOCK_FOLDERS, MOCK_ITEMS, MOCK_WORKSPACES } from "../mockData";
+import type {
+  AshtrayItem,
+  FolderNode,
+  MediaSpecs,
+  WorkspaceEntry,
+  WorkspaceItem,
+} from "../types";
+import { loadPreferences, savePreference } from "../../modules/preferences/api";
+import {
+  addWorkspace,
+  listWorkspaces,
+  pickFolderDialog,
+  updateWorkspaceMemo,
+  watchWorkspace,
+} from "../../modules/workspaces/api";
+import {
+  copyItem,
+  listDirectory,
+  listFolderTree,
+  moveItem,
+} from "../../modules/explorer/api";
+import {
+  burnAshtrayItem,
+  clearAshtray,
+  flickToAshtray,
+  listAshtray,
+  retrieveFromAshtray,
+} from "../../modules/ashtray/api";
+import { saveFileMetadata } from "../../modules/metadata/api";
+import { probeMedia } from "../../modules/media/api";
+
+interface UseWorkspaceOptions {
+  applyLoadedPreferences: (prefs: Record<string, string>) => void;
+  setScreen: (screen: "onboarding" | "workspace" | "settings") => void;
+}
+
+export function useWorkspace({
+  applyLoadedPreferences,
+  setScreen,
+}: UseWorkspaceOptions) {
+  const [hydrated, setHydrated] = useState(false);
+  const [workspaces, setWorkspaces] = useState<WorkspaceEntry[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
+  const [activeRelDir, setActiveRelDir] = useState<string>("");
+  const [folderTree, setFolderTree] = useState<FolderNode[]>([]);
+  const [items, setItems] = useState<WorkspaceItem[]>([]);
+  const [ashtrayItems, setAshtrayItems] = useState<AshtrayItem[]>([]);
+  const [ashtrayOpen, setAshtrayOpen] = useState<boolean>(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+
+  const metaSaveTimer = useRef<number | null>(null);
+  const memoSaveTimer = useRef<number | null>(null);
+  const probedIdsRef = useRef<Set<string>>(new Set());
+
+  const refreshWorkspaceFiles = useCallback(async (wsId: string, relDir: string) => {
+    if (!isTauriRuntime() || !wsId) return;
+    try {
+      const [dirItems, tree, ash] = await Promise.all([
+        listDirectory(wsId, relDir),
+        listFolderTree(wsId),
+        listAshtray(wsId),
+      ]);
+      setItems(dirItems);
+      setFolderTree(tree);
+      setAshtrayItems(ash);
+    } catch (err) {
+      console.error("Failed to refresh workspace files:", err);
+    }
+  }, []);
+
+  const refreshCurrent = useCallback(async () => {
+    if (activeWorkspaceId) {
+      await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+    }
+  }, [activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]);
+
+  // Initial Hydration from SQLite
+  useEffect(() => {
+    let cancelled = false;
+    async function hydrate() {
+      if (!isTauriRuntime()) {
+        setWorkspaces(MOCK_WORKSPACES);
+        setActiveWorkspaceId(MOCK_WORKSPACES[0].id);
+        setFolderTree(MOCK_FOLDERS);
+        setItems(MOCK_ITEMS);
+        setSelectedId("F-0002");
+        setHydrated(true);
+        return;
+      }
+
+      try {
+        const [prefs, wsList] = await Promise.all([
+          loadPreferences(),
+          listWorkspaces(),
+        ]);
+        if (cancelled) return;
+
+        applyLoadedPreferences(prefs);
+        setWorkspaces(wsList);
+
+        if (wsList.length === 0) {
+          setScreen("onboarding");
+        } else {
+          const preferredId =
+            prefs.activeWorkspaceId &&
+            wsList.some((w) => w.id === prefs.activeWorkspaceId)
+              ? prefs.activeWorkspaceId
+              : wsList[0].id;
+          setActiveWorkspaceId(preferredId);
+          setScreen("workspace");
+        }
+      } catch (err) {
+        console.error("SQLite hydration failed:", err);
+      } finally {
+        if (!cancelled) setHydrated(true);
+      }
+    }
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyLoadedPreferences, setScreen]);
+
+  // Watch & load directory whenever active workspace or relDir changes
+  useEffect(() => {
+    if (!hydrated || !activeWorkspaceId || !isTauriRuntime()) return;
+    void watchWorkspace(activeWorkspaceId).catch(console.error);
+    void refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+  }, [hydrated, activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]);
+
+  // Listen to live Rust filesystem watcher events
+  useEffect(() => {
+    if (!isTauriRuntime() || !activeWorkspaceId) return;
+    let unlisten: (() => void) | undefined;
+    void listen("atelier://workspace-changed", () => {
+      void refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, [activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]);
+
+  // Auto-probe media telemetry via ffprobe when selecting a media file with empty codec
+  useEffect(() => {
+    if (!isTauriRuntime() || !selectedId) return;
+    const item = items.find((i) => i.id === selectedId);
+    if (!item) return;
+    if (
+      item.category !== "video" &&
+      item.category !== "audio" &&
+      item.category !== "image"
+    ) {
+      return;
+    }
+    if (item.media?.codec || probedIdsRef.current.has(item.id)) return;
+    probedIdsRef.current.add(item.id);
+
+    void probeMedia(item.id, item.path)
+      .then((res) => {
+        if (!res) return;
+        setItems((prev) =>
+          prev.map((it) => (it.id === item.id ? { ...it, media: res.media } : it))
+        );
+      })
+      .catch(console.error);
+  }, [selectedId, items]);
+
+  const activeWorkspace =
+    workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
+  const selectedItem = items.find((i) => i.id === selectedId) ?? null;
+  const editingItem = items.find((i) => i.id === editingItemId) ?? null;
+
+  const currentFullPath = activeWorkspace
+    ? activeRelDir
+      ? `${activeWorkspace.path}\\${activeRelDir.replace(/\//g, "\\")}`
+      : activeWorkspace.path
+    : "";
+
+  const selectWorkspace = useCallback((wsId: string) => {
+    setActiveWorkspaceId(wsId);
+    setActiveRelDir("");
+    setSelectedId(null);
+    setEditingItemId(null);
+    setAshtrayOpen(false);
+    void savePreference("activeWorkspaceId", wsId);
+  }, []);
+
+  const navigateToDir = useCallback((rel: string) => {
+    setAshtrayOpen(false);
+    setActiveRelDir(rel);
+    setSelectedId(null);
+    setEditingItemId(null);
+  }, []);
+
+  const navigateUp = useCallback(() => {
+    if (!activeRelDir) return;
+    const parts = activeRelDir.split("/").filter(Boolean);
+    parts.pop();
+    setActiveRelDir(parts.join("/"));
+    setSelectedId(null);
+    setEditingItemId(null);
+  }, [activeRelDir]);
+
+  const pickWatchedFolder = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      setScreen("workspace");
+      return;
+    }
+    const chosen = await pickFolderDialog();
+    if (!chosen) return;
+    try {
+      const ws = await addWorkspace(chosen);
+      const updated = await listWorkspaces();
+      setWorkspaces(updated);
+      setActiveWorkspaceId(ws.id);
+      setActiveRelDir("");
+      setSelectedId(null);
+      setAshtrayOpen(false);
+      setScreen("workspace");
+      void savePreference("activeWorkspaceId", ws.id);
+    } catch (err) {
+      console.error("Failed to add workspace:", err);
+    }
+  }, [setScreen]);
+
+  const persistFileMeta = useCallback((item: WorkspaceItem, immediate = false) => {
+    if (!isTauriRuntime()) return;
+    const run = () => {
+      void saveFileMetadata(item.id, item.tags, item.note, item.media ?? null).catch(
+        console.error
+      );
+    };
+    if (metaSaveTimer.current) {
+      window.clearTimeout(metaSaveTimer.current);
+      metaSaveTimer.current = null;
+    }
+    if (immediate) {
+      run();
+    } else {
+      metaSaveTimer.current = window.setTimeout(run, 300);
+    }
+  }, []);
+
+  const updateMedia = useCallback(
+    (id: string, patch: Partial<MediaSpecs>) => {
+      setItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== id || !it.media) return it;
+          const next: WorkspaceItem = { ...it, media: { ...it.media, ...patch } };
+          persistFileMeta(next, false);
+          return next;
+        })
+      );
+    },
+    [persistFileMeta]
+  );
+
+  const updateNote = useCallback(
+    (id: string, note: string) => {
+      setItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== id) return it;
+          const next: WorkspaceItem = { ...it, note };
+          persistFileMeta(next, false);
+          return next;
+        })
+      );
+    },
+    [persistFileMeta]
+  );
+
+  const addTag = useCallback(
+    (id: string, tag: string) => {
+      setItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== id || it.tags.includes(tag)) return it;
+          const next: WorkspaceItem = { ...it, tags: [...it.tags, tag] };
+          persistFileMeta(next, true);
+          return next;
+        })
+      );
+    },
+    [persistFileMeta]
+  );
+
+  const removeTag = useCallback(
+    (id: string, tag: string) => {
+      setItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== id) return it;
+          const next: WorkspaceItem = {
+            ...it,
+            tags: it.tags.filter((tg) => tg !== tag),
+          };
+          persistFileMeta(next, true);
+          return next;
+        })
+      );
+    },
+    [persistFileMeta]
+  );
+
+  const updateMemo = useCallback(
+    (memo: string) => {
+      if (!activeWorkspace) return;
+      const wsId = activeWorkspace.id;
+      setWorkspaces((prev) =>
+        prev.map((w) => (w.id === wsId ? { ...w, memo } : w))
+      );
+      if (memoSaveTimer.current) window.clearTimeout(memoSaveTimer.current);
+      memoSaveTimer.current = window.setTimeout(() => {
+        void updateWorkspaceMemo(wsId, memo).catch(console.error);
+      }, 350);
+    },
+    [activeWorkspace]
+  );
+
+  const flickToAsh = useCallback(
+    async (item: WorkspaceItem) => {
+      if (!activeWorkspaceId) return;
+      if (editingItemId === item.id) setEditingItemId(null);
+      if (selectedId === item.id) setSelectedId(null);
+
+      if (isTauriRuntime()) {
+        try {
+          await flickToAshtray(activeWorkspaceId, item.relPath);
+          await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+        } catch (err) {
+          console.error("Failed to flick to ashtray:", err);
+        }
+        return;
+      }
+
+      setItems((prev) => prev.filter((i) => i.id !== item.id));
+      setAshtrayItems((prev) => [
+        {
+          id: `ASH-${Date.now()}`,
+          fileId: item.id,
+          workspaceId: activeWorkspaceId,
+          originalRelPath: item.relPath,
+          name: item.name,
+          ext: item.ext,
+          category: item.category,
+          sizeBytes: item.sizeBytes,
+          sizeLabel: item.sizeLabel,
+          tags: item.tags,
+          note: item.note,
+          deletedAt: "now",
+        },
+        ...prev,
+      ]);
+    },
+    [activeWorkspaceId, activeRelDir, editingItemId, selectedId, refreshWorkspaceFiles]
+  );
+
+  const moveOrCopyItem = useCallback(
+    async (item: WorkspaceItem, targetRelDir: string, copyMode: boolean) => {
+      if (!activeWorkspaceId) return;
+      const parentRel = item.relPath.includes("/")
+        ? item.relPath.slice(0, item.relPath.lastIndexOf("/"))
+        : "";
+      if (!copyMode && parentRel === targetRelDir) return;
+
+      if (isTauriRuntime()) {
+        try {
+          if (copyMode) {
+            await copyItem(activeWorkspaceId, item.relPath, targetRelDir);
+          } else {
+            await moveItem(activeWorkspaceId, item.relPath, targetRelDir);
+            if (selectedId === item.id) setSelectedId(null);
+            if (editingItemId === item.id) setEditingItemId(null);
+          }
+          await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+        } catch (err) {
+          console.error(copyMode ? "Copy failed:" : "Move failed:", err);
+        }
+      }
+    },
+    [activeWorkspaceId, activeRelDir, selectedId, editingItemId, refreshWorkspaceFiles]
+  );
+
+  const retrieveAshtray = useCallback(
+    async (ashtrayId: string) => {
+      if (!activeWorkspace) return;
+      if (isTauriRuntime()) {
+        try {
+          await retrieveFromAshtray(ashtrayId);
+          await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
+        } catch (err) {
+          console.error("Retrieve failed:", err);
+        }
+        return;
+      }
+      setAshtrayItems((prev) => prev.filter((a) => a.id !== ashtrayId));
+    },
+    [activeWorkspace, activeRelDir, refreshWorkspaceFiles]
+  );
+
+  const burnAshtray = useCallback(
+    async (ashtrayId: string) => {
+      if (!activeWorkspace) return;
+      if (isTauriRuntime()) {
+        try {
+          await burnAshtrayItem(ashtrayId);
+          await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
+        } catch (err) {
+          console.error("Burn failed:", err);
+        }
+        return;
+      }
+      setAshtrayItems((prev) => prev.filter((a) => a.id !== ashtrayId));
+    },
+    [activeWorkspace, activeRelDir, refreshWorkspaceFiles]
+  );
+
+  const emptyAshtray = useCallback(async () => {
+    if (!activeWorkspace) return;
+    if (isTauriRuntime()) {
+      try {
+        await clearAshtray(activeWorkspace.id);
+        await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
+      } catch (err) {
+        console.error("Clear ashtray failed:", err);
+      }
+      return;
+    }
+    setAshtrayItems([]);
+  }, [activeWorkspace, activeRelDir, refreshWorkspaceFiles]);
+
+  return {
+    hydrated,
+    workspaces,
+    activeWorkspace,
+    activeWorkspaceId,
+    activeRelDir,
+    currentFullPath,
+    folderTree,
+    items,
+    setItems,
+    ashtrayItems,
+    ashtrayOpen,
+    setAshtrayOpen,
+    selectedId,
+    setSelectedId,
+    selectedItem,
+    editingItemId,
+    setEditingItemId,
+    editingItem,
+    refreshCurrent,
+    selectWorkspace,
+    navigateToDir,
+    navigateUp,
+    pickWatchedFolder,
+    updateMedia,
+    updateNote,
+    addTag,
+    removeTag,
+    updateMemo,
+    flickToAsh,
+    moveOrCopyItem,
+    retrieveAshtray,
+    burnAshtray,
+    emptyAshtray,
+  };
+}

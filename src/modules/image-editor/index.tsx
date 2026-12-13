@@ -1,0 +1,81 @@
+import { isTauriRuntime } from "../../core/ipc";
+import type { AtelierModule, ModuleRuntimeContext } from "../../core/types";
+import { openWithDefault } from "../explorer/api";
+import {
+  runImageEdit,
+  splitImage,
+  type ImageEditRequest,
+  type SplitImageRequest,
+} from "./api";
+import { ImageEditorPane } from "./ImageEditorPane";
+
+async function executeImageEdit(req: ImageEditRequest, ctx: ModuleRuntimeContext) {
+  if (!isTauriRuntime()) return;
+  try {
+    await runImageEdit(req);
+  } catch (err) {
+    ctx.reportJob({
+      id: `err-${Date.now()}`,
+      moduleId: "image-editor",
+      label: "error",
+      targetFile: req.outputFilename,
+      progress: 0,
+      status: "error",
+      detail: typeof err === "string" ? err : String(err),
+    });
+  }
+}
+
+async function executeSplitImage(req: SplitImageRequest, ctx: ModuleRuntimeContext) {
+  if (!isTauriRuntime()) return;
+  try {
+    await splitImage(req);
+  } catch (err) {
+    ctx.reportJob({
+      id: `err-${Date.now()}`,
+      moduleId: "image-editor",
+      label: "error",
+      targetFile: "split",
+      progress: 0,
+      status: "error",
+      detail: typeof err === "string" ? err : String(err),
+    });
+  }
+}
+
+export const imageEditorModule: AtelierModule = {
+  id: "image-editor",
+  code: "MOD.07",
+  name: "Image Editor",
+  jpName: "画像編集",
+  enabled: true,
+  hideInspectorWhenEditing: true,
+  contextActions: [
+    {
+      id: "edit-image-in-atelier",
+      moduleId: "image-editor",
+      labelKey: "ctxEditInAtelier",
+      shortcut: "enter",
+      accent: true,
+      target: "item",
+      categories: ["image"],
+      group: "core",
+    },
+  ],
+  canEdit: (item) => item.category === "image",
+  onAction: (action, item, ctx) => {
+    if (action.id === "edit-image-in-atelier" && item) {
+      ctx.openInEditor(item);
+    }
+  },
+  renderEditor: ({ item, t, onClose, ctx }) => (
+    <ImageEditorPane
+      t={t}
+      item={item}
+      onClose={onClose}
+      onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}
+      onExport={(req) => void executeImageEdit(req, ctx)}
+      onSplit={(req) => void executeSplitImage(req, ctx)}
+    />
+  ),
+};
