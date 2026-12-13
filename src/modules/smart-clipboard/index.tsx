@@ -20,7 +20,7 @@ export async function handleSmartPasteEvent(
   ctx: ModuleRuntimeContext
 ): Promise<void> {
   if (ctx.screen !== "workspace" || !ctx.activeWorkspaceId) return;
-  if (ctx.activeModal || ctx.editingItemId || ctx.ashtrayOpen) return;
+  if (ctx.activeModal || ctx.editingItemId || ctx.ashtrayOpen || ctx.moodboardOpen) return;
 
   const targetEl = e.target as HTMLElement | null;
   const tag = targetEl?.tagName;

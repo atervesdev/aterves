@@ -35,6 +35,7 @@ import { ExplorerPane } from "./modules/explorer/ExplorerPane";
 import { openInBrowser, openWithDefault } from "./modules/explorer/api";
 import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
 import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
+import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { downloadYoutubeVideo } from "./modules/youtube/api";
 import { handleSmartPasteEvent } from "./modules/smart-clipboard";
 import {
@@ -109,24 +110,62 @@ export function App() {
     setScreen("workspace");
     ws.setYoutubeOpen(true);
     ws.setAshtrayOpen(false);
+    ws.setMoodboardOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
-  }, [ws.setYoutubeOpen, ws.setAshtrayOpen, ws.setEditingItemId, ws.setSelectedId]);
+  }, [
+    ws.setYoutubeOpen,
+    ws.setAshtrayOpen,
+    ws.setMoodboardOpen,
+    ws.setEditingItemId,
+    ws.setSelectedId,
+  ]);
 
   const openAshtray = useCallback(() => {
     setScreen("workspace");
     ws.setAshtrayOpen(true);
     ws.setYoutubeOpen(false);
+    ws.setMoodboardOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
-  }, [ws.setAshtrayOpen, ws.setYoutubeOpen, ws.setEditingItemId, ws.setSelectedId]);
+  }, [
+    ws.setAshtrayOpen,
+    ws.setYoutubeOpen,
+    ws.setMoodboardOpen,
+    ws.setEditingItemId,
+    ws.setSelectedId,
+  ]);
+
+  const openMoodboard = useCallback(() => {
+    setScreen("workspace");
+    ws.setActiveMoodboardId(null);
+    ws.setMoodboardOpen(true);
+    ws.setAshtrayOpen(false);
+    ws.setYoutubeOpen(false);
+    ws.setEditingItemId(null);
+    ws.setSelectedId(null);
+  }, [
+    ws.setActiveMoodboardId,
+    ws.setMoodboardOpen,
+    ws.setAshtrayOpen,
+    ws.setYoutubeOpen,
+    ws.setEditingItemId,
+    ws.setSelectedId,
+  ]);
 
   const openExplorer = useCallback(() => {
     setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
     ws.setAshtrayOpen(false);
     ws.setYoutubeOpen(false);
+    ws.setMoodboardOpen(false);
     ws.setEditingItemId(null);
-  }, [ws.workspaces.length, ws.setAshtrayOpen, ws.setYoutubeOpen, ws.setEditingItemId]);
+  }, [
+    ws.workspaces.length,
+    ws.setAshtrayOpen,
+    ws.setYoutubeOpen,
+    ws.setMoodboardOpen,
+    ws.setEditingItemId,
+  ]);
 
   const openSettings = useCallback((page: SettingsPageId = "appearance") => {
     setSettingsPage(page);
@@ -147,6 +186,7 @@ export function App() {
     editingItemId: ws.editingItemId,
     ashtrayOpen: ws.ashtrayOpen,
     youtubeOpen: ws.youtubeOpen,
+    moodboardOpen: ws.moodboardOpen,
     activeModal,
     t,
     locale: prefs.locale,
@@ -293,6 +333,7 @@ export function App() {
     prefs.inspectorOpen &&
     !ws.ashtrayOpen &&
     !ws.youtubeOpen &&
+    !ws.moodboardOpen &&
     !activeEditorModule?.hideInspectorWhenEditing;
 
   const dragBadgeLabel = dragState
@@ -391,6 +432,9 @@ export function App() {
             folderTree={ws.folderTree}
             activeRelDir={ws.activeRelDir}
             onNavigateDir={ws.navigateToDir}
+            moodboardOpen={ws.moodboardOpen}
+            moodboardCount={ws.moodboards.length}
+            onOpenMoodboard={openMoodboard}
             youtubeOpen={ws.youtubeOpen}
             youtubeCount={ws.youtubeItems.length}
             onOpenYoutube={openYoutube}
@@ -400,7 +444,21 @@ export function App() {
             dragState={dragState}
           />
 
-          {ws.youtubeOpen ? (
+          {ws.moodboardOpen ? (
+            <MoodboardPane
+              t={t}
+              locale={prefs.locale}
+              bilingual={prefs.bilingual}
+              boards={ws.moodboards}
+              board={ws.activeMoodboard}
+              onSelectBoard={(id) => ws.setActiveMoodboardId(id)}
+              onBackToList={() => ws.setActiveMoodboardId(null)}
+              onCreateBoard={(name) => ws.createNewMoodboard(name)}
+              onRenameBoard={(id, name) => ws.renameActiveMoodboard(id, name)}
+              onDeleteBoard={(id) => ws.deleteActiveMoodboard(id)}
+              onItemsChanged={() => void ws.refreshCurrent()}
+            />
+          ) : ws.youtubeOpen ? (
             <EmbeddedYoutubePane
               t={t}
               locale={prefs.locale}
@@ -437,6 +495,8 @@ export function App() {
               bilingual={prefs.bilingual}
               items={ws.ashtrayItems}
               onRetrieve={(id) => void ws.retrieveAshtray(id)}
+              onRetrieveToMoodboard={(id) => void ws.retrieveAshtrayToBoard(id)}
+              onRetrieveToWorkspace={(id) => void ws.retrieveAshtrayToWs(id)}
               onBurn={(id) => void ws.burnAshtray(id)}
               onClearAll={() => void ws.emptyAshtray()}
             />

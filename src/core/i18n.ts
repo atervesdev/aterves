@@ -85,6 +85,9 @@ export interface Dictionary {
   ashtrayTitle: string;
   ashtrayEmpty: string;
   ashtrayRetrieve: string;
+  ashtrayRetrieveMoodboard: string;
+  ashtrayRetrieveWorkspace: string;
+  ashtrayMoodboardBadge: string;
   ashtrayBurn: string;
   ashtrayClear: string;
   ashtrayConfirmBurn: string;
@@ -201,6 +204,19 @@ export interface Dictionary {
   paletteSwitchWorkspace: string;
   paletteJumpFolder: string;
   paletteOpenExplorer: string;
+  // Moodboard
+  moodboardTitle: string;
+  moodboardNew: string;
+  moodboardEmptyBoards: string;
+  moodboardEmptyCanvas: string;
+  moodboardAddNote: string;
+  moodboardUpload: string;
+  moodboardResetView: string;
+  moodboardRename: string;
+  moodboardDeleteBoard: string;
+  moodboardDeleteConfirm: string;
+  moodboardNotePlaceholder: string;
+  moodboardDropHint: string;
 }
 
 export const dictionaries: Record<Locale, Dictionary> = {
@@ -283,6 +299,9 @@ export const dictionaries: Record<Locale, Dictionary> = {
     ashtrayTitle: "Ashtray",
     ashtrayEmpty: "The ashtray is clean.",
     ashtrayRetrieve: "Retrieve",
+    ashtrayRetrieveMoodboard: "To Moodboard",
+    ashtrayRetrieveWorkspace: "To Workspace",
+    ashtrayMoodboardBadge: "MOODBOARD",
     ashtrayBurn: "Burn",
     ashtrayClear: "Clear Ashtray",
     ashtrayConfirmBurn: "Confirm Burn?",
@@ -389,6 +408,18 @@ export const dictionaries: Record<Locale, Dictionary> = {
     paletteSwitchWorkspace: "Switch Workspace",
     paletteJumpFolder: "Folder",
     paletteOpenExplorer: "Open Explorer",
+    moodboardTitle: "Moodboard",
+    moodboardNew: "New Moodboard",
+    moodboardEmptyBoards: "No moodboards yet.",
+    moodboardEmptyCanvas: "Drop files, paste (Ctrl+V), upload, or double-click anywhere to add a note.",
+    moodboardAddNote: "Add Note",
+    moodboardUpload: "Upload",
+    moodboardResetView: "Reset View",
+    moodboardRename: "Rename board",
+    moodboardDeleteBoard: "Delete board",
+    moodboardDeleteConfirm: "Move all items to Ashtray?",
+    moodboardNotePlaceholder: "Write anything...",
+    moodboardDropHint: "DROP TO PIN ON CANVAS",
   },
   ja: {
     appName: "ATELIER",
@@ -469,6 +500,9 @@ export const dictionaries: Record<Locale, Dictionary> = {
     ashtrayTitle: "灰皿",
     ashtrayEmpty: "灰皿は空です。",
     ashtrayRetrieve: "取り戻す",
+    ashtrayRetrieveMoodboard: "ボードへ復元",
+    ashtrayRetrieveWorkspace: "作業領域へ出力",
+    ashtrayMoodboardBadge: "ボード",
     ashtrayBurn: "焼却する",
     ashtrayClear: "灰を払う",
     ashtrayConfirmBurn: "完全に焼却しますか？",
@@ -575,6 +609,18 @@ export const dictionaries: Record<Locale, Dictionary> = {
     paletteSwitchWorkspace: "ワークスペース切替",
     paletteJumpFolder: "フォルダ",
     paletteOpenExplorer: "エクスプローラーを表示",
+    moodboardTitle: "ムードボード",
+    moodboardNew: "新規ムードボード",
+    moodboardEmptyBoards: "ムードボードはまだありません。",
+    moodboardEmptyCanvas: "ファイルをドロップ、貼付 (Ctrl+V)、アップロード、またはダブルクリックでメモを追加",
+    moodboardAddNote: "メモ追加",
+    moodboardUpload: "アップロード",
+    moodboardResetView: "表示リセット",
+    moodboardRename: "ボード名を変更",
+    moodboardDeleteBoard: "ボードを削除",
+    moodboardDeleteConfirm: "すべての項目を灰皿へ移動？",
+    moodboardNotePlaceholder: "自由にメモを書く...",
+    moodboardDropHint: "キャンバスにドロップして配置",
   },
 };
 

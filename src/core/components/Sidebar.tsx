@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Flame, PlaySquare, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Flame, LayoutDashboard, PlaySquare, Plus } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { DragState, FolderNode, WorkspaceEntry } from "../types";
 import { SidebarStreetMark } from "./ZineArt";
@@ -14,6 +14,9 @@ interface SidebarProps {
   folderTree: FolderNode[];
   activeRelDir: string;
   onNavigateDir: (relDir: string) => void;
+  moodboardOpen: boolean;
+  moodboardCount: number;
+  onOpenMoodboard: () => void;
   youtubeOpen: boolean;
   youtubeCount: number;
   onOpenYoutube: () => void;
@@ -131,6 +134,9 @@ export function Sidebar({
   folderTree,
   activeRelDir,
   onNavigateDir,
+  moodboardOpen,
+  moodboardCount,
+  onOpenMoodboard,
   youtubeOpen,
   youtubeCount,
   onOpenYoutube,
@@ -141,7 +147,7 @@ export function Sidebar({
 }: SidebarProps) {
   const [wsOpen, setWsOpen] = useState(false);
   const [treeExpanded, setTreeExpanded] = useState(true);
-  const explorerActive = !ashtrayOpen && !youtubeOpen;
+  const explorerActive = !ashtrayOpen && !youtubeOpen && !moodboardOpen;
 
   const activeWorkspace =
     workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
@@ -312,8 +318,44 @@ export function Sidebar({
           ))}
       </nav>
 
-      {/* Embedded YouTube + Ashtray Section */}
+      {/* Moodboard + Embedded YouTube + Ashtray Section */}
       <div className="pt-2.5 mt-2 border-t space-y-0.5" style={{ borderColor: "var(--rule)" }}>
+        <button
+          onClick={onOpenMoodboard}
+          className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            backgroundColor: moodboardOpen ? "var(--bg-active)" : "transparent",
+            color: moodboardOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <LayoutDashboard
+              className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+              style={{
+                color:
+                  moodboardOpen || moodboardCount > 0
+                    ? "var(--accent)"
+                    : "var(--ink-faint)",
+              }}
+            />
+            <span
+              className="text-[12px] truncate"
+              style={{ fontWeight: moodboardOpen ? 400 : 300 }}
+            >
+              {t.moodboardTitle}
+            </span>
+          </span>
+
+          {moodboardCount > 0 && (
+            <span
+              className="font-mono-tech text-[10px] shrink-0"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              {String(moodboardCount).padStart(2, "0")}
+            </span>
+          )}
+        </button>
+
         <button
           onClick={onOpenYoutube}
           className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"

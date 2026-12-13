@@ -3,6 +3,7 @@ pub mod explorer;
 pub mod image_editor;
 pub mod media;
 pub mod metadata;
+pub mod moodboard;
 pub mod preferences;
 pub mod quick_create;
 pub mod smart_clipboard;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   Folder,
   FileCode2,
@@ -9,18 +10,30 @@ import {
   Search,
   List,
   LayoutGrid,
+  Grid2x2,
+  Grid3x3,
+  TableProperties,
+  Square,
   PanelRight,
   Copy,
   Check,
   ArrowUp,
+  ArrowUpDown,
+  ArrowUpNarrowWide,
+  ArrowDownWideNarrow,
+  Filter,
+  X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
+import { isTauriRuntime } from "../../core/ipc";
 import type {
   DragState,
+  ExplorerViewMode,
   FileCategory,
   FileClipboardState,
   WorkspaceItem,
 } from "../../core/types";
+import { Dropdown, type DropdownOption } from "../../core/ui";
 
 interface ExplorerPaneProps {
   t: Dictionary;
@@ -51,23 +64,82 @@ interface MarqueeRect {
   height: number;
 }
 
-function CategoryIcon({ category }: { category: FileCategory }) {
-  const cls = "w-3.5 h-3.5 stroke-[1.25] shrink-0";
+type FilterValue = "all" | FileCategory | "tagged";
+type SortValue = "name" | "modified" | "size" | "type";
+
+function CategoryIcon({
+  category,
+  className = "w-3.5 h-3.5 stroke-[1.25] shrink-0",
+}: {
+  category: FileCategory;
+  className?: string;
+}) {
   switch (category) {
     case "folder":
-      return <Folder className={cls} />;
+      return <Folder className={className} />;
     case "code":
-      return <FileCode2 className={cls} />;
+      return <FileCode2 className={className} />;
     case "video":
-      return <Film className={cls} />;
+      return <Film className={className} />;
     case "audio":
-      return <Music className={cls} />;
+      return <Music className={className} />;
     case "image":
-      return <ImageIcon className={cls} />;
+      return <ImageIcon className={className} />;
     default:
-      return <FileText className={cls} />;
+      return <FileText className={className} />;
   }
 }
+
+const FILTER_OPTIONS: DropdownOption<FilterValue>[] = [
+  { value: "all", label: "All Items" },
+  { value: "folder", label: "Folders" },
+  { value: "image", label: "Images" },
+  { value: "video", label: "Videos" },
+  { value: "audio", label: "Audio" },
+  { value: "code", label: "Code" },
+  { value: "text", label: "Text" },
+  { value: "tagged", label: "Tagged" },
+];
+
+const SORT_OPTIONS: DropdownOption<SortValue>[] = [
+  { value: "name", label: "Name" },
+  { value: "modified", label: "Modified" },
+  { value: "size", label: "Size" },
+  { value: "type", label: "Type" },
+];
+
+const VIEW_OPTIONS: DropdownOption<ExplorerViewMode>[] = [
+  {
+    value: "extra-large",
+    label: "Extra Large",
+    icon: <Square className="w-3 h-3 stroke-[1.35]" />,
+  },
+  {
+    value: "large",
+    label: "Large",
+    icon: <Grid2x2 className="w-3 h-3 stroke-[1.35]" />,
+  },
+  {
+    value: "medium",
+    label: "Medium Icons",
+    icon: <LayoutGrid className="w-3 h-3 stroke-[1.35]" />,
+  },
+  {
+    value: "small",
+    label: "Small Icons",
+    icon: <Grid3x3 className="w-3 h-3 stroke-[1.35]" />,
+  },
+  {
+    value: "list",
+    label: "List",
+    icon: <List className="w-3 h-3 stroke-[1.35]" />,
+  },
+  {
+    value: "details",
+    label: "Details",
+    icon: <TableProperties className="w-3 h-3 stroke-[1.35]" />,
+  },
+];
 
 export function ExplorerPane({
   t,
@@ -87,7 +159,10 @@ export function ExplorerPane({
   onToggleInspector,
 }: ExplorerPaneProps) {
   const [query, setQuery] = useState("");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [categoryFilter, setCategoryFilter] = useState<FilterValue>("all");
+  const [sortBy, setSortBy] = useState<SortValue>("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [viewMode, setViewMode] = useState<ExplorerViewMode>("details");
   const [copiedPath, setCopiedPath] = useState(false);
   const [marqueeRect, setMarqueeRect] = useState<MarqueeRect | null>(null);
 
@@ -111,19 +186,55 @@ export function ExplorerPane({
     return new Set(fileClipboard.items.map((it) => it.relPath));
   }, [fileClipboard]);
 
-  const filtered = useMemo(
-    () =>
-      items.filter((item) => {
-        if (!query.trim()) return true;
-        const q = query.toLowerCase();
-        return (
-          item.name.toLowerCase().includes(q) ||
-          item.ext.toLowerCase().includes(q) ||
-          item.tags.some((tag) => tag.toLowerCase().includes(q))
-        );
-      }),
-    [items, query]
-  );
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const matched = items.filter((item) => {
+      if (categoryFilter === "tagged") {
+        if (item.tags.length === 0) return false;
+      } else if (categoryFilter !== "all") {
+        if (item.category !== categoryFilter) return false;
+      }
+
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.ext.toLowerCase().includes(q) ||
+        item.tags.some((tag) => tag.toLowerCase().includes(q))
+      );
+    });
+
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...matched].sort((a, b) => {
+      const aFolder = a.category === "folder" ? 0 : 1;
+      const bFolder = b.category === "folder" ? 0 : 1;
+      if (aFolder !== bFolder) return aFolder - bFolder;
+
+      let cmp = 0;
+      switch (sortBy) {
+        case "size":
+          cmp = a.sizeBytes - b.sizeBytes;
+          break;
+        case "modified":
+          cmp = a.modified.localeCompare(b.modified);
+          break;
+        case "type":
+          cmp = a.ext.localeCompare(b.ext, undefined, { sensitivity: "base" });
+          break;
+        case "name":
+        default:
+          cmp = a.name.localeCompare(b.name, undefined, {
+            numeric: true,
+            sensitivity: "base",
+          });
+          break;
+      }
+      if (cmp !== 0) return cmp * dir;
+      return a.name.localeCompare(b.name, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+    });
+  }, [items, query, categoryFilter, sortBy, sortDir]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
@@ -275,17 +386,35 @@ export function ExplorerPane({
     window.setTimeout(() => setCopiedPath(false), 1400);
   };
 
+  const toggleColumnSort = (col: SortValue) => {
+    if (sortBy === col) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(col);
+      setSortDir("asc");
+    }
+  };
+
+  const isIconGrid =
+    viewMode === "extra-large" || viewMode === "large" || viewMode === "medium";
+
+  const gridConfig =
+    viewMode === "extra-large"
+      ? { minCol: 204, previewH: 152, iconCls: "w-11 h-11 stroke-[1.1]" }
+      : viewMode === "large"
+      ? { minCol: 148, previewH: 104, iconCls: "w-8 h-8 stroke-[1.15]" }
+      : { minCol: 112, previewH: 72, iconCls: "w-6 h-6 stroke-[1.2]" };
+
   return (
     <section
       className="flex-1 flex flex-col min-w-0 relative"
       style={{ backgroundColor: "var(--bg-canvas)" }}
     >
-      {/* Top Bar: Up + Copy Path (left) | Long Centered Search (center) | View & Dossier (right) */}
+      {/* Top Bar: Up + Copy Path (left) | Search (center) | Inspector Toggle (right) */}
       <div
         className="h-[46px] shrink-0 border-b px-4 grid grid-cols-[1fr_minmax(240px,460px)_1fr] items-center gap-3"
         style={{ borderColor: "var(--rule)" }}
       >
-        {/* Left: Up button (only in subfolders) + Copy Path + Selection badge */}
         <div className="flex items-center gap-1 min-w-0">
           {activeRelDir !== "" && (
             <button
@@ -325,7 +454,7 @@ export function ExplorerPane({
           )}
         </div>
 
-        {/* Center: Long Search Bar */}
+        {/* Center Search */}
         <div
           className="flex items-center gap-2.5 px-3 h-[30px] w-full rounded-[2px]"
           style={{ backgroundColor: "var(--bg-surface)" }}
@@ -342,43 +471,23 @@ export function ExplorerPane({
             className="w-full bg-transparent outline-none text-[12px] font-light placeholder:text-[var(--ink-faint)]"
             style={{ color: "var(--ink-primary)" }}
           />
+          {query && (
+            <button
+              onClick={() => setQuery("")}
+              className="w-4 h-4 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+              style={{ color: "var(--ink-faint)" }}
+              aria-label="Clear search"
+            >
+              <X className="w-3 h-3 stroke-[1.4]" />
+            </button>
+          )}
         </div>
 
-        {/* Right: List / Grid + Dossier Toggle */}
-        <div className="flex items-center justify-end gap-0.5">
-          <button
-            onClick={() => setViewMode("list")}
-            className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-            style={{
-              backgroundColor:
-                viewMode === "list" ? "var(--bg-active)" : "transparent",
-              color:
-                viewMode === "list"
-                  ? "var(--ink-primary)"
-                  : "var(--ink-muted)",
-            }}
-            title={t.viewList}
-          >
-            <List className="w-3.5 h-3.5 stroke-[1.35]" />
-          </button>
-          <button
-            onClick={() => setViewMode("grid")}
-            className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-            style={{
-              backgroundColor:
-                viewMode === "grid" ? "var(--bg-active)" : "transparent",
-              color:
-                viewMode === "grid"
-                  ? "var(--ink-primary)"
-                  : "var(--ink-muted)",
-            }}
-            title={t.viewGrid}
-          >
-            <LayoutGrid className="w-3.5 h-3.5 stroke-[1.35]" />
-          </button>
+        {/* Right: Inspector Toggle */}
+        <div className="flex items-center justify-end gap-1">
           <button
             onClick={onToggleInspector}
-            className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer ml-1"
+            className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
             style={{
               backgroundColor: inspectorOpen
                 ? "var(--bg-active)"
@@ -394,28 +503,145 @@ export function ExplorerPane({
         </div>
       </div>
 
-      {/* Main View */}
-      {viewMode === "list" ? (
-        <div
-          ref={containerRef}
-          className="flex-1 overflow-y-auto px-3 py-2.5 select-none"
-          onPointerDown={handleContainerPointerDown}
-          onClick={handleContainerClick}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            onSelectIds([], null);
-            onContextMenu(e, null);
-          }}
-        >
-          {filtered.length === 0 ? (
-            <div
-              className="h-full flex items-center justify-center text-[12px] font-light"
+      {/* File Explorer Command Strip: Filter Dropdown | Sort Dropdown + Dir | View Dropdown */}
+      <div
+        className="h-[38px] shrink-0 border-b px-4 flex items-center justify-between gap-3"
+        style={{ borderColor: "var(--rule)" }}
+      >
+        <div className="flex items-center gap-2">
+          <Dropdown
+            value={categoryFilter}
+            options={FILTER_OPTIONS}
+            onChange={setCategoryFilter}
+            icon={<Filter className="w-3 h-3 stroke-[1.35]" />}
+            prefix="FILTER"
+            activeHighlight={categoryFilter !== "all"}
+            ariaLabel="Filter items"
+          />
+
+          {(categoryFilter !== "all" || query.trim() !== "") && (
+            <span
+              className="font-mono-tech text-[10px]"
               style={{ color: "var(--ink-faint)" }}
             >
-              —
+              {filtered.length} / {items.length}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <Dropdown
+            value={sortBy}
+            options={SORT_OPTIONS}
+            onChange={setSortBy}
+            icon={<ArrowUpDown className="w-3 h-3 stroke-[1.35]" />}
+            prefix="SORT"
+            align="right"
+            ariaLabel="Sort items"
+          />
+          <button
+            onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+            className="w-[26px] h-[26px] rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--rule)",
+              color: "var(--ink-secondary)",
+            }}
+            title={sortDir === "asc" ? "Ascending" : "Descending"}
+          >
+            {sortDir === "asc" ? (
+              <ArrowUpNarrowWide className="w-3 h-3 stroke-[1.35]" />
+            ) : (
+              <ArrowDownWideNarrow className="w-3 h-3 stroke-[1.35]" />
+            )}
+          </button>
+
+          <div
+            className="h-4 w-[1px] mx-1"
+            style={{ backgroundColor: "var(--rule)" }}
+          />
+
+          <Dropdown
+            value={viewMode}
+            options={VIEW_OPTIONS}
+            onChange={setViewMode}
+            prefix="VIEW"
+            align="right"
+            ariaLabel="View mode"
+          />
+        </div>
+      </div>
+
+      {/* Main Explorer Content */}
+      <div
+        ref={containerRef}
+        className="flex-1 overflow-y-auto select-none"
+        onPointerDown={handleContainerPointerDown}
+        onClick={handleContainerClick}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onSelectIds([], null);
+          onContextMenu(e, null);
+        }}
+      >
+        {filtered.length === 0 ? (
+          <div
+            className="h-full flex items-center justify-center text-[12px] font-light"
+            style={{ color: "var(--ink-faint)" }}
+          >
+            —
+          </div>
+        ) : viewMode === "details" ? (
+          /* DETAILS VIEW */
+          <div className="min-w-0">
+            <div
+              className="sticky top-0 z-10 grid grid-cols-[minmax(180px,1fr)_70px_minmax(80px,160px)_74px_118px] items-center gap-3 px-4 h-[28px] border-b font-mono-tech text-[9.5px] tracking-[0.08em]"
+              style={{
+                backgroundColor: "var(--bg-canvas)",
+                borderColor: "var(--rule)",
+                color: "var(--ink-faint)",
+              }}
+            >
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("name");
+                }}
+                className="text-left hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colName} {sortBy === "name" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("type");
+                }}
+                className="text-left hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colKind} {sortBy === "type" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <span className="hidden md:inline truncate">{t.colTags}</span>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("size");
+                }}
+                className="text-right hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colSize} {sortBy === "size" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("modified");
+                }}
+                className="text-right hidden sm:inline hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colModified} {sortBy === "modified" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
             </div>
-          ) : (
-            <div className="space-y-[1px]">
+
+            <div className="px-2 py-1.5 space-y-[1px]">
               {filtered.map((item) => {
                 const selected = selectedSet.has(item.id);
                 const isDraggingThis = draggedIdSet.has(item.id);
@@ -437,7 +663,7 @@ export function ExplorerPane({
                       onOpenItem(item);
                     }}
                     onContextMenu={(e) => handleItemContextMenu(e, item)}
-                    className="flex items-center justify-between gap-4 px-3 h-[38px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                    className="grid grid-cols-[minmax(180px,1fr)_70px_minmax(80px,160px)_74px_118px] items-center gap-3 px-2 h-[34px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                     style={{
                       backgroundColor: isFolderDrop
                         ? "var(--accent-soft)"
@@ -448,7 +674,7 @@ export function ExplorerPane({
                       opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : 1,
                     }}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         style={{
                           color:
@@ -462,7 +688,7 @@ export function ExplorerPane({
                         <CategoryIcon category={item.category} />
                       </span>
                       <span
-                        className="text-[13px] truncate"
+                        className="text-[12.5px] truncate"
                         style={{
                           color: "var(--ink-primary)",
                           fontWeight: selected ? 400 : 300,
@@ -472,54 +698,55 @@ export function ExplorerPane({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-4 shrink-0">
-                      <div className="hidden sm:flex items-center gap-1.5">
-                        {item.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="text-[10px] px-1.5 py-[1px] rounded-[2px] tracking-[0.04em] font-light"
-                            style={{
-                              backgroundColor:
-                                tag === "NEEDS-CMP"
-                                  ? "var(--accent-soft)"
-                                  : "var(--bg-surface)",
-                              color:
-                                tag === "NEEDS-CMP"
-                                  ? "var(--accent)"
-                                  : "var(--ink-secondary)",
-                            }}
-                          >
-                            {tag.toLowerCase()}
-                          </span>
-                        ))}
-                      </div>
+                    <span
+                      className="font-mono-tech text-[10px] uppercase truncate"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {item.ext}
+                    </span>
 
-                      <span
-                        className="font-mono-tech text-[11px] font-light w-[62px] text-right"
-                        style={{ color: "var(--ink-muted)" }}
-                      >
-                        {item.sizeLabel}
-                      </span>
+                    <div className="hidden md:flex items-center gap-1 overflow-hidden">
+                      {item.tags.slice(0, 2).map((tag) => (
+                        <span
+                          key={tag}
+                          className="text-[9.5px] px-1.5 py-[1px] rounded-[2px] tracking-[0.04em] font-light truncate"
+                          style={{
+                            backgroundColor:
+                              tag === "NEEDS-CMP"
+                                ? "var(--accent-soft)"
+                                : "var(--bg-surface)",
+                            color:
+                              tag === "NEEDS-CMP"
+                                ? "var(--accent)"
+                                : "var(--ink-secondary)",
+                          }}
+                        >
+                          {tag.toLowerCase()}
+                        </span>
+                      ))}
                     </div>
+
+                    <span
+                      className="font-mono-tech text-[10.5px] font-light text-right truncate"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      {item.sizeLabel}
+                    </span>
+
+                    <span
+                      className="font-mono-tech text-[10px] font-light text-right hidden sm:inline truncate"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {item.modified}
+                    </span>
                   </div>
                 );
               })}
             </div>
-          )}
-        </div>
-      ) : (
-        <div
-          ref={containerRef}
-          className="flex-1 overflow-y-auto p-5 select-none"
-          onPointerDown={handleContainerPointerDown}
-          onClick={handleContainerClick}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            onSelectIds([], null);
-            onContextMenu(e, null);
-          }}
-        >
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          </div>
+        ) : viewMode === "list" ? (
+          /* LIST VIEW (compact dense rows, icon + name) */
+          <div className="px-3 py-2.5 space-y-[1px]">
             {filtered.map((item) => {
               const selected = selectedSet.has(item.id);
               const isDraggingThis = draggedIdSet.has(item.id);
@@ -528,6 +755,136 @@ export function ExplorerPane({
                 item.category === "folder" &&
                 dragState?.dropKind === "folder" &&
                 dragState.dropRelDir === item.relPath;
+              return (
+                <div
+                  key={item.id}
+                  data-explorer-item-id={item.id}
+                  data-drop-kind={item.category === "folder" ? "folder" : undefined}
+                  data-drop-rel={item.category === "folder" ? item.relPath : undefined}
+                  onPointerDown={(e) => handleItemPointerDown(e, item)}
+                  onClick={(e) => handleItemClick(e, item)}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onOpenItem(item);
+                  }}
+                  onContextMenu={(e) => handleItemContextMenu(e, item)}
+                  className="flex items-center gap-2.5 px-2.5 h-[28px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                  style={{
+                    backgroundColor: isFolderDrop
+                      ? "var(--accent-soft)"
+                      : selected
+                      ? "var(--bg-active)"
+                      : "transparent",
+                    outline: isFolderDrop ? "1px solid var(--accent)" : "none",
+                    opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : 1,
+                  }}
+                >
+                  <span
+                    style={{
+                      color:
+                        item.category === "folder"
+                          ? "var(--accent)"
+                          : selected
+                          ? "var(--ink-primary)"
+                          : "var(--ink-muted)",
+                    }}
+                  >
+                    <CategoryIcon category={item.category} />
+                  </span>
+                  <span
+                    className="text-[12.5px] truncate"
+                    style={{
+                      color: "var(--ink-primary)",
+                      fontWeight: selected ? 400 : 300,
+                    }}
+                  >
+                    {item.name}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        ) : viewMode === "small" ? (
+          /* SMALL ICONS VIEW */
+          <div className="p-3.5 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5">
+            {filtered.map((item) => {
+              const selected = selectedSet.has(item.id);
+              const isDraggingThis = draggedIdSet.has(item.id);
+              const isCut = cutRelPathSet.has(item.relPath);
+              const isFolderDrop =
+                item.category === "folder" &&
+                dragState?.dropKind === "folder" &&
+                dragState.dropRelDir === item.relPath;
+              return (
+                <div
+                  key={item.id}
+                  data-explorer-item-id={item.id}
+                  data-drop-kind={item.category === "folder" ? "folder" : undefined}
+                  data-drop-rel={item.category === "folder" ? item.relPath : undefined}
+                  onPointerDown={(e) => handleItemPointerDown(e, item)}
+                  onClick={(e) => handleItemClick(e, item)}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onOpenItem(item);
+                  }}
+                  onContextMenu={(e) => handleItemContextMenu(e, item)}
+                  className="flex items-center gap-2 px-2.5 h-[32px] rounded-[2px] border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                  style={{
+                    borderColor: isFolderDrop || selected ? "var(--accent)" : "transparent",
+                    backgroundColor: isFolderDrop
+                      ? "var(--accent-soft)"
+                      : selected
+                      ? "var(--bg-active)"
+                      : "transparent",
+                    opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : 1,
+                  }}
+                >
+                  <span
+                    style={{
+                      color:
+                        item.category === "folder"
+                          ? "var(--accent)"
+                          : selected
+                          ? "var(--ink-primary)"
+                          : "var(--ink-muted)",
+                    }}
+                  >
+                    <CategoryIcon category={item.category} />
+                  </span>
+                  <span
+                    className="text-[12px] truncate"
+                    style={{
+                      color: "var(--ink-primary)",
+                      fontWeight: selected ? 400 : 300,
+                    }}
+                  >
+                    {item.name}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        ) : isIconGrid ? (
+          /* MEDIUM / LARGE / EXTRA LARGE ICONS VIEW */
+          <div
+            className="p-4 grid gap-3"
+            style={{
+              gridTemplateColumns: `repeat(auto-fill, minmax(${gridConfig.minCol}px, 1fr))`,
+            }}
+          >
+            {filtered.map((item) => {
+              const selected = selectedSet.has(item.id);
+              const isDraggingThis = draggedIdSet.has(item.id);
+              const isCut = cutRelPathSet.has(item.relPath);
+              const isFolderDrop =
+                item.category === "folder" &&
+                dragState?.dropKind === "folder" &&
+                dragState.dropRelDir === item.relPath;
+              const thumbUrl =
+                item.category === "image" && isTauriRuntime()
+                  ? convertFileSrc(item.path)
+                  : null;
+
               return (
                 <div
                   key={item.id}
@@ -554,60 +911,80 @@ export function ExplorerPane({
                   }}
                 >
                   <div
-                    className="h-[96px] relative flex items-center justify-center"
-                    style={{ backgroundColor: "var(--bg-surface)" }}
+                    className="relative flex items-center justify-center overflow-hidden"
+                    style={{
+                      height: gridConfig.previewH,
+                      backgroundColor: "var(--bg-surface)",
+                    }}
                   >
-                    <span
-                      className="absolute top-2 left-2.5 font-mono-tech text-[9.5px] uppercase"
-                      style={{ color: "var(--ink-faint)" }}
-                    >
-                      {item.ext}
-                    </span>
-                    {item.media?.resolution && (
-                      <span
-                        className="absolute bottom-2 right-2.5 font-mono-tech text-[9.5px]"
-                        style={{ color: "var(--ink-muted)" }}
-                      >
-                        {item.media.resolution}
-                      </span>
+                    {thumbUrl ? (
+                      <img
+                        src={thumbUrl}
+                        alt={item.name}
+                        loading="lazy"
+                        draggable={false}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
+                    ) : (
+                      <>
+                        <span
+                          className="absolute top-1.5 left-2 font-mono-tech text-[9px] uppercase"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {item.ext}
+                        </span>
+                        <div
+                          style={{
+                            color:
+                              item.category === "folder"
+                                ? "var(--accent)"
+                                : "var(--ink-muted)",
+                          }}
+                        >
+                          <CategoryIcon
+                            category={item.category}
+                            className={gridConfig.iconCls}
+                          />
+                        </div>
+                      </>
                     )}
-                    <div
-                      style={{
-                        color:
-                          item.category === "folder"
-                            ? "var(--accent)"
-                            : "var(--ink-muted)",
-                      }}
-                    >
-                      <CategoryIcon category={item.category} />
-                    </div>
                   </div>
 
-                  <div className="px-3 py-2.5">
+                  <div className={viewMode === "medium" ? "px-2 py-1.5" : "px-2.5 py-2"}>
                     <div
-                      className="text-[12.5px] font-light truncate mb-1"
+                      className={
+                        viewMode === "medium"
+                          ? "text-[11px] font-light truncate text-center"
+                          : "text-[12px] font-light truncate"
+                      }
                       style={{ color: "var(--ink-primary)" }}
+                      title={item.name}
                     >
                       {item.name}
                     </div>
-                    <div className="flex items-center justify-between text-[10.5px]">
-                      <span
-                        className="font-mono-tech"
-                        style={{ color: "var(--ink-muted)" }}
-                      >
-                        {item.sizeLabel}
-                      </span>
-                      <span style={{ color: "var(--ink-faint)" }}>
-                        {item.tags[0]?.toLowerCase() ?? ""}
-                      </span>
-                    </div>
+                    {viewMode !== "medium" && (
+                      <div className="flex items-center justify-between text-[10px] mt-0.5">
+                        <span
+                          className="font-mono-tech"
+                          style={{ color: "var(--ink-muted)" }}
+                        >
+                          {item.sizeLabel}
+                        </span>
+                        <span
+                          className="font-mono-tech uppercase truncate max-w-[60px]"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {item.ext}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
-      )}
+        ) : null}
+      </div>
 
       {/* Marquee Selection Box */}
       {marqueeRect && (

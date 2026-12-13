@@ -42,6 +42,8 @@ pub fn run() {
             modules::ashtray::list_ashtray,
             modules::ashtray::flick_to_ashtray,
             modules::ashtray::retrieve_from_ashtray,
+            modules::ashtray::retrieve_ashtray_to_moodboard,
+            modules::ashtray::retrieve_ashtray_to_workspace,
             modules::ashtray::burn_ashtray_item,
             modules::ashtray::clear_ashtray,
             // Quick Create module
@@ -71,6 +73,18 @@ pub fn run() {
             modules::youtube::update_embedded_youtube,
             modules::youtube::remove_embedded_youtube,
             modules::youtube::download_youtube_video,
+            // Moodboard module
+            modules::moodboard::list_moodboards,
+            modules::moodboard::create_moodboard,
+            modules::moodboard::rename_moodboard,
+            modules::moodboard::update_moodboard_viewport,
+            modules::moodboard::delete_moodboard,
+            modules::moodboard::list_moodboard_items,
+            modules::moodboard::add_moodboard_text_item,
+            modules::moodboard::add_moodboard_file_item,
+            modules::moodboard::add_moodboard_bytes_item,
+            modules::moodboard::update_moodboard_item,
+            modules::moodboard::flick_moodboard_item_to_ashtray,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -8,6 +8,7 @@ import type {
   FileClipboardState,
   FolderNode,
   MediaSpecs,
+  MoodboardEntry,
   WorkspaceEntry,
   WorkspaceItem,
 } from "../types";
@@ -31,8 +32,16 @@ import {
   clearAshtray,
   flickToAshtray,
   listAshtray,
+  retrieveAshtrayToMoodboard,
+  retrieveAshtrayToWorkspace,
   retrieveFromAshtray,
 } from "../../modules/ashtray/api";
+import {
+  createMoodboard,
+  deleteMoodboard,
+  listMoodboards,
+  renameMoodboard,
+} from "../../modules/moodboard/api";
 import { saveFileMetadata } from "../../modules/metadata/api";
 import { probeMedia } from "../../modules/media/api";
 import {
@@ -61,6 +70,9 @@ export function useWorkspace({
   const [ashtrayOpen, setAshtrayOpen] = useState<boolean>(false);
   const [youtubeItems, setYoutubeItems] = useState<EmbeddedYoutubeItem[]>([]);
   const [youtubeOpen, setYoutubeOpen] = useState<boolean>(false);
+  const [moodboards, setMoodboards] = useState<MoodboardEntry[]>([]);
+  const [activeMoodboardId, setActiveMoodboardId] = useState<string | null>(null);
+  const [moodboardOpen, setMoodboardOpen] = useState<boolean>(false);
   const [selectedIds, setSelectedIdsState] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [fileClipboard, setFileClipboard] = useState<FileClipboardState | null>(null);
@@ -90,16 +102,21 @@ export function useWorkspace({
   const refreshWorkspaceFiles = useCallback(async (wsId: string, relDir: string) => {
     if (!isTauriRuntime() || !wsId) return;
     try {
-      const [dirItems, tree, ash, yt] = await Promise.all([
+      const [dirItems, tree, ash, yt, boards] = await Promise.all([
         listDirectory(wsId, relDir),
         listFolderTree(wsId),
         listAshtray(wsId),
         listEmbeddedYoutube(wsId),
+        listMoodboards(wsId),
       ]);
       setItems(dirItems);
       setFolderTree(tree);
       setAshtrayItems(ash);
       setYoutubeItems(yt);
+      setMoodboards(boards);
+      setActiveMoodboardId((prev) =>
+        prev && boards.some((b) => b.id === prev) ? prev : null
+      );
       const validIds = new Set(dirItems.map((it) => it.id));
       setSelectedIdsState((prev) => {
         const next = prev.filter((id) => validIds.has(id));
@@ -213,6 +230,9 @@ export function useWorkspace({
     workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
   const selectedItem = items.find((i) => i.id === selectedId) ?? null;
   const editingItem = items.find((i) => i.id === editingItemId) ?? null;
+  const activeMoodboard = activeMoodboardId
+    ? moodboards.find((b) => b.id === activeMoodboardId) ?? null
+    : null;
 
   const currentFullPath = activeWorkspace
     ? activeRelDir
@@ -227,12 +247,15 @@ export function useWorkspace({
     setEditingItemId(null);
     setAshtrayOpen(false);
     setYoutubeOpen(false);
+    setMoodboardOpen(false);
+    setActiveMoodboardId(null);
     void savePreference("activeWorkspaceId", wsId);
   }, []);
 
   const navigateToDir = useCallback((rel: string) => {
     setAshtrayOpen(false);
     setYoutubeOpen(false);
+    setMoodboardOpen(false);
     setActiveRelDir(rel);
     setSelectedId(null);
     setEditingItemId(null);
@@ -510,6 +533,109 @@ export function useWorkspace({
     [activeWorkspace, activeRelDir, refreshWorkspaceFiles]
   );
 
+  const retrieveAshtrayToBoard = useCallback(
+    async (ashtrayId: string) => {
+      if (!activeWorkspace) return;
+      if (isTauriRuntime()) {
+        try {
+          const boardId = await retrieveAshtrayToMoodboard(ashtrayId);
+          await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
+          setActiveMoodboardId(boardId);
+        } catch (err) {
+          console.error("Retrieve to moodboard failed:", err);
+        }
+        return;
+      }
+      setAshtrayItems((prev) => prev.filter((a) => a.id !== ashtrayId));
+    },
+    [activeWorkspace, activeRelDir, refreshWorkspaceFiles]
+  );
+
+  const retrieveAshtrayToWs = useCallback(
+    async (ashtrayId: string) => {
+      if (!activeWorkspace) return;
+      if (isTauriRuntime()) {
+        try {
+          await retrieveAshtrayToWorkspace(ashtrayId, activeRelDir);
+          await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
+        } catch (err) {
+          console.error("Retrieve to workspace failed:", err);
+        }
+        return;
+      }
+      setAshtrayItems((prev) => prev.filter((a) => a.id !== ashtrayId));
+    },
+    [activeWorkspace, activeRelDir, refreshWorkspaceFiles]
+  );
+
+  const createNewMoodboard = useCallback(
+    async (name?: string) => {
+      if (!activeWorkspaceId) return;
+      const finalName =
+        name?.trim() || `Board ${String(moodboards.length + 1).padStart(2, "0")}`;
+      if (isTauriRuntime()) {
+        try {
+          const created = await createMoodboard(activeWorkspaceId, finalName);
+          setMoodboards((prev) => [created, ...prev]);
+          setActiveMoodboardId(created.id);
+          setMoodboardOpen(true);
+          setAshtrayOpen(false);
+          setYoutubeOpen(false);
+          setEditingItemId(null);
+          setSelectedId(null);
+        } catch (err) {
+          console.error("Create moodboard failed:", err);
+        }
+        return;
+      }
+      const mock: MoodboardEntry = {
+        id: `MB-${Date.now()}`,
+        workspaceId: activeWorkspaceId,
+        name: finalName,
+        panX: 0,
+        panY: 0,
+        zoom: 1,
+        itemCount: 0,
+        createdAt: Math.floor(Date.now() / 1000),
+        updatedAt: Math.floor(Date.now() / 1000),
+      };
+      setMoodboards((prev) => [mock, ...prev]);
+      setActiveMoodboardId(mock.id);
+      setMoodboardOpen(true);
+      setAshtrayOpen(false);
+      setYoutubeOpen(false);
+    },
+    [activeWorkspaceId, moodboards.length, setSelectedId]
+  );
+
+  const renameActiveMoodboard = useCallback(async (boardId: string, name: string) => {
+    setMoodboards((prev) =>
+      prev.map((b) => (b.id === boardId ? { ...b, name } : b))
+    );
+    if (isTauriRuntime()) {
+      await renameMoodboard(boardId, name).catch(console.error);
+    }
+  }, []);
+
+  const deleteActiveMoodboard = useCallback(
+    async (boardId: string) => {
+      setActiveMoodboardId((prev) => (prev === boardId ? null : prev));
+      if (isTauriRuntime()) {
+        try {
+          await deleteMoodboard(boardId);
+          if (activeWorkspace) {
+            await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
+          }
+        } catch (err) {
+          console.error("Delete moodboard failed:", err);
+        }
+        return;
+      }
+      setMoodboards((prev) => prev.filter((b) => b.id !== boardId));
+    },
+    [activeWorkspace, activeRelDir, refreshWorkspaceFiles]
+  );
+
   const burnAshtray = useCallback(
     async (ashtrayId: string) => {
       if (!activeWorkspace) return;
@@ -629,6 +755,15 @@ export function useWorkspace({
     youtubeItems,
     youtubeOpen,
     setYoutubeOpen,
+    moodboards,
+    activeMoodboardId,
+    setActiveMoodboardId,
+    activeMoodboard,
+    moodboardOpen,
+    setMoodboardOpen,
+    createNewMoodboard,
+    renameActiveMoodboard,
+    deleteActiveMoodboard,
     selectedId,
     setSelectedId,
     selectedIds,
@@ -657,6 +792,8 @@ export function useWorkspace({
     moveOrCopyItem,
     moveOrCopyItems,
     retrieveAshtray,
+    retrieveAshtrayToBoard,
+    retrieveAshtrayToWs,
     burnAshtray,
     emptyAshtray,
     addYoutubeItem,

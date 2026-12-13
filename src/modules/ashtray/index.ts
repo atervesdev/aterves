@@ -35,6 +35,7 @@ export const ashtrayModule: AtelierModule = {
       !ctx.editingItemId &&
       !ctx.ashtrayOpen &&
       !ctx.youtubeOpen &&
+      !ctx.moodboardOpen &&
       !ctx.activeModal &&
       ctx.selectedIds.length > 0
     ) {

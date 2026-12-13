@@ -16,3 +16,8 @@ export {
   type SegmentedTone,
 } from "./SegmentedButton";
 export { Badge, Kbd, type BadgeProps } from "./Badge";
+export {
+  Dropdown,
+  type DropdownOption,
+  type DropdownProps,
+} from "./Dropdown";

@@ -3,6 +3,14 @@ import type { Dictionary, Locale } from "./i18n";
 
 export type FileCategory = "folder" | "code" | "video" | "audio" | "image" | "text";
 
+export type ExplorerViewMode =
+  | "extra-large"
+  | "large"
+  | "medium"
+  | "small"
+  | "list"
+  | "details";
+
 export interface MediaSpecs {
   resolution?: string;
   codec: string;
@@ -57,6 +65,44 @@ export interface AshtrayItem {
   tags: string[];
   note: string;
   deletedAt: string;
+  sourceKind?: "workspace" | "moodboard";
+  moodboardId?: string | null;
+  moodboardName?: string | null;
+}
+
+export type MoodboardItemKind = "text" | "image" | "video" | "audio" | "link" | "file";
+
+export interface MoodboardEntry {
+  id: string;
+  workspaceId: string;
+  name: string;
+  panX: number;
+  panY: number;
+  zoom: number;
+  itemCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MoodboardItem {
+  id: string;
+  boardId: string;
+  workspaceId: string;
+  kind: MoodboardItemKind;
+  title: string;
+  content: string;
+  assetPath: string;
+  ext: string;
+  sizeBytes: number;
+  sizeLabel: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  metaJson: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface EmbeddedYoutubeItem {
@@ -132,6 +178,7 @@ export interface ModuleRuntimeContext {
   editingItemId: string | null;
   ashtrayOpen: boolean;
   youtubeOpen: boolean;
+  moodboardOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
   locale: Locale;

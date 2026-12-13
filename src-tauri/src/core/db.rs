@@ -91,9 +91,68 @@ impl AppState {
             );
 
             CREATE INDEX IF NOT EXISTS idx_youtube_workspace ON embedded_youtube(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS moodboards (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                pan_x REAL NOT NULL DEFAULT 0.0,
+                pan_y REAL NOT NULL DEFAULT 0.0,
+                zoom REAL NOT NULL DEFAULT 1.0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_moodboards_workspace ON moodboards(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS moodboard_items (
+                id TEXT PRIMARY KEY,
+                board_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL DEFAULT '',
+                asset_path TEXT NOT NULL DEFAULT '',
+                ext TEXT NOT NULL DEFAULT '',
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                x REAL NOT NULL DEFAULT 0.0,
+                y REAL NOT NULL DEFAULT 0.0,
+                width REAL NOT NULL DEFAULT 260.0,
+                height REAL NOT NULL DEFAULT 180.0,
+                z_index INTEGER NOT NULL DEFAULT 1,
+                meta_json TEXT NOT NULL DEFAULT '{}',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                FOREIGN KEY(board_id) REFERENCES moodboards(id) ON DELETE CASCADE,
+                FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_moodboard_items_board ON moodboard_items(board_id);
+            CREATE INDEX IF NOT EXISTS idx_moodboard_items_workspace ON moodboard_items(workspace_id);
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;
+
+        ensure_column(
+            &conn,
+            "ashtray",
+            "source_kind",
+            "TEXT NOT NULL DEFAULT 'workspace'",
+        )?;
+        ensure_column(
+            &conn,
+            "ashtray",
+            "moodboard_id",
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(
+            &conn,
+            "ashtray",
+            "moodboard_name",
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(&conn, "ashtray", "moodboard_item_json", "TEXT")?;
 
         Ok(Self {
             db: Mutex::new(conn),
@@ -101,6 +160,32 @@ impl AppState {
             app_data_dir,
         })
     }
+}
+
+fn ensure_column(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    col_def: &str,
+) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|e| format!("failed to inspect table {table}: {e}"))?;
+    let existing: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| format!("failed to read columns of {table}: {e}"))?
+        .filter_map(Result::ok)
+        .collect();
+    drop(stmt);
+
+    if !existing.iter().any(|c| c == column) {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {col_def}"),
+            [],
+        )
+        .map_err(|e| format!("failed to add column {table}.{column}: {e}"))?;
+    }
+    Ok(())
 }
 
 pub fn next_sequence_id(conn: &Connection, counter_name: &str, prefix: &str) -> Result<String, String> {

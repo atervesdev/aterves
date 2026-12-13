@@ -11,6 +11,7 @@ use crate::core::fs_ops::{move_path_cross_device, unique_path_in_dir};
 use crate::modules::explorer::{
     classify_file, format_size, get_workspace_root, normalize_rel_path, safe_join_rel,
 };
+use crate::modules::moodboard::ArchivedMoodboardItem;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,9 +28,12 @@ pub struct AshtrayItemDto {
     pub tags: Vec<String>,
     pub note: String,
     pub deleted_at: String,
+    pub source_kind: String,
+    pub moodboard_id: Option<String>,
+    pub moodboard_name: Option<String>,
 }
 
-fn format_unix_local(ts: i64) -> String {
+pub(crate) fn format_unix_local(ts: i64) -> String {
     Local
         .timestamp_opt(ts, 0)
         .single()
@@ -46,7 +50,8 @@ pub fn list_ashtray(
     let mut stmt = conn
         .prepare(
             "SELECT id, file_id, workspace_id, original_rel_path, name, ext, category,
-                    size_bytes, size_label, tags_json, note, deleted_at
+                    size_bytes, size_label, tags_json, note, deleted_at,
+                    source_kind, moodboard_id, moodboard_name
              FROM ashtray
              WHERE workspace_id = ?1
              ORDER BY deleted_at DESC",
@@ -58,6 +63,11 @@ pub fn list_ashtray(
             let tags_json: String = row.get(9)?;
             let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
             let deleted_ts: i64 = row.get(11)?;
+            let source_kind: String = row
+                .get::<_, Option<String>>(12)?
+                .unwrap_or_else(|| "workspace".to_string());
+            let mb_id: String = row.get::<_, Option<String>>(13)?.unwrap_or_default();
+            let mb_name: String = row.get::<_, Option<String>>(14)?.unwrap_or_default();
             Ok(AshtrayItemDto {
                 id: row.get(0)?,
                 file_id: row.get(1)?,
@@ -71,6 +81,9 @@ pub fn list_ashtray(
                 tags,
                 note: row.get(10)?,
                 deleted_at: format_unix_local(deleted_ts),
+                source_kind,
+                moodboard_id: if mb_id.is_empty() { None } else { Some(mb_id) },
+                moodboard_name: if mb_name.is_empty() { None } else { Some(mb_name) },
             })
         })
         .map_err(|e| e.to_string())?;
@@ -194,6 +207,9 @@ pub fn flick_to_ashtray(
         tags,
         note,
         deleted_at: format_unix_local(deleted_ts),
+        source_kind: "workspace".to_string(),
+        moodboard_id: None,
+        moodboard_name: None,
     })
 }
 
@@ -282,7 +298,255 @@ pub fn retrieve_from_ashtray(
     Ok(final_rel)
 }
 
+fn strip_mbi_prefix(name: &str) -> String {
+    if let Some(rest) = name.strip_prefix("MBI-") {
+        if let Some(idx) = rest.find('_') {
+            let after = &rest[idx + 1..];
+            if !after.is_empty() {
+                return after.to_string();
+            }
+        }
+    }
+    name.to_string()
+}
+
+fn sanitize_export_filename(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    if trimmed.is_empty() {
+        "moodboard-item".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+#[tauri::command]
+pub fn retrieve_ashtray_to_moodboard(
+    state: State<'_, AppState>,
+    ashtray_id: String,
+    target_board_id: Option<String>,
+) -> Result<String, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let row: (String, String, String, Option<String>) = conn
+        .query_row(
+            "SELECT workspace_id, trash_path, source_kind, moodboard_item_json
+             FROM ashtray WHERE id = ?1",
+            params![&ashtray_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .map_err(|e| format!("ashtray item not found: {e}"))?;
+
+    let (workspace_id, trash_path_str, source_kind, item_json_opt) = row;
+    if source_kind != "moodboard" {
+        return Err("Item is not a moodboard item".into());
+    }
+
+    let archived: ArchivedMoodboardItem = serde_json::from_str(
+        &item_json_opt.ok_or_else(|| "Missing archived moodboard item payload".to_string())?,
+    )
+    .map_err(|e| format!("failed to parse archived moodboard item: {e}"))?;
+
+    let board_id = target_board_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| archived.board_id.clone());
+
+    let board_exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM moodboards WHERE id = ?1)",
+            params![&board_id],
+            |r| r.get(0),
+        )
+        .unwrap_or(false);
+
+    let ts = now_unix();
+    if !board_exists {
+        let board_name = if archived.board_name.trim().is_empty() {
+            "Restored Board".to_string()
+        } else {
+            archived.board_name.clone()
+        };
+        conn.execute(
+            "INSERT INTO moodboards(id, workspace_id, name, pan_x, pan_y, zoom, created_at, updated_at)
+             VALUES(?1, ?2, ?3, 0.0, 0.0, 1.0, ?4, ?5)",
+            params![&board_id, &workspace_id, &board_name, ts, ts],
+        )
+        .map_err(|e| format!("failed to recreate moodboard: {e}"))?;
+    }
+
+    // Ensure unique item ID
+    let id_exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM moodboard_items WHERE id = ?1)",
+            params![&archived.id],
+            |r| r.get(0),
+        )
+        .unwrap_or(false);
+    let item_id = if id_exists {
+        next_sequence_id(&conn, "moodboard_item_id", "MBI")?
+    } else {
+        archived.id.clone()
+    };
+
+    let mut restored_asset_path = String::new();
+    if !trash_path_str.is_empty() {
+        let trash_path = PathBuf::from(&trash_path_str);
+        if trash_path.exists() {
+            let board_dir = state.app_data_dir.join("moodboards").join(&board_id);
+            fs::create_dir_all(&board_dir)
+                .map_err(|e| format!("failed to create moodboard dir: {e}"))?;
+            let clean_base = if !archived.original_asset_name.is_empty() {
+                strip_mbi_prefix(&archived.original_asset_name)
+            } else {
+                trash_path
+                    .file_name()
+                    .map(|n| strip_mbi_prefix(&n.to_string_lossy()))
+                    .unwrap_or_else(|| "asset".to_string())
+            };
+            let dest = board_dir.join(format!("{item_id}_{clean_base}"));
+            move_path_cross_device(&trash_path, &dest)?;
+            if let Some(ash_dir) = trash_path.parent() {
+                let _ = fs::remove_dir(ash_dir);
+            }
+            restored_asset_path = dest.to_string_lossy().to_string();
+        }
+    }
+
+    let max_z: Option<i64> = conn
+        .query_row(
+            "SELECT MAX(z_index) FROM moodboard_items WHERE board_id = ?1",
+            params![&board_id],
+            |r| r.get(0),
+        )
+        .unwrap_or(None);
+    let next_z = max_z.unwrap_or(0).max(archived.z_index) + 1;
+
+    conn.execute(
+        "INSERT INTO moodboard_items(
+            id, board_id, workspace_id, kind, title, content, asset_path, ext,
+            size_bytes, x, y, width, height, z_index, meta_json, created_at, updated_at
+         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+        params![
+            &item_id,
+            &board_id,
+            &workspace_id,
+            &archived.kind,
+            &archived.title,
+            &archived.content,
+            &restored_asset_path,
+            &archived.ext,
+            archived.size_bytes as i64,
+            archived.x,
+            archived.y,
+            archived.width,
+            archived.height,
+            next_z,
+            &archived.meta_json,
+            ts,
+            ts,
+        ],
+    )
+    .map_err(|e| format!("failed to restore moodboard item: {e}"))?;
+
+    let _ = conn.execute(
+        "UPDATE moodboards SET updated_at = ?1 WHERE id = ?2",
+        params![ts, &board_id],
+    );
+
+    conn.execute("DELETE FROM ashtray WHERE id = ?1", params![&ashtray_id])
+        .map_err(|e| format!("failed to remove ashtray row: {e}"))?;
+
+    Ok(board_id)
+}
+
+#[tauri::command]
+pub fn retrieve_ashtray_to_workspace(
+    state: State<'_, AppState>,
+    ashtray_id: String,
+    target_rel_dir: Option<String>,
+) -> Result<String, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let row: (String, String, String, String, Option<String>) = conn
+        .query_row(
+            "SELECT workspace_id, name, trash_path, source_kind, moodboard_item_json
+             FROM ashtray WHERE id = ?1",
+            params![&ashtray_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .map_err(|e| format!("ashtray item not found: {e}"))?;
+
+    let (workspace_id, name, trash_path_str, source_kind, item_json_opt) = row;
+    let root = get_workspace_root(&conn, &workspace_id)?;
+    let parent_rel = target_rel_dir.unwrap_or_default();
+    let dest_dir = safe_join_rel(&root, &parent_rel)?;
+    fs::create_dir_all(&dest_dir).map_err(|e| format!("failed to prepare destination folder: {e}"))?;
+
+    let final_rel = if !trash_path_str.is_empty() {
+        let trash_path = PathBuf::from(&trash_path_str);
+        if !trash_path.exists() {
+            let _ = conn.execute("DELETE FROM ashtray WHERE id = ?1", params![&ashtray_id]);
+            return Err("Stored ashtray file is missing from disk".into());
+        }
+        let raw_file_name = trash_path
+            .file_name()
+            .map(|n| strip_mbi_prefix(&n.to_string_lossy()))
+            .unwrap_or_else(|| sanitize_export_filename(&name));
+        let (final_name, final_dest) = unique_path_in_dir(&dest_dir, &raw_file_name, "restored");
+        move_path_cross_device(&trash_path, &final_dest)?;
+        if let Some(ash_dir) = trash_path.parent() {
+            let _ = fs::remove_dir(ash_dir);
+        }
+        normalize_rel_path(&parent_rel, &final_name)
+    } else if source_kind == "moodboard" {
+        let archived: ArchivedMoodboardItem = serde_json::from_str(
+            &item_json_opt.ok_or_else(|| "Missing archived moodboard item payload".to_string())?,
+        )
+        .map_err(|e| format!("failed to parse archived moodboard item: {e}"))?;
+
+        let base = sanitize_export_filename(if !archived.title.trim().is_empty() {
+            &archived.title
+        } else {
+            &name
+        });
+        let file_ext = if archived.kind == "link" { "txt" } else { "md" };
+        let desired_name = if base.to_lowercase().ends_with(&format!(".{file_ext}")) {
+            base
+        } else {
+            format!("{base}.{file_ext}")
+        };
+        let (final_name, final_dest) = unique_path_in_dir(&dest_dir, &desired_name, "restored");
+        let file_body = if archived.title.trim().is_empty() {
+            archived.content.clone()
+        } else if archived.kind == "link" {
+            format!("{}\n{}\n", archived.title.trim(), archived.content.trim())
+        } else {
+            format!("# {}\n\n{}\n", archived.title.trim(), archived.content)
+        };
+        fs::write(&final_dest, file_body)
+            .map_err(|e| format!("failed to write exported note to workspace: {e}"))?;
+        normalize_rel_path(&parent_rel, &final_name)
+    } else {
+        return Err("Stored ashtray file is missing from disk".into());
+    };
+
+    conn.execute("DELETE FROM ashtray WHERE id = ?1", params![&ashtray_id])
+        .map_err(|e| format!("failed to remove ashtray row: {e}"))?;
+
+    Ok(final_rel)
+}
+
 fn delete_trash_on_disk(trash_path: &Path) {
+    if trash_path.as_os_str().is_empty() {
+        return;
+    }
     if trash_path.is_dir() {
         let _ = fs::remove_dir_all(trash_path);
     } else if trash_path.exists() {

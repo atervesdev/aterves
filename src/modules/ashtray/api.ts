@@ -20,6 +20,26 @@ export async function retrieveFromAshtray(ashtrayId: string): Promise<string> {
   return tauriInvoke<string>("retrieve_from_ashtray", { ashtrayId });
 }
 
+export async function retrieveAshtrayToMoodboard(
+  ashtrayId: string,
+  targetBoardId?: string
+): Promise<string> {
+  return tauriInvoke<string>("retrieve_ashtray_to_moodboard", {
+    ashtrayId,
+    targetBoardId: targetBoardId ?? null,
+  });
+}
+
+export async function retrieveAshtrayToWorkspace(
+  ashtrayId: string,
+  targetRelDir?: string
+): Promise<string> {
+  return tauriInvoke<string>("retrieve_ashtray_to_workspace", {
+    ashtrayId,
+    targetRelDir: targetRelDir ?? "",
+  });
+}
+
 export async function burnAshtrayItem(ashtrayId: string): Promise<void> {
   if (!isTauriRuntime()) return;
   await tauriInvoke<void>("burn_ashtray_item", { ashtrayId });
