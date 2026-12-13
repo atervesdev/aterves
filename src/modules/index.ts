@@ -7,6 +7,7 @@ import { ashtrayModule } from "./ashtray";
 import { textEditorModule } from "./text-editor";
 import { csvEditorModule } from "./csv-editor";
 import { imageEditorModule } from "./image-editor";
+import { videoPlayerModule } from "./video-player";
 import { mediaModule } from "./media";
 import { notesModule } from "./notes";
 import { moodboardModule } from "./moodboard";
@@ -33,10 +34,11 @@ export function registerBuiltinModules(): void {
     metadataModule,
     smartClipboardModule,
     ashtrayModule,
-    // Editors & Media (MOD.06 – MOD.09)
+    // Editors & Media (MOD.06 – MOD.09, MOD.14)
     textEditorModule,
     csvEditorModule,
     imageEditorModule,
+    videoPlayerModule,
     mediaModule,
     // Studio Tools (MOD.10 – MOD.13)
     notesModule,

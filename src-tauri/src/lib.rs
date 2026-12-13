@@ -59,6 +59,8 @@ pub fn run() {
             modules::media::probe_media,
             modules::media::run_ffmpeg_job,
             modules::media::run_image_job,
+            modules::media::get_video_thumbnail,
+            modules::media::save_video_frame,
             // Image Editor Page module
             modules::image_editor::inspect_image_exif,
             modules::image_editor::run_image_edit,

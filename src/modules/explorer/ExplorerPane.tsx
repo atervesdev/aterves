@@ -22,6 +22,7 @@ import {
   ArrowUpNarrowWide,
   ArrowDownWideNarrow,
   Filter,
+  Play,
   X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
@@ -33,6 +34,106 @@ import type {
   FileClipboardState,
   WorkspaceItem,
 } from "../../core/types";
+import { useVideoThumbnail } from "../video-player/thumbnails";
+
+function VideoThumbnailTile({
+  item,
+  iconCls,
+}: {
+  item: WorkspaceItem;
+  iconCls: string;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || visible) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "120px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  const thumbUrl = useVideoThumbnail(item, visible);
+
+  return (
+    <div
+      ref={hostRef}
+      className="relative w-full h-full flex items-center justify-center overflow-hidden"
+    >
+      {thumbUrl ? (
+        <img
+          src={thumbUrl}
+          alt={item.name}
+          loading="lazy"
+          draggable={false}
+          className="w-full h-full object-cover pointer-events-none"
+        />
+      ) : (
+        <Film
+          style={{ color: "var(--ink-muted)" }}
+          className={`${iconCls} stroke-[1.25] shrink-0`}
+        />
+      )}
+
+      {/* Top-left extension pill */}
+      <span
+        className="absolute top-1.5 left-1.5 font-mono-tech text-[8.5px] uppercase px-1.5 py-[1px] rounded-[2px] pointer-events-none"
+        style={
+          thumbUrl
+            ? {
+                backgroundColor: "rgba(10, 10, 12, 0.72)",
+                color: "rgba(255, 255, 255, 0.88)",
+              }
+            : { color: "var(--ink-faint)" }
+        }
+      >
+        {item.ext}
+      </span>
+
+      {/* Subtle play badge when thumbnail is loaded */}
+      {thumbUrl && (
+        <span
+          className="absolute bottom-1.5 left-1.5 w-5 h-5 rounded-full flex items-center justify-center pointer-events-none"
+          style={{
+            backgroundColor: "rgba(10, 10, 12, 0.72)",
+            color: "#ffffff",
+          }}
+        >
+          <Play className="w-2.5 h-2.5 ml-[1px] fill-current stroke-[1.4]" />
+        </span>
+      )}
+
+      {/* Duration pill */}
+      {item.media?.duration && (
+        <span
+          className="absolute bottom-1.5 right-1.5 font-mono-tech text-[8.5px] px-1.5 py-[1px] rounded-[2px] pointer-events-none"
+          style={
+            thumbUrl
+              ? {
+                  backgroundColor: "rgba(10, 10, 12, 0.76)",
+                  color: "rgba(255, 255, 255, 0.92)",
+                }
+              : {
+                  backgroundColor: "var(--bg-elevated)",
+                  color: "var(--ink-muted)",
+                }
+          }
+        >
+          {item.media.duration}
+        </span>
+      )}
+    </div>
+  );
+}
 import { Dropdown, type DropdownOption } from "../../core/ui";
 import {
   ZineAmbientWatermark,
@@ -989,6 +1090,11 @@ export function ExplorerPane({
                         loading="lazy"
                         draggable={false}
                         className="w-full h-full object-cover pointer-events-none"
+                      />
+                    ) : item.category === "video" ? (
+                      <VideoThumbnailTile
+                        item={item}
+                        iconCls={gridConfig.iconCls}
                       />
                     ) : (
                       <>

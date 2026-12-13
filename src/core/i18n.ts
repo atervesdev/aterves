@@ -52,6 +52,7 @@ export interface Dictionary {
   metaActions: string;
   // Context Menu / Modules
   ctxEditInAtelier: string;
+  ctxPlayInAtelier: string;
   ctxOpenInBrowser: string;
   ctxOpenDefault: string;
   ctxRevealExplorer: string;
@@ -299,6 +300,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     metaDone: "Done",
     metaActions: "MODULE ACTIONS",
     ctxEditInAtelier: "Open Editor",
+    ctxPlayInAtelier: "Play in Atelier",
     ctxOpenInBrowser: "Open in Default Browser",
     ctxOpenDefault: "Open",
     ctxRevealExplorer: "Reveal in Windows Explorer",
@@ -531,6 +533,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     metaDone: "完了",
     metaActions: "モジュール操作",
     ctxEditInAtelier: "エディタで開く",
+    ctxPlayInAtelier: "Atelierで再生",
     ctxOpenInBrowser: "既定のブラウザで開く",
     ctxOpenDefault: "開く",
     ctxRevealExplorer: "エクスプローラーで表示",

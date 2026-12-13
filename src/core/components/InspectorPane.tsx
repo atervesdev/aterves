@@ -16,6 +16,7 @@ import {
   FilePlus2,
   FolderPlus,
   Clipboard,
+  Play,
   PlaySquare,
   LayoutDashboard,
   Sparkles,
@@ -31,6 +32,7 @@ import type {
   WorkspaceEntry,
   WorkspaceItem,
 } from "../types";
+import { useVideoThumbnail } from "../../modules/video-player/thumbnails";
 import { ZineKanjiStamp } from "./ZineArt";
 
 interface InspectorPaneProps {
@@ -116,6 +118,10 @@ export function InspectorPane({
   const [newTag, setNewTag] = useState("");
   const [copiedPath, setCopiedPath] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
+  const videoThumbUrl = useVideoThumbnail(
+    item,
+    Boolean(open && item?.category === "video")
+  );
 
   // Reset edit mode & thumbnail error state when switching selected file
   useEffect(() => {
@@ -442,7 +448,7 @@ export function InspectorPane({
         </div>
       ) : (
         <div className="flex-1 flex flex-col p-5 space-y-5">
-          {/* Media Preview Stage: real scaled thumbnail for images, dark stage for video/audio */}
+          {/* Media Preview Stage: real scaled thumbnail for images/videos, dark stage for audio */}
           {item.category === "image" && isTauriRuntime() && !thumbFailed ? (
             <button
               type="button"
@@ -462,6 +468,65 @@ export function InspectorPane({
                 draggable={false}
               />
             </button>
+          ) : item.category === "video" ? (
+            <button
+              type="button"
+              onClick={() => onOpenInEditor(item)}
+              className="w-full h-[140px] rounded-[3px] border flex flex-col items-center justify-center relative overflow-hidden cursor-pointer group"
+              style={{
+                borderColor: "var(--rule)",
+                backgroundColor: "var(--ink-primary)",
+                color: "var(--bg-canvas)",
+              }}
+              title={t.ctxPlayInAtelier}
+            >
+              {videoThumbUrl ? (
+                <img
+                  src={videoThumbUrl}
+                  alt={item.name}
+                  className="w-full h-full object-cover block group-hover:scale-[1.02] transition-transform duration-200"
+                  draggable={false}
+                />
+              ) : (
+                <div className="opacity-35">
+                  <Film className="w-6 h-6 stroke-[1.1]" />
+                </div>
+              )}
+
+              <div
+                className="absolute inset-0 flex items-center justify-center transition-colors"
+                style={{
+                  backgroundColor: videoThumbUrl
+                    ? "rgba(10, 10, 12, 0.28)"
+                    : "transparent",
+                }}
+              >
+                <span
+                  className="w-9 h-9 rounded-full flex items-center justify-center border backdrop-blur-sm group-hover:scale-105 transition-transform"
+                  style={{
+                    backgroundColor: "rgba(10, 10, 12, 0.65)",
+                    borderColor: "rgba(255, 255, 255, 0.25)",
+                    color: "#ffffff",
+                  }}
+                >
+                  <Play className="w-4 h-4 ml-0.5 fill-current stroke-[1.4]" />
+                </span>
+              </div>
+
+              {item.media && (
+                <div
+                  className="absolute bottom-0 inset-x-0 px-2.5 py-1.5 flex items-center justify-between font-mono-tech text-[9.5px]"
+                  style={{
+                    background:
+                      "linear-gradient(to top, rgba(10, 10, 12, 0.78), transparent)",
+                    color: "rgba(255, 255, 255, 0.88)",
+                  }}
+                >
+                  <span>{item.media.resolution || item.ext}</span>
+                  <span>{item.media.duration || item.media.codec}</span>
+                </div>
+              )}
+            </button>
           ) : (
             item.media && (
               <div
@@ -472,9 +537,7 @@ export function InspectorPane({
                 }}
               >
                 <div className="opacity-35">
-                  {item.category === "video" ? (
-                    <Film className="w-6 h-6 stroke-[1.1]" />
-                  ) : item.category === "audio" ? (
+                  {item.category === "audio" ? (
                     <Music className="w-6 h-6 stroke-[1.1]" />
                   ) : (
                     <ImageIcon className="w-6 h-6 stroke-[1.1]" />
@@ -793,6 +856,25 @@ export function InspectorPane({
           {!editingMeta &&
             (item.category === "video" || item.category === "audio") && (
               <div className="space-y-2">
+                {item.category === "video" && (
+                  <button
+                    onClick={() => onOpenInEditor(item)}
+                    className="atelier-btn atelier-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
+                    style={{
+                      backgroundColor: "var(--ink-primary)",
+                      color: "var(--bg-canvas)",
+                    }}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Play className="w-3.5 h-3.5 stroke-[1.4]" />
+                      {t.ctxPlayInAtelier}
+                    </span>
+                    <span className="font-mono-tech text-[9.5px] opacity-70">
+                      ENTER
+                    </span>
+                  </button>
+                )}
+
                 <button
                   onClick={() => onOpenMediaStudio(item)}
                   className="atelier-btn atelier-btn-accent w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
