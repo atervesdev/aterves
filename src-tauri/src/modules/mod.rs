@@ -1,0 +1,9 @@
+pub mod ashtray;
+pub mod explorer;
+pub mod image_editor;
+pub mod media;
+pub mod metadata;
+pub mod preferences;
+pub mod quick_create;
+pub mod text_editor;
+pub mod workspaces;

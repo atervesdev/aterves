@@ -1,0 +1,380 @@
+export type Locale = "en" | "ja";
+
+export interface Dictionary {
+  appName: string;
+  tagline: string;
+  // Titlebar & Controls
+  themeLight: string;
+  themeDark: string;
+  themeSystem: string;
+  accentEmber: string;
+  accentBrass: string;
+  accentMono: string;
+  bilingualOn: string;
+  bilingualOff: string;
+  previewOnboarding: string;
+  previewWorkspace: string;
+  // Sidebar
+  sectionWorkspaces: string;
+  sectionViews: string;
+  sectionModules: string;
+  viewAllFiles: string;
+  viewMedia: string;
+  viewTagged: string;
+  viewRecent: string;
+  // Main Explorer
+  searchPlaceholder: string;
+  copyPath: string;
+  copied: string;
+  viewList: string;
+  viewGrid: string;
+  colIndex: string;
+  colName: string;
+  colKind: string;
+  colTags: string;
+  colSize: string;
+  colModified: string;
+  itemsCount: string;
+  // Inspector
+  inspectorTitle: string;
+  inspectorEmpty: string;
+  metaFileId: string;
+  metaLocation: string;
+  metaSize: string;
+  metaModified: string;
+  metaMediaSpecs: string;
+  metaTags: string;
+  metaNotes: string;
+  metaNotesPlaceholder: string;
+  metaEdit: string;
+  metaDone: string;
+  metaActions: string;
+  // Context Menu / Modules
+  ctxEditInAtelier: string;
+  ctxOpenInBrowser: string;
+  ctxOpenDefault: string;
+  ctxRevealExplorer: string;
+  ctxOpenInTerminal: string;
+  ctxCopyPath: string;
+  ctxNewFile: string;
+  ctxNewHtml: string;
+  ctxNewCss: string;
+  ctxNewPy: string;
+  ctxNewMd: string;
+  ctxMedia: string;
+  ctxOpenFfmpegStudio: string;
+  ctxOpenImageStudio: string;
+  ctxCompress: string;
+  ctxConvert: string;
+  ctxCompressMedia: string;
+  ctxCompressTarget8mb: string;
+  ctxCompressTarget25mb: string;
+  ctxCompressTarget50mb: string;
+  ctxConvertTo: string;
+  ctxMetadata: string;
+  ctxQuickTag: string;
+  ctxAddTag: string;
+  ctxRename: string;
+  ctxFlickToAsh: string;
+  // Ashtray
+  ashtrayTitle: string;
+  ashtrayEmpty: string;
+  ashtrayRetrieve: string;
+  ashtrayBurn: string;
+  ashtrayClear: string;
+  ashtrayConfirmBurn: string;
+  dragMove: string;
+  dragCopy: string;
+  dragAsh: string;
+  // Status Bar
+  statusWatching: string;
+  statusDbReady: string;
+  statusQueueActive: string;
+  statusIdle: string;
+  // Media Studio
+  mediaUiMode: string;
+  mediaRawMode: string;
+  mediaRun: string;
+  // Text Editor
+  editorSave: string;
+  editorSaved: string;
+  editorUnsaved: string;
+  // New File Modal
+  newFileTitle: string;
+  newFileNamePlaceholder: string;
+  newFileFormat: string;
+  newFileCreate: string;
+  newFileCancel: string;
+  newFileManualHint: string;
+  // Settings
+  settingsTitle: string;
+  settingsBack: string;
+  settingsAppearance: string;
+  settingsTheme: string;
+  settingsAccent: string;
+  settingsLanguage: string;
+  settingsBilingual: string;
+  settingsBilingualDesc: string;
+  settingsWorkspace: string;
+  settingsChangeFolder: string;
+  settingsMediaTools: string;
+  // Onboarding
+  onboardingEdition: string;
+  onboardingHeading: string;
+  onboardingSubtitle: string;
+  onboardingCta: string;
+  onboardingSecondary: string;
+  onboardingNote: string;
+  onboardingStep1: string;
+  onboardingStep2: string;
+  onboardingStep3: string;
+}
+
+export const dictionaries: Record<Locale, Dictionary> = {
+  en: {
+    appName: "ATELIER",
+    tagline: "MODULAR WORKSPACE ARCHIVE",
+    themeLight: "LIGHT",
+    themeDark: "DARK",
+    themeSystem: "SYS",
+    accentEmber: "EMBER",
+    accentBrass: "BRASS",
+    accentMono: "MONO",
+    bilingualOn: "EN/JP",
+    bilingualOff: "SINGLE",
+    previewOnboarding: "ONBOARDING",
+    previewWorkspace: "WORKSPACE",
+    sectionWorkspaces: "WORKSPACES",
+    sectionViews: "INDEX",
+    sectionModules: "MODULES",
+    viewAllFiles: "All Files",
+    viewMedia: "Media & Reels",
+    viewTagged: "Tagged Archive",
+    viewRecent: "Recent Edits",
+    searchPlaceholder: "Search files, tags, extensions...",
+    copyPath: "Copy path",
+    copied: "Copied",
+    viewList: "LIST",
+    viewGrid: "GRID",
+    colIndex: "NO.",
+    colName: "NAME",
+    colKind: "TYPE",
+    colTags: "TAGS",
+    colSize: "SIZE",
+    colModified: "MODIFIED",
+    itemsCount: "ITEMS",
+    inspectorTitle: "DOSSIER",
+    inspectorEmpty: "Select an item to inspect its dossier, media specs, and metadata.",
+    metaFileId: "FILE ID",
+    metaLocation: "PATH",
+    metaSize: "SIZE",
+    metaModified: "MODIFIED",
+    metaMediaSpecs: "FFPROBE // MEDIA TELEMETRY",
+    metaTags: "TAGS",
+    metaNotes: "NOTES",
+    metaNotesPlaceholder: "Write a quiet note for this file...",
+    metaEdit: "Edit metadata",
+    metaDone: "Done",
+    metaActions: "MODULE ACTIONS",
+    ctxEditInAtelier: "Open Editor",
+    ctxOpenInBrowser: "Open in Default Browser",
+    ctxOpenDefault: "Open",
+    ctxRevealExplorer: "Reveal in Windows Explorer",
+    ctxOpenInTerminal: "Open in Terminal",
+    ctxCopyPath: "Copy path",
+    ctxNewFile: "New File",
+    ctxNewHtml: "HTML document",
+    ctxNewCss: "CSS stylesheet",
+    ctxNewPy: "Python script",
+    ctxNewMd: "Markdown note",
+    ctxMedia: "Media",
+    ctxOpenFfmpegStudio: "FFmpeg Studio...",
+    ctxOpenImageStudio: "Image Studio...",
+    ctxCompress: "Compress size",
+    ctxConvert: "Convert to",
+    ctxCompressMedia: "Compress Media (FFmpeg)",
+    ctxCompressTarget8mb: "Target 8 MB",
+    ctxCompressTarget25mb: "Target 25 MB",
+    ctxCompressTarget50mb: "Target 50 MB",
+    ctxConvertTo: "Convert to WebP / MP4...",
+    ctxMetadata: "Metadata",
+    ctxQuickTag: "Quick tag",
+    ctxAddTag: "Assign Tag...",
+    ctxRename: "Rename",
+    ctxFlickToAsh: "Flick to Ash",
+    ashtrayTitle: "Ashtray",
+    ashtrayEmpty: "The ashtray is clean.",
+    ashtrayRetrieve: "Retrieve",
+    ashtrayBurn: "Burn",
+    ashtrayClear: "Clear Ashtray",
+    ashtrayConfirmBurn: "Confirm Burn?",
+    dragMove: "MOVE",
+    dragCopy: "COPY",
+    dragAsh: "ASH",
+    statusWatching: "WATCHING",
+    statusDbReady: "SQLITE // READY",
+    statusQueueActive: "FFMPEG // COMPRESSING",
+    statusIdle: "QUEUE // IDLE",
+    mediaUiMode: "Visual UI",
+    mediaRawMode: "Raw Command",
+    mediaRun: "Run",
+    editorSave: "Save",
+    editorSaved: "Saved",
+    editorUnsaved: "Unsaved changes",
+    newFileTitle: "NEW FILE",
+    newFileNamePlaceholder: "name or name.ext",
+    newFileFormat: "FORMAT",
+    newFileCreate: "Create",
+    newFileCancel: "Cancel",
+    newFileManualHint: "Include an extension to override the dropdown format",
+    settingsTitle: "PREFERENCES",
+    settingsBack: "Back",
+    settingsAppearance: "APPEARANCE",
+    settingsTheme: "Theme",
+    settingsAccent: "Accent",
+    settingsLanguage: "LANGUAGE",
+    settingsBilingual: "Bilingual sub-labels",
+    settingsBilingualDesc: "Show secondary EN/JP labels on section titles",
+    settingsWorkspace: "WORKSPACE",
+    settingsChangeFolder: "Open watched folder...",
+    settingsMediaTools: "MEDIA TOOLS",
+    onboardingEdition: "ISSUE 01 — WORKSPACE INITIALIZATION",
+    onboardingHeading: "Select a folder to watch.",
+    onboardingSubtitle:
+      "Atelier keeps your files untouched on disk while indexing metadata, tags, templates, and media telemetry in a quiet local SQLite ledger.",
+    onboardingCta: "OPEN WATCHED FOLDER",
+    onboardingSecondary: "ENTER DEMO WORKSPACE",
+    onboardingNote: "Zero hidden files written to your folder. All metadata lives in local AppData.",
+    onboardingStep1: "01 // WATCHED DIRECTORY",
+    onboardingStep2: "02 // SQLITE METADATA",
+    onboardingStep3: "03 // TINY MODULES",
+  },
+  ja: {
+    appName: "ATELIER",
+    tagline: "モジュラー・ワークスペース書庫",
+    themeLight: "明",
+    themeDark: "暗",
+    themeSystem: "自動",
+    accentEmber: "熾火",
+    accentBrass: "真鍮",
+    accentMono: "墨",
+    bilingualOn: "併記",
+    bilingualOff: "単一",
+    previewOnboarding: "導入画面",
+    previewWorkspace: "作業領域",
+    sectionWorkspaces: "ワークスペース",
+    sectionViews: "索引",
+    sectionModules: "モジュール",
+    viewAllFiles: "すべてのファイル",
+    viewMedia: "映像・音声",
+    viewTagged: "タグ書庫",
+    viewRecent: "最近の変更",
+    searchPlaceholder: "ファイル名・タグ・拡張子を検索...",
+    copyPath: "パスをコピー",
+    copied: "コピー済",
+    viewList: "一覧",
+    viewGrid: "格子",
+    colIndex: "番",
+    colName: "名称",
+    colKind: "種別",
+    colTags: "タグ",
+    colSize: "容量",
+    colModified: "更新日時",
+    itemsCount: "件",
+    inspectorTitle: "詳細記録",
+    inspectorEmpty: "項目を選択すると、詳細情報・メディア解析・メモを表示します。",
+    metaFileId: "ファイルID",
+    metaLocation: "経路",
+    metaSize: "容量",
+    metaModified: "更新",
+    metaMediaSpecs: "FFPROBE // メディア解析",
+    metaTags: "タグ",
+    metaNotes: "覚書",
+    metaNotesPlaceholder: "このファイルについての短いメモ...",
+    metaEdit: "メタデータを編集",
+    metaDone: "完了",
+    metaActions: "モジュール操作",
+    ctxEditInAtelier: "エディタで開く",
+    ctxOpenInBrowser: "既定のブラウザで開く",
+    ctxOpenDefault: "開く",
+    ctxRevealExplorer: "エクスプローラーで表示",
+    ctxOpenInTerminal: "ターミナルで開く",
+    ctxCopyPath: "パスをコピー",
+    ctxNewFile: "新規ファイル",
+    ctxNewHtml: "HTML 文書",
+    ctxNewCss: "CSS スタイルシート",
+    ctxNewPy: "Python スクリプト",
+    ctxNewMd: "Markdown ノート",
+    ctxMedia: "メディア",
+    ctxOpenFfmpegStudio: "FFmpeg スタジオ...",
+    ctxOpenImageStudio: "画像スタジオ...",
+    ctxCompress: "サイズ圧縮",
+    ctxConvert: "形式を変換",
+    ctxCompressMedia: "メディア圧縮 (FFmpeg)",
+    ctxCompressTarget8mb: "8 MB に圧縮",
+    ctxCompressTarget25mb: "25 MB に圧縮",
+    ctxCompressTarget50mb: "50 MB に圧縮",
+    ctxConvertTo: "形式を変換 (WebP / MP4)...",
+    ctxMetadata: "メタデータ",
+    ctxQuickTag: "クイックタグ",
+    ctxAddTag: "タグを付与...",
+    ctxRename: "名前を変更",
+    ctxFlickToAsh: "灰皿へ送る",
+    ashtrayTitle: "灰皿",
+    ashtrayEmpty: "灰皿は空です。",
+    ashtrayRetrieve: "取り戻す",
+    ashtrayBurn: "焼却する",
+    ashtrayClear: "灰を払う",
+    ashtrayConfirmBurn: "完全に焼却しますか？",
+    dragMove: "移動",
+    dragCopy: "複製",
+    dragAsh: "灰皿",
+    statusWatching: "監視中",
+    statusDbReady: "SQLITE // 接続済",
+    statusQueueActive: "FFMPEG // 圧縮実行中",
+    statusIdle: "待機中",
+    mediaUiMode: "ビジュアルUI",
+    mediaRawMode: "コマンド直接入力",
+    mediaRun: "実行",
+    editorSave: "保存",
+    editorSaved: "保存済",
+    editorUnsaved: "未保存の変更",
+    newFileTitle: "新規ファイル",
+    newFileNamePlaceholder: "ファイル名 または name.ext",
+    newFileFormat: "形式",
+    newFileCreate: "作成",
+    newFileCancel: "キャンセル",
+    newFileManualHint: "拡張子を入力すると形式選択を上書きします",
+    settingsTitle: "環境設定",
+    settingsBack: "戻る",
+    settingsAppearance: "外観",
+    settingsTheme: "テーマ",
+    settingsAccent: "アクセント",
+    settingsLanguage: "言語",
+    settingsBilingual: "日英併記ラベル",
+    settingsBilingualDesc: "セクション見出しに補助ラベルを表示する",
+    settingsWorkspace: "ワークスペース",
+    settingsChangeFolder: "監視フォルダを開く...",
+    settingsMediaTools: "メディアツール",
+    onboardingEdition: "第01号 — ワークスペース初期化",
+    onboardingHeading: "監視するフォルダを選択してください。",
+    onboardingSubtitle:
+      "Atelierはディスク上のファイルを変更せず、タグ・覚書・テンプレート・メディア解析情報をローカルのSQLite台帳に静かに記録します。",
+    onboardingCta: "監視フォルダを開く",
+    onboardingSecondary: "プレビュー領域へ進む",
+    onboardingNote: "対象フォルダに隠しファイルは作成しません。データベースはAppDataに保存されます。",
+    onboardingStep1: "01 // フォルダ監視",
+    onboardingStep2: "02 // SQLITE 台帳",
+    onboardingStep3: "03 // 小規模モジュール",
+  },
+};
+
+export function getSubLabel(
+  key: keyof Dictionary,
+  locale: Locale,
+  bilingual: boolean
+): string | null {
+  if (!bilingual) return null;
+  const other: Locale = locale === "en" ? "ja" : "en";
+  return dictionaries[other][key];
+}

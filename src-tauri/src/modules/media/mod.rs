@@ -1,0 +1,740 @@
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread;
+
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, State};
+
+use crate::core::binaries::{check_tools, resolve_binary, MediaToolsStatusDto};
+use crate::core::db::{now_unix, AppState};
+use crate::modules::explorer::{format_size, MediaSpecsDto};
+
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeResultDto {
+    pub media: MediaSpecsDto,
+    pub duration_sec: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobProgressEvent {
+    pub id: String,
+    pub target_file: String,
+    pub output_path: String,
+    pub progress: u8,
+    pub status: String, // "running" | "done" | "error"
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FfmpegJobRequest {
+    pub input_path: String,
+    pub output_filename: String,
+    pub mode: String, // "ui" | "raw"
+    // UI mode fields
+    pub target_mb: Option<f64>,
+    pub format: Option<String>, // "mp4_h264" | "mp4_h265" | "webm_vp9" | "mp3" | "wav" | "flac" | "gif"
+    pub crf: Option<u8>,
+    pub audio_bitrate_kbps: Option<u32>,
+    pub max_height: Option<u32>,
+    pub fps: Option<u32>,
+    pub mute_audio: Option<bool>,
+    // Raw CLI mode fields
+    pub raw_args: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageJobRequest {
+    pub input_path: String,
+    pub output_filename: String,
+    pub format: String, // "webp" | "jpg" | "png" | "avif"
+    pub quality: u8,    // 1..=100
+    pub lossless: bool,
+    pub resize_width: Option<u32>,
+    pub resize_height: Option<u32>,
+    pub keep_aspect: bool,
+    pub strip_metadata: bool,
+    pub grayscale: bool,
+    pub raw_args: Option<String>,
+}
+
+fn format_duration(sec: f64) -> String {
+    if !sec.is_finite() || sec <= 0.0 {
+        return String::new();
+    }
+    let total = sec as u64;
+    let hrs = total / 3600;
+    let mins = (total % 3600) / 60;
+    let rem = sec - (hrs * 3600 + mins * 60) as f64;
+    if hrs > 0 {
+        format!("{hrs:02}:{mins:02}:{rem:04.1}")
+    } else {
+        format!("{mins:02}:{rem:04.1}")
+    }
+}
+
+fn parse_fps(raw: &str) -> Option<String> {
+    let parts: Vec<&str> = raw.split('/').collect();
+    if parts.len() == 2 {
+        let num: f64 = parts[0].parse().ok()?;
+        let den: f64 = parts[1].parse().ok()?;
+        if den > 0.0 && num > 0.0 {
+            let val = num / den;
+            if (val - val.round()).abs() < 0.01 {
+                return Some(format!("{:.0} FPS", val.round()));
+            }
+            return Some(format!("{val:.3} FPS"));
+        }
+    }
+    None
+}
+
+fn probe_internal(ffprobe_bin: &str, path: &str) -> Result<ProbeResultDto, String> {
+    let mut cmd = Command::new(ffprobe_bin);
+    cmd.args([
+        "-v",
+        "quiet",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        path,
+    ]);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let out = cmd
+        .output()
+        .map_err(|e| format!("failed to run ffprobe ({ffprobe_bin}): {e}"))?;
+    if !out.status.success() {
+        return Err("ffprobe could not inspect this file".into());
+    }
+
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .map_err(|e| format!("invalid ffprobe JSON output: {e}"))?;
+
+    let streams = json
+        .get("streams")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let format_obj = json.get("format");
+
+    let video_stream = streams
+        .iter()
+        .find(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("video"));
+    let audio_stream = streams
+        .iter()
+        .find(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("audio"));
+
+    let v_codec = video_stream
+        .and_then(|s| s.get("codec_name"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_uppercase());
+    let a_codec = audio_stream
+        .and_then(|s| s.get("codec_name"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_uppercase());
+
+    let codec = match (v_codec, a_codec) {
+        (Some(v), Some(a)) => format!("{v} / {a}"),
+        (Some(v), None) => v,
+        (None, Some(a)) => a,
+        (None, None) => String::new(),
+    };
+
+    let resolution = video_stream.and_then(|s| {
+        let w = s.get("width")?.as_u64()?;
+        let h = s.get("height")?.as_u64()?;
+        if w > 0 && h > 0 {
+            Some(format!("{w} × {h}"))
+        } else {
+            None
+        }
+    });
+
+    let fps = video_stream
+        .and_then(|s| s.get("avg_frame_rate").or_else(|| s.get("r_frame_rate")))
+        .and_then(|v| v.as_str())
+        .and_then(parse_fps);
+
+    let sample_rate = audio_stream
+        .and_then(|s| s.get("sample_rate"))
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.parse::<f64>().ok())
+        .map(|hz| format!("{:.1} kHz", hz / 1000.0));
+
+    let duration_sec = format_obj
+        .and_then(|f| f.get("duration"))
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|d| d.is_finite() && *d > 0.0);
+
+    let duration = duration_sec.map(format_duration);
+
+    let bitrate_bps = format_obj
+        .and_then(|f| f.get("bit_rate"))
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.parse::<f64>().ok())
+        .or_else(|| {
+            video_stream
+                .or(audio_stream)
+                .and_then(|s| s.get("bit_rate"))
+                .and_then(|v| v.as_str())
+                .and_then(|s| s.parse::<f64>().ok())
+        });
+
+    let bitrate = bitrate_bps
+        .map(|bps| format!("{} kbps", (bps / 1000.0).round() as u64))
+        .unwrap_or_else(|| "—".to_string());
+
+    Ok(ProbeResultDto {
+        media: MediaSpecsDto {
+            resolution,
+            codec,
+            fps,
+            duration,
+            bitrate,
+            sample_rate,
+        },
+        duration_sec,
+    })
+}
+
+/// Minimal shell-style argument splitter supporting single & double quotes.
+fn split_cli_args(raw: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+
+    for ch in raw.chars() {
+        match quote {
+            Some(q) if ch == q => quote = None,
+            Some(_) => current.push(ch),
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch.is_whitespace() => {
+                if !current.is_empty() {
+                    args.push(std::mem::take(&mut current));
+                }
+            }
+            None => current.push(ch),
+        }
+    }
+    if !current.is_empty() {
+        args.push(current);
+    }
+    args
+}
+
+fn build_output_path(input_path: &str, output_filename: &str) -> Result<PathBuf, String> {
+    let clean_name = output_filename.trim();
+    if clean_name.is_empty() || clean_name.contains('/') || clean_name.contains('\\') {
+        return Err("Invalid output filename".into());
+    }
+    let parent = Path::new(input_path)
+        .parent()
+        .ok_or_else(|| "Cannot resolve parent directory".to_string())?;
+    let candidate = parent.join(clean_name);
+    if candidate == Path::new(input_path) {
+        return Err("Output filename must be different from the input file".into());
+    }
+    Ok(candidate)
+}
+
+#[tauri::command]
+pub fn check_media_tools(state: State<'_, AppState>) -> Result<MediaToolsStatusDto, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    Ok(check_tools(&conn))
+}
+
+#[tauri::command]
+pub fn probe_media(
+    state: State<'_, AppState>,
+    file_id: String,
+    path: String,
+) -> Result<ProbeResultDto, String> {
+    let ffprobe_bin = {
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        resolve_binary(&conn, "ffprobePath", "ffprobe")
+    };
+
+    let result = probe_internal(&ffprobe_bin, &path)?;
+
+    // Cache probed telemetry into SQLite `files.media_json`
+    if let Ok(conn) = state.db.lock() {
+        if let Ok(media_json) = serde_json::to_string(&result.media) {
+            let _ = conn.execute(
+                "UPDATE files SET media_json = ?1, updated_at = ?2 WHERE id = ?3",
+                params![media_json, now_unix(), file_id],
+            );
+        }
+    }
+
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn run_ffmpeg_job(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: FfmpegJobRequest,
+) -> Result<String, String> {
+    let (ffmpeg_bin, ffprobe_bin) = {
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        (
+            resolve_binary(&conn, "ffmpegPath", "ffmpeg"),
+            resolve_binary(&conn, "ffprobePath", "ffprobe"),
+        )
+    };
+
+    let output_path = build_output_path(&request.input_path, &request.output_filename)?;
+    let output_str = output_path.to_string_lossy().to_string();
+    let job_id = format!("JOB-{}", now_unix());
+    let target_file = request.output_filename.clone();
+
+    // Probe duration beforehand for target-size bitrate calculation & live progress %
+    let duration_sec = probe_internal(&ffprobe_bin, &request.input_path)
+        .ok()
+        .and_then(|r| r.duration_sec);
+
+    // Build FFmpeg argument list
+    let mut args: Vec<String> = vec![
+        "-y".into(),
+        "-hide_banner".into(),
+        "-loglevel".into(),
+        "error".into(),
+    ];
+
+    if request.mode == "raw" {
+        let raw = request.raw_args.unwrap_or_default();
+        let tokens = split_cli_args(&raw);
+        let has_input_placeholder = tokens.iter().any(|t| t == "{input}");
+        let has_output_placeholder = tokens.iter().any(|t| t == "{output}");
+
+        if has_input_placeholder || has_output_placeholder {
+            for tok in tokens {
+                if tok == "{input}" {
+                    args.push(request.input_path.clone());
+                } else if tok == "{output}" {
+                    args.push(output_str.clone());
+                } else {
+                    args.push(tok);
+                }
+            }
+            if !has_output_placeholder {
+                args.push(output_str.clone());
+            }
+        } else {
+            args.push("-i".into());
+            args.push(request.input_path.clone());
+            args.extend(tokens);
+            args.push(output_str.clone());
+        }
+    } else {
+        args.push("-i".into());
+        args.push(request.input_path.clone());
+
+        let fmt = request.format.as_deref().unwrap_or("mp4_h264");
+        let audio_kbps = request.audio_bitrate_kbps.unwrap_or(128);
+        let mute = request.mute_audio.unwrap_or(false);
+
+        let is_audio_only = matches!(fmt, "mp3" | "wav" | "flac");
+
+        if is_audio_only {
+            args.push("-vn".into());
+            match fmt {
+                "mp3" => {
+                    args.extend([
+                        "-c:a".into(),
+                        "libmp3lame".into(),
+                        "-b:a".into(),
+                        format!("{audio_kbps}k"),
+                    ]);
+                }
+                "wav" => {
+                    args.extend(["-c:a".into(), "pcm_s16le".into()]);
+                }
+                "flac" => {
+                    args.extend(["-c:a".into(), "flac".into()]);
+                }
+                _ => {}
+            }
+        } else {
+            // Video filters (scale + fps)
+            let mut vfilters: Vec<String> = Vec::new();
+            if let Some(h) = request.max_height {
+                if h > 0 {
+                    vfilters.push(format!("scale=-2:'min({h},ih)'"));
+                }
+            }
+            if let Some(fps) = request.fps {
+                if fps > 0 {
+                    vfilters.push(format!("fps={fps}"));
+                }
+            }
+            if !vfilters.is_empty() {
+                args.push("-vf".into());
+                args.push(vfilters.join(","));
+            }
+
+            if fmt == "gif" {
+                args.extend(["-loop".into(), "0".into()]);
+            } else {
+                match fmt {
+                    "mp4_h265" => {
+                        args.extend(["-c:v".into(), "libx265".into(), "-pix_fmt".into(), "yuv420p".into()]);
+                    }
+                    "webm_vp9" => {
+                        args.extend(["-c:v".into(), "libvpx-vp9".into()]);
+                    }
+                    _ => {
+                        args.extend(["-c:v".into(), "libx264".into(), "-pix_fmt".into(), "yuv420p".into()]);
+                    }
+                }
+
+                if let Some(target_mb) = request.target_mb {
+                    if target_mb > 0.0 {
+                        let dur = duration_sec.unwrap_or(30.0).max(1.0);
+                        let usable_kbits = target_mb * 8192.0 * 0.94;
+                        let audio_reserve = if mute { 0.0 } else { audio_kbps as f64 };
+                        let v_kbps = ((usable_kbits / dur) - audio_reserve).max(200.0) as u64;
+                        args.extend([
+                            "-b:v".into(),
+                            format!("{v_kbps}k"),
+                            "-maxrate".into(),
+                            format!("{}k", (v_kbps as f64 * 1.25) as u64),
+                            "-bufsize".into(),
+                            format!("{}k", v_kbps * 2),
+                        ]);
+                    }
+                } else {
+                    let crf = request.crf.unwrap_or(24);
+                    args.extend(["-crf".into(), crf.to_string()]);
+                    if fmt == "webm_vp9" {
+                        args.extend(["-b:v".into(), "0".into()]);
+                    }
+                }
+
+                if mute {
+                    args.push("-an".into());
+                } else if fmt == "webm_vp9" {
+                    args.extend(["-c:a".into(), "libopus".into(), "-b:a".into(), format!("{audio_kbps}k")]);
+                } else {
+                    args.extend(["-c:a".into(), "aac".into(), "-b:a".into(), format!("{audio_kbps}k")]);
+                }
+
+                if fmt.starts_with("mp4") {
+                    args.extend(["-movflags".into(), "+faststart".into()]);
+                }
+            }
+        }
+
+        // Insert progress reporting right before output path
+        args.extend(["-progress".into(), "pipe:1".into(), "-nostats".into()]);
+        args.push(output_str.clone());
+    }
+
+    // For raw mode also insert -progress pipe:1 right before final output arg if safe
+    let job_id_ret = job_id.clone();
+
+    thread::spawn(move || {
+        let _ = app.emit(
+            "atelier://job-progress",
+            JobProgressEvent {
+                id: job_id.clone(),
+                target_file: target_file.clone(),
+                output_path: output_str.clone(),
+                progress: 5,
+                status: "running".into(),
+                detail: None,
+            },
+        );
+
+        let mut cmd = Command::new(&ffmpeg_bin);
+        cmd.args(&args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = app.emit(
+                    "atelier://job-progress",
+                    JobProgressEvent {
+                        id: job_id,
+                        target_file,
+                        output_path: output_str,
+                        progress: 0,
+                        status: "error".into(),
+                        detail: Some(format!("failed to start ffmpeg: {e}")),
+                    },
+                );
+                return;
+            }
+        };
+
+        if let Some(stdout) = child.stdout.take() {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Some(us_str) = line.strip_prefix("out_time_us=") {
+                    if let (Ok(us), Some(dur)) = (us_str.trim().parse::<f64>(), duration_sec) {
+                        if dur > 0.0 {
+                            let pct = ((us / 1_000_000.0) / dur * 100.0).clamp(5.0, 99.0) as u8;
+                            let _ = app.emit(
+                                "atelier://job-progress",
+                                JobProgressEvent {
+                                    id: job_id.clone(),
+                                    target_file: target_file.clone(),
+                                    output_path: output_str.clone(),
+                                    progress: pct,
+                                    status: "running".into(),
+                                    detail: None,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        let output = child.wait_with_output();
+        match output {
+            Ok(out) if out.status.success() => {
+                let size_detail = fs::metadata(&output_str)
+                    .ok()
+                    .map(|m| format_size(m.len(), false));
+                let _ = app.emit(
+                    "atelier://job-progress",
+                    JobProgressEvent {
+                        id: job_id,
+                        target_file,
+                        output_path: output_str,
+                        progress: 100,
+                        status: "done".into(),
+                        detail: size_detail,
+                    },
+                );
+            }
+            Ok(out) => {
+                let err_msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                let _ = app.emit(
+                    "atelier://job-progress",
+                    JobProgressEvent {
+                        id: job_id,
+                        target_file,
+                        output_path: output_str,
+                        progress: 0,
+                        status: "error".into(),
+                        detail: Some(if err_msg.is_empty() {
+                            "FFmpeg exited with an error".into()
+                        } else {
+                            err_msg
+                        }),
+                    },
+                );
+            }
+            Err(e) => {
+                let _ = app.emit(
+                    "atelier://job-progress",
+                    JobProgressEvent {
+                        id: job_id,
+                        target_file,
+                        output_path: output_str,
+                        progress: 0,
+                        status: "error".into(),
+                        detail: Some(format!("FFmpeg error: {e}")),
+                    },
+                );
+            }
+        }
+    });
+
+    Ok(job_id_ret)
+}
+
+#[tauri::command]
+pub fn run_image_job(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: ImageJobRequest,
+) -> Result<String, String> {
+    let ffmpeg_bin = {
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        resolve_binary(&conn, "ffmpegPath", "ffmpeg")
+    };
+
+    let output_path = build_output_path(&request.input_path, &request.output_filename)?;
+    let output_str = output_path.to_string_lossy().to_string();
+    let job_id = format!("IMG-{}", now_unix());
+    let target_file = request.output_filename.clone();
+
+    let mut args: Vec<String> = vec![
+        "-y".into(),
+        "-hide_banner".into(),
+        "-loglevel".into(),
+        "error".into(),
+        "-i".into(),
+        request.input_path.clone(),
+    ];
+
+    if let Some(raw) = request.raw_args.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        args.extend(split_cli_args(raw));
+    } else {
+        // Sharp-style image filters: Lanczos resize + optional grayscale
+        let mut filters: Vec<String> = Vec::new();
+        match (request.resize_width, request.resize_height) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => {
+                if request.keep_aspect {
+                    filters.push(format!(
+                        "scale='min({w},iw)':'min({h},ih)':force_original_aspect_ratio=decrease:flags=lanczos"
+                    ));
+                } else {
+                    filters.push(format!("scale={w}:{h}:flags=lanczos"));
+                }
+            }
+            (Some(w), _) if w > 0 => {
+                filters.push(format!("scale={w}:-1:flags=lanczos"));
+            }
+            (_, Some(h)) if h > 0 => {
+                filters.push(format!("scale=-1:{h}:flags=lanczos"));
+            }
+            _ => {}
+        }
+
+        if request.grayscale {
+            filters.push("format=gray".into());
+        }
+
+        if !filters.is_empty() {
+            args.push("-vf".into());
+            args.push(filters.join(","));
+        }
+
+        if request.strip_metadata {
+            args.extend(["-map_metadata".into(), "-1".into()]);
+        }
+
+        let q = request.quality.clamp(1, 100);
+        match request.format.as_str() {
+            "webp" => {
+                args.extend(["-c:v".into(), "libwebp".into()]);
+                if request.lossless {
+                    args.extend(["-lossless".into(), "1".into()]);
+                } else {
+                    args.extend(["-quality".into(), q.to_string()]);
+                }
+            }
+            "jpg" | "jpeg" => {
+                // Map 1..100 quality -> ffmpeg mjpeg qscale 31..2
+                let qscale = (31.0 - ((q as f64 / 100.0) * 29.0)).round().clamp(2.0, 31.0) as u8;
+                args.extend(["-q:v".into(), qscale.to_string()]);
+            }
+            "avif" => {
+                let crf = (63.0 - ((q as f64 / 100.0) * 51.0)).round().clamp(0.0, 63.0) as u8;
+                args.extend([
+                    "-c:v".into(),
+                    "libaom-av1".into(),
+                    "-still-picture".into(),
+                    "1".into(),
+                    "-crf".into(),
+                    crf.to_string(),
+                ]);
+            }
+            _ => {
+                // PNG (lossless compression_level 0..100)
+                let comp = if request.lossless { 100 } else { q };
+                args.extend(["-compression_level".into(), comp.to_string()]);
+            }
+        }
+    }
+
+    args.extend(["-frames:v".into(), "1".into()]);
+    args.push(output_str.clone());
+
+    let job_id_ret = job_id.clone();
+
+    thread::spawn(move || {
+        let _ = app.emit(
+            "atelier://job-progress",
+            JobProgressEvent {
+                id: job_id.clone(),
+                target_file: target_file.clone(),
+                output_path: output_str.clone(),
+                progress: 35,
+                status: "running".into(),
+                detail: None,
+            },
+        );
+
+        let mut cmd = Command::new(&ffmpeg_bin);
+        cmd.args(&args);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+
+        match cmd.output() {
+            Ok(out) if out.status.success() => {
+                let size_detail = fs::metadata(&output_str)
+                    .ok()
+                    .map(|m| format_size(m.len(), false));
+                let _ = app.emit(
+                    "atelier://job-progress",
+                    JobProgressEvent {
+                        id: job_id,
+                        target_file,
+                        output_path: output_str,
+                        progress: 100,
+                        status: "done".into(),
+                        detail: size_detail,
+                    },
+                );
+            }
+            Ok(out) => {
+                let err_msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                let _ = app.emit(
+                    "atelier://job-progress",
+                    JobProgressEvent {
+                        id: job_id,
+                        target_file,
+                        output_path: output_str,
+                        progress: 0,
+                        status: "error".into(),
+                        detail: Some(if err_msg.is_empty() {
+                            "Image processing failed".into()
+                        } else {
+                            err_msg
+                        }),
+                    },
+                );
+            }
+            Err(e) => {
+                let _ = app.emit(
+                    "atelier://job-progress",
+                    JobProgressEvent {
+                        id: job_id,
+                        target_file,
+                        output_path: output_str,
+                        progress: 0,
+                        status: "error".into(),
+                        detail: Some(format!("failed to run image pipeline: {e}")),
+                    },
+                );
+            }
+        }
+    });
+
+    Ok(job_id_ret)
+}

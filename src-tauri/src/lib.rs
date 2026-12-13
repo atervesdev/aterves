@@ -1,0 +1,66 @@
+mod core;
+mod modules;
+
+use tauri::Manager;
+
+use crate::core::db::AppState;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let app_data = app
+                .path()
+                .app_local_data_dir()
+                .map_err(|e| format!("failed to resolve app local data dir: {e}"))?;
+            let state = AppState::init(app_data)?;
+            app.manage(state);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            // Preferences module
+            modules::preferences::get_preferences,
+            modules::preferences::set_preference,
+            // Workspaces module
+            modules::workspaces::list_workspaces,
+            modules::workspaces::add_workspace,
+            modules::workspaces::watch_workspace,
+            modules::workspaces::update_workspace_memo,
+            modules::workspaces::remove_workspace,
+            // Explorer module
+            modules::explorer::list_directory,
+            modules::explorer::list_folder_tree,
+            modules::explorer::open_with_default,
+            modules::explorer::open_in_browser,
+            modules::explorer::reveal_in_explorer,
+            modules::explorer::open_in_terminal,
+            modules::explorer::rename_item,
+            modules::explorer::move_item,
+            modules::explorer::copy_item,
+            // Ashtray module
+            modules::ashtray::list_ashtray,
+            modules::ashtray::flick_to_ashtray,
+            modules::ashtray::retrieve_from_ashtray,
+            modules::ashtray::burn_ashtray_item,
+            modules::ashtray::clear_ashtray,
+            // Quick Create module
+            modules::quick_create::create_file,
+            // Metadata module
+            modules::metadata::update_file_metadata,
+            // Text Editor module
+            modules::text_editor::read_text_file,
+            modules::text_editor::write_text_file,
+            // Media (FFmpeg & Image) module
+            modules::media::check_media_tools,
+            modules::media::probe_media,
+            modules::media::run_ffmpeg_job,
+            modules::media::run_image_job,
+            // Image Editor Page module
+            modules::image_editor::inspect_image_exif,
+            modules::image_editor::run_image_edit,
+            modules::image_editor::split_image,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
