@@ -12,3 +12,15 @@ export async function createFile(
     filename,
   });
 }
+
+export async function createFolder(
+  workspaceId: string,
+  relDir: string,
+  folderName: string
+): Promise<WorkspaceItem> {
+  return tauriInvoke<WorkspaceItem>("create_folder", {
+    workspaceId,
+    relDir,
+    folderName,
+  });
+}

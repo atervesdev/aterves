@@ -4,7 +4,7 @@ import type { DragState, WorkspaceItem } from "../types";
 function detectDropTarget(
   x: number,
   y: number,
-  draggedItem: WorkspaceItem
+  draggedItems: WorkspaceItem[]
 ): { dropKind: "ashtray" | "folder" | null; dropRelDir: string | null } {
   const elements = document.elementsFromPoint(x, y);
   for (const el of elements) {
@@ -15,12 +15,14 @@ function detectDropTarget(
     }
     if (kind === "folder") {
       const targetRel = htmlEl.dataset?.dropRel ?? "";
-      // Block dropping a folder onto itself or inside its own subtree
-      if (
-        draggedItem.category === "folder" &&
-        (targetRel === draggedItem.relPath ||
-          targetRel.startsWith(`${draggedItem.relPath}/`))
-      ) {
+      // Block dropping any dragged folder onto itself or inside its own subtree
+      const invalid = draggedItems.some(
+        (draggedItem) =>
+          draggedItem.category === "folder" &&
+          (targetRel === draggedItem.relPath ||
+            targetRel.startsWith(`${draggedItem.relPath}/`))
+      );
+      if (invalid) {
         return { dropKind: null, dropRelDir: null };
       }
       return { dropKind: "folder", dropRelDir: targetRel };
@@ -30,8 +32,8 @@ function detectDropTarget(
 }
 
 interface UseDragAndDropOptions {
-  onDropAshtray: (item: WorkspaceItem) => void;
-  onDropFolder: (item: WorkspaceItem, targetRelDir: string, copyMode: boolean) => void;
+  onDropAshtray: (items: WorkspaceItem[]) => void;
+  onDropFolder: (items: WorkspaceItem[], targetRelDir: string, copyMode: boolean) => void;
 }
 
 export function useDragAndDrop({
@@ -41,19 +43,25 @@ export function useDragAndDrop({
   const [dragState, setDragState] = useState<DragState | null>(null);
   const pendingDragRef = useRef<{
     item: WorkspaceItem;
+    items: WorkspaceItem[];
     startX: number;
     startY: number;
   } | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
   dragStateRef.current = dragState;
 
-  const startDrag = useCallback((item: WorkspaceItem, e: React.PointerEvent) => {
-    pendingDragRef.current = {
-      item,
-      startX: e.clientX,
-      startY: e.clientY,
-    };
-  }, []);
+  const startDrag = useCallback(
+    (item: WorkspaceItem, e: React.PointerEvent, draggedItems?: WorkspaceItem[]) => {
+      const items = draggedItems && draggedItems.length > 0 ? draggedItems : [item];
+      pendingDragRef.current = {
+        item,
+        items,
+        startX: e.clientX,
+        startY: e.clientY,
+      };
+    },
+    []
+  );
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
@@ -64,9 +72,10 @@ export function useDragAndDrop({
         const dx = e.clientX - pending.startX;
         const dy = e.clientY - pending.startY;
         if (Math.hypot(dx, dy) > 6) {
-          const hit = detectDropTarget(e.clientX, e.clientY, pending.item);
+          const hit = detectDropTarget(e.clientX, e.clientY, pending.items);
           setDragState({
             item: pending.item,
+            items: pending.items,
             x: e.clientX,
             y: e.clientY,
             copyMode: e.ctrlKey,
@@ -78,7 +87,7 @@ export function useDragAndDrop({
       }
 
       if (active) {
-        const hit = detectDropTarget(e.clientX, e.clientY, active.item);
+        const hit = detectDropTarget(e.clientX, e.clientY, active.items);
         setDragState({
           ...active,
           x: e.clientX,
@@ -97,9 +106,9 @@ export function useDragAndDrop({
 
       setDragState(null);
       if (active.dropKind === "ashtray") {
-        onDropAshtray(active.item);
+        onDropAshtray(active.items);
       } else if (active.dropKind === "folder" && active.dropRelDir !== null) {
-        onDropFolder(active.item, active.dropRelDir, active.copyMode);
+        onDropFolder(active.items, active.dropRelDir, active.copyMode);
       }
     };
 

@@ -35,6 +35,7 @@ export interface Dictionary {
   colSize: string;
   colModified: string;
   itemsCount: string;
+  selectedCount: string;
   // Inspector
   inspectorTitle: string;
   inspectorEmpty: string;
@@ -55,8 +56,12 @@ export interface Dictionary {
   ctxOpenDefault: string;
   ctxRevealExplorer: string;
   ctxOpenInTerminal: string;
+  ctxCopy: string;
+  ctxCut: string;
+  ctxPaste: string;
   ctxCopyPath: string;
   ctxNewFile: string;
+  ctxNewFolder: string;
   ctxNewHtml: string;
   ctxNewCss: string;
   ctxNewPy: string;
@@ -106,6 +111,9 @@ export interface Dictionary {
   newFileCreate: string;
   newFileCancel: string;
   newFileManualHint: string;
+  // New Folder Modal
+  newFolderTitle: string;
+  newFolderNamePlaceholder: string;
   // Settings
   settingsTitle: string;
   settingsBack: string;
@@ -188,6 +196,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     colSize: "SIZE",
     colModified: "MODIFIED",
     itemsCount: "ITEMS",
+    selectedCount: "selected",
     inspectorTitle: "DOSSIER",
     inspectorEmpty: "Select an item to inspect its dossier, media specs, and metadata.",
     metaFileId: "FILE ID",
@@ -206,8 +215,12 @@ export const dictionaries: Record<Locale, Dictionary> = {
     ctxOpenDefault: "Open",
     ctxRevealExplorer: "Reveal in Windows Explorer",
     ctxOpenInTerminal: "Open in Terminal",
+    ctxCopy: "Copy",
+    ctxCut: "Cut",
+    ctxPaste: "Paste",
     ctxCopyPath: "Copy path",
     ctxNewFile: "New File",
+    ctxNewFolder: "New Folder",
     ctxNewHtml: "HTML document",
     ctxNewCss: "CSS stylesheet",
     ctxNewPy: "Python script",
@@ -252,6 +265,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
     newFileCreate: "Create",
     newFileCancel: "Cancel",
     newFileManualHint: "Include an extension to override the dropdown format",
+    newFolderTitle: "NEW FOLDER",
+    newFolderNamePlaceholder: "folder name",
     settingsTitle: "PREFERENCES",
     settingsBack: "Back",
     settingsAppearance: "APPEARANCE",
@@ -329,6 +344,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     colSize: "容量",
     colModified: "更新日時",
     itemsCount: "件",
+    selectedCount: "件選択",
     inspectorTitle: "詳細記録",
     inspectorEmpty: "項目を選択すると、詳細情報・メディア解析・メモを表示します。",
     metaFileId: "ファイルID",
@@ -347,8 +363,12 @@ export const dictionaries: Record<Locale, Dictionary> = {
     ctxOpenDefault: "開く",
     ctxRevealExplorer: "エクスプローラーで表示",
     ctxOpenInTerminal: "ターミナルで開く",
+    ctxCopy: "コピー",
+    ctxCut: "切り取り",
+    ctxPaste: "貼り付け",
     ctxCopyPath: "パスをコピー",
     ctxNewFile: "新規ファイル",
+    ctxNewFolder: "新規フォルダ",
     ctxNewHtml: "HTML 文書",
     ctxNewCss: "CSS スタイルシート",
     ctxNewPy: "Python スクリプト",
@@ -393,6 +413,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
     newFileCreate: "作成",
     newFileCancel: "キャンセル",
     newFileManualHint: "拡張子を入力すると形式選択を上書きします",
+    newFolderTitle: "新規フォルダ",
+    newFolderNamePlaceholder: "フォルダ名",
     settingsTitle: "環境設定",
     settingsBack: "戻る",
     settingsAppearance: "外観",

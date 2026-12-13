@@ -63,9 +63,9 @@ export function App() {
   });
 
   const { dragState, startDrag } = useDragAndDrop({
-    onDropAshtray: (item) => void ws.flickToAsh(item),
-    onDropFolder: (item, targetRelDir, copyMode) =>
-      void ws.moveOrCopyItem(item, targetRelDir, copyMode),
+    onDropAshtray: (items) => void ws.flickManyToAsh(items),
+    onDropFolder: (items, targetRelDir, copyMode) =>
+      void ws.moveOrCopyItems(items, targetRelDir, copyMode),
   });
 
   const t = dictionaries[prefs.locale];
@@ -115,6 +115,9 @@ export function App() {
     currentFullPath: ws.currentFullPath,
     items: ws.items,
     selectedId: ws.selectedId,
+    selectedIds: ws.selectedIds,
+    selectionAnchorId: ws.selectionAnchorId,
+    fileClipboard: ws.fileClipboard,
     editingItemId: ws.editingItemId,
     ashtrayOpen: ws.ashtrayOpen,
     youtubeOpen: ws.youtubeOpen,
@@ -124,11 +127,13 @@ export function App() {
     bilingual: prefs.bilingual,
     refreshWorkspace: ws.refreshCurrent,
     setSelectedId: ws.setSelectedId,
+    setSelectedIds: ws.setSelectedIds,
     setItems: ws.setItems,
     openInEditor,
     closeEditor: () => ws.setEditingItemId(null),
     openItem,
     navigateToDir: ws.navigateToDir,
+    navigateUp: ws.navigateUp,
     openYoutube,
     addEmbeddedYoutubeItem: ws.addYoutubeItem,
     openInspector: prefs.openInspector,
@@ -137,6 +142,10 @@ export function App() {
     reportJob,
     addTag: ws.addTag,
     flickToAsh: ws.flickToAsh,
+    flickManyToAsh: ws.flickManyToAsh,
+    copyItemsToClipboard: ws.copyItemsToClipboard,
+    clearFileClipboard: ws.clearFileClipboard,
+    pasteFileClipboard: ws.pasteFileClipboard,
   };
 
   // Global Smart Clipboard paste listener (Ctrl+V)
@@ -167,8 +176,10 @@ export function App() {
           setScreen("workspace");
         } else if (ws.editingItemId) {
           ws.setEditingItemId(null);
-        } else {
-          ws.setSelectedId(null);
+        } else if (ws.selectedIds.length > 0) {
+          ws.setSelectedIds([], null);
+        } else if (ws.fileClipboard?.mode === "cut") {
+          ws.clearFileClipboard();
         }
         setContextMenu(null);
       }
@@ -344,8 +355,10 @@ export function App() {
               currentFullPath={ws.currentFullPath}
               activeRelDir={ws.activeRelDir}
               items={ws.items}
-              selectedId={ws.selectedId}
-              onSelect={ws.setSelectedId}
+              selectedIds={ws.selectedIds}
+              selectionAnchorId={ws.selectionAnchorId}
+              fileClipboard={ws.fileClipboard}
+              onSelectIds={ws.setSelectedIds}
               onOpenItem={openItem}
               onNavigateUp={ws.navigateUp}
               onContextMenu={(e, item) => {
@@ -403,7 +416,9 @@ export function App() {
             className="text-[12px] font-light max-w-[180px] truncate"
             style={{ color: "var(--ink-primary)" }}
           >
-            {dragState.item.name}
+            {dragState.items.length > 1
+              ? `${dragState.item.name} (+${dragState.items.length - 1})`
+              : dragState.item.name}
           </span>
           <span
             className="font-mono-tech text-[9.5px] tracking-[0.12em] px-1.5 py-[1px] rounded-[2px]"

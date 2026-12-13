@@ -5,6 +5,7 @@ import { MOCK_FOLDERS, MOCK_ITEMS, MOCK_WORKSPACES } from "../mockData";
 import type {
   AshtrayItem,
   EmbeddedYoutubeItem,
+  FileClipboardState,
   FolderNode,
   MediaSpecs,
   WorkspaceEntry,
@@ -60,8 +61,27 @@ export function useWorkspace({
   const [ashtrayOpen, setAshtrayOpen] = useState<boolean>(false);
   const [youtubeItems, setYoutubeItems] = useState<EmbeddedYoutubeItem[]>([]);
   const [youtubeOpen, setYoutubeOpen] = useState<boolean>(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIdsState] = useState<string[]>([]);
+  const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
+  const [fileClipboard, setFileClipboard] = useState<FileClipboardState | null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
+
+  const selectedId = selectedIds.length > 0 ? selectedIds[selectedIds.length - 1] : null;
+
+  const setSelectedId = useCallback((id: string | null) => {
+    setSelectedIdsState(id ? [id] : []);
+    setSelectionAnchorId(id);
+  }, []);
+
+  const setSelectedIds = useCallback((ids: string[], anchorId?: string | null) => {
+    const unique = Array.from(new Set(ids));
+    setSelectedIdsState(unique);
+    if (anchorId !== undefined) {
+      setSelectionAnchorId(anchorId);
+    } else if (unique.length === 0) {
+      setSelectionAnchorId(null);
+    }
+  }, []);
 
   const metaSaveTimer = useRef<number | null>(null);
   const memoSaveTimer = useRef<number | null>(null);
@@ -80,6 +100,11 @@ export function useWorkspace({
       setFolderTree(tree);
       setAshtrayItems(ash);
       setYoutubeItems(yt);
+      const validIds = new Set(dirItems.map((it) => it.id));
+      setSelectedIdsState((prev) => {
+        const next = prev.filter((id) => validIds.has(id));
+        return next.length === prev.length ? prev : next;
+      });
     } catch (err) {
       console.error("Failed to refresh workspace files:", err);
     }
@@ -336,26 +361,29 @@ export function useWorkspace({
     [activeWorkspace]
   );
 
-  const flickToAsh = useCallback(
-    async (item: WorkspaceItem) => {
-      if (!activeWorkspaceId) return;
-      if (editingItemId === item.id) setEditingItemId(null);
-      if (selectedId === item.id) setSelectedId(null);
+  const flickManyToAsh = useCallback(
+    async (targets: WorkspaceItem[]) => {
+      if (!activeWorkspaceId || targets.length === 0) return;
+      const targetIds = new Set(targets.map((t) => t.id));
+      if (editingItemId && targetIds.has(editingItemId)) setEditingItemId(null);
+      setSelectedIdsState((prev) => prev.filter((id) => !targetIds.has(id)));
 
       if (isTauriRuntime()) {
-        try {
-          await flickToAshtray(activeWorkspaceId, item.relPath);
-          await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
-        } catch (err) {
-          console.error("Failed to flick to ashtray:", err);
+        for (const item of targets) {
+          try {
+            await flickToAshtray(activeWorkspaceId, item.relPath);
+          } catch (err) {
+            console.error("Failed to flick to ashtray:", err);
+          }
         }
+        await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
         return;
       }
 
-      setItems((prev) => prev.filter((i) => i.id !== item.id));
+      setItems((prev) => prev.filter((i) => !targetIds.has(i.id)));
       setAshtrayItems((prev) => [
-        {
-          id: `ASH-${Date.now()}`,
+        ...targets.map((item, idx) => ({
+          id: `ASH-${Date.now()}-${idx}`,
           fileId: item.id,
           workspaceId: activeWorkspaceId,
           originalRelPath: item.relPath,
@@ -367,38 +395,103 @@ export function useWorkspace({
           tags: item.tags,
           note: item.note,
           deletedAt: "now",
-        },
+        })),
         ...prev,
       ]);
     },
-    [activeWorkspaceId, activeRelDir, editingItemId, selectedId, refreshWorkspaceFiles]
+    [activeWorkspaceId, activeRelDir, editingItemId, refreshWorkspaceFiles]
+  );
+
+  const flickToAsh = useCallback(
+    async (item: WorkspaceItem) => {
+      await flickManyToAsh([item]);
+    },
+    [flickManyToAsh]
+  );
+
+  const moveOrCopyItems = useCallback(
+    async (targets: WorkspaceItem[], targetRelDir: string, copyMode: boolean) => {
+      if (!activeWorkspaceId || targets.length === 0) return;
+
+      const movedIds = new Set<string>();
+      let changed = false;
+
+      if (isTauriRuntime()) {
+        for (const item of targets) {
+          const parentRel = item.relPath.includes("/")
+            ? item.relPath.slice(0, item.relPath.lastIndexOf("/"))
+            : "";
+          if (!copyMode && parentRel === targetRelDir) continue;
+          if (
+            item.category === "folder" &&
+            (targetRelDir === item.relPath ||
+              targetRelDir.startsWith(`${item.relPath}/`))
+          ) {
+            continue;
+          }
+          try {
+            if (copyMode) {
+              await copyItem(activeWorkspaceId, item.relPath, targetRelDir);
+            } else {
+              await moveItem(activeWorkspaceId, item.relPath, targetRelDir);
+              movedIds.add(item.id);
+            }
+            changed = true;
+          } catch (err) {
+            console.error(copyMode ? "Copy failed:" : "Move failed:", err);
+          }
+        }
+        if (movedIds.size > 0) {
+          setSelectedIdsState((prev) => prev.filter((id) => !movedIds.has(id)));
+          if (editingItemId && movedIds.has(editingItemId)) setEditingItemId(null);
+        }
+        if (changed) {
+          await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+        }
+      }
+    },
+    [activeWorkspaceId, activeRelDir, editingItemId, refreshWorkspaceFiles]
   );
 
   const moveOrCopyItem = useCallback(
     async (item: WorkspaceItem, targetRelDir: string, copyMode: boolean) => {
-      if (!activeWorkspaceId) return;
-      const parentRel = item.relPath.includes("/")
-        ? item.relPath.slice(0, item.relPath.lastIndexOf("/"))
-        : "";
-      if (!copyMode && parentRel === targetRelDir) return;
-
-      if (isTauriRuntime()) {
-        try {
-          if (copyMode) {
-            await copyItem(activeWorkspaceId, item.relPath, targetRelDir);
-          } else {
-            await moveItem(activeWorkspaceId, item.relPath, targetRelDir);
-            if (selectedId === item.id) setSelectedId(null);
-            if (editingItemId === item.id) setEditingItemId(null);
-          }
-          await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
-        } catch (err) {
-          console.error(copyMode ? "Copy failed:" : "Move failed:", err);
-        }
-      }
+      await moveOrCopyItems([item], targetRelDir, copyMode);
     },
-    [activeWorkspaceId, activeRelDir, selectedId, editingItemId, refreshWorkspaceFiles]
+    [moveOrCopyItems]
   );
+
+  const copyItemsToClipboard = useCallback(
+    (targets: WorkspaceItem[], mode: "copy" | "cut") => {
+      if (!activeWorkspaceId || targets.length === 0) return;
+      const copiedPathsText = targets.map((t) => t.path).join("\n");
+      setFileClipboard({
+        mode,
+        workspaceId: activeWorkspaceId,
+        items: targets,
+        copiedPathsText,
+      });
+      void navigator.clipboard?.writeText(copiedPathsText).catch(() => {});
+    },
+    [activeWorkspaceId]
+  );
+
+  const clearFileClipboard = useCallback(() => {
+    setFileClipboard(null);
+  }, []);
+
+  const pasteFileClipboard = useCallback(async (): Promise<boolean> => {
+    if (!fileClipboard || fileClipboard.items.length === 0) return false;
+    if (!activeWorkspaceId || fileClipboard.workspaceId !== activeWorkspaceId) {
+      return false;
+    }
+
+    const isCopy = fileClipboard.mode === "copy";
+    await moveOrCopyItems(fileClipboard.items, activeRelDir, isCopy);
+    if (!isCopy) {
+      setFileClipboard(null);
+    }
+    return true;
+  }, [fileClipboard, activeWorkspaceId, activeRelDir, moveOrCopyItems]);
 
   const retrieveAshtray = useCallback(
     async (ashtrayId: string) => {
@@ -538,7 +631,14 @@ export function useWorkspace({
     setYoutubeOpen,
     selectedId,
     setSelectedId,
+    selectedIds,
+    setSelectedIds,
+    selectionAnchorId,
     selectedItem,
+    fileClipboard,
+    copyItemsToClipboard,
+    clearFileClipboard,
+    pasteFileClipboard,
     editingItemId,
     setEditingItemId,
     editingItem,
@@ -553,7 +653,9 @@ export function useWorkspace({
     removeTag,
     updateMemo,
     flickToAsh,
+    flickManyToAsh,
     moveOrCopyItem,
+    moveOrCopyItems,
     retrieveAshtray,
     burnAshtray,
     emptyAshtray,

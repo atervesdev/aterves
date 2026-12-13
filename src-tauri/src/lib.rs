@@ -46,6 +46,7 @@ pub fn run() {
             modules::ashtray::clear_ashtray,
             // Quick Create module
             modules::quick_create::create_file,
+            modules::quick_create::create_folder,
             // Metadata module
             modules::metadata::update_file_metadata,
             // Text Editor module

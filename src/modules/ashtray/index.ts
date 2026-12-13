@@ -19,7 +19,13 @@ export const ashtrayModule: AtelierModule = {
   ],
   onAction: (action, item, ctx) => {
     if (action.id === "flick-to-ash" && item) {
-      void ctx.flickToAsh(item);
+      if (ctx.selectedIds.includes(item.id) && ctx.selectedIds.length > 1) {
+        const set = new Set(ctx.selectedIds);
+        const targets = ctx.items.filter((i) => set.has(i.id));
+        void ctx.flickManyToAsh(targets);
+      } else {
+        void ctx.flickToAsh(item);
+      }
     }
   },
   onKeyDown: (e, inInput, ctx) => {
@@ -28,12 +34,15 @@ export const ashtrayModule: AtelierModule = {
       !inInput &&
       !ctx.editingItemId &&
       !ctx.ashtrayOpen &&
-      ctx.selectedId
+      !ctx.youtubeOpen &&
+      !ctx.activeModal &&
+      ctx.selectedIds.length > 0
     ) {
-      const target = ctx.items.find((i) => i.id === ctx.selectedId);
-      if (target) {
+      const set = new Set(ctx.selectedIds);
+      const targets = ctx.items.filter((i) => set.has(i.id));
+      if (targets.length > 0) {
         e.preventDefault();
-        void ctx.flickToAsh(target);
+        void ctx.flickManyToAsh(targets);
         return true;
       }
     }

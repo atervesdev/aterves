@@ -71,11 +71,19 @@ export interface EmbeddedYoutubeItem {
 
 export interface DragState {
   item: WorkspaceItem;
+  items: WorkspaceItem[];
   x: number;
   y: number;
   copyMode: boolean;
   dropKind: "ashtray" | "folder" | null;
   dropRelDir: string | null;
+}
+
+export interface FileClipboardState {
+  mode: "copy" | "cut";
+  workspaceId: string;
+  items: WorkspaceItem[];
+  copiedPathsText: string;
 }
 
 export interface ContextAction {
@@ -116,6 +124,9 @@ export interface ModuleRuntimeContext {
   currentFullPath: string;
   items: WorkspaceItem[];
   selectedId: string | null;
+  selectedIds: string[];
+  selectionAnchorId: string | null;
+  fileClipboard: FileClipboardState | null;
   editingItemId: string | null;
   ashtrayOpen: boolean;
   youtubeOpen: boolean;
@@ -127,11 +138,13 @@ export interface ModuleRuntimeContext {
   // Core actions exposed to modules
   refreshWorkspace: () => Promise<void>;
   setSelectedId: (id: string | null) => void;
+  setSelectedIds: (ids: string[], anchorId?: string | null) => void;
   setItems: Dispatch<SetStateAction<WorkspaceItem[]>>;
   openInEditor: (item: WorkspaceItem) => void;
   closeEditor: () => void;
   openItem: (item: WorkspaceItem) => void;
   navigateToDir: (relDir: string) => void;
+  navigateUp: () => void;
   openYoutube: () => void;
   addEmbeddedYoutubeItem: (videoId: string, url: string, title: string) => Promise<void>;
   openInspector: () => void;
@@ -140,6 +153,10 @@ export interface ModuleRuntimeContext {
   reportJob: (job: BackgroundJob | null) => void;
   addTag: (itemId: string, tag: string) => void;
   flickToAsh: (item: WorkspaceItem) => Promise<void>;
+  flickManyToAsh: (items: WorkspaceItem[]) => Promise<void>;
+  copyItemsToClipboard: (items: WorkspaceItem[], mode: "copy" | "cut") => void;
+  clearFileClipboard: () => void;
+  pasteFileClipboard: () => Promise<boolean>;
 }
 
 export interface AtelierModule {

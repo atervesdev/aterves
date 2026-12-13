@@ -1,9 +1,11 @@
 import { isTauriRuntime } from "../../core/ipc";
 import type { AtelierModule, WorkspaceItem } from "../../core/types";
-import { createFile } from "./api";
+import { createFile, createFolder } from "./api";
 import { NewFileModal } from "./NewFileModal";
+import { NewFolderModal } from "./NewFolderModal";
 
 export const NEW_FILE_MODAL_ID = "quick-create:new-file";
+export const NEW_FOLDER_MODAL_ID = "quick-create:new-folder";
 
 export const quickCreateModule: AtelierModule = {
   id: "quick-create",
@@ -20,75 +22,133 @@ export const quickCreateModule: AtelierModule = {
       target: "both",
       group: "create",
     },
+    {
+      id: "new-folder",
+      moduleId: "quick-create",
+      labelKey: "ctxNewFolder",
+      shortcut: "ctrl+shift+n",
+      target: "both",
+      group: "create",
+    },
   ],
   onAction: (action, _item, ctx) => {
     if (action.id === "new-file") {
       ctx.openModal(NEW_FILE_MODAL_ID);
+    } else if (action.id === "new-folder") {
+      ctx.openModal(NEW_FOLDER_MODAL_ID);
     }
   },
   onKeyDown: (e, _inInput, ctx) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
       e.preventDefault();
       if (ctx.screen === "workspace" && ctx.activeWorkspaceId && !ctx.ashtrayOpen) {
-        ctx.openModal(NEW_FILE_MODAL_ID);
+        ctx.openModal(e.shiftKey ? NEW_FOLDER_MODAL_ID : NEW_FILE_MODAL_ID);
       }
       return true;
     }
     return false;
   },
   renderModal: (ctx) => {
-    if (ctx.activeModal?.id !== NEW_FILE_MODAL_ID) return null;
-
-    const handleCreate = async (filename: string) => {
-      if (!ctx.activeWorkspace) return;
-      if (isTauriRuntime()) {
-        try {
-          const created = await createFile(
-            ctx.activeWorkspace.id,
-            ctx.activeRelDir,
-            filename
-          );
-          await ctx.refreshWorkspace();
-          ctx.setSelectedId(created.id);
-          if (created.category === "code" || created.category === "text") {
-            ctx.openInEditor(created);
+    if (ctx.activeModal?.id === NEW_FILE_MODAL_ID) {
+      const handleCreateFile = async (filename: string) => {
+        if (!ctx.activeWorkspace) return;
+        if (isTauriRuntime()) {
+          try {
+            const created = await createFile(
+              ctx.activeWorkspace.id,
+              ctx.activeRelDir,
+              filename
+            );
+            await ctx.refreshWorkspace();
+            ctx.setSelectedId(created.id);
+            if (created.category === "code" || created.category === "text") {
+              ctx.openInEditor(created);
+            }
+          } catch (err) {
+            console.error("Failed to create file:", err);
           }
-        } catch (err) {
-          console.error("Failed to create file:", err);
+          return;
         }
-        return;
-      }
 
-      const nextNum = String(ctx.items.length + 1).padStart(2, "0");
-      const lastDot = filename.lastIndexOf(".");
-      const extRaw =
-        lastDot > 0 && lastDot < filename.length - 1
-          ? filename.slice(lastDot + 1).toLowerCase()
-          : "file";
-      const newItem: WorkspaceItem = {
-        id: `F-${Date.now()}`,
-        index: nextNum,
-        name: filename,
-        ext: extRaw.toUpperCase(),
-        category: "code",
-        path: `${ctx.currentFullPath}\\${filename}`,
-        relPath: ctx.activeRelDir ? `${ctx.activeRelDir}/${filename}` : filename,
-        sizeBytes: 0,
-        sizeLabel: "0 B",
-        modified: "now",
-        tags: [],
-        note: "",
+        const nextNum = String(ctx.items.length + 1).padStart(2, "0");
+        const lastDot = filename.lastIndexOf(".");
+        const extRaw =
+          lastDot > 0 && lastDot < filename.length - 1
+            ? filename.slice(lastDot + 1).toLowerCase()
+            : "file";
+        const newItem: WorkspaceItem = {
+          id: `F-${Date.now()}`,
+          index: nextNum,
+          name: filename,
+          ext: extRaw.toUpperCase(),
+          category: "code",
+          path: `${ctx.currentFullPath}\\${filename}`,
+          relPath: ctx.activeRelDir ? `${ctx.activeRelDir}/${filename}` : filename,
+          sizeBytes: 0,
+          sizeLabel: "0 B",
+          modified: "now",
+          tags: [],
+          note: "",
+        };
+        ctx.setItems((prev) => [newItem, ...prev]);
+        ctx.openInEditor(newItem);
       };
-      ctx.setItems((prev) => [newItem, ...prev]);
-      ctx.openInEditor(newItem);
-    };
 
-    return (
-      <NewFileModal
-        t={ctx.t}
-        onClose={ctx.closeModal}
-        onCreate={(filename) => void handleCreate(filename)}
-      />
-    );
+      return (
+        <NewFileModal
+          t={ctx.t}
+          onClose={ctx.closeModal}
+          onCreate={(filename) => void handleCreateFile(filename)}
+        />
+      );
+    }
+
+    if (ctx.activeModal?.id === NEW_FOLDER_MODAL_ID) {
+      const handleCreateFolder = async (folderName: string) => {
+        if (!ctx.activeWorkspace) return;
+        if (isTauriRuntime()) {
+          try {
+            const created = await createFolder(
+              ctx.activeWorkspace.id,
+              ctx.activeRelDir,
+              folderName
+            );
+            await ctx.refreshWorkspace();
+            ctx.setSelectedId(created.id);
+          } catch (err) {
+            console.error("Failed to create folder:", err);
+          }
+          return;
+        }
+
+        const nextNum = String(ctx.items.length + 1).padStart(2, "0");
+        const newItem: WorkspaceItem = {
+          id: `F-${Date.now()}`,
+          index: nextNum,
+          name: folderName,
+          ext: "DIR",
+          category: "folder",
+          path: `${ctx.currentFullPath}\\${folderName}`,
+          relPath: ctx.activeRelDir ? `${ctx.activeRelDir}/${folderName}` : folderName,
+          sizeBytes: 0,
+          sizeLabel: "—",
+          modified: "now",
+          tags: [],
+          note: "",
+        };
+        ctx.setItems((prev) => [newItem, ...prev]);
+        ctx.setSelectedId(newItem.id);
+      };
+
+      return (
+        <NewFolderModal
+          t={ctx.t}
+          onClose={ctx.closeModal}
+          onCreate={(folderName) => void handleCreateFolder(folderName)}
+        />
+      );
+    }
+
+    return null;
   },
 };

@@ -1,5 +1,5 @@
 import { isTauriRuntime } from "../../core/ipc";
-import type { AtelierModule, WorkspaceItem } from "../../core/types";
+import type { AtelierModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
 import {
   openInBrowser,
   openInTerminal,
@@ -10,6 +10,22 @@ import {
 import { RenameModal } from "./RenameModal";
 
 export const RENAME_MODAL_ID = "explorer:rename";
+
+function getSelectedTargets(
+  item: WorkspaceItem | null,
+  ctx: ModuleRuntimeContext
+): WorkspaceItem[] {
+  if (item && ctx.selectedIds.includes(item.id) && ctx.selectedIds.length > 1) {
+    const set = new Set(ctx.selectedIds);
+    return ctx.items.filter((i) => set.has(i.id));
+  }
+  if (item) return [item];
+  if (ctx.selectedIds.length > 0) {
+    const set = new Set(ctx.selectedIds);
+    return ctx.items.filter((i) => set.has(i.id));
+  }
+  return [];
+}
 
 export const explorerModule: AtelierModule = {
   id: "explorer",
@@ -34,10 +50,34 @@ export const explorerModule: AtelierModule = {
       group: "core",
     },
     {
+      id: "copy-item",
+      moduleId: "explorer",
+      labelKey: "ctxCopy",
+      shortcut: "ctrl+c",
+      target: "item",
+      group: "core",
+    },
+    {
+      id: "cut-item",
+      moduleId: "explorer",
+      labelKey: "ctxCut",
+      shortcut: "ctrl+x",
+      target: "item",
+      group: "core",
+    },
+    {
+      id: "paste-item",
+      moduleId: "explorer",
+      labelKey: "ctxPaste",
+      shortcut: "ctrl+v",
+      target: "both",
+      group: "core",
+    },
+    {
       id: "copy-path",
       moduleId: "explorer",
       labelKey: "ctxCopyPath",
-      shortcut: "ctrl+c",
+      shortcut: "ctrl+shift+c",
       target: "both",
       group: "core",
     },
@@ -75,6 +115,14 @@ export const explorerModule: AtelierModule = {
       } else {
         void openWithDefault(item.path).catch(console.error);
       }
+    } else if (action.id === "copy-item") {
+      const targets = getSelectedTargets(item, ctx);
+      if (targets.length > 0) ctx.copyItemsToClipboard(targets, "copy");
+    } else if (action.id === "cut-item") {
+      const targets = getSelectedTargets(item, ctx);
+      if (targets.length > 0) ctx.copyItemsToClipboard(targets, "cut");
+    } else if (action.id === "paste-item") {
+      void ctx.pasteFileClipboard();
     } else if (action.id === "reveal-explorer") {
       const targetPath = item ? item.path : ctx.currentFullPath;
       if (targetPath) void revealInExplorer(targetPath).catch(console.error);
@@ -84,15 +132,121 @@ export const explorerModule: AtelierModule = {
     } else if (action.id === "rename" && item) {
       ctx.openModal(RENAME_MODAL_ID, item);
     } else if (action.id === "copy-path") {
-      void navigator.clipboard?.writeText(item ? item.path : ctx.currentFullPath);
+      const targets = getSelectedTargets(item, ctx);
+      const text =
+        targets.length > 0
+          ? targets.map((t) => t.path).join("\n")
+          : ctx.currentFullPath;
+      void navigator.clipboard?.writeText(text);
     }
   },
   onKeyDown: (e, inInput, ctx) => {
-    if (inInput || ctx.ashtrayOpen || !ctx.selectedId) return false;
+    if (
+      inInput ||
+      ctx.screen !== "workspace" ||
+      ctx.ashtrayOpen ||
+      ctx.youtubeOpen ||
+      ctx.editingItemId ||
+      ctx.activeModal
+    ) {
+      return false;
+    }
+
+    const mod = e.ctrlKey || e.metaKey;
+    const keyLower = e.key.toLowerCase();
+
+    // Ctrl+A: Select all items in current directory
+    if (mod && !e.shiftKey && keyLower === "a") {
+      e.preventDefault();
+      if (ctx.items.length > 0) {
+        ctx.setSelectedIds(
+          ctx.items.map((it) => it.id),
+          ctx.items[0].id
+        );
+      }
+      return true;
+    }
+
+    // Ctrl+C: Copy selected items to file clipboard
+    if (mod && !e.shiftKey && keyLower === "c") {
+      const targets = getSelectedTargets(null, ctx);
+      if (targets.length > 0) {
+        e.preventDefault();
+        ctx.copyItemsToClipboard(targets, "copy");
+        return true;
+      }
+      return false;
+    }
+
+    // Ctrl+Shift+C: Copy path(s)
+    if (mod && e.shiftKey && keyLower === "c") {
+      e.preventDefault();
+      const targets = getSelectedTargets(null, ctx);
+      const text =
+        targets.length > 0
+          ? targets.map((t) => t.path).join("\n")
+          : ctx.currentFullPath;
+      void navigator.clipboard?.writeText(text);
+      return true;
+    }
+
+    // Ctrl+X: Cut selected items
+    if (mod && !e.shiftKey && keyLower === "x") {
+      const targets = getSelectedTargets(null, ctx);
+      if (targets.length > 0) {
+        e.preventDefault();
+        ctx.copyItemsToClipboard(targets, "cut");
+        return true;
+      }
+      return false;
+    }
+
+    // Backspace: Navigate up to parent folder
+    if (e.key === "Backspace" && !mod && ctx.activeRelDir !== "") {
+      e.preventDefault();
+      ctx.navigateUp();
+      return true;
+    }
+
+    // ArrowUp / ArrowDown: Move or extend selection
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && ctx.items.length > 0) {
+      e.preventDefault();
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      const currentIdx = ctx.selectedId
+        ? ctx.items.findIndex((i) => i.id === ctx.selectedId)
+        : -1;
+      const nextIdx =
+        currentIdx < 0
+          ? delta > 0
+            ? 0
+            : ctx.items.length - 1
+          : Math.max(0, Math.min(ctx.items.length - 1, currentIdx + delta));
+      const nextItem = ctx.items[nextIdx];
+      if (!nextItem) return true;
+
+      if (e.shiftKey) {
+        const anchorIdx = ctx.selectionAnchorId
+          ? ctx.items.findIndex((i) => i.id === ctx.selectionAnchorId)
+          : currentIdx >= 0
+          ? currentIdx
+          : nextIdx;
+        const start = Math.min(anchorIdx >= 0 ? anchorIdx : 0, nextIdx);
+        const end = Math.max(anchorIdx >= 0 ? anchorIdx : 0, nextIdx);
+        const rangeIds = ctx.items.slice(start, end + 1).map((it) => it.id);
+        // Ensure nextItem is last in array so selectedId tracks the active cursor
+        const ordered = [...rangeIds.filter((id) => id !== nextItem.id), nextItem.id];
+        ctx.setSelectedIds(ordered, ctx.selectionAnchorId ?? ctx.items[start]?.id ?? nextItem.id);
+      } else {
+        ctx.setSelectedIds([nextItem.id], nextItem.id);
+      }
+      return true;
+    }
+
+    if (!ctx.selectedId) return false;
     const target = ctx.items.find((i) => i.id === ctx.selectedId);
     if (!target) return false;
 
-    if (e.key === "Enter" && !ctx.editingItemId && !ctx.activeModal) {
+    if (e.key === "Enter") {
       e.preventDefault();
       ctx.openItem(target);
       return true;

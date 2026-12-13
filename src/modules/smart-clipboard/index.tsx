@@ -20,7 +20,7 @@ export async function handleSmartPasteEvent(
   ctx: ModuleRuntimeContext
 ): Promise<void> {
   if (ctx.screen !== "workspace" || !ctx.activeWorkspaceId) return;
-  if (ctx.activeModal || ctx.editingItemId) return;
+  if (ctx.activeModal || ctx.editingItemId || ctx.ashtrayOpen) return;
 
   const targetEl = e.target as HTMLElement | null;
   const tag = targetEl?.tagName;
@@ -31,6 +31,34 @@ export async function handleSmartPasteEvent(
     Boolean(targetEl?.closest(".cm-editor"))
   ) {
     return;
+  }
+
+  // Smart check: if Atelier has copied/cut files in its internal clipboard and the
+  // system clipboard hasn't been overwritten by an image or different external text,
+  // paste those files/folders directly into the current directory.
+  if (
+    !ctx.youtubeOpen &&
+    ctx.fileClipboard &&
+    ctx.fileClipboard.workspaceId === ctx.activeWorkspaceId &&
+    ctx.fileClipboard.items.length > 0
+  ) {
+    const dataItems = Array.from(e.clipboardData?.items ?? []);
+    const hasImageBinary = dataItems.some(
+      (it) => it.kind === "file" && it.type.startsWith("image/")
+    );
+    const plainText = e.clipboardData?.getData("text/plain") ?? "";
+    const clipboardOverwritten =
+      hasImageBinary ||
+      (plainText.trim().length > 0 && plainText !== ctx.fileClipboard.copiedPathsText);
+
+    if (!clipboardOverwritten) {
+      e.preventDefault();
+      await ctx.pasteFileClipboard();
+      return;
+    }
+
+    // External content was copied since last Ctrl+C/X inside Atelier
+    ctx.clearFileClipboard();
   }
 
   const payload = await classifyClipboard(e.clipboardData);
