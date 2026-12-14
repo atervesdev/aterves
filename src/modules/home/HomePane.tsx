@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   Calculator,
+  CheckSquare,
   Cloud,
   CloudDrizzle,
   CloudFog,
@@ -44,10 +45,13 @@ import {
   type WeatherIconKind,
 } from "./api";
 
+import { listTasks, type TaskItem } from "../tasks/api";
+
 interface HomePaneProps {
   t: Dictionary;
   locale: Locale;
   bilingual: boolean;
+  workspaceId?: string;
   workspaceName: string;
   workspaceJpLabel: string;
   itemCount: number;
@@ -62,6 +66,8 @@ interface HomePaneProps {
   onOpenQuickFocus: () => void;
   onOpenFocusTab: () => void;
   onOpenExpenses: () => void;
+  onOpenTasks?: () => void;
+  tasksRefreshTick?: number;
   isActive?: boolean;
 }
 
@@ -294,6 +300,7 @@ export function HomePane({
   t,
   locale,
   bilingual,
+  workspaceId,
   workspaceName,
   workspaceJpLabel,
   itemCount,
@@ -308,8 +315,20 @@ export function HomePane({
   onOpenQuickFocus,
   onOpenFocusTab,
   onOpenExpenses,
+  onOpenTasks,
+  tasksRefreshTick = 0,
   isActive = true,
 }: HomePaneProps) {
+  const [upNextTasks, setUpNextTasks] = useState<TaskItem[]>([]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    void listTasks(workspaceId, "workspace")
+      .then((list) =>
+        setUpNextTasks(list.filter((tk) => tk.status !== "done").slice(0, 4))
+      )
+      .catch(() => setUpNextTasks([]));
+  }, [workspaceId, tasksRefreshTick, isActive]);
   const [now, setNow] = useState<Date>(() => new Date());
   const [tempUnit, setTempUnit] = useState<"C" | "F">(() => loadTempUnit());
 
@@ -1453,6 +1472,66 @@ export function HomePane({
                   <Kbd>Alt+E</Kbd>
                 </button>
               </div>
+
+              {/* A6 · Tasks / Today & Up Next Strip */}
+              {onOpenTasks && (
+                <div className="group relative" style={{ borderColor: "var(--rule)" }}>
+                  <button
+                    type="button"
+                    onClick={onOpenTasks}
+                    className="w-full px-5 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer relative"
+                  >
+                    <span
+                      className="absolute left-0 top-0 bottom-0 w-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-100"
+                      style={{ backgroundColor: "var(--accent)" }}
+                    />
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className="font-mono-tech text-[9.5px] shrink-0"
+                        style={{ color: "var(--ink-faint)" }}
+                      >
+                        A6
+                      </span>
+                      <CheckSquare
+                        className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                        style={{ color: "var(--accent)" }}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-baseline gap-2">
+                          <span
+                            className="atelier-title text-[12px] truncate"
+                            style={{ color: "var(--ink-primary)" }}
+                          >
+                            Today / Up Next
+                          </span>
+                          {bilingual && (
+                            <span
+                              className="font-jp-display text-[9.5px] font-extralight shrink-0"
+                              style={{ color: "var(--ink-faint)" }}
+                            >
+                              課題
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className="font-mono-tech text-[9.5px] truncate mt-0.5"
+                          style={{ color: "var(--ink-muted)" }}
+                        >
+                          {upNextTasks.length > 0
+                            ? upNextTasks.map((tk) => tk.title).slice(0, 2).join(" · ")
+                            : "KANBAN · TODO.MD SYNC"}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded-[2px]"
+                      style={{ backgroundColor: "var(--bg-active)", color: "var(--ink-secondary)" }}
+                    >
+                      {upNextTasks.length}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           </section>
         </aside>

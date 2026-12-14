@@ -19,11 +19,20 @@ import { calculatorModule } from "./calculator";
 import { globalSearchModule } from "./global-search";
 import { focusModule } from "./focus";
 import { expensesModule } from "./expenses";
+import { pdfReaderModule } from "./pdf-reader";
+import { compareModule } from "./compare";
+import { archiveModule } from "./archive";
+import { tasksModule } from "./tasks";
+import { storageModule } from "./storage";
+import { gitModule } from "./git";
+import { swatchesModule } from "./swatches";
+import { bookmarksModule } from "./bookmarks";
+import { devToolsModule } from "./devtools";
 
 let initialized = false;
 
 /**
- * Single registration point for all Atelier feature modules (MOD.01 → MOD.20).
+ * Single registration point for all Atelier feature modules (MOD.01 → MOD.29).
  * Display order is controlled by `order`, and editor precedence by `editorPriority`.
  * To add a new feature module:
  *   1. Create `src/modules/<feature>/index.ts(x)` exporting an `AtelierModule`.
@@ -34,21 +43,26 @@ export function registerBuiltinModules(): void {
   initialized = true;
 
   registerModules([
-    // Core Workspace (MOD.01 – MOD.05, MOD.18)
+    // Core Workspace (MOD.01 – MOD.05, MOD.18, MOD.23, MOD.25, MOD.26)
     explorerModule,
     quickCreateModule,
     metadataModule,
     smartClipboardModule,
     ashtrayModule,
     globalSearchModule,
-    // Editors & Media (MOD.06 – MOD.09, MOD.14, MOD.17)
+    archiveModule,
+    storageModule,
+    gitModule,
+    // Editors & Media (MOD.06 – MOD.09, MOD.14, MOD.17, MOD.21 – MOD.22)
     textEditorModule,
     csvEditorModule,
     imageEditorModule,
     videoPlayerModule,
     audioPlayerModule,
     mediaModule,
-    // Studio Tools (MOD.10 – MOD.13, MOD.15 – MOD.16, MOD.19 – MOD.20)
+    pdfReaderModule,
+    compareModule,
+    // Studio Tools (MOD.10 – MOD.13, MOD.15 – MOD.16, MOD.19 – MOD.20, MOD.24, MOD.27 – MOD.29)
     notesModule,
     moodboardModule,
     youtubeModule,
@@ -57,5 +71,9 @@ export function registerBuiltinModules(): void {
     calculatorModule,
     focusModule,
     expensesModule,
+    tasksModule,
+    swatchesModule,
+    bookmarksModule,
+    devToolsModule,
   ]);
 }

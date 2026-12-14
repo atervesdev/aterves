@@ -70,6 +70,10 @@ export const globalSearchModule: AtelierModule = {
         ctx.openYoutube();
       } else if (hit.kind === "expense") {
         ctx.openExpenses();
+      } else if (hit.kind === "task") {
+        ctx.openTasks();
+      } else if (hit.kind === "bookmark") {
+        ctx.openBookmarks();
       }
     };
 

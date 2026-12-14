@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 import {
+  Bookmark,
   Calculator,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Download,
   Flame,
   Folder,
+  GitBranch,
+  GitCompare,
+  HardDrive,
   Home,
   LayoutDashboard,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   PlaySquare,
@@ -16,6 +22,7 @@ import {
   StickyNote,
   Timer,
   Wallet,
+  Wrench,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { DragState, FolderNode, WorkspaceEntry } from "../types";
@@ -54,6 +61,20 @@ interface SidebarProps {
   onOpenFocus: () => void;
   expensesOpen: boolean;
   onOpenExpenses: () => void;
+  tasksOpen: boolean;
+  onOpenTasks: () => void;
+  bookmarksOpen: boolean;
+  onOpenBookmarks: () => void;
+  swatchesOpen: boolean;
+  onOpenSwatches: () => void;
+  compareOpen: boolean;
+  onOpenCompare: () => void;
+  storageOpen: boolean;
+  onOpenStorage: () => void;
+  gitOpen: boolean;
+  onOpenGit: () => void;
+  devToolsOpen: boolean;
+  onOpenDevTools: () => void;
   ashtrayOpen: boolean;
   ashtrayCount: number;
   onOpenAshtray: () => void;
@@ -197,6 +218,20 @@ export function Sidebar({
   onOpenFocus,
   expensesOpen,
   onOpenExpenses,
+  tasksOpen,
+  onOpenTasks,
+  bookmarksOpen,
+  onOpenBookmarks,
+  swatchesOpen,
+  onOpenSwatches,
+  compareOpen,
+  onOpenCompare,
+  storageOpen,
+  onOpenStorage,
+  gitOpen,
+  onOpenGit,
+  devToolsOpen,
+  onOpenDevTools,
   ashtrayOpen,
   ashtrayCount,
   onOpenAshtray,
@@ -217,7 +252,14 @@ export function Sidebar({
     !downloadsOpen &&
     !calculatorOpen &&
     !focusOpen &&
-    !expensesOpen;
+    !expensesOpen &&
+    !tasksOpen &&
+    !bookmarksOpen &&
+    !swatchesOpen &&
+    !compareOpen &&
+    !storageOpen &&
+    !gitOpen &&
+    !devToolsOpen;
 
   useEffect(() => {
     if (collapsed) {
@@ -310,6 +352,76 @@ export function Sidebar({
       label: t.expensesTitle,
       onClick: onOpenExpenses,
       icon: Wallet,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "tasks",
+      active: tasksOpen,
+      count: 0,
+      label: "Tasks",
+      onClick: onOpenTasks,
+      icon: CheckSquare,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "bookmarks",
+      active: bookmarksOpen,
+      count: 0,
+      label: "Bookmarks",
+      onClick: onOpenBookmarks,
+      icon: Bookmark,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "swatches",
+      active: swatchesOpen,
+      count: 0,
+      label: "Swatches",
+      onClick: onOpenSwatches,
+      icon: Palette,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "compare",
+      active: compareOpen,
+      count: 0,
+      label: "Compare",
+      onClick: onOpenCompare,
+      icon: GitCompare,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "storage",
+      active: storageOpen,
+      count: 0,
+      label: "Storage",
+      onClick: onOpenStorage,
+      icon: HardDrive,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "git",
+      active: gitOpen,
+      count: 0,
+      label: "Git",
+      onClick: onOpenGit,
+      icon: GitBranch,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "devtools",
+      active: devToolsOpen,
+      count: 0,
+      label: "Dev Tools",
+      onClick: onOpenDevTools,
+      icon: Wrench,
       isDrop: false,
       dropKind: undefined as string | undefined,
     },
@@ -898,6 +1010,39 @@ export function Sidebar({
             </span>
           </span>
         </button>
+
+        {[
+          { key: "tasks", active: tasksOpen, label: "Tasks", onClick: onOpenTasks, Icon: CheckSquare },
+          { key: "bookmarks", active: bookmarksOpen, label: "Bookmarks", onClick: onOpenBookmarks, Icon: Bookmark },
+          { key: "swatches", active: swatchesOpen, label: "Swatches", onClick: onOpenSwatches, Icon: Palette },
+          { key: "compare", active: compareOpen, label: "Compare", onClick: onOpenCompare, Icon: GitCompare },
+          { key: "storage", active: storageOpen, label: "Storage", onClick: onOpenStorage, Icon: HardDrive },
+          { key: "git", active: gitOpen, label: "Git", onClick: onOpenGit, Icon: GitBranch },
+          { key: "devtools", active: devToolsOpen, label: "Dev Tools", onClick: onOpenDevTools, Icon: Wrench },
+        ].map(({ key, active, label, onClick, Icon }) => (
+          <button
+            key={key}
+            onClick={onClick}
+            className="w-full px-2.5 h-7 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+            style={{
+              backgroundColor: active ? "var(--bg-active)" : "transparent",
+              color: active ? "var(--ink-primary)" : "var(--ink-muted)",
+            }}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Icon
+                className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+                style={{ color: active ? "var(--accent)" : "var(--ink-faint)" }}
+              />
+              <span
+                className="atelier-control text-[11.5px] truncate"
+                style={{ fontWeight: active ? 500 : 300 }}
+              >
+                {label}
+              </span>
+            </span>
+          </button>
+        ))}
 
         <button
           data-drop-kind={!collapsed ? "ashtray" : undefined}

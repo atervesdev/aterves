@@ -247,6 +247,76 @@ impl AppState {
                 updated_at INTEGER NOT NULL,
                 UNIQUE(scope, month, category)
             );
+
+            CREATE TABLE IF NOT EXISTS tasks (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL DEFAULT '',
+                description TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'todo',
+                priority TEXT NOT NULL DEFAULT 'med',
+                due_date TEXT NOT NULL DEFAULT '',
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                position INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_tasks_workspace ON tasks(workspace_id, status, position);
+
+            CREATE TABLE IF NOT EXISTS color_palettes (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                name TEXT NOT NULL DEFAULT '',
+                source_file TEXT NOT NULL DEFAULT '',
+                swatches_json TEXT NOT NULL DEFAULT '[]',
+                note TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_color_palettes_ws ON color_palettes(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS bookmarks (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                url TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                description TEXT NOT NULL DEFAULT '',
+                site_name TEXT NOT NULL DEFAULT '',
+                image_url TEXT NOT NULL DEFAULT '',
+                favicon_url TEXT NOT NULL DEFAULT '',
+                category TEXT NOT NULL DEFAULT 'article',
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                note TEXT NOT NULL DEFAULT '',
+                snapshot_md TEXT NOT NULL DEFAULT '',
+                pinned INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_bookmarks_ws ON bookmarks(workspace_id, pinned DESC, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS clipboard_history (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                kind TEXT NOT NULL DEFAULT 'text',
+                content TEXT NOT NULL DEFAULT '',
+                preview TEXT NOT NULL DEFAULT '',
+                image_path TEXT NOT NULL DEFAULT '',
+                pinned INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_clipboard_history_created ON clipboard_history(pinned DESC, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS pdf_text_cache (
+                file_path TEXT PRIMARY KEY,
+                mtime INTEGER NOT NULL DEFAULT 0,
+                page_count INTEGER NOT NULL DEFAULT 0,
+                text_content TEXT NOT NULL DEFAULT '',
+                updated_at INTEGER NOT NULL
+            );
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;

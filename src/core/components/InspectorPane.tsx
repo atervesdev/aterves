@@ -25,6 +25,13 @@ import {
   Search,
   Timer,
   Wallet,
+  Bookmark,
+  CheckSquare,
+  GitBranch,
+  GitCompare,
+  HardDrive,
+  Palette,
+  Wrench,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
@@ -91,6 +98,22 @@ function QuickActionIcon({ icon }: { icon?: QuickAction["icon"] }) {
       return <Timer className={cls} />;
     case "wallet":
       return <Wallet className={cls} />;
+    case "tasks":
+      return <CheckSquare className={cls} />;
+    case "compare":
+      return <GitCompare className={cls} />;
+    case "storage":
+      return <HardDrive className={cls} />;
+    case "git":
+      return <GitBranch className={cls} />;
+    case "swatches":
+      return <Palette className={cls} />;
+    case "bookmarks":
+      return <Bookmark className={cls} />;
+    case "devtools":
+      return <Wrench className={cls} />;
+    case "clipboard":
+      return <Clipboard className={cls} />;
     default:
       return <Sparkles className={cls} />;
   }
@@ -108,6 +131,14 @@ const QUICK_ACTION_JP: Record<string, string> = {
   search: "検索",
   timer: "集中",
   wallet: "出納",
+  tasks: "課題",
+  compare: "差分",
+  storage: "容量",
+  git: "版管理",
+  swatches: "色彩",
+  bookmarks: "栞",
+  devtools: "工具",
+  clipboard: "履歴",
 };
 
 export function InspectorPane({

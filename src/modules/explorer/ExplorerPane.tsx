@@ -164,6 +164,7 @@ interface ExplorerPaneProps {
   dragState: DragState | null;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
+  gitFileBadges?: Record<string, string>;
 }
 
 interface MarqueeRect {
@@ -269,6 +270,7 @@ export function ExplorerPane({
   dragState,
   inspectorOpen,
   onToggleInspector,
+  gitFileBadges,
 }: ExplorerPaneProps) {
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<FilterValue>("all");
@@ -862,6 +864,18 @@ export function ExplorerPane({
                       >
                         {item.name}
                       </span>
+                      {gitFileBadges?.[item.relPath] && (
+                        <span
+                          className="font-mono-tech text-[9px] px-1 py-[0.5px] rounded-[2px] shrink-0"
+                          style={{
+                            backgroundColor: "var(--accent-soft)",
+                            color: "var(--accent)",
+                          }}
+                          title={`Git status: ${gitFileBadges[item.relPath]}`}
+                        >
+                          {gitFileBadges[item.relPath]}
+                        </span>
+                      )}
                     </div>
 
                     <span
@@ -966,6 +980,17 @@ export function ExplorerPane({
                   >
                     {item.name}
                   </span>
+                  {gitFileBadges?.[item.relPath] && (
+                    <span
+                      className="font-mono-tech text-[9px] px-1 rounded-[2px] shrink-0"
+                      style={{
+                        backgroundColor: "var(--accent-soft)",
+                        color: "var(--accent)",
+                      }}
+                    >
+                      {gitFileBadges[item.relPath]}
+                    </span>
+                  )}
                 </div>
               );
             })}

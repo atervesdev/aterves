@@ -1,7 +1,11 @@
 import {
   ArrowUp,
   Blocks,
+  Bookmark,
   Calculator,
+  CheckSquare,
+  ClipboardList,
+  Columns2,
   Command,
   FileCode2,
   FileText,
@@ -10,7 +14,10 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  GitBranch,
+  GitCompare,
   Globe,
+  HardDrive,
   Home,
   Image as ImageIcon,
   Keyboard,
@@ -46,6 +53,7 @@ import { QUICK_NOTE_MODAL_ID } from "../../modules/notes";
 import { openFloatingCalculator } from "../../modules/calculator";
 import { openFloatingFocus } from "../../modules/focus";
 import { GLOBAL_SEARCH_MODAL_ID } from "../../modules/global-search";
+import { CLIPBOARD_HISTORY_MODAL_ID } from "../../modules/smart-clipboard";
 import {
   flattenContextActions,
   flattenFolderTree,
@@ -117,6 +125,14 @@ export interface BuildPaletteParams {
   onOpenCalculator: () => void;
   onOpenFocus: () => void;
   onOpenExpenses: () => void;
+  onOpenTasks: () => void;
+  onOpenBookmarks: () => void;
+  onOpenSwatches: () => void;
+  onOpenCompare: () => void;
+  onOpenStorage: () => void;
+  onOpenGit: () => void;
+  onOpenDevTools: () => void;
+  onToggleSplitPane: () => void;
   onOpenSettings: (page?: SettingsPageId) => void;
   onEmptyAshtray: () => void;
   onRefreshWorkspace: () => void;
@@ -314,6 +330,108 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       shortcut: "alt+e",
       icon: <Wallet className={ICON_CLS} />,
       run: () => p.onOpenExpenses(),
+    });
+
+    result.push({
+      id: "nav:tasks",
+      section: "navigation",
+      filterKind: "place",
+      label: "Tasks / Kanban",
+      subLabel: p.bilingual ? "課題" : undefined,
+      keywords: ["tasks", "kanban", "todo", "board", "checklist", "課題"],
+      icon: <CheckSquare className={ICON_CLS} />,
+      run: () => p.onOpenTasks(),
+    });
+
+    result.push({
+      id: "nav:bookmarks",
+      section: "navigation",
+      filterKind: "place",
+      label: "Reference Bookmarks",
+      subLabel: p.bilingual ? "栞" : undefined,
+      keywords: ["bookmarks", "clippings", "links", "web", "references", "栞"],
+      icon: <Bookmark className={ICON_CLS} />,
+      run: () => p.onOpenBookmarks(),
+    });
+
+    result.push({
+      id: "nav:swatches",
+      section: "navigation",
+      filterKind: "place",
+      label: "Color Swatch Vault",
+      subLabel: p.bilingual ? "色彩" : undefined,
+      keywords: ["swatches", "color", "palette", "oklch", "wcag", "tailwind", "css", "色彩"],
+      icon: <Palette className={ICON_CLS} />,
+      run: () => p.onOpenSwatches(),
+    });
+
+    result.push({
+      id: "nav:compare",
+      section: "navigation",
+      filterKind: "place",
+      label: "Compare / Diff",
+      subLabel: p.bilingual ? "差分比較" : undefined,
+      keywords: ["compare", "diff", "before", "after", "slider", "patch", "差分"],
+      icon: <GitCompare className={ICON_CLS} />,
+      run: () => p.onOpenCompare(),
+    });
+
+    result.push({
+      id: "nav:storage",
+      section: "navigation",
+      filterKind: "place",
+      label: "Storage & Duplicates",
+      subLabel: p.bilingual ? "容量解析" : undefined,
+      keywords: ["storage", "disk", "size", "duplicates", "sha256", "cleanup", "容量"],
+      icon: <HardDrive className={ICON_CLS} />,
+      run: () => p.onOpenStorage(),
+    });
+
+    result.push({
+      id: "nav:git",
+      section: "navigation",
+      filterKind: "place",
+      label: "Git Integration",
+      subLabel: p.bilingual ? "版管理" : undefined,
+      keywords: ["git", "branch", "diff", "stash", "commit", "status", "版管理"],
+      icon: <GitBranch className={ICON_CLS} />,
+      run: () => p.onOpenGit(),
+    });
+
+    result.push({
+      id: "nav:devtools",
+      section: "navigation",
+      filterKind: "place",
+      label: "Dev Utility Belt",
+      subLabel: p.bilingual ? "工具" : undefined,
+      keywords: ["devtools", "json", "yaml", "regex", "base64", "jwt", "uuid", "hash", "timestamp", "工具"],
+      shortcut: "alt+u",
+      icon: <Wrench className={ICON_CLS} />,
+      run: () => p.onOpenDevTools(),
+    });
+
+    result.push({
+      id: "cmd:clipboard-history",
+      section: "commands",
+      filterKind: "command",
+      label: "Clipboard History",
+      subLabel: p.bilingual ? "履歴" : "Search recent copied snippets & images",
+      keywords: ["clipboard", "history", "paste", "copy", "履歴"],
+      shortcut: "ctrl+shift+v",
+      icon: <ClipboardList className={ICON_CLS} />,
+      run: () => p.moduleCtx.openModal(CLIPBOARD_HISTORY_MODAL_ID),
+    });
+
+    result.push({
+      id: "cmd:toggle-split-pane",
+      section: "commands",
+      filterKind: "command",
+      label: "Toggle Split-Pane Tabs",
+      subLabel: "Pin a second tab side-by-side",
+      keywords: ["split", "pane", "side", "tabs", "dual"],
+      shortcut: "ctrl+\\",
+      icon: <Columns2 className={ICON_CLS} />,
+      run: () => p.onToggleSplitPane(),
     });
 
     result.push({

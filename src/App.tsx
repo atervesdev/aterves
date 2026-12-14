@@ -78,10 +78,18 @@ import {
   toggleFloatingFocus,
 } from "./modules/focus";
 import { ExpensesPane } from "./modules/expenses";
+import { ComparePane } from "./modules/compare";
+import { TasksPane } from "./modules/tasks";
+import { StoragePane } from "./modules/storage";
+import { GitPane, getGitStatus, type GitStatusDto } from "./modules/git";
+import { SwatchesPane } from "./modules/swatches";
+import { BookmarksPane } from "./modules/bookmarks";
+import { DevToolsPane } from "./modules/devtools";
 import { GLOBAL_SEARCH_MODAL_ID } from "./modules/global-search";
 import { autoTagWorkspaceItem, inspectAiModel } from "./modules/ai/api";
 import { downloadYoutubeVideo } from "./modules/youtube/api";
 import { handleSmartPasteEvent } from "./modules/smart-clipboard";
+import { recordClipboardEntry } from "./modules/smart-clipboard/historyApi";
 import {
   IMAGE_STUDIO_MODAL_ID,
   MEDIA_STUDIO_MODAL_ID,
@@ -131,6 +139,13 @@ export function App() {
   const calculatorOpen = activeTab?.kind === "calculator";
   const focusOpen = activeTab?.kind === "focus";
   const expensesOpen = activeTab?.kind === "expenses";
+  const compareOpen = activeTab?.kind === "compare";
+  const tasksOpen = activeTab?.kind === "tasks";
+  const storageOpen = activeTab?.kind === "storage";
+  const gitOpen = activeTab?.kind === "git";
+  const swatchesOpen = activeTab?.kind === "swatches";
+  const bookmarksOpen = activeTab?.kind === "bookmarks";
+  const devToolsOpen = activeTab?.kind === "devtools";
   const youtubeOpen = activeTab?.kind === "youtube";
   const ashtrayOpen = activeTab?.kind === "ashtray";
   const floatingCalcOpen = useSyncExternalStore(
@@ -142,12 +157,42 @@ export function App() {
     getFocusState
   ).floatingOpen;
   const [expensesRefreshTick, setExpensesRefreshTick] = useState(0);
+  const [tasksRefreshTick, setTasksRefreshTick] = useState(0);
+  const [gitStatus, setGitStatus] = useState<GitStatusDto | null>(null);
   const editingItem = activeTab?.kind === "editor" ? activeTab.item ?? null : null;
   const editingItemId = editingItem?.id ?? null;
 
   useEffect(() => {
     setFocusWorkspaceContext(ws.activeWorkspaceId);
   }, [ws.activeWorkspaceId]);
+
+  // Refresh lightweight Git status for active workspace (StatusBar pill + Explorer badges)
+  useEffect(() => {
+    if (!ws.activeWorkspaceId || screen !== "workspace") {
+      setGitStatus(null);
+      return;
+    }
+    let cancelled = false;
+    void getGitStatus(ws.activeWorkspaceId)
+      .then((st) => {
+        if (!cancelled) setGitStatus(st);
+      })
+      .catch(() => {
+        if (!cancelled) setGitStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ws.activeWorkspaceId, ws.items.length, screen]);
+
+  const gitFileBadges = useMemo(() => {
+    if (!gitStatus?.isRepo || gitStatus.files.length === 0) return undefined;
+    const map: Record<string, string> = {};
+    for (const f of gitStatus.files) {
+      map[f.relPath] = f.badge;
+    }
+    return map;
+  }, [gitStatus]);
 
   // Keep open editor tabs' metadata in sync with refreshed directory items
   useEffect(() => {
@@ -395,6 +440,41 @@ export function App() {
     tabState.openModuleTab("expenses");
   }, [tabState.openModuleTab]);
 
+  const openCompare = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("compare");
+  }, [tabState.openModuleTab]);
+
+  const openTasks = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("tasks");
+  }, [tabState.openModuleTab]);
+
+  const openStorage = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("storage");
+  }, [tabState.openModuleTab]);
+
+  const openGit = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("git");
+  }, [tabState.openModuleTab]);
+
+  const openSwatches = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("swatches");
+  }, [tabState.openModuleTab]);
+
+  const openBookmarks = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("bookmarks");
+  }, [tabState.openModuleTab]);
+
+  const openDevTools = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("devtools");
+  }, [tabState.openModuleTab]);
+
   const notifyExpensesChanged = useCallback(() => {
     setExpensesRefreshTick((v) => v + 1);
   }, []);
@@ -589,6 +669,13 @@ export function App() {
     calculatorOpen,
     focusOpen,
     expensesOpen,
+    compareOpen,
+    tasksOpen,
+    storageOpen,
+    gitOpen,
+    swatchesOpen,
+    bookmarksOpen,
+    devToolsOpen,
     activeModal,
     t,
     locale: prefs.locale,
@@ -615,6 +702,13 @@ export function App() {
     openCalculator,
     openFocus,
     openExpenses,
+    openCompare,
+    openTasks,
+    openStorage,
+    openGit,
+    openSwatches,
+    openBookmarks,
+    openDevTools,
     notifyExpensesChanged,
     openInspector: prefs.openInspector,
     openModal,
@@ -629,13 +723,26 @@ export function App() {
     pasteFileClipboard: ws.pasteFileClipboard,
   };
 
-  // Global Smart Clipboard paste listener (Ctrl+V)
+  // Global Smart Clipboard paste & copy-history listener
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       void handleSmartPasteEvent(e, moduleCtx);
     };
+    const onCopy = () => {
+      const sel = window.getSelection()?.toString() ?? "";
+      if (sel.trim().length > 0) {
+        void recordClipboardEntry({
+          workspaceId: ws.activeWorkspaceId,
+          content: sel,
+        });
+      }
+    };
     window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
+    window.addEventListener("copy", onCopy);
+    return () => {
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("copy", onCopy);
+    };
   });
 
   // Global keyboard shortcuts: Ctrl+K palette, tab shortcuts, registered modules, then shell Escape
@@ -678,6 +785,15 @@ export function App() {
         if (!e.shiftKey && e.key >= "1" && e.key <= "9") {
           e.preventDefault();
           tabState.activateTabByIndex(Number(e.key));
+          return;
+        }
+        if (!e.shiftKey && e.key === "\\") {
+          e.preventDefault();
+          if (tabState.splitTabId) {
+            tabState.closeSplitPane();
+          } else {
+            tabState.openInSplitPane();
+          }
           return;
         }
       }
@@ -756,6 +872,15 @@ export function App() {
       onOpenCalculator: openCalculator,
       onOpenFocus: openFocus,
       onOpenExpenses: openExpenses,
+      onOpenTasks: openTasks,
+      onOpenBookmarks: openBookmarks,
+      onOpenSwatches: openSwatches,
+      onOpenCompare: openCompare,
+      onOpenStorage: openStorage,
+      onOpenGit: openGit,
+      onOpenDevTools: openDevTools,
+      onToggleSplitPane: () =>
+        tabState.splitTabId ? tabState.closeSplitPane() : tabState.openInSplitPane(),
       onOpenSettings: openSettings,
       onEmptyAshtray: () => void ws.emptyAshtray(),
       onRefreshWorkspace: () => void ws.refreshCurrent(),
@@ -830,6 +955,13 @@ export function App() {
     !calculatorOpen &&
     !focusOpen &&
     !expensesOpen &&
+    !compareOpen &&
+    !tasksOpen &&
+    !storageOpen &&
+    !gitOpen &&
+    !swatchesOpen &&
+    !bookmarksOpen &&
+    !devToolsOpen &&
     !activeEditorModule?.hideInspectorWhenEditing;
 
   const pendingCloseTab = pendingCloseTabId
@@ -846,6 +978,7 @@ export function App() {
             t={t}
             locale={prefs.locale}
             bilingual={prefs.bilingual}
+            workspaceId={ws.activeWorkspace.id}
             workspaceName={ws.activeWorkspace.name}
             workspaceJpLabel={ws.activeWorkspace.jpLabel}
             itemCount={ws.items.length}
@@ -860,6 +993,8 @@ export function App() {
             onOpenQuickFocus={() => openFloatingFocus()}
             onOpenFocusTab={openFocus}
             onOpenExpenses={openExpenses}
+            onOpenTasks={openTasks}
+            tasksRefreshTick={tasksRefreshTick}
             isActive={isActive}
           />
         );
@@ -981,6 +1116,58 @@ export function App() {
             refreshSignal={expensesRefreshTick}
           />
         );
+      case "compare":
+        return <ComparePane t={t} items={ws.items} />;
+      case "tasks":
+        return (
+          <TasksPane
+            t={t}
+            workspaceId={ws.activeWorkspace.id}
+            workspaceName={ws.activeWorkspace.name}
+            onRefreshWorkspace={ws.refreshCurrent}
+            onTasksChanged={() => setTasksRefreshTick((v) => v + 1)}
+          />
+        );
+      case "storage":
+        return (
+          <StoragePane
+            t={t}
+            workspaceId={ws.activeWorkspace.id}
+            workspaceName={ws.activeWorkspace.name}
+            onOpenRelPath={openWorkspaceRelPath}
+            onNavigateDir={navigateToDir}
+            onRefreshWorkspace={ws.refreshCurrent}
+          />
+        );
+      case "git":
+        return (
+          <GitPane
+            t={t}
+            workspaceId={ws.activeWorkspace.id}
+            workspaceName={ws.activeWorkspace.name}
+            onOpenRelPath={openWorkspaceRelPath}
+          />
+        );
+      case "swatches":
+        return (
+          <SwatchesPane
+            t={t}
+            workspaceId={ws.activeWorkspace.id}
+            workspaceName={ws.activeWorkspace.name}
+            onOpenMoodboard={openMoodboard}
+          />
+        );
+      case "bookmarks":
+        return (
+          <BookmarksPane
+            t={t}
+            workspaceId={ws.activeWorkspace.id}
+            workspaceName={ws.activeWorkspace.name}
+            onRefreshWorkspace={ws.refreshCurrent}
+          />
+        );
+      case "devtools":
+        return <DevToolsPane t={t} />;
       case "youtube":
         return (
           <EmbeddedYoutubePane
@@ -1071,6 +1258,7 @@ export function App() {
             dragState={dragState}
             inspectorOpen={prefs.inspectorOpen}
             onToggleInspector={prefs.toggleInspector}
+            gitFileBadges={gitFileBadges}
           />
         );
     }
@@ -1214,6 +1402,20 @@ export function App() {
             onOpenFocus={openFocus}
             expensesOpen={expensesOpen}
             onOpenExpenses={openExpenses}
+            tasksOpen={tasksOpen}
+            onOpenTasks={openTasks}
+            bookmarksOpen={bookmarksOpen}
+            onOpenBookmarks={openBookmarks}
+            swatchesOpen={swatchesOpen}
+            onOpenSwatches={openSwatches}
+            compareOpen={compareOpen}
+            onOpenCompare={openCompare}
+            storageOpen={storageOpen}
+            onOpenStorage={openStorage}
+            gitOpen={gitOpen}
+            onOpenGit={openGit}
+            devToolsOpen={devToolsOpen}
+            onOpenDevTools={openDevTools}
             ashtrayOpen={ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}
@@ -1231,7 +1433,11 @@ export function App() {
               workspaceName={ws.activeWorkspace.name}
               tabs={tabState.tabs}
               activeTabId={tabState.activeTabId}
+              splitTabId={tabState.splitTabId}
               onActivate={tabState.activateTab}
+              onOpenSplit={tabState.openInSplitPane}
+              onCloseSplit={tabState.closeSplitPane}
+              onSwapSplit={tabState.swapSplitPanes}
               onClose={requestCloseTab}
               onCloseOthers={tabState.closeOtherTabs}
               onCloseToRight={tabState.closeTabsToRight}
@@ -1243,16 +1449,26 @@ export function App() {
             <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
               {tabState.tabs.map((tab) => {
                 const isActive = tab.id === tabState.activeTabId;
+                const isSplit = Boolean(tabState.splitTabId && tab.id === tabState.splitTabId);
                 return (
                   <div
                     key={tab.id}
                     className={
                       isActive
                         ? "flex-1 flex min-w-0 min-h-0 overflow-hidden"
+                        : isSplit
+                        ? "flex-1 flex min-w-0 min-h-0 overflow-hidden border-l"
                         : "hidden"
                     }
+                    style={
+                      isSplit
+                        ? { borderColor: "var(--rule-strong)", order: 2 }
+                        : isActive
+                        ? { order: 1 }
+                        : undefined
+                    }
                   >
-                    {renderTabPane(tab, isActive)}
+                    {renderTabPane(tab, isActive || isSplit)}
                   </div>
                 );
               })}
@@ -1297,6 +1513,8 @@ export function App() {
         focusTabActive={focusOpen}
         onOpenAudioTrack={(track) => openInEditor(track)}
         onOpenFocus={openFocus}
+        gitStatus={gitStatus}
+        onOpenGit={openGit}
         autoTagQueue={{
           state: autoTagQueue.queueState,
           onApproveBackfill: autoTagQueue.approveBackfill,

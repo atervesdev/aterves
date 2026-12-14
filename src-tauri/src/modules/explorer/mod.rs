@@ -1583,14 +1583,19 @@ pub fn search_workspace_files(
                 if !tok_hit
                     && include_content
                     && !is_dir
-                    && (category == "text" || category == "code")
+                    && ((category == "text" || category == "code") || ext_lower == "pdf")
                     && size_bytes > 0
-                    && size_bytes <= MAX_CONTENT_SCAN_BYTES
+                    && (size_bytes <= MAX_CONTENT_SCAN_BYTES || ext_lower == "pdf")
                     && content_reads < MAX_CONTENT_READS
                 {
                     if content_text.is_none() {
                         content_reads += 1;
-                        if let Ok(bytes) = fs::read(&full_path) {
+                        if ext_lower == "pdf" {
+                            if let Some(s) = crate::modules::pdf::extract_pdf_text_cached(&conn, &full_path, 48_000) {
+                                content_lower = Some(s.to_lowercase());
+                                content_text = Some(s);
+                            }
+                        } else if let Ok(bytes) = fs::read(&full_path) {
                             if let Ok(s) = String::from_utf8(bytes) {
                                 content_lower = Some(s.to_lowercase());
                                 content_text = Some(s);
@@ -1711,7 +1716,14 @@ pub fn read_workspace_file_preview(
     let mut content: Option<String> = None;
     let mut truncated = false;
 
-    if category == "text" || category == "code" {
+    if ext_lower == "pdf" {
+        if let Some(text) = crate::modules::pdf::extract_pdf_text_cached(&conn, &full, cap) {
+            if text.len() >= cap {
+                truncated = true;
+            }
+            content = Some(text);
+        }
+    } else if category == "text" || category == "code" {
         if let Ok(bytes) = fs::read(&full) {
             if bytes.len() > cap {
                 truncated = true;

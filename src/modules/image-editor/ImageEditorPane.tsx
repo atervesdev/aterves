@@ -32,6 +32,7 @@ import {
   extractPaletteFromImage,
   type PaletteSwatch,
 } from "./palette";
+import { createColorPalette } from "../swatches";
 import { detectAutoTrim } from "./autoTrim";
 
 type ToolTab = "export" | "crop" | "split" | "color" | "exif";
@@ -55,6 +56,8 @@ interface ImageEditorPaneProps {
   onOpenExternal: (path: string) => void;
   onExport: (request: ImageEditRequest) => void;
   onSplit: (request: SplitImageRequest) => void;
+  workspaceId?: string;
+  onOpenSwatches?: () => void;
 }
 
 function stemOf(filename: string): string {
@@ -69,6 +72,8 @@ export function ImageEditorPane({
   onOpenExternal,
   onExport,
   onSplit,
+  workspaceId = "",
+  onOpenSwatches,
 }: ImageEditorPaneProps) {
   const [tool, setTool] = useState<ToolTab>("export");
 
@@ -114,6 +119,7 @@ export function ImageEditorPane({
 
   // Color palette & EXIF state
   const [palette, setPalette] = useState<PaletteSwatch[]>([]);
+  const [savedToVault, setSavedToVault] = useState(false);
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
   const [exif, setExif] = useState<ImageExifInfo | null>(null);
   const [exifLoading, setExifLoading] = useState(false);
@@ -1492,15 +1498,38 @@ export function ImageEditorPane({
                     EXTRACTED PALETTE
                   </span>
                   {palette.length > 0 && (
-                    <button
-                      onClick={() =>
-                        copyHex(palette.map((p) => p.hex).join(", "))
-                      }
-                      className="text-[10.5px] hover:underline cursor-pointer"
-                      style={{ color: "var(--accent)" }}
-                    >
-                      Copy all
-                    </button>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        onClick={() => {
+                          void createColorPalette({
+                            workspaceId,
+                            name: stemOf(item.name),
+                            sourceFile: item.relPath || item.name,
+                            swatches: palette.map((p, idx) => ({
+                              hex: p.hex,
+                              name: `swatch-${idx + 1}`,
+                            })),
+                          }).then(() => {
+                            setSavedToVault(true);
+                            window.setTimeout(() => setSavedToVault(false), 1800);
+                            onOpenSwatches?.();
+                          });
+                        }}
+                        className="text-[10.5px] hover:underline cursor-pointer"
+                        style={{ color: "var(--ink-secondary)" }}
+                      >
+                        {savedToVault ? "Saved!" : "Save to Vault"}
+                      </button>
+                      <button
+                        onClick={() =>
+                          copyHex(palette.map((p) => p.hex).join(", "))
+                        }
+                        className="text-[10.5px] hover:underline cursor-pointer"
+                        style={{ color: "var(--accent)" }}
+                      >
+                        Copy all
+                      </button>
+                    </div>
                   )}
                 </div>
 

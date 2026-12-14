@@ -174,7 +174,15 @@ export interface QuickAction {
     | "calculator"
     | "search"
     | "timer"
-    | "wallet";
+    | "wallet"
+    | "tasks"
+    | "compare"
+    | "storage"
+    | "git"
+    | "swatches"
+    | "bookmarks"
+    | "devtools"
+    | "clipboard";
   accent?: boolean;
   order?: number;
 }
@@ -243,6 +251,13 @@ export type WorkspaceTabKind =
   | "calculator"
   | "focus"
   | "expenses"
+  | "compare"
+  | "tasks"
+  | "storage"
+  | "git"
+  | "swatches"
+  | "bookmarks"
+  | "devtools"
   | "ashtray";
 
 export interface WorkspaceTab {
@@ -284,6 +299,13 @@ export interface ModuleRuntimeContext {
   calculatorOpen: boolean;
   focusOpen: boolean;
   expensesOpen: boolean;
+  compareOpen: boolean;
+  tasksOpen: boolean;
+  storageOpen: boolean;
+  gitOpen: boolean;
+  swatchesOpen: boolean;
+  bookmarksOpen: boolean;
+  devToolsOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
   locale: Locale;
@@ -318,6 +340,13 @@ export interface ModuleRuntimeContext {
   openCalculator: () => void;
   openFocus: () => void;
   openExpenses: () => void;
+  openCompare: () => void;
+  openTasks: () => void;
+  openStorage: () => void;
+  openGit: () => void;
+  openSwatches: () => void;
+  openBookmarks: () => void;
+  openDevTools: () => void;
   notifyExpensesChanged: () => void;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;

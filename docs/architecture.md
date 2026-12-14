@@ -12,30 +12,44 @@ atelier/
 │   │   ├── hooks/         # Core shell hooks (usePreferences, useWorkspace, useBackgroundJobs, useDragAndDrop)
 │   │   ├── registry.ts    # Dynamic module registry & action/editor/shortcut dispatchers
 │   │   └── types.ts       # AtelierModule & ModuleRuntimeContext contracts
-│   └── modules/           # Self-contained frontend modules
+│   └── modules/           # Self-contained frontend modules (MOD.01 – MOD.29)
 │       ├── index.ts       # Single manifest calling registerBuiltinModules()
-│       ├── ashtray/
-│       ├── explorer/
-│       ├── image-editor/
-│       ├── media/
-│       ├── metadata/
-│       ├── preferences/
-│       ├── quick-create/
-│       ├── text-editor/
-│       └── workspaces/
+│       ├── ai/            # MOD.13 AI Chat & Studio Tools
+│       ├── archive/       # MOD.23 Archive Inspector & Zipper
+│       ├── ashtray/       # MOD.05 Ashtray Soft-Delete
+│       ├── audio-player/  # MOD.17 Audio Player & Mini-Deck
+│       ├── bookmarks/     # MOD.28 Reference Bookmarks & Clippings
+│       ├── calculator/    # MOD.16 Quick & Full Studio Calculator
+│       ├── compare/       # MOD.22 Side-by-Side Text & Image Diff
+│       ├── csv-editor/    # MOD.07 CSV/TSV Table Editor
+│       ├── devtools/      # MOD.29 Dev & Creator Utility Belt
+│       ├── downloads/     # MOD.15 Shared Downloads Inbox
+│       ├── expenses/      # MOD.20 Expense Ledger & Wallets
+│       ├── explorer/      # MOD.01 Explorer & Batch Rename
+│       ├── focus/         # MOD.19 Focus Timer & Session Log
+│       ├── git/           # MOD.26 Lightweight Git Integration
+│       ├── global-search/ # MOD.18 Unified Cross-Workspace Search
+│       ├── home/          # Editorial Home Overview
+│       ├── image-editor/  # MOD.08 Image Editor & Palette Extractor
+│       ├── media/         # MOD.09 FFmpeg Media & Image Studio
+│       ├── metadata/      # MOD.03 SQLite Metadata DB
+│       ├── moodboard/     # MOD.11 Infinite Spatial Moodboard
+│       ├── notes/         # MOD.10 Notes & Multi-Sticky Windows
+│       ├── pdf-reader/    # MOD.21 Inline PDF Reader & Extract/Merge
+│       ├── preferences/   # Preferences IPC
+│       ├── quick-create/  # MOD.02 Boilerplate File & Folder Create
+│       ├── smart-clipboard/# MOD.04 Smart Clipboard & Clipboard History
+│       ├── storage/       # MOD.25 Storage & SHA-256 Duplicate Inspector
+│       ├── swatches/      # MOD.27 Color & Token Swatch Vault
+│       ├── tasks/         # MOD.24 Workspace Tasks / Kanban & TODO.md Sync
+│       ├── text-editor/   # MOD.06 CodeMirror 6 & Markdown Live Preview
+│       ├── video-player/  # MOD.14 Inline Video Player
+│       ├── workspaces/    # Workspaces & Portable Backup/Restore
+│       └── youtube/       # MOD.12 Embedded YouTube & yt-dlp
 └── src-tauri/             # Rust backend
     └── src/
         ├── core/          # App state, SQLite DB, FS ops, FS watcher, Binary resolver
-        └── modules/       # Matching Rust commands/services per module
-            ├── ashtray/
-            ├── explorer/
-            ├── image_editor/
-            ├── media/
-            ├── metadata/
-            ├── preferences/
-            ├── quick_create/
-            ├── text_editor/
-            └── workspaces/
+        └── modules/       # Matching Rust commands/services per module (28 modules)
 ```
 
 ## Core Primitives

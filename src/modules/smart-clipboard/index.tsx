@@ -12,8 +12,11 @@ import {
 } from "./api";
 import { classifyClipboard, type SmartClipboardPayload } from "./classifier";
 import { SmartClipboardModal } from "./SmartClipboardModal";
+import { ClipboardHistoryModal } from "./ClipboardHistoryModal";
+import { recordClipboardEntry } from "./historyApi";
 
 export const SMART_CLIPBOARD_MODAL_ID = "smart-clipboard:paste";
+export const CLIPBOARD_HISTORY_MODAL_ID = "smart-clipboard:history";
 
 export async function handleSmartPasteEvent(
   e: ClipboardEvent,
@@ -73,6 +76,35 @@ export async function handleSmartPasteEvent(
   const payload = await classifyClipboard(e.clipboardData);
   if (!payload) return;
 
+  // Persist into local SQLite Clipboard History
+  if (payload.kind === "text") {
+    void recordClipboardEntry({
+      workspaceId: ctx.activeWorkspaceId,
+      content: payload.content,
+    });
+  } else if (payload.kind === "url") {
+    void recordClipboardEntry({
+      workspaceId: ctx.activeWorkspaceId,
+      kind: "url",
+      content: payload.url,
+    });
+  } else if (payload.kind === "youtube") {
+    void recordClipboardEntry({
+      workspaceId: ctx.activeWorkspaceId,
+      kind: "url",
+      content: payload.url,
+      preview: `YouTube: ${payload.videoId}`,
+    });
+  } else if (payload.kind === "image") {
+    void recordClipboardEntry({
+      workspaceId: ctx.activeWorkspaceId,
+      kind: "image",
+      content: payload.suggestedName,
+      preview: `Image (${payload.suggestedName})`,
+      imageBase64: payload.base64Data,
+    });
+  }
+
   // When already on the Notes page, pasting text/URL captures a Quick Note instantly
   if (ctx.notesOpen && (payload.kind === "text" || payload.kind === "url")) {
     e.preventDefault();
@@ -103,12 +135,25 @@ export const smartClipboardModule: AtelierModule = {
       "Paste screenshots/images directly as PNG files",
       "Paste text/code into a new file or Quick Note",
       "Detect YouTube URLs or direct asset URLs to save/download",
+      "Searchable local Clipboard History (Ctrl+Shift+V) with pinning and Quick Note send",
     ],
-    shortcuts: ["Ctrl+V"],
-    aiContext: "Parses Ctrl+V clipboard pastes to save images, code/text files, Quick Notes, or download/embed URLs.",
+    shortcuts: ["Ctrl+V", "Ctrl+Shift+V"],
+    aiContext: "Parses Ctrl+V clipboard pastes to save images, code/text files, Quick Notes, URLs, and maintains a local Clipboard History (Ctrl+Shift+V).",
   },
   contextActions: [],
+  onKeyDown: (e, inInput, ctx) => {
+    if (inInput) return false;
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "v") {
+      e.preventDefault();
+      ctx.openModal(CLIPBOARD_HISTORY_MODAL_ID);
+      return true;
+    }
+    return false;
+  },
   renderModal: (ctx) => {
+    if (ctx.activeModal?.id === CLIPBOARD_HISTORY_MODAL_ID) {
+      return <ClipboardHistoryModal ctx={ctx} onClose={ctx.closeModal} />;
+    }
     if (ctx.activeModal?.id !== SMART_CLIPBOARD_MODAL_ID) return null;
     const payload = ctx.activeModal.payload as SmartClipboardPayload | undefined;
     if (!payload || !ctx.activeWorkspace) return null;

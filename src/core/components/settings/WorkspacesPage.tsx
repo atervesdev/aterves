@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { Check, Folder, FolderOpen, Layers, Sparkles, Trash2 } from "lucide-react";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { Check, Download, Folder, FolderOpen, Layers, Sparkles, Trash2, Upload } from "lucide-react";
 import type { Dictionary } from "../../i18n";
+import { isTauriRuntime } from "../../ipc";
 import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../../types";
+import { exportWorkspaceBackup, importWorkspaceBackup } from "../../../modules/workspaces/backupApi";
 
 interface WorkspacesPageProps {
   t: Dictionary;
@@ -25,6 +28,71 @@ export function WorkspacesPage({
   onChangeOrganizationMode,
 }: WorkspacesPageProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+
+  const handleExportBackup = async (scope: "active" | "all", format: "json" | "zip") => {
+    if (!isTauriRuntime() || backupBusy) return;
+    setBackupBusy(true);
+    setBackupMsg(null);
+    try {
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const ext = format === "zip" ? "zip" : "atelier.json";
+      const defaultPath = `atelier-backup-${scope === "all" ? "all" : "workspace"}-${dateStamp}.${ext}`;
+      const chosen = await saveDialog({
+        title: "Export Atelier Metadata Backup",
+        defaultPath,
+        filters:
+          format === "zip"
+            ? [{ name: "Atelier Backup Archive", extensions: ["zip"] }]
+            : [{ name: "Atelier Backup JSON", extensions: ["json"] }],
+      });
+      if (!chosen) return;
+      const res = await exportWorkspaceBackup(
+        chosen,
+        scope === "active" ? activeWorkspaceId : null,
+        format
+      );
+      const total =
+        res.counts.files +
+        res.counts.notes +
+        res.counts.moodboards +
+        res.counts.tasks +
+        res.counts.bookmarks +
+        res.counts.palettes +
+        res.counts.expenses;
+      setBackupMsg(
+        `Exported ${total} metadata records (${(res.sizeBytes / 1024).toFixed(1)} KB) → ${res.path.split(/[\\/]/).pop()}`
+      );
+    } catch (err) {
+      setBackupMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleImportBackup = async () => {
+    if (!isTauriRuntime() || backupBusy) return;
+    setBackupBusy(true);
+    setBackupMsg(null);
+    try {
+      const selected = await openDialog({
+        title: "Import Atelier Metadata Backup",
+        multiple: false,
+        filters: [{ name: "Atelier Backup", extensions: ["json", "zip"] }],
+      });
+      const sourcePath = typeof selected === "string" ? selected : null;
+      if (!sourcePath) return;
+      const counts = await importWorkspaceBackup(sourcePath);
+      setBackupMsg(
+        `Imported: ${counts.workspaces} workspaces, ${counts.files} file tags/notes, ${counts.notes} notes, ${counts.tasks} tasks, ${counts.bookmarks} bookmarks, ${counts.palettes} palettes, ${counts.expenses} expenses.`
+      );
+    } catch (err) {
+      setBackupMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -225,6 +293,69 @@ export function WorkspacesPage({
               </div>
             );
           })
+        )}
+      </div>
+
+      {/* Portable Workspace Metadata Export / Backup */}
+      <div
+        className="border rounded-[2px] p-4 space-y-3"
+        style={{
+          borderColor: "var(--rule)",
+          backgroundColor: "var(--bg-surface)",
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[12.5px] font-normal" style={{ color: "var(--ink-primary)" }}>
+              Workspace Metadata Backup &amp; Restore
+            </div>
+            <div className="text-[11px] font-light mt-0.5" style={{ color: "var(--ink-muted)" }}>
+              Export or import SQLite metadata (file tags/notes, Notes, Moodboards, YouTube, Tasks, Swatches, Bookmarks, Focus &amp; Ledger) as portable .atelier.json or .zip.
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={backupBusy}
+            onClick={() => void handleExportBackup("all", "zip")}
+            className="h-8 px-3 rounded-[2px] border flex items-center gap-1.5 text-[11.5px] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+            style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
+          >
+            <Download className="w-3.5 h-3.5 stroke-[1.35]" />
+            <span>Export All (.zip)</span>
+          </button>
+          <button
+            type="button"
+            disabled={backupBusy}
+            onClick={() => void handleExportBackup("active", "json")}
+            className="h-8 px-3 rounded-[2px] border flex items-center gap-1.5 text-[11.5px] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+            style={{ borderColor: "var(--rule-strong)", color: "var(--ink-secondary)" }}
+          >
+            <Download className="w-3.5 h-3.5 stroke-[1.35]" />
+            <span>Export Active (.atelier.json)</span>
+          </button>
+          <button
+            type="button"
+            disabled={backupBusy}
+            onClick={() => void handleImportBackup()}
+            className="h-8 px-3 rounded-[2px] border flex items-center gap-1.5 text-[11.5px] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+            style={{
+              borderColor: "var(--accent)",
+              backgroundColor: "var(--accent-soft)",
+              color: "var(--accent)",
+            }}
+          >
+            <Upload className="w-3.5 h-3.5 stroke-[1.35]" />
+            <span>Import Backup…</span>
+          </button>
+        </div>
+
+        {backupMsg && (
+          <div className="font-mono-tech text-[10.5px]" style={{ color: "var(--accent)" }}>
+            {backupMsg}
+          </div>
         )}
       </div>
     </div>

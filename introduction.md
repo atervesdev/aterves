@@ -16,7 +16,7 @@
 ### Core Principles
 
 - **Small Core, Tiny Modules**  
-  Every feature lives in an isolated, self-registering module (`MOD.01` – `MOD.16`). The lightweight core provides shared shell chrome, tabs, hooks, IPC, and extension points so capabilities can be added, toggled, or evolved cleanly.
+  Every feature lives in an isolated, self-registering module (`MOD.01` – `MOD.29`). The lightweight core provides shared shell chrome, split-pane tabs, hooks, IPC, and extension points so capabilities can be added, toggled, or evolved cleanly.
 - **Real Files + Local Metadata (Zero Lock-In)**  
   Your Windows folders remain the single source of truth—fully compatible with Git, VS Code, and Windows Explorer. Tags, notes, cached `ffprobe` telemetry, ashtray history, and workspace configuration are stored in a local SQLite database inside `%LOCALAPPDATA%`, keeping your watched directories completely clean.
 - **Folder & Virtual Organization**  
@@ -31,33 +31,46 @@
 - **Multi-Tab Workspace & Command Palette**: Work across Explorer, editors, Notes, Moodboard, AI Chat, and Calculator tabs with full keyboard navigation.
 - **First-Class Bilingual UI**: Switch between English and Japanese, with optional bilingual zine sub-labels (e.g., `WORKSPACES // ワークスペース`).
 
-#### Core Workspace (`MOD.01` – `MOD.05`)
+#### Core Workspace (`MOD.01` – `MOD.05`, `MOD.18`, `MOD.23`, `MOD.25` – `MOD.26`)
 | Code | Module | Highlights |
 | :--- | :--- | :--- |
-| `MOD.01` | **Explorer** (`閲覧`) | Folder tree, breadcrumbs, multi-select, drag-and-drop move/copy, copy/cut/paste, inline rename (`F2`), live filesystem watcher (`notify`), reveal in OS Explorer, open in terminal, and open HTML in browser. |
+| `MOD.01` | **Explorer** (`閲覧`) | Folder tree, breadcrumbs, multi-select, batch rename (`Ctrl+Shift+R`), drag-and-drop move/copy, copy/cut/paste, inline rename (`F2`), live filesystem watcher (`notify`), reveal in OS Explorer, open in terminal, and open HTML in browser. |
 | `MOD.02` | **Quick-Create** (`雛形生成`) | Fast file creation with boilerplate templates (Markdown, JSON, code, CSV) via `Ctrl+N` and folder creation via `Ctrl+Shift+N`. |
-| `MOD.03` | **Metadata DB** (`台帳管理`) | SQLite-backed tags, per-file notes, quick-tag presets, and cached/editable media telemetry in the right Inspector pane (`E`). |
-| `MOD.04` | **Smart Clipboard** (`貼付解析`) | Intercepts `Ctrl+V` to save clipboard screenshots as PNGs, turn text/code into files or Quick Notes, or download/embed pasted URLs and YouTube links. |
+| `MOD.03` | **Metadata DB** (`台帳管理`) | SQLite-backed tags, per-file notes, quick-tag presets, cached/editable media telemetry in the right Inspector pane (`E`), plus portable `.atelier.json` / `.zip` metadata backup & restore. |
+| `MOD.04` | **Smart Clipboard** (`貼付解析`) | Intercepts `Ctrl+V` to save clipboard screenshots as PNGs, turn text/code into files or Quick Notes, download/embed pasted URLs, and maintains a searchable local **Clipboard History** (`Ctrl+Shift+V`). |
 | `MOD.05` | **Ashtray** (`灰皿`) | Soft-delete staging bin (`Delete` or drag-and-drop) where discarded workspace, downloads, or moodboard items can be restored or permanently burned. |
+| `MOD.18` | **Global Search** (`横断検索`) | Unified `Ctrl+Shift+F` search across filenames, text/code/PDF contents, tags, Notes, Tasks, Bookmarks, Moodboard items, YouTube library, and Expense Ledger. |
+| `MOD.23` | **Archive Inspector** (`書庫`) | Peek inside `.zip` / `.tar` / `.tar.gz` archives without extracting, extract all or selected entries, or compress multi-selected workspace items into a `.zip`. |
+| `MOD.25` | **Storage Inspector** (`容量解析`) | Folder & category disk-usage breakdown, top largest files, and SHA-256 duplicate finder with one-click Send Extra Copies to Ashtray. |
+| `MOD.26` | **Git Integration** (`版管理`) | Lightweight branch & dirty-count pill in the StatusBar, subtle `M`/`A`/`?`/`D` badges in Explorer, plus inline working-tree/staged diffs, commit history, and stash viewer. |
 
-#### Inline Editors & Media (`MOD.06` – `MOD.09`, `MOD.14`)
+#### Inline Editors & Media (`MOD.06` – `MOD.09`, `MOD.14`, `MOD.17`, `MOD.21` – `MOD.22`)
 | Code | Module | Highlights |
 | :--- | :--- | :--- |
 | `MOD.06` | **Text Editor** (`エディタ`) | Built-in CodeMirror 6 editor with syntax highlighting (JS/TS, Rust, Python, HTML/CSS, JSON, YAML, SQL, Markdown), Obsidian-style Markdown live preview, and search/replace. |
 | `MOD.07` | **CSV Editor** (`CSVエディタ`) | Spreadsheet-style tabular editor for `.csv` and `.tsv` files with inline cell editing, row/column tools, and search/filter. |
-| `MOD.08` | **Image Editor** (`画像編集`) | Full-canvas viewer and editor with zoom/pan, crop, rotation/transforms, adjustments, image splitting, and non-destructive export. |
+| `MOD.08` | **Image Editor** (`画像編集`) | Full-canvas viewer and editor with zoom/pan, crop, rotation/transforms, adjustments, palette extraction to Swatch Vault, image splitting, and non-destructive export. |
 | `MOD.09` | **FFmpeg Media** (`映像圧縮`) | `ffmpeg` / `ffprobe`-powered Media & Image Studio with one-click target-size video compression (e.g. 8 MB), transcoding, trimming, image conversion, and live background job progress. |
 | `MOD.14` | **Video Player** (`映像再生`) | Inline HTML5 player for MP4, WebM, MOV, and M4V with frame-stepping (`,` / `.`), playback speed (`0.25x–2x`), looping, PNG frame capture, and cached FFmpeg thumbnails. |
+| `MOD.17` | **Audio Player** (`音声再生`) | Inline audio player with waveform scrubbing, A–B looping, speed control, FFmpeg trim, and a persistent StatusBar mini-deck. |
+| `MOD.21` | **PDF Reader** (`文書閲覧`) | Inline PDF.js reader with page thumbnails, zoom/rotation, text search & copy, cached PDF text indexing for AI & Global Search, page extraction, and multi-PDF merge. |
+| `MOD.22` | **Compare / Diff** (`差分比較`) | Side-by-side & unified line diffs for text/code files and interactive before/after drag-slider, side-by-side, and onion-skin comparison for images. |
 
-#### Studio Tools (`MOD.10` – `MOD.13`, `MOD.15` – `MOD.16`)
+#### Studio Tools (`MOD.10` – `MOD.13`, `MOD.15` – `MOD.16`, `MOD.19` – `MOD.20`, `MOD.24`, `MOD.27` – `MOD.29`)
 | Code | Module | Highlights |
 | :--- | :--- | :--- |
 | `MOD.10` | **Notes** (`記録`) | Per-workspace Markdown notes library with search, pinning, live preview, one-click export to `.md`, and floating multi-sticky notes from anywhere (`Alt+N`). |
 | `MOD.11` | **Moodboard** (`画廊`) | Infinite spatial pan/zoom canvas for pinning images, sticky notes, pure text, freehand pen/marker sketches, shapes, and links—with marquee multi-select, alignment, layers, grid snap, and undo/redo. |
 | `MOD.12` | **Embedded YouTube** (`映像書庫`) | Curated YouTube reference shelf with inline playback, custom titles/notes, and direct video/audio downloading into the workspace via `yt-dlp`. |
-| `MOD.13` | **AI Chat** (`人工知能`) | Local Ollama & OpenAI-compatible assistant (`Ctrl+Shift+A`) with live streaming, thinking traces, vision/file attachments, auto-tagging, Notes/Markdown export, and personalization. |
+| `MOD.13` | **AI Chat** (`人工知能`) | Local Ollama & OpenAI-compatible assistant (`Ctrl+Shift+A`) with live streaming, thinking traces, vision/file attachments, auto-tagging, and studio tools (file/PDF search, Notes, Tasks, virtual folders, confirmed FFmpeg presets). |
 | `MOD.15` | **Downloads** (`受信箱`) | Shared OS Downloads inbox across workspaces to quickly triage, move, copy into the active workspace, or flick unwanted files to Ashtray. |
 | `MOD.16` | **Calculator** (`電卓`) | Dual-mode studio calculator: floating quick window (`Alt+C`) plus a full math workspace with multi-line variable scratchpad, scientific mode, 2D function grapher, programmer bitwise grid, and unit/media converters. |
+| `MOD.19` | **Focus Timer** (`集中`) | Floating Pomodoro/stopwatch drawer (`Alt+P`), StatusBar pill, zen chime, daily goal tracking, and 14-day SQLite session log. |
+| `MOD.20` | **Expense Ledger** (`出納帳`) | Global & per-workspace finance ledger (`Alt+E`) with custom Wallets/Accounts (`Cash`, `GoPay`, `Bank`, etc.), transfers, multi-currency FX (`USD`/`JPY`/`IDR`), monthly budgets, receipt linking, and CSV import/export. |
+| `MOD.24` | **Tasks / Kanban** (`課題`) | Per-workspace 3-column Kanban board & list view with priorities, due dates, tags, bidirectional `TODO.md` sync, and a Home "Today / Up Next" strip. |
+| `MOD.27` | **Swatch Vault** (`色彩`) | Save extracted color palettes per workspace, inspect HEX/RGB/OKLCH, check WCAG AA/AAA contrast, copy CSS/Tailwind `@theme` tokens, and drop swatch cards onto Moodboard. |
+| `MOD.28` | **Bookmarks & Clippings** (`栞`) | Reference library for articles, GitHub repos, docs, and design links with auto-fetched metadata, tags, notes, and offline Markdown snapshots. |
+| `MOD.29` | **Dev Utility Belt** (`工具`) | Offline studio utilities (`Alt+U`): JSON/YAML formatter & tree explorer, Regex tester, Base64/URL/JWT decoder, UUIDv7/SHA hash generator, and multi-zone Timestamp converter. |
 
 ### Tech Stack
 
@@ -98,7 +111,7 @@ bun run tauri build
 ### 設計思想
 
 - **小さなコアと、独立した小さなモジュール**  
-  すべての機能は自己登録型の独立モジュール（`MOD.01` – `MOD.16`）として実装されています。軽量なコアはシェル UI・タブ管理・フック・IPC・拡張ポイントのみを担い、機能の追加・切り替え・保守をシンプルに保ちます。
+  すべての機能は自己登録型の独立モジュール（`MOD.01` – `MOD.29`）として実装されています。軽量なコアはシェル UI・分割タブ管理・フック・IPC・拡張ポイントのみを担い、機能の追加・切り替え・保守をシンプルに保ちます。
 - **実ファイル＋ローカル台帳（ロックインなし）**  
   Windows の実フォルダを常に唯一の正（Source of Truth）とし、Git・VS Code・エクスプローラーとそのまま併用できます。タグ・メモ・`ffprobe` の解析キャッシュ・灰皿履歴・ワークスペース設定は `%LOCALAPPDATA%` 内の SQLite に保存されるため、監視フォルダに不要な隠しファイルが混ざりません。
 - **物理フォルダと仮想整理の両立**  

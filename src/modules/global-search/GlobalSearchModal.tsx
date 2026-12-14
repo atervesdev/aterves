@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bookmark,
+  CheckSquare,
   FileCode2,
   FileText,
   Film,
@@ -33,6 +35,8 @@ const KIND_TABS: { id: "all" | GlobalSearchKind; label: string }[] = [
   { id: "all", label: "ALL" },
   { id: "file", label: "FILES" },
   { id: "note", label: "NOTES" },
+  { id: "task", label: "TASKS" },
+  { id: "bookmark", label: "BOOKMARKS" },
   { id: "moodboard", label: "MOODBOARD" },
   { id: "youtube", label: "YOUTUBE" },
   { id: "expense", label: "LEDGER" },
@@ -41,6 +45,8 @@ const KIND_TABS: { id: "all" | GlobalSearchKind; label: string }[] = [
 function hitIcon(hit: GlobalSearchHit) {
   const cls = "w-3.5 h-3.5 stroke-[1.4] shrink-0";
   if (hit.kind === "note") return <StickyNote className={cls} />;
+  if (hit.kind === "task") return <CheckSquare className={cls} />;
+  if (hit.kind === "bookmark") return <Bookmark className={cls} />;
   if (hit.kind === "moodboard") return <LayoutDashboard className={cls} />;
   if (hit.kind === "youtube") return <PlaySquare className={cls} />;
   if (hit.kind === "expense") return <Receipt className={cls} />;

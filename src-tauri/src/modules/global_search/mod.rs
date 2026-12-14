@@ -240,11 +240,21 @@ pub fn global_search(
                     String::new()
                 };
 
-                // Check bounded text content if still unmatched or to enrich snippet
-                if (category == "text" || category == "code")
+                // Check bounded text content (including cached PDF text) if still unmatched or to enrich snippet
+                if ((category == "text" || category == "code") || ext == "pdf")
                     && (score == 0 || snippet.is_empty())
                 {
-                    if let Ok(meta) = fs::metadata(&full_path) {
+                    if ext == "pdf" {
+                        if let Some(text) = crate::modules::pdf::extract_pdf_text_cached(&conn, &full_path, 32_000) {
+                            let content_score = score_text(&text, &tokens, 32, 20);
+                            if content_score > 0 {
+                                score += content_score;
+                                if snippet.is_empty() {
+                                    snippet = extract_snippet(&text, &tokens);
+                                }
+                            }
+                        }
+                    } else if let Ok(meta) = fs::metadata(&full_path) {
                         if meta.len() <= 256 * 1024 {
                             if let Ok(bytes) = fs::read(&full_path) {
                                 if let Ok(text) = String::from_utf8(bytes) {
@@ -567,6 +577,134 @@ pub fn global_search(
                     url: None,
                     tags,
                 });
+            }
+        }
+    }
+
+    // 6. Tasks
+    if allow("task") {
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, workspace_id, title, description, status, priority, due_date, tags_json
+             FROM tasks ORDER BY updated_at DESC",
+        ) {
+            if let Ok(rows) = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
+                    row.get::<_, String>(7)?,
+                ))
+            }) {
+                for (id, ws_id, title, description, status, priority, due_date, tags_json) in
+                    rows.flatten()
+                {
+                    if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
+                        continue;
+                    }
+                    let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+                    let score = score_text(&title, &tokens, 110, 55)
+                        + score_text(&description, &tokens, 45, 24)
+                        + score_text(&tags.join(" "), &tokens, 70, 35)
+                        + score_text(&status, &tokens, 35, 18);
+                    if score > 0 {
+                        let ws_name = ws_names
+                            .get(&ws_id)
+                            .cloned()
+                            .unwrap_or_else(|| "Tasks".to_string());
+                        let due_part = if due_date.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" · due {due_date}")
+                        };
+                        hits.push(GlobalSearchHitDto {
+                            kind: "task".to_string(),
+                            id,
+                            workspace_id: ws_id,
+                            workspace_name: ws_name,
+                            title,
+                            subtitle: format!("{} · {}{}", status.to_uppercase(), priority.to_uppercase(), due_part),
+                            snippet: extract_snippet(&description, &tokens),
+                            score,
+                            rel_path: None,
+                            category: Some(status),
+                            ext: None,
+                            board_id: None,
+                            url: None,
+                            tags,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // 7. Bookmarks
+    if allow("bookmark") {
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, workspace_id, url, title, description, site_name, category, tags_json, note
+             FROM bookmarks ORDER BY pinned DESC, created_at DESC",
+        ) {
+            if let Ok(rows) = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
+                    row.get::<_, String>(7)?,
+                    row.get::<_, String>(8)?,
+                ))
+            }) {
+                for (id, ws_id, url, title, description, site_name, category, tags_json, note) in
+                    rows.flatten()
+                {
+                    if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
+                        continue;
+                    }
+                    let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+                    let score = score_text(&title, &tokens, 110, 55)
+                        + score_text(&url, &tokens, 60, 30)
+                        + score_text(&site_name, &tokens, 55, 28)
+                        + score_text(&description, &tokens, 45, 22)
+                        + score_text(&tags.join(" "), &tokens, 75, 38)
+                        + score_text(&note, &tokens, 50, 25);
+                    if score > 0 {
+                        let ws_name = ws_names
+                            .get(&ws_id)
+                            .cloned()
+                            .unwrap_or_else(|| "Bookmarks".to_string());
+                        hits.push(GlobalSearchHitDto {
+                            kind: "bookmark".to_string(),
+                            id,
+                            workspace_id: ws_id,
+                            workspace_name: ws_name,
+                            title: if title.is_empty() { url.clone() } else { title },
+                            subtitle: if site_name.is_empty() {
+                                category.clone()
+                            } else {
+                                format!("{site_name} · {category}")
+                            },
+                            snippet: if !note.is_empty() {
+                                extract_snippet(&note, &tokens)
+                            } else {
+                                extract_snippet(&description, &tokens)
+                            },
+                            score,
+                            rel_path: None,
+                            category: Some(category),
+                            ext: None,
+                            board_id: None,
+                            url: Some(url),
+                            tags,
+                        });
+                    }
+                }
             }
         }
     }

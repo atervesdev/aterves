@@ -88,6 +88,8 @@ export const imageEditorModule: AtelierModule = {
       onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}
       onExport={(req) => void executeImageEdit(req, ctx)}
       onSplit={(req) => void executeSplitImage(req, ctx)}
+      workspaceId={ctx.activeWorkspaceId}
+      onOpenSwatches={ctx.openSwatches}
     />
   ),
 };

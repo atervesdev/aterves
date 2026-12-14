@@ -1,8 +1,9 @@
-import { Check, AlertCircle, Pause, Play, RotateCw, Sparkles, X } from "lucide-react";
+import { Check, AlertCircle, GitBranch, Pause, Play, RotateCw, Sparkles, X } from "lucide-react";
 import type { BackgroundJob, WorkspaceItem } from "../types";
 import type { AutoTagQueueState } from "../hooks/useAutoTagQueue";
 import { MiniAudioDeck } from "../../modules/audio-player";
 import { FocusStatusPill } from "../../modules/focus";
+import type { GitStatusDto } from "../../modules/git";
 
 interface AutoTagQueueControls {
   state: AutoTagQueueState;
@@ -20,6 +21,8 @@ interface StatusBarProps {
   focusTabActive?: boolean;
   onOpenAudioTrack?: (item: WorkspaceItem) => void;
   onOpenFocus?: () => void;
+  gitStatus?: GitStatusDto | null;
+  onOpenGit?: () => void;
 }
 
 /** Floating status pills for background jobs (FFmpeg / Image), AI auto-tag queue, Focus timer, and persistent Audio mini-deck. */
@@ -31,7 +34,13 @@ export function StatusBar({
   focusTabActive,
   onOpenAudioTrack,
   onOpenFocus,
+  gitStatus,
+  onOpenGit,
 }: StatusBarProps) {
+  const gitDirtyCount =
+    (gitStatus?.stagedCount ?? 0) +
+    (gitStatus?.modifiedCount ?? 0) +
+    (gitStatus?.untrackedCount ?? 0);
   const q = autoTagQueue?.state;
   const showAutoTag = Boolean(
     q && (q.status !== "idle" || q.failedCount > 0)
@@ -39,6 +48,27 @@ export function StatusBar({
 
   return (
     <div className="fixed bottom-4 right-5 z-40 flex flex-col items-end gap-2 pointer-events-none [&>*]:pointer-events-auto">
+      {gitStatus?.isRepo && onOpenGit && (
+        <button
+          type="button"
+          onClick={onOpenGit}
+          className="px-2.5 py-1 border rounded-[3px] backdrop-blur-xl flex items-center gap-2 font-mono-tech text-[10px] hover:border-[var(--accent)] transition-colors cursor-pointer"
+          style={{
+            backgroundColor: "var(--bg-glass)",
+            borderColor: gitDirtyCount > 0 ? "var(--rule-strong)" : "var(--rule)",
+            color: "var(--ink-secondary)",
+          }}
+          title="Open Git Integration (MOD.26)"
+        >
+          <GitBranch className="w-3 h-3 stroke-[1.45]" style={{ color: "var(--accent)" }} />
+          <span style={{ color: "var(--ink-primary)" }}>{gitStatus.branch || "HEAD"}</span>
+          {gitDirtyCount > 0 && (
+            <span style={{ color: "var(--accent)" }}>*{gitDirtyCount}</span>
+          )}
+          {gitStatus.ahead > 0 && <span>↑{gitStatus.ahead}</span>}
+          {gitStatus.behind > 0 && <span>↓{gitStatus.behind}</span>}
+        </button>
+      )}
       {onOpenFocus && (
         <FocusStatusPill hideWhenActive={focusTabActive} onOpenFocus={onOpenFocus} />
       )}

@@ -146,6 +146,52 @@ pub fn run() {
             modules::expenses::delete_expense_budget,
             modules::expenses::export_expenses_csv_file,
             modules::expenses::read_expenses_csv_file,
+            // PDF Reader & Tools module (MOD.21)
+            modules::pdf::read_pdf_base64,
+            modules::pdf::extract_pdf_text,
+            modules::pdf::extract_pdf_pages,
+            modules::pdf::merge_pdf_files,
+            // Archive Inspector & Zipper module (MOD.23)
+            modules::archive::inspect_archive,
+            modules::archive::extract_archive,
+            modules::archive::compress_to_zip,
+            // Tasks / Kanban module (MOD.24)
+            modules::tasks::list_tasks,
+            modules::tasks::create_task,
+            modules::tasks::update_task,
+            modules::tasks::delete_task,
+            modules::tasks::export_tasks_to_todo_md,
+            modules::tasks::import_tasks_from_todo_md,
+            // Storage & Duplicate Inspector module (MOD.25)
+            modules::storage::analyze_workspace_storage,
+            modules::storage::find_workspace_duplicates,
+            // Lightweight Git Integration module (MOD.26)
+            modules::git::get_git_status,
+            modules::git::get_git_diff,
+            modules::git::get_git_log,
+            modules::git::list_git_stashes,
+            modules::git::get_git_stash_diff,
+            // Color & Token Swatch Vault module (MOD.27)
+            modules::swatches::list_color_palettes,
+            modules::swatches::create_color_palette,
+            modules::swatches::update_color_palette,
+            modules::swatches::delete_color_palette,
+            // Reference Bookmarks / Web Clippings module (MOD.28)
+            modules::bookmarks::fetch_bookmark_metadata,
+            modules::bookmarks::list_bookmarks,
+            modules::bookmarks::create_bookmark,
+            modules::bookmarks::update_bookmark,
+            modules::bookmarks::delete_bookmark,
+            modules::bookmarks::export_bookmark_snapshot,
+            // Clipboard History module (MOD.04 extension)
+            modules::clipboard_history::list_clipboard_history,
+            modules::clipboard_history::record_clipboard_entry,
+            modules::clipboard_history::toggle_pin_clipboard_entry,
+            modules::clipboard_history::delete_clipboard_entry,
+            modules::clipboard_history::clear_clipboard_history,
+            // Workspace Metadata Export / Backup
+            modules::backup::export_workspace_backup,
+            modules::backup::import_workspace_backup,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
