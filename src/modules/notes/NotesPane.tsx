@@ -32,6 +32,7 @@ import type { Dictionary, Locale } from "../../core/i18n";
 import { getSubLabel } from "../../core/i18n";
 import type { NoteItem } from "../../core/types";
 import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
+import { useMultiSelect } from "../../core/hooks/useMultiSelect";
 import {
   createAtelierTheme,
   getLanguageExtension,
@@ -98,6 +99,8 @@ export function NotesPane({
   const [titleDraft, setTitleDraft] = useState("");
   const [justSaved, setJustSaved] = useState(false);
   const [exported, setExported] = useState(false);
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
+  const selection = useMultiSelect<string>();
 
   const subTitle = getSubLabel("notesTitle", locale, bilingual);
 
@@ -111,6 +114,34 @@ export function NotesPane({
         n.id.toLowerCase().includes(q)
     );
   }, [notes, query]);
+
+  const orderedNoteIds = useMemo(() => filteredNotes.map((n) => n.id), [filteredNotes]);
+  const selectedNotes = useMemo(
+    () => notes.filter((n) => selection.selectedSet.has(n.id)),
+    [notes, selection.selectedSet]
+  );
+
+  useEffect(() => {
+    const valid = new Set(notes.map((n) => n.id));
+    if (selection.selectedKeys.some((k) => !valid.has(k))) {
+      selection.setSelection(selection.selectedKeys.filter((k) => valid.has(k)));
+    }
+  }, [notes, selection]);
+
+  const handleBatchDeleteNotes = async () => {
+    for (const n of selectedNotes) {
+      await onDeleteNote(n.id);
+    }
+    selection.clearSelection();
+    setConfirmBatchDelete(false);
+  };
+
+  const handleBatchExportNotes = async () => {
+    for (const n of selectedNotes) {
+      await onExportNoteToWorkspace(n);
+    }
+    selection.clearSelection();
+  };
 
   const activeNote = useMemo(() => {
     if (activeNoteId) {
@@ -389,6 +420,70 @@ export function NotesPane({
               borderColor: "var(--rule)",
             }}
           >
+            {selectedNotes.length > 1 && (
+              <div
+                className="mb-1 px-2 py-1.5 rounded-[2px] border flex items-center justify-between gap-1.5"
+                style={{
+                  borderColor: "var(--accent)",
+                  backgroundColor: "var(--accent-soft)",
+                }}
+              >
+                <span
+                  className="font-mono-tech text-[9.5px] font-medium"
+                  style={{ color: "var(--accent)" }}
+                >
+                  {selectedNotes.length} SEL
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void handleBatchExportNotes()}
+                    className="h-5 px-1.5 rounded-[2px] flex items-center gap-1 text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{ color: "var(--ink-primary)" }}
+                    title="Export selected notes to workspace"
+                  >
+                    <Download className="w-2.5 h-2.5 stroke-[1.5]" />
+                  </button>
+                  {confirmBatchDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleBatchDeleteNotes()}
+                      onBlur={() => setConfirmBatchDelete(false)}
+                      className="h-5 px-1.5 rounded-[2px] text-[9.5px] font-normal cursor-pointer"
+                      style={{
+                        backgroundColor: "var(--accent)",
+                        color: "var(--accent-ink)",
+                      }}
+                    >
+                      Confirm
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBatchDelete(true)}
+                      className="h-5 px-1.5 rounded-[2px] flex items-center gap-1 text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                      style={{ color: "var(--ink-primary)" }}
+                      title="Delete selected notes"
+                    >
+                      <Trash2 className="w-2.5 h-2.5 stroke-[1.5]" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      selection.clearSelection();
+                      setConfirmBatchDelete(false);
+                    }}
+                    className="h-5 w-5 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{ color: "var(--ink-muted)" }}
+                    title="Clear selection"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {filteredNotes.length === 0 ? (
               <div
                 className="py-10 text-center text-[11.5px] font-light"
@@ -399,10 +494,18 @@ export function NotesPane({
             ) : (
               filteredNotes.map((note) => {
                 const selected = activeNote?.id === note.id;
+                const multiSelected =
+                  selectedNotes.length > 1 && selection.isSelected(note.id);
                 return (
                   <button
                     key={note.id}
-                    onClick={() => {
+                    onClick={(e) => {
+                      if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                        selection.handleItemClick(note.id, orderedNoteIds, e);
+                        return;
+                      }
+                      selection.selectOne(note.id);
+                      setConfirmBatchDelete(false);
                       if (activeNote?.id !== note.id) {
                         void flushSave();
                         onSelectNote(note.id);
@@ -410,10 +513,16 @@ export function NotesPane({
                     }}
                     className="group w-full text-left px-2.5 py-2 rounded-[2px] border transition-colors cursor-pointer"
                     style={{
-                      backgroundColor: selected
+                      backgroundColor: multiSelected
+                        ? "var(--accent-soft)"
+                        : selected
                         ? "var(--bg-active)"
                         : "transparent",
-                      borderColor: selected ? "var(--rule-strong)" : "transparent",
+                      borderColor: multiSelected
+                        ? "var(--accent)"
+                        : selected
+                        ? "var(--rule-strong)"
+                        : "transparent",
                     }}
                   >
                     <div className="flex items-center justify-between gap-2 mb-0.5">

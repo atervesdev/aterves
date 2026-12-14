@@ -39,6 +39,8 @@ export interface WorkspaceItem {
   aiTagAttempts?: number;
 }
 
+export type WorkspaceOrganizationMode = "folder" | "virtual";
+
 export interface WorkspaceEntry {
   id: string;
   name: string;
@@ -48,6 +50,7 @@ export interface WorkspaceEntry {
   itemCount: number;
   isProjectFolder?: boolean;
   autoTagEnabled?: boolean;
+  organizationMode?: WorkspaceOrganizationMode;
 }
 
 export interface FolderNode {
@@ -70,9 +73,21 @@ export interface AshtrayItem {
   tags: string[];
   note: string;
   deletedAt: string;
-  sourceKind?: "workspace" | "moodboard";
+  sourceKind?: "workspace" | "moodboard" | "downloads";
   moodboardId?: string | null;
   moodboardName?: string | null;
+}
+
+export interface DownloadItem {
+  name: string;
+  ext: string;
+  category: FileCategory;
+  path: string;
+  isDir: boolean;
+  sizeBytes: number;
+  sizeLabel: string;
+  modified: string;
+  modifiedUnix: number;
 }
 
 export type MoodboardItemKind = "text" | "image" | "video" | "audio" | "link" | "file";

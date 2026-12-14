@@ -11,6 +11,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   ArrowLeft,
+  Check,
   Flame,
   GripHorizontal,
   Maximize2,
@@ -26,6 +27,7 @@ import { getSubLabel } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { MoodboardEntry, MoodboardItem } from "../../core/types";
 import { Modal } from "../../core/ui";
+import { useMultiSelect } from "../../core/hooks/useMultiSelect";
 import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 import { openInBrowser, openWithDefault } from "../explorer/api";
 import { extractYoutubeVideoId, getYoutubeEmbedUrl } from "../youtube/api";
@@ -98,6 +100,8 @@ export function MoodboardPane({
   const [newBoardName, setNewBoardName] = useState("");
   const [renamingListId, setRenamingListId] = useState<string | null>(null);
   const [listRenameDraft, setListRenameDraft] = useState("");
+  const [confirmBatchDeleteBoards, setConfirmBatchDeleteBoards] = useState(false);
+  const boardSelection = useMultiSelect<string>();
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -814,23 +818,148 @@ export function MoodboardPane({
             </button>
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto p-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {boards.map((b) => {
-                const confirming = confirmDeleteListId === b.id;
-                const isRenaming = renamingListId === b.id;
-                return (
-                  <div
-                    key={b.id}
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {boardSelection.count > 0 && (
+              <div
+                className="px-5 py-2 border-b flex items-center justify-between gap-3 shrink-0"
+                style={{
+                  borderColor: "var(--rule)",
+                  backgroundColor: "var(--accent-soft)",
+                }}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="font-mono-tech text-[10.5px] font-medium"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    {boardSelection.count} SELECTED
+                  </span>
+                  {boardSelection.count < boards.length && (
+                    <button
+                      type="button"
+                      onClick={() => boardSelection.selectAll(boards.map((b) => b.id))}
+                      className="font-mono-tech text-[10px] underline cursor-pointer"
+                      style={{ color: "var(--ink-secondary)" }}
+                    >
+                      Select all ({boards.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
                     onClick={() => {
-                      if (!isRenaming) onSelectBoard(b.id);
+                      boardSelection.clearSelection();
+                      setConfirmBatchDeleteBoards(false);
                     }}
-                    className="group relative rounded-[3px] border p-4 flex flex-col justify-between min-h-[118px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    className="font-mono-tech text-[10px] cursor-pointer"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    Clear
+                  </button>
+                </div>
+
+                {confirmBatchDeleteBoards ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      for (const id of boardSelection.selectedKeys) {
+                        await onDeleteBoard(id);
+                      }
+                      boardSelection.clearSelection();
+                      setConfirmBatchDeleteBoards(false);
+                    }}
+                    onBlur={() => setConfirmBatchDeleteBoards(false)}
+                    className="h-7 px-2.5 rounded-[2px] flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
                     style={{
-                      backgroundColor: "var(--bg-elevated)",
-                      borderColor: isRenaming ? "var(--accent)" : "var(--rule-strong)",
+                      backgroundColor: "var(--accent)",
+                      color: "var(--accent-ink)",
                     }}
                   >
+                    <Trash2 className="w-3 h-3 stroke-[1.4]" />
+                    <span>Confirm Delete ({boardSelection.count})</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmBatchDeleteBoards(true)}
+                    className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{
+                      borderColor: "var(--rule-strong)",
+                      backgroundColor: "var(--bg-surface)",
+                      color: "var(--ink-primary)",
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3 stroke-[1.35]" />
+                    <span>Delete ({boardSelection.count})</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div
+              className="flex-1 overflow-y-auto p-5"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  boardSelection.clearSelection();
+                  setConfirmBatchDeleteBoards(false);
+                }
+              }}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                {boards.map((b) => {
+                  const confirming = confirmDeleteListId === b.id;
+                  const isRenaming = renamingListId === b.id;
+                  const isBoardSelected = boardSelection.isSelected(b.id);
+                  const orderedBoardIds = boards.map((x) => x.id);
+                  return (
+                    <div
+                      key={b.id}
+                      onClick={(e) => {
+                        if (isRenaming) return;
+                        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                          boardSelection.handleItemClick(b.id, orderedBoardIds, e);
+                          return;
+                        }
+                        if (boardSelection.count > 0) {
+                          boardSelection.clearSelection();
+                          setConfirmBatchDeleteBoards(false);
+                        }
+                        onSelectBoard(b.id);
+                      }}
+                      className="group relative rounded-[3px] border p-4 flex flex-col justify-between min-h-[118px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: isBoardSelected
+                          ? "var(--bg-active)"
+                          : "var(--bg-elevated)",
+                        borderColor:
+                          isRenaming || isBoardSelected
+                            ? "var(--accent)"
+                            : "var(--rule-strong)",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          boardSelection.toggleKey(b.id);
+                        }}
+                        className={`absolute top-2.5 left-2.5 w-4 h-4 rounded-[2px] border flex items-center justify-center transition-opacity cursor-pointer ${
+                          isBoardSelected
+                            ? "opacity-100"
+                            : "opacity-0 group-hover:opacity-85"
+                        }`}
+                        style={{
+                          borderColor: isBoardSelected
+                            ? "var(--accent)"
+                            : "var(--rule-strong)",
+                          backgroundColor: isBoardSelected
+                            ? "var(--accent)"
+                            : "var(--bg-surface)",
+                          color: "var(--accent-ink)",
+                        }}
+                        aria-label={`Select ${b.name}`}
+                      >
+                        {isBoardSelected && <Check className="w-2.5 h-2.5 stroke-[2]" />}
+                      </button>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         {isRenaming ? (
@@ -952,6 +1081,7 @@ export function MoodboardPane({
                 <span className="text-[11.5px] font-light">{t.moodboardNew}</span>
               </button>
             </div>
+          </div>
           </div>
         )}
 

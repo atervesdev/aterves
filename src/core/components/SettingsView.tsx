@@ -11,7 +11,7 @@ import {
 import type { AccentMode, FontSizeMode, JpStyleMode, ThemeMode } from "../theme";
 import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
-import type { WorkspaceEntry } from "../types";
+import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../types";
 import { ZineKanjiStamp } from "./ZineArt";
 import { AppearancePage } from "./settings/AppearancePage";
 import { WorkspacesPage } from "./settings/WorkspacesPage";
@@ -51,6 +51,7 @@ interface SettingsViewProps {
   onSelectWorkspace: (id: string) => void;
   onRemoveWorkspace: (id: string) => void;
   onToggleWorkspaceAutoTag: (id: string, enabled: boolean) => void;
+  onChangeWorkspaceMode: (id: string, mode: WorkspaceOrganizationMode) => void;
   onBack: () => void;
   onOpenOnboarding: () => void;
 }
@@ -134,6 +135,7 @@ export function SettingsView({
   onSelectWorkspace,
   onRemoveWorkspace,
   onToggleWorkspaceAutoTag,
+  onChangeWorkspaceMode,
   onBack,
   onOpenOnboarding,
 }: SettingsViewProps) {
@@ -316,13 +318,11 @@ export function SettingsView({
                 t={t}
                 workspaces={workspaces}
                 activeWorkspaceId={activeWorkspaceId}
-                onSelectWorkspace={(id) => {
-                  onSelectWorkspace(id);
-                  onBack();
-                }}
+                onSelectWorkspace={onSelectWorkspace}
                 onAddWorkspace={onOpenOnboarding}
                 onRemoveWorkspace={onRemoveWorkspace}
                 onToggleAutoTag={onToggleWorkspaceAutoTag}
+                onChangeOrganizationMode={onChangeWorkspaceMode}
               />
             )}
 

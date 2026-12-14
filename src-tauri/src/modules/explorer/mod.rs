@@ -7,7 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::core::db::{next_sequence_id, now_unix, AppState};
+use crate::core::db::{new_id, now_unix, AppState};
 use crate::core::fs_ops::{copy_path_recursive, move_path_cross_device, unique_path_in_dir};
 
 #[cfg(target_os = "windows")]
@@ -66,6 +66,67 @@ pub fn get_workspace_root(conn: &Connection, workspace_id: &str) -> Result<PathB
         )
         .map_err(|e| format!("workspace not found: {e}"))?;
     Ok(PathBuf::from(path))
+}
+
+pub fn is_virtual_workspace(conn: &Connection, workspace_id: &str) -> bool {
+    conn.query_row(
+        "SELECT organization_mode FROM workspaces WHERE id = ?1",
+        params![workspace_id],
+        |row| row.get::<_, String>(0),
+    )
+    .map(|m| m.eq_ignore_ascii_case("virtual"))
+    .unwrap_or(false)
+}
+
+pub fn clean_virtual_path(raw: &str) -> String {
+    raw.trim()
+        .replace('\\', "/")
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+pub fn parent_virtual_path(path: &str) -> String {
+    match path.rsplit_once('/') {
+        Some((parent, _)) => parent.to_string(),
+        None => String::new(),
+    }
+}
+
+fn format_unix_ts(ts: i64) -> String {
+    DateTime::from_timestamp(ts, 0)
+        .map(|dt| {
+            let local: DateTime<Local> = dt.into();
+            local.format("%Y-%m-%d %H:%M").to_string()
+        })
+        .unwrap_or_else(|| "—".to_string())
+}
+
+fn build_virtual_folder_tree(all_paths: &[String], parent: &str) -> Vec<FolderNodeDto> {
+    let mut direct: Vec<&String> = all_paths
+        .iter()
+        .filter(|p| parent_virtual_path(p) == parent)
+        .collect();
+    direct.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+
+    direct
+        .into_iter()
+        .map(|p| {
+            let name = p
+                .rsplit_once('/')
+                .map(|(_, n)| n)
+                .unwrap_or(p.as_str())
+                .to_string();
+            let children = build_virtual_folder_tree(all_paths, p);
+            FolderNodeDto {
+                name,
+                rel_path: p.clone(),
+                path: p.clone(),
+                children,
+            }
+        })
+        .collect()
 }
 
 pub fn safe_join_rel(root: &Path, rel: &str) -> Result<PathBuf, String> {
@@ -158,7 +219,7 @@ pub fn ensure_file_record(
         return Ok((id, tags, note, media));
     }
 
-    let id = next_sequence_id(conn, "file_id", "F")?;
+    let id = new_id();
     let default_media = default_media_placeholder(category);
     let media_json = default_media
         .as_ref()
@@ -251,6 +312,91 @@ pub fn list_directory(
 ) -> Result<Vec<WorkspaceItemDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let root = get_workspace_root(&conn, &workspace_id)?;
+
+    if is_virtual_workspace(&conn, &workspace_id) {
+        if !root.is_dir() {
+            return Err("Workspace root directory does not exist".into());
+        }
+        let target_vdir = clean_virtual_path(&rel_dir);
+
+        // 1. Direct child virtual folders
+        let mut vfolders: Vec<(String, String, i64)> = Vec::new();
+        {
+            let mut stmt = conn
+                .prepare("SELECT id, path, created_at FROM virtual_folders WHERE workspace_id = ?1")
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(params![&workspace_id], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?))
+                })
+                .map_err(|e| e.to_string())?;
+            for r in rows.flatten() {
+                if parent_virtual_path(&r.1) == target_vdir {
+                    vfolders.push(r);
+                }
+            }
+        }
+        vfolders.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+
+        // 2. Real files in workspace whose virtual_folder matches target_vdir
+        let mut walked = Vec::new();
+        walk_workspace_entries(&root, &root, "", 8, 5_000, &mut walked);
+
+        let mut file_entries: Vec<(String, String, PathBuf)> = walked
+            .into_iter()
+            .filter(|(_, _, _, is_dir)| !*is_dir)
+            .map(|(name, rel_path, full_path, _)| (name, rel_path, full_path))
+            .collect();
+        file_entries.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+
+        let mut items: Vec<WorkspaceItemDto> = Vec::new();
+        for (vf_id, vf_path, created_at) in vfolders {
+            let name = vf_path
+                .rsplit_once('/')
+                .map(|(_, n)| n)
+                .unwrap_or(vf_path.as_str())
+                .to_string();
+            let idx = items.len();
+            items.push(WorkspaceItemDto {
+                id: vf_id,
+                index: format!("{:02}", idx + 1),
+                name,
+                ext: "VDIR".to_string(),
+                category: "folder".to_string(),
+                path: root.to_string_lossy().to_string(),
+                rel_path: vf_path,
+                size_bytes: 0,
+                size_label: "—".to_string(),
+                modified: format_unix_ts(created_at),
+                tags: Vec::new(),
+                note: String::new(),
+                media: None,
+                ai_tag_status: "none".to_string(),
+                ai_tag_error: String::new(),
+                ai_tag_attempts: 0,
+            });
+        }
+
+        for (_, rel_path, full_path) in file_entries {
+            let parent_rel = parent_virtual_path(&rel_path);
+            let idx = items.len();
+            if let Ok(dto) = build_item_dto(&conn, &workspace_id, &parent_rel, &full_path, idx) {
+                let vfolder: String = conn
+                    .query_row(
+                        "SELECT virtual_folder FROM files WHERE id = ?1",
+                        params![&dto.id],
+                        |row| row.get(0),
+                    )
+                    .unwrap_or_default();
+                if clean_virtual_path(&vfolder) == target_vdir {
+                    items.push(dto);
+                }
+            }
+        }
+
+        return Ok(items);
+    }
+
     let dir_path = safe_join_rel(&root, &rel_dir)?;
 
     if !dir_path.is_dir() {
@@ -318,6 +464,19 @@ pub fn list_folder_tree(
     workspace_id: String,
 ) -> Result<Vec<FolderNodeDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
+
+    if is_virtual_workspace(&conn, &workspace_id) {
+        let mut stmt = conn
+            .prepare("SELECT path FROM virtual_folders WHERE workspace_id = ?1 ORDER BY path ASC")
+            .map_err(|e| e.to_string())?;
+        let paths: Vec<String> = stmt
+            .query_map(params![&workspace_id], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .collect();
+        return Ok(build_virtual_folder_tree(&paths, ""));
+    }
+
     let root = get_workspace_root(&conn, &workspace_id)?;
     if !root.is_dir() {
         return Ok(Vec::new());
@@ -485,6 +644,92 @@ pub fn rename_item(
     }
 
     let conn = state.db.lock().map_err(|e| e.to_string())?;
+
+    if is_virtual_workspace(&conn, &workspace_id) {
+        let clean_old = clean_virtual_path(&old_rel_path);
+        let is_vfolder: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM virtual_folders WHERE workspace_id = ?1 AND path = ?2)",
+                params![&workspace_id, &clean_old],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+
+        if is_vfolder {
+            let parent = parent_virtual_path(&clean_old);
+            let new_vpath = normalize_rel_path(&parent, trimmed);
+            let exists: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM virtual_folders WHERE workspace_id = ?1 AND path = ?2)",
+                    params![&workspace_id, &new_vpath],
+                    |row| row.get(0),
+                )
+                .unwrap_or(false);
+            if exists {
+                return Err("A virtual folder with that name already exists".into());
+            }
+
+            conn.execute(
+                "UPDATE virtual_folders SET path = ?1 WHERE workspace_id = ?2 AND path = ?3",
+                params![&new_vpath, &workspace_id, &clean_old],
+            )
+            .map_err(|e| format!("failed to rename virtual folder: {e}"))?;
+
+            let old_prefix = format!("{clean_old}/");
+            let new_prefix = format!("{new_vpath}/");
+            let mut stmt = conn
+                .prepare("SELECT id, path FROM virtual_folders WHERE workspace_id = ?1 AND path LIKE ?2")
+                .map_err(|e| e.to_string())?;
+            let descendants: Vec<(String, String)> = stmt
+                .query_map(params![&workspace_id, format!("{old_prefix}%")], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .map_err(|e| e.to_string())?
+                .filter_map(Result::ok)
+                .collect();
+            drop(stmt);
+
+            for (vf_id, vf_path) in descendants {
+                if let Some(suffix) = vf_path.strip_prefix(&old_prefix) {
+                    let updated = format!("{new_prefix}{suffix}");
+                    let _ = conn.execute(
+                        "UPDATE virtual_folders SET path = ?1 WHERE id = ?2",
+                        params![updated, vf_id],
+                    );
+                }
+            }
+
+            let _ = conn.execute(
+                "UPDATE files SET virtual_folder = ?1, updated_at = ?2
+                 WHERE workspace_id = ?3 AND virtual_folder = ?4",
+                params![&new_vpath, now_unix(), &workspace_id, &clean_old],
+            );
+            let mut fstmt = conn
+                .prepare("SELECT id, virtual_folder FROM files WHERE workspace_id = ?1 AND virtual_folder LIKE ?2")
+                .map_err(|e| e.to_string())?;
+            let fdesc: Vec<(String, String)> = fstmt
+                .query_map(params![&workspace_id, format!("{old_prefix}%")], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .map_err(|e| e.to_string())?
+                .filter_map(Result::ok)
+                .collect();
+            drop(fstmt);
+
+            for (fid, fvf) in fdesc {
+                if let Some(suffix) = fvf.strip_prefix(&old_prefix) {
+                    let updated = format!("{new_prefix}{suffix}");
+                    let _ = conn.execute(
+                        "UPDATE files SET virtual_folder = ?1, updated_at = ?2 WHERE id = ?3",
+                        params![updated, now_unix(), fid],
+                    );
+                }
+            }
+
+            return Ok(new_vpath);
+        }
+    }
+
     let root = get_workspace_root(&conn, &workspace_id)?;
     let old_full = safe_join_rel(&root, &old_rel_path)?;
     if !old_full.exists() {
@@ -559,6 +804,121 @@ pub fn move_item(
     }
 
     let conn = state.db.lock().map_err(|e| e.to_string())?;
+
+    if is_virtual_workspace(&conn, &workspace_id) {
+        let clean_src = clean_virtual_path(&src_rel);
+        let clean_dst = clean_virtual_path(&dst_dir_rel);
+
+        let is_vfolder: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM virtual_folders WHERE workspace_id = ?1 AND path = ?2)",
+                params![&workspace_id, &clean_src],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+
+        if is_vfolder {
+            let name = clean_src
+                .rsplit_once('/')
+                .map(|(_, n)| n)
+                .unwrap_or(clean_src.as_str());
+            let dest_vpath = normalize_rel_path(&clean_dst, name);
+            if dest_vpath == clean_src {
+                return Ok(dest_vpath);
+            }
+            let exists: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM virtual_folders WHERE workspace_id = ?1 AND path = ?2)",
+                    params![&workspace_id, &dest_vpath],
+                    |row| row.get(0),
+                )
+                .unwrap_or(false);
+            if exists {
+                return Err("A virtual folder with that name already exists in the destination".into());
+            }
+
+            conn.execute(
+                "UPDATE virtual_folders SET path = ?1 WHERE workspace_id = ?2 AND path = ?3",
+                params![&dest_vpath, &workspace_id, &clean_src],
+            )
+            .map_err(|e| format!("failed to move virtual folder: {e}"))?;
+
+            let old_prefix = format!("{clean_src}/");
+            let new_prefix = format!("{dest_vpath}/");
+            let mut stmt = conn
+                .prepare("SELECT id, path FROM virtual_folders WHERE workspace_id = ?1 AND path LIKE ?2")
+                .map_err(|e| e.to_string())?;
+            let descendants: Vec<(String, String)> = stmt
+                .query_map(params![&workspace_id, format!("{old_prefix}%")], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .map_err(|e| e.to_string())?
+                .filter_map(Result::ok)
+                .collect();
+            drop(stmt);
+
+            for (vf_id, vf_path) in descendants {
+                if let Some(suffix) = vf_path.strip_prefix(&old_prefix) {
+                    let updated = format!("{new_prefix}{suffix}");
+                    let _ = conn.execute(
+                        "UPDATE virtual_folders SET path = ?1 WHERE id = ?2",
+                        params![updated, vf_id],
+                    );
+                }
+            }
+
+            let _ = conn.execute(
+                "UPDATE files SET virtual_folder = ?1, updated_at = ?2
+                 WHERE workspace_id = ?3 AND virtual_folder = ?4",
+                params![&dest_vpath, now_unix(), &workspace_id, &clean_src],
+            );
+            let mut fstmt = conn
+                .prepare("SELECT id, virtual_folder FROM files WHERE workspace_id = ?1 AND virtual_folder LIKE ?2")
+                .map_err(|e| e.to_string())?;
+            let fdesc: Vec<(String, String)> = fstmt
+                .query_map(params![&workspace_id, format!("{old_prefix}%")], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .map_err(|e| e.to_string())?
+                .filter_map(Result::ok)
+                .collect();
+            drop(fstmt);
+
+            for (fid, fvf) in fdesc {
+                if let Some(suffix) = fvf.strip_prefix(&old_prefix) {
+                    let updated = format!("{new_prefix}{suffix}");
+                    let _ = conn.execute(
+                        "UPDATE files SET virtual_folder = ?1, updated_at = ?2 WHERE id = ?3",
+                        params![updated, now_unix(), fid],
+                    );
+                }
+            }
+
+            return Ok(dest_vpath);
+        }
+
+        // Real file in virtual workspace: only update virtual_folder metadata (keep file intact on disk)
+        let root = get_workspace_root(&conn, &workspace_id)?;
+        let src_full = safe_join_rel(&root, &src_rel)?;
+        if !src_full.exists() {
+            return Err("Source item does not exist".into());
+        }
+        let ext_lower = src_full
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_else(|| "file".to_string());
+        let category = classify_file(&ext_lower, src_full.is_dir());
+        let (file_id, _, _, _) = ensure_file_record(&conn, &workspace_id, &src_rel, category)?;
+
+        conn.execute(
+            "UPDATE files SET virtual_folder = ?1, updated_at = ?2 WHERE id = ?3",
+            params![&clean_dst, now_unix(), &file_id],
+        )
+        .map_err(|e| format!("failed to update virtual folder: {e}"))?;
+
+        return Ok(src_rel);
+    }
+
     let root = get_workspace_root(&conn, &workspace_id)?;
     let src_full = safe_join_rel(&root, &src_rel)?;
     let dst_dir_full = safe_join_rel(&root, &dst_dir_rel)?;
@@ -674,7 +1034,7 @@ pub fn copy_item(
         .map_err(|e| e.to_string())?;
 
     if let Some((tags_json, note, media_json)) = existing_meta {
-        let new_id = next_sequence_id(&conn, "file_id", "F")?;
+        let new_id = new_id();
         let _ = conn.execute(
             "INSERT OR REPLACE INTO files(id, workspace_id, rel_path, tags_json, note, media_json, updated_at)
              VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",

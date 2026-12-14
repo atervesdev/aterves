@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Check, FolderOpen, Sparkles, Trash2 } from "lucide-react";
+import { Check, Folder, FolderOpen, Layers, Sparkles, Trash2 } from "lucide-react";
 import type { Dictionary } from "../../i18n";
-import type { WorkspaceEntry } from "../../types";
+import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../../types";
 
 interface WorkspacesPageProps {
   t: Dictionary;
@@ -11,6 +11,7 @@ interface WorkspacesPageProps {
   onAddWorkspace: () => void;
   onRemoveWorkspace: (id: string) => void;
   onToggleAutoTag: (id: string, enabled: boolean) => void;
+  onChangeOrganizationMode: (id: string, mode: WorkspaceOrganizationMode) => void;
 }
 
 export function WorkspacesPage({
@@ -21,6 +22,7 @@ export function WorkspacesPage({
   onAddWorkspace,
   onRemoveWorkspace,
   onToggleAutoTag,
+  onChangeOrganizationMode,
 }: WorkspacesPageProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
@@ -120,6 +122,48 @@ export function WorkspacesPage({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {(() => {
+                    const mode: WorkspaceOrganizationMode = ws.organizationMode ?? "folder";
+                    const isVirtual = mode === "virtual";
+                    return (
+                      <div
+                        className="h-7 rounded-[2px] border flex items-center overflow-hidden"
+                        style={{ borderColor: "var(--rule-strong)" }}
+                        title={
+                          isVirtual
+                            ? "Virtual mode: folders are metadata-only in SQLite; files remain intact on disk"
+                            : "Folder mode: mirrors real OS directories (recommended for code/project workspaces)"
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onChangeOrganizationMode(ws.id, "folder")}
+                          className="h-full px-2 flex items-center gap-1 font-mono-tech text-[9.5px] tracking-[0.06em] cursor-pointer transition-colors"
+                          style={{
+                            backgroundColor: !isVirtual ? "var(--bg-active)" : "transparent",
+                            color: !isVirtual ? "var(--ink-primary)" : "var(--ink-faint)",
+                          }}
+                        >
+                          <Folder className="w-2.5 h-2.5 stroke-[1.4]" />
+                          <span>FOLDER</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onChangeOrganizationMode(ws.id, "virtual")}
+                          className="h-full px-2 flex items-center gap-1 font-mono-tech text-[9.5px] tracking-[0.06em] border-l cursor-pointer transition-colors"
+                          style={{
+                            borderColor: "var(--rule)",
+                            backgroundColor: isVirtual ? "var(--accent-soft)" : "transparent",
+                            color: isVirtual ? "var(--accent)" : "var(--ink-faint)",
+                          }}
+                        >
+                          <Layers className="w-2.5 h-2.5 stroke-[1.4]" />
+                          <span>VIRTUAL</span>
+                        </button>
+                      </div>
+                    );
+                  })()}
+
                   <button
                     type="button"
                     onClick={() => onToggleAutoTag(ws.id, !ws.autoTagEnabled)}

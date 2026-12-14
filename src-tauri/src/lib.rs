@@ -28,6 +28,7 @@ pub fn run() {
             modules::workspaces::watch_workspace,
             modules::workspaces::update_workspace_memo,
             modules::workspaces::set_workspace_auto_tag,
+            modules::workspaces::set_workspace_organization_mode,
             modules::workspaces::remove_workspace,
             // Explorer module
             modules::explorer::list_directory,
@@ -49,6 +50,10 @@ pub fn run() {
             modules::ashtray::retrieve_ashtray_to_workspace,
             modules::ashtray::burn_ashtray_item,
             modules::ashtray::clear_ashtray,
+            // Downloads module
+            modules::downloads::list_downloads,
+            modules::downloads::transfer_download_to_workspace,
+            modules::downloads::flick_download_to_ashtray,
             // Quick Create module
             modules::quick_create::create_file,
             modules::quick_create::create_folder,

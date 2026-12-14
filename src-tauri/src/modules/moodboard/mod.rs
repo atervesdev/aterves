@@ -5,7 +5,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::core::db::{next_sequence_id, now_unix, AppState};
+use crate::core::db::{new_id, now_unix, AppState};
 use crate::core::fs_ops::move_path_cross_device;
 use crate::modules::ashtray::{format_unix_local, AshtrayItemDto};
 use crate::modules::explorer::{classify_file, format_size};
@@ -136,7 +136,7 @@ fn touch_board(conn: &Connection, board_id: &str, ts: i64) {
 #[tauri::command]
 pub fn list_moodboards(
     state: State<'_, AppState>,
-    workspace_id: String,
+    _workspace_id: Option<String>,
 ) -> Result<Vec<MoodboardDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
@@ -145,13 +145,12 @@ pub fn list_moodboards(
                     (SELECT COUNT(*) FROM moodboard_items i WHERE i.board_id = m.id) AS item_count,
                     m.created_at, m.updated_at
              FROM moodboards m
-             WHERE m.workspace_id = ?1
              ORDER BY m.updated_at DESC, m.created_at DESC",
         )
         .map_err(|e| format!("failed to query moodboards: {e}"))?;
 
     let rows = stmt
-        .query_map(params![&workspace_id], |row| {
+        .query_map([], |row| {
             Ok(MoodboardDto {
                 id: row.get(0)?,
                 workspace_id: row.get(1)?,
@@ -180,7 +179,7 @@ pub fn create_moodboard(
     name: String,
 ) -> Result<MoodboardDto, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let id = next_sequence_id(&conn, "moodboard_id", "MB")?;
+    let id = new_id();
     let clean_name = if name.trim().is_empty() {
         "Untitled Board".to_string()
     } else {
@@ -311,7 +310,7 @@ pub fn add_moodboard_text_item(
     let (def_w, def_h) = default_dimensions_for_kind(item_kind);
     let w = width.unwrap_or(def_w).max(140.0);
     let h = height.unwrap_or(def_h).max(72.0);
-    let id = next_sequence_id(&conn, "moodboard_item_id", "MBI")?;
+    let id = new_id();
     let z = next_z_index(&conn, &board_id)?;
     let ts = now_unix();
     let size_bytes = content.len() as u64;
@@ -394,7 +393,7 @@ pub fn add_moodboard_file_item(
 
     let item_kind = classify_moodboard_kind(&ext_lower);
     let (w, h) = default_dimensions_for_kind(item_kind);
-    let id = next_sequence_id(&conn, "moodboard_item_id", "MBI")?;
+    let id = new_id();
     let z = next_z_index(&conn, &board_id)?;
     let ts = now_unix();
 
@@ -479,7 +478,7 @@ pub fn add_moodboard_bytes_item(
 
     let item_kind = classify_moodboard_kind(&ext_lower);
     let (w, h) = default_dimensions_for_kind(item_kind);
-    let id = next_sequence_id(&conn, "moodboard_item_id", "MBI")?;
+    let id = new_id();
     let z = next_z_index(&conn, &board_id)?;
     let ts = now_unix();
 
@@ -702,7 +701,7 @@ fn flick_moodboard_item_conn(
         )
         .unwrap_or_else(|_| "Moodboard".to_string());
 
-    let ash_id = next_sequence_id(conn, "ash_id", "ASH")?;
+    let ash_id = new_id();
     let size_bytes = size_bytes_i64.max(0) as u64;
     let size_label = format_size(size_bytes, false);
 

@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { isTauriRuntime, tauriInvoke } from "../../core/ipc";
-import type { WorkspaceEntry } from "../../core/types";
+import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../../core/types";
 
 export async function pickFolderDialog(): Promise<string | null> {
   if (!isTauriRuntime()) return null;
@@ -40,6 +40,17 @@ export async function setWorkspaceAutoTag(
 ): Promise<void> {
   if (!isTauriRuntime()) return;
   await tauriInvoke<void>("set_workspace_auto_tag", { workspaceId, enabled });
+}
+
+export async function setWorkspaceOrganizationMode(
+  workspaceId: string,
+  mode: WorkspaceOrganizationMode
+): Promise<WorkspaceOrganizationMode> {
+  if (!isTauriRuntime()) return mode;
+  return tauriInvoke<WorkspaceOrganizationMode>("set_workspace_organization_mode", {
+    workspaceId,
+    mode,
+  });
 }
 
 export async function removeWorkspace(workspaceId: string): Promise<void> {

@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::core::binaries::resolve_binary;
-use crate::core::db::{next_sequence_id, now_unix, AppState};
+use crate::core::db::{new_id, now_unix, AppState};
 use crate::modules::explorer::{get_workspace_root, safe_join_rel};
 use crate::modules::media::JobProgressEvent;
 
@@ -32,20 +32,19 @@ pub struct EmbeddedYoutubeDto {
 #[tauri::command]
 pub fn list_embedded_youtube(
     state: State<'_, AppState>,
-    workspace_id: String,
+    _workspace_id: Option<String>,
 ) -> Result<Vec<EmbeddedYoutubeDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
             "SELECT id, workspace_id, video_id, url, title, note, created_at
              FROM embedded_youtube
-             WHERE workspace_id = ?1
              ORDER BY created_at DESC",
         )
         .map_err(|e| e.to_string())?;
 
     let rows = stmt
-        .query_map(params![workspace_id], |row| {
+        .query_map([], |row| {
             Ok(EmbeddedYoutubeDto {
                 id: row.get(0)?,
                 workspace_id: row.get(1)?,
@@ -111,7 +110,7 @@ pub fn add_embedded_youtube(
     };
 
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let id = next_sequence_id(&conn, "youtube", "YT")?;
+    let id = new_id();
     let created_at = now_unix();
 
     conn.execute(

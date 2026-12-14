@@ -4,6 +4,7 @@ import { isTauriRuntime } from "../ipc";
 import { MOCK_FOLDERS, MOCK_ITEMS, MOCK_WORKSPACES } from "../mockData";
 import type {
   AshtrayItem,
+  DownloadItem,
   EmbeddedYoutubeItem,
   FileClipboardState,
   FolderNode,
@@ -12,6 +13,7 @@ import type {
   NoteItem,
   WorkspaceEntry,
   WorkspaceItem,
+  WorkspaceOrganizationMode,
 } from "../types";
 import { loadPreferences, savePreference } from "../../modules/preferences/api";
 import {
@@ -20,6 +22,7 @@ import {
   pickFolderDialog,
   removeWorkspace,
   setWorkspaceAutoTag,
+  setWorkspaceOrganizationMode,
   updateWorkspaceMemo,
   watchWorkspace,
 } from "../../modules/workspaces/api";
@@ -61,6 +64,13 @@ import {
 } from "../../modules/notes/api";
 import { createFileWithContent } from "../../modules/smart-clipboard/api";
 import {
+  flickDownloadToAshtray,
+  listDownloads,
+  transferDownloadToWorkspace,
+  type DownloadConflictStrategy,
+  type TransferDownloadResult,
+} from "../../modules/downloads/api";
+import {
   createAiChat,
   deleteAiChat,
   listAiChats,
@@ -100,6 +110,9 @@ export function useWorkspace({
   const [aiChats, setAiChats] = useState<AiChatDto[]>([]);
   const [activeAiChatId, setActiveAiChatId] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState<boolean>(false);
+  const [downloadsDir, setDownloadsDir] = useState<string>("");
+  const [downloadItems, setDownloadItems] = useState<DownloadItem[]>([]);
+  const [downloadsOpen, setDownloadsOpen] = useState<boolean>(false);
   const [selectedIds, setSelectedIdsState] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [fileClipboard, setFileClipboard] = useState<FileClipboardState | null>(null);
@@ -129,7 +142,7 @@ export function useWorkspace({
   const refreshWorkspaceFiles = useCallback(async (wsId: string, relDir: string) => {
     if (!isTauriRuntime() || !wsId) return;
     try {
-      const [dirItems, tree, ash, yt, boards, wsNotes, wsAiChats] = await Promise.all([
+      const [dirItems, tree, ash, yt, boards, wsNotes, wsAiChats, dlSnap] = await Promise.all([
         listDirectory(wsId, relDir),
         listFolderTree(wsId),
         listAshtray(wsId),
@@ -137,6 +150,7 @@ export function useWorkspace({
         listMoodboards(wsId),
         listNotes(wsId),
         listAiChats(wsId),
+        listDownloads().catch(() => ({ downloadsDir: "", items: [] })),
       ]);
       setItems(dirItems);
       setFolderTree(tree);
@@ -145,6 +159,8 @@ export function useWorkspace({
       setMoodboards(boards);
       setNotes(wsNotes);
       setAiChats(wsAiChats);
+      setDownloadsDir(dlSnap.downloadsDir);
+      setDownloadItems(dlSnap.items);
       setActiveNoteId((prev) =>
         prev && wsNotes.some((n) => n.id === prev) ? prev : null
       );
@@ -282,13 +298,6 @@ export function useWorkspace({
     setActiveRelDir("");
     setSelectedId(null);
     setEditingItemId(null);
-    setAshtrayOpen(false);
-    setYoutubeOpen(false);
-    setMoodboardOpen(false);
-    setNotesOpen(false);
-    setAiOpen(false);
-    setActiveMoodboardId(null);
-    setActiveNoteId(null);
     setActiveAiChatId(null);
     void savePreference("activeWorkspaceId", wsId);
   }, []);
@@ -299,6 +308,7 @@ export function useWorkspace({
     setMoodboardOpen(false);
     setNotesOpen(false);
     setAiOpen(false);
+    setDownloadsOpen(false);
     setActiveRelDir(rel);
     setSelectedId(null);
     setEditingItemId(null);
@@ -599,7 +609,7 @@ export function useWorkspace({
       if (!activeWorkspace) return;
       if (isTauriRuntime()) {
         try {
-          await retrieveAshtrayToWorkspace(ashtrayId, activeRelDir);
+          await retrieveAshtrayToWorkspace(ashtrayId, activeRelDir, activeWorkspace.id);
           await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
         } catch (err) {
           console.error("Retrieve to workspace failed:", err);
@@ -988,6 +998,52 @@ export function useWorkspace({
     [activeWorkspaceId, activeRelDir, refreshCurrent]
   );
 
+  const refreshDownloads = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    try {
+      const snap = await listDownloads();
+      setDownloadsDir(snap.downloadsDir);
+      setDownloadItems(snap.items);
+    } catch (err) {
+      console.error("Failed to refresh downloads:", err);
+    }
+  }, []);
+
+  const transferDownload = useCallback(
+    async (
+      item: DownloadItem,
+      copyMode: boolean,
+      conflictStrategy: DownloadConflictStrategy = "ask"
+    ): Promise<TransferDownloadResult | null> => {
+      if (!activeWorkspaceId || !isTauriRuntime()) return null;
+      const result = await transferDownloadToWorkspace(
+        item.path,
+        activeWorkspaceId,
+        activeRelDir,
+        copyMode,
+        conflictStrategy
+      );
+      if (result.status === "ok") {
+        await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+      }
+      return result;
+    },
+    [activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]
+  );
+
+  const flickDownloadToAsh = useCallback(
+    async (item: DownloadItem) => {
+      if (!isTauriRuntime()) return;
+      await flickDownloadToAshtray(item.path, activeWorkspaceId || undefined);
+      if (activeWorkspaceId) {
+        await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+      } else {
+        await refreshDownloads();
+      }
+    },
+    [activeWorkspaceId, activeRelDir, refreshDownloads, refreshWorkspaceFiles]
+  );
+
   const toggleWorkspaceAutoTag = useCallback(
     async (wsId: string, enabled: boolean) => {
       setWorkspaces((prev) =>
@@ -998,6 +1054,28 @@ export function useWorkspace({
       }
     },
     []
+  );
+
+  const changeWorkspaceOrganizationMode = useCallback(
+    async (wsId: string, mode: WorkspaceOrganizationMode) => {
+      setWorkspaces((prev) =>
+        prev.map((w) => (w.id === wsId ? { ...w, organizationMode: mode } : w))
+      );
+      if (isTauriRuntime()) {
+        try {
+          await setWorkspaceOrganizationMode(wsId, mode);
+          if (wsId === activeWorkspaceId) {
+            setActiveRelDir("");
+            setSelectedId(null);
+            setEditingItemId(null);
+            await refreshWorkspaceFiles(wsId, "");
+          }
+        } catch (err) {
+          console.error("Failed to change workspace organization mode:", err);
+        }
+      }
+    },
+    [activeWorkspaceId, refreshWorkspaceFiles, setSelectedId]
   );
 
   const deleteWorkspace = useCallback(
@@ -1056,6 +1134,13 @@ export function useWorkspace({
     setActiveAiChatId,
     aiOpen,
     setAiOpen,
+    downloadsDir,
+    downloadItems,
+    downloadsOpen,
+    setDownloadsOpen,
+    refreshDownloads,
+    transferDownload,
+    flickDownloadToAsh,
     refreshAiChats,
     createNewAiChat,
     saveAiChat,
@@ -1104,6 +1189,7 @@ export function useWorkspace({
     updateYoutubeItem,
     removeYoutubeItem,
     toggleWorkspaceAutoTag,
+    changeWorkspaceOrganizationMode,
     deleteWorkspace,
   };
 }

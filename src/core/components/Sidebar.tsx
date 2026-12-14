@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  Download,
   Flame,
   Folder,
   LayoutDashboard,
@@ -38,6 +39,9 @@ interface SidebarProps {
   youtubeOpen: boolean;
   youtubeCount: number;
   onOpenYoutube: () => void;
+  downloadsOpen: boolean;
+  downloadsCount: number;
+  onOpenDownloads: () => void;
   ashtrayOpen: boolean;
   ashtrayCount: number;
   onOpenAshtray: () => void;
@@ -170,6 +174,9 @@ export function Sidebar({
   youtubeOpen,
   youtubeCount,
   onOpenYoutube,
+  downloadsOpen,
+  downloadsCount,
+  onOpenDownloads,
   ashtrayOpen,
   ashtrayCount,
   onOpenAshtray,
@@ -181,7 +188,12 @@ export function Sidebar({
   const [wsOpen, setWsOpen] = useState(false);
   const [treeExpanded, setTreeExpanded] = useState(true);
   const explorerActive =
-    !ashtrayOpen && !youtubeOpen && !moodboardOpen && !notesOpen && !aiOpen;
+    !ashtrayOpen &&
+    !youtubeOpen &&
+    !moodboardOpen &&
+    !notesOpen &&
+    !aiOpen &&
+    !downloadsOpen;
 
   useEffect(() => {
     if (collapsed) {
@@ -234,6 +246,16 @@ export function Sidebar({
       label: t.youtubeTitle,
       onClick: onOpenYoutube,
       icon: PlaySquare,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "downloads",
+      active: downloadsOpen,
+      count: downloadsCount,
+      label: "Downloads",
+      onClick: onOpenDownloads,
+      icon: Download,
       isDrop: false,
       dropKind: undefined as string | undefined,
     },
@@ -671,6 +693,37 @@ export function Sidebar({
               style={{ color: "var(--ink-faint)" }}
             >
               {String(youtubeCount).padStart(2, "0")}
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={onOpenDownloads}
+          className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            backgroundColor: downloadsOpen ? "var(--bg-active)" : "transparent",
+            color: downloadsOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Download
+              className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+              style={{ color: "var(--accent)" }}
+            />
+            <span
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: downloadsOpen ? 500 : 300 }}
+            >
+              Downloads
+            </span>
+          </span>
+
+          {downloadsCount > 0 && (
+            <span
+              className="font-mono-tech text-[10px] shrink-0"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              {String(downloadsCount).padStart(2, "0")}
             </span>
           )}
         </button>

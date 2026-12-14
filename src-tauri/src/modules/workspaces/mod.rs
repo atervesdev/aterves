@@ -5,7 +5,7 @@ use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::core::db::{next_sequence_id, now_unix, AppState};
+use crate::core::db::{new_id, now_unix, AppState};
 use crate::core::watcher::start_watching;
 
 #[derive(Debug, Clone, Serialize)]
@@ -19,6 +19,7 @@ pub struct WorkspaceDto {
     pub item_count: usize,
     pub is_project_folder: bool,
     pub auto_tag_enabled: bool,
+    pub organization_mode: String,
 }
 
 fn count_root_items(path: &str) -> usize {
@@ -53,17 +54,26 @@ fn resolve_auto_tag_enabled(raw_flag: i64, is_project: bool) -> bool {
     }
 }
 
+fn normalize_organization_mode(raw: &str) -> String {
+    if raw.eq_ignore_ascii_case("virtual") {
+        "virtual".to_string()
+    } else {
+        "folder".to_string()
+    }
+}
+
 #[tauri::command]
 pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
-        .prepare("SELECT id, name, jp_label, path, memo, auto_tag_enabled FROM workspaces ORDER BY created_at ASC")
+        .prepare("SELECT id, name, jp_label, path, memo, auto_tag_enabled, organization_mode FROM workspaces ORDER BY created_at ASC")
         .map_err(|e| format!("failed to query workspaces: {e}"))?;
 
     let rows = stmt
         .query_map([], |row| {
             let path: String = row.get(3)?;
             let raw_flag: i64 = row.get(5)?;
+            let raw_mode: String = row.get(6)?;
             let is_project = detect_project_folder(&path);
             Ok(WorkspaceDto {
                 id: row.get(0)?,
@@ -72,6 +82,7 @@ pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceDto>, 
                 item_count: count_root_items(&path),
                 is_project_folder: is_project,
                 auto_tag_enabled: resolve_auto_tag_enabled(raw_flag, is_project),
+                organization_mode: normalize_organization_mode(&raw_mode),
                 path,
                 memo: row.get(4)?,
             })
@@ -114,17 +125,17 @@ pub fn add_workspace(
 
     let dto = {
         let conn = state.db.lock().map_err(|e| e.to_string())?;
-        let existing: Option<(String, String, String, String, i64)> = conn
+        let existing: Option<(String, String, String, String, i64, String)> = conn
             .query_row(
-                "SELECT id, name, jp_label, memo, auto_tag_enabled FROM workspaces WHERE path = ?1",
+                "SELECT id, name, jp_label, memo, auto_tag_enabled, organization_mode FROM workspaces WHERE path = ?1",
                 params![&normalized],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
             )
             .optional()
             .map_err(|e| e.to_string())?;
 
         let is_project = detect_project_folder(&normalized);
-        if let Some((id, name, jp_label, memo, raw_flag)) = existing {
+        if let Some((id, name, jp_label, memo, raw_flag, raw_mode)) = existing {
             WorkspaceDto {
                 id,
                 name,
@@ -132,17 +143,19 @@ pub fn add_workspace(
                 item_count: count_root_items(&normalized),
                 is_project_folder: is_project,
                 auto_tag_enabled: resolve_auto_tag_enabled(raw_flag, is_project),
+                organization_mode: normalize_organization_mode(&raw_mode),
                 path: normalized.clone(),
                 memo,
             }
         } else {
-            let id = next_sequence_id(&conn, "workspace_id", "WS")?;
+            let id = new_id();
             let jp_label = "監視フォルダ".to_string();
             let memo = String::new();
+            let org_mode = "folder".to_string();
             conn.execute(
-                "INSERT INTO workspaces(id, name, jp_label, path, memo, created_at)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
-                params![&id, &folder_name, &jp_label, &normalized, &memo, now_unix()],
+                "INSERT INTO workspaces(id, name, jp_label, path, memo, organization_mode, created_at)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![&id, &folder_name, &jp_label, &normalized, &memo, &org_mode, now_unix()],
             )
             .map_err(|e| format!("failed to save workspace: {e}"))?;
 
@@ -153,6 +166,7 @@ pub fn add_workspace(
                 item_count: count_root_items(&normalized),
                 is_project_folder: is_project,
                 auto_tag_enabled: resolve_auto_tag_enabled(-1, is_project),
+                organization_mode: org_mode,
                 path: normalized.clone(),
                 memo,
             }
@@ -224,6 +238,22 @@ pub fn set_workspace_auto_tag(
     )
     .map_err(|e| format!("failed to update workspace auto-tag setting: {e}"))?;
     Ok(())
+}
+
+#[tauri::command]
+pub fn set_workspace_organization_mode(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    mode: String,
+) -> Result<String, String> {
+    let normalized = normalize_organization_mode(&mode);
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    conn.execute(
+        "UPDATE workspaces SET organization_mode = ?1 WHERE id = ?2",
+        params![&normalized, &workspace_id],
+    )
+    .map_err(|e| format!("failed to update workspace organization mode: {e}"))?;
+    Ok(normalized)
 }
 
 #[tauri::command]

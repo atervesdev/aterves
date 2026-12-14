@@ -32,11 +32,13 @@ export async function retrieveAshtrayToMoodboard(
 
 export async function retrieveAshtrayToWorkspace(
   ashtrayId: string,
-  targetRelDir?: string
+  targetRelDir?: string,
+  targetWorkspaceId?: string
 ): Promise<string> {
   return tauriInvoke<string>("retrieve_ashtray_to_workspace", {
     ashtrayId,
     targetRelDir: targetRelDir ?? "",
+    targetWorkspaceId: targetWorkspaceId ?? null,
   });
 }
 

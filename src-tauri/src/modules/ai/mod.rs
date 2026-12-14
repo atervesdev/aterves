@@ -13,7 +13,7 @@ use tauri::ipc::Channel;
 use tauri::State;
 use tokio::sync::Notify;
 
-use crate::core::db::{next_sequence_id, now_unix, AppState};
+use crate::core::db::{new_id, now_unix, AppState};
 
 // ============================================================================
 // DTOs
@@ -516,7 +516,7 @@ pub fn create_ai_chat(
         title.trim().to_string()
     };
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let id = next_sequence_id(&conn, "ai_chats", "AI")?;
+    let id = new_id();
     let now = now_unix();
 
     conn.execute(
@@ -623,7 +623,7 @@ pub fn save_ai_message(
     tool_name: Option<String>,
 ) -> Result<AiMessageDto, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let id = next_sequence_id(&conn, "ai_messages", "MSG")?;
+    let id = new_id();
     let now = now_unix();
     let tc_json = tool_calls_json.unwrap_or_else(|| "[]".to_string());
     let tc_id = tool_call_id.unwrap_or_default();

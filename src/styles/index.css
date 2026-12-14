@@ -749,3 +749,109 @@ body,
     transition-delay: 0ms !important;
   }
 }
+
+/* ============================================================================
+   Ashtray — Stylized Center Flame Animation (Burn All)
+   ============================================================================ */
+
+@keyframes ashtray-char-fade {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  35% {
+    opacity: 0.45;
+    transform: scale(0.985);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes ashtray-flame-center {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) translateY(14px);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.06) translateY(0);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(0.98) translateY(-3px);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(1.08) translateY(-5px);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1) translateY(-2px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.72) translateY(-16px);
+  }
+}
+
+@keyframes ashtray-flame-core {
+  0%, 100% {
+    transform: scaleY(0.92) scaleX(0.96);
+  }
+  50% {
+    transform: scaleY(1.08) scaleX(1.04);
+  }
+}
+
+@keyframes ashtray-ring-expand {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  25% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+@keyframes ashtray-spark-dot {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--spark-x, 0px), var(--spark-y, -48px), 0) scale(0.2);
+  }
+}
+
+.ashtray-incinerate {
+  animation: ashtray-char-fade 1.55s cubic-bezier(0.32, 0.04, 0.28, 1) forwards;
+  pointer-events: none;
+}
+
+.ashtray-flame-center {
+  animation: ashtray-flame-center 2.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center bottom;
+}
+
+.ashtray-flame-core {
+  animation: ashtray-flame-core 0.7s ease-in-out infinite;
+  transform-origin: center 78%;
+}
+
+.ashtray-ring-expand {
+  animation: ashtray-ring-expand 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ashtray-spark-dot {
+  animation: ashtray-spark-dot 1.45s cubic-bezier(0.18, 0.7, 0.3, 1) var(--spark-delay, 0.15s) forwards;
+}

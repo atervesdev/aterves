@@ -13,6 +13,7 @@ import { notesModule } from "./notes";
 import { moodboardModule } from "./moodboard";
 import { youtubeModule } from "./youtube";
 import { aiModule } from "./ai";
+import { downloadsModule } from "./downloads";
 
 let initialized = false;
 
@@ -40,10 +41,11 @@ export function registerBuiltinModules(): void {
     imageEditorModule,
     videoPlayerModule,
     mediaModule,
-    // Studio Tools (MOD.10 – MOD.13)
+    // Studio Tools (MOD.10 – MOD.13, MOD.15)
     notesModule,
     moodboardModule,
     youtubeModule,
     aiModule,
+    downloadsModule,
   ]);
 }

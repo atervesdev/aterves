@@ -2,7 +2,7 @@ use rusqlite::params;
 use serde::Serialize;
 use tauri::State;
 
-use crate::core::db::{next_sequence_id, now_unix, AppState};
+use crate::core::db::{new_id, now_unix, AppState};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,20 +37,19 @@ fn derive_title(raw_title: &str, content: &str) -> String {
 #[tauri::command]
 pub fn list_notes(
     state: State<'_, AppState>,
-    workspace_id: String,
+    _workspace_id: Option<String>,
 ) -> Result<Vec<NoteDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
             "SELECT id, workspace_id, title, content, pinned, created_at, updated_at
              FROM notes
-             WHERE workspace_id = ?1
              ORDER BY pinned DESC, updated_at DESC",
         )
         .map_err(|e| e.to_string())?;
 
     let rows = stmt
-        .query_map(params![workspace_id], |row| {
+        .query_map([], |row| {
             let pinned_int: i64 = row.get(4)?;
             Ok(NoteDto {
                 id: row.get(0)?,
@@ -80,7 +79,7 @@ pub fn create_note(
 ) -> Result<NoteDto, String> {
     let final_title = derive_title(&title, &content);
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let id = next_sequence_id(&conn, "notes", "NT")?;
+    let id = new_id();
     let now = now_unix();
 
     conn.execute(

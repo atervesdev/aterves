@@ -38,6 +38,7 @@ import { ExplorerPane } from "./modules/explorer/ExplorerPane";
 import { openInBrowser, openWithDefault } from "./modules/explorer/api";
 import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
 import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
+import { DownloadsPane } from "./modules/downloads/DownloadsPane";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { NotesPane } from "./modules/notes/NotesPane";
 import { AiChatPane } from "./modules/ai/AiChatPane";
@@ -120,6 +121,7 @@ export function App() {
     ws.setMoodboardOpen(false);
     ws.setNotesOpen(false);
     ws.setAiOpen(false);
+    ws.setDownloadsOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [
@@ -128,6 +130,7 @@ export function App() {
     ws.setMoodboardOpen,
     ws.setNotesOpen,
     ws.setAiOpen,
+    ws.setDownloadsOpen,
     ws.setEditingItemId,
     ws.setSelectedId,
   ]);
@@ -139,6 +142,7 @@ export function App() {
     ws.setMoodboardOpen(false);
     ws.setNotesOpen(false);
     ws.setAiOpen(false);
+    ws.setDownloadsOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [
@@ -147,6 +151,7 @@ export function App() {
     ws.setMoodboardOpen,
     ws.setNotesOpen,
     ws.setAiOpen,
+    ws.setDownloadsOpen,
     ws.setEditingItemId,
     ws.setSelectedId,
   ]);
@@ -159,6 +164,7 @@ export function App() {
     ws.setYoutubeOpen(false);
     ws.setNotesOpen(false);
     ws.setAiOpen(false);
+    ws.setDownloadsOpen(false);
     ws.setEditingItemId(null);
     ws.setSelectedId(null);
   }, [
@@ -168,6 +174,7 @@ export function App() {
     ws.setYoutubeOpen,
     ws.setNotesOpen,
     ws.setAiOpen,
+    ws.setDownloadsOpen,
     ws.setEditingItemId,
     ws.setSelectedId,
   ]);
@@ -183,6 +190,7 @@ export function App() {
       ws.setYoutubeOpen(false);
       ws.setMoodboardOpen(false);
       ws.setAiOpen(false);
+      ws.setDownloadsOpen(false);
       ws.setEditingItemId(null);
       ws.setSelectedId(null);
     },
@@ -193,6 +201,7 @@ export function App() {
       ws.setYoutubeOpen,
       ws.setMoodboardOpen,
       ws.setAiOpen,
+      ws.setDownloadsOpen,
       ws.setEditingItemId,
       ws.setSelectedId,
     ]
@@ -209,6 +218,7 @@ export function App() {
       ws.setAshtrayOpen(false);
       ws.setYoutubeOpen(false);
       ws.setMoodboardOpen(false);
+      ws.setDownloadsOpen(false);
       ws.setEditingItemId(null);
       ws.setSelectedId(null);
     },
@@ -219,10 +229,34 @@ export function App() {
       ws.setAshtrayOpen,
       ws.setYoutubeOpen,
       ws.setMoodboardOpen,
+      ws.setDownloadsOpen,
       ws.setEditingItemId,
       ws.setSelectedId,
     ]
   );
+
+  const openDownloads = useCallback(() => {
+    setScreen("workspace");
+    ws.setDownloadsOpen(true);
+    ws.setAshtrayOpen(false);
+    ws.setYoutubeOpen(false);
+    ws.setMoodboardOpen(false);
+    ws.setNotesOpen(false);
+    ws.setAiOpen(false);
+    ws.setEditingItemId(null);
+    ws.setSelectedId(null);
+    void ws.refreshDownloads();
+  }, [
+    ws.setDownloadsOpen,
+    ws.setAshtrayOpen,
+    ws.setYoutubeOpen,
+    ws.setMoodboardOpen,
+    ws.setNotesOpen,
+    ws.setAiOpen,
+    ws.setEditingItemId,
+    ws.setSelectedId,
+    ws.refreshDownloads,
+  ]);
 
   const openExplorer = useCallback(() => {
     setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
@@ -231,6 +265,7 @@ export function App() {
     ws.setMoodboardOpen(false);
     ws.setNotesOpen(false);
     ws.setAiOpen(false);
+    ws.setDownloadsOpen(false);
     ws.setEditingItemId(null);
   }, [
     ws.workspaces.length,
@@ -239,6 +274,7 @@ export function App() {
     ws.setMoodboardOpen,
     ws.setNotesOpen,
     ws.setAiOpen,
+    ws.setDownloadsOpen,
     ws.setEditingItemId,
   ]);
 
@@ -654,6 +690,7 @@ export function App() {
           onSelectWorkspace={ws.selectWorkspace}
           onRemoveWorkspace={(id) => void ws.deleteWorkspace(id)}
           onToggleWorkspaceAutoTag={(id, enabled) => void ws.toggleWorkspaceAutoTag(id, enabled)}
+          onChangeWorkspaceMode={(id, mode) => void ws.changeWorkspaceOrganizationMode(id, mode)}
           onBack={() => setScreen("workspace")}
           onOpenOnboarding={() => void ws.pickWatchedFolder()}
         />
@@ -681,6 +718,9 @@ export function App() {
             youtubeOpen={ws.youtubeOpen}
             youtubeCount={ws.youtubeItems.length}
             onOpenYoutube={openYoutube}
+            downloadsOpen={ws.downloadsOpen}
+            downloadsCount={ws.downloadItems.length}
+            onOpenDownloads={openDownloads}
             ashtrayOpen={ws.ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}
@@ -744,6 +784,19 @@ export function App() {
               onRenameBoard={(id, name) => ws.renameActiveMoodboard(id, name)}
               onDeleteBoard={(id) => ws.deleteActiveMoodboard(id)}
               onItemsChanged={() => void ws.refreshCurrent()}
+            />
+          ) : ws.downloadsOpen ? (
+            <DownloadsPane
+              t={t}
+              bilingual={prefs.bilingual}
+              downloadsDir={ws.downloadsDir}
+              items={ws.downloadItems}
+              activeWorkspaceName={ws.activeWorkspace.name}
+              activeRelDir={ws.activeRelDir}
+              onRefresh={ws.refreshDownloads}
+              onMoveToWorkspace={(item, strategy) => ws.transferDownload(item, false, strategy)}
+              onCopyToWorkspace={(item, strategy) => ws.transferDownload(item, true, strategy)}
+              onFlickToAshtray={(item) => ws.flickDownloadToAsh(item)}
             />
           ) : ws.youtubeOpen ? (
             <EmbeddedYoutubePane

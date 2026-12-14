@@ -6,10 +6,11 @@ use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use tauri::State;
 
-use crate::core::db::{next_sequence_id, now_unix, AppState};
+use crate::core::db::{new_id, now_unix, AppState};
 use crate::core::fs_ops::{move_path_cross_device, unique_path_in_dir};
 use crate::modules::explorer::{
-    classify_file, format_size, get_workspace_root, normalize_rel_path, safe_join_rel,
+    classify_file, clean_virtual_path, format_size, get_workspace_root, is_virtual_workspace,
+    normalize_rel_path, parent_virtual_path, safe_join_rel,
 };
 use crate::modules::moodboard::ArchivedMoodboardItem;
 
@@ -44,7 +45,7 @@ pub(crate) fn format_unix_local(ts: i64) -> String {
 #[tauri::command]
 pub fn list_ashtray(
     state: State<'_, AppState>,
-    workspace_id: String,
+    _workspace_id: Option<String>,
 ) -> Result<Vec<AshtrayItemDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
@@ -53,13 +54,12 @@ pub fn list_ashtray(
                     size_bytes, size_label, tags_json, note, deleted_at,
                     source_kind, moodboard_id, moodboard_name
              FROM ashtray
-             WHERE workspace_id = ?1
              ORDER BY deleted_at DESC",
         )
         .map_err(|e| format!("failed to query ashtray: {e}"))?;
 
     let rows = stmt
-        .query_map(params![&workspace_id], |row| {
+        .query_map([], |row| {
             let tags_json: String = row.get(9)?;
             let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
             let deleted_ts: i64 = row.get(11)?;
@@ -102,6 +102,68 @@ pub fn flick_to_ashtray(
     rel_path: String,
 ) -> Result<AshtrayItemDto, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
+
+    if is_virtual_workspace(&conn, &workspace_id) {
+        let clean_vpath = clean_virtual_path(&rel_path);
+        let existing_vf: Option<String> = conn
+            .query_row(
+                "SELECT id FROM virtual_folders WHERE workspace_id = ?1 AND path = ?2",
+                params![&workspace_id, &clean_vpath],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+
+        if let Some(vf_id) = existing_vf {
+            let parent_vdir = parent_virtual_path(&clean_vpath);
+            let prefix = format!("{clean_vpath}/");
+
+            // Move any files in this virtual folder (or its children) up to parent virtual folder;
+            // real files on disk remain completely untouched.
+            let _ = conn.execute(
+                "UPDATE files SET virtual_folder = ?1, updated_at = ?2
+                 WHERE workspace_id = ?3 AND (virtual_folder = ?4 OR virtual_folder LIKE ?5)",
+                params![
+                    &parent_vdir,
+                    now_unix(),
+                    &workspace_id,
+                    &clean_vpath,
+                    format!("{prefix}%")
+                ],
+            );
+
+            // Remove the virtual folder and any descendant virtual folders
+            let _ = conn.execute(
+                "DELETE FROM virtual_folders WHERE workspace_id = ?1 AND (path = ?2 OR path LIKE ?3)",
+                params![&workspace_id, &clean_vpath, format!("{prefix}%")],
+            );
+
+            let name = clean_vpath
+                .rsplit_once('/')
+                .map(|(_, n)| n)
+                .unwrap_or(clean_vpath.as_str())
+                .to_string();
+
+            return Ok(AshtrayItemDto {
+                id: new_id(),
+                file_id: vf_id,
+                workspace_id,
+                original_rel_path: clean_vpath,
+                name,
+                ext: "VDIR".to_string(),
+                category: "folder".to_string(),
+                size_bytes: 0,
+                size_label: "—".to_string(),
+                tags: Vec::new(),
+                note: String::new(),
+                deleted_at: "just now".to_string(),
+                source_kind: "workspace".to_string(),
+                moodboard_id: None,
+                moodboard_name: None,
+            });
+        }
+    }
+
     let root = get_workspace_root(&conn, &workspace_id)?;
     let source_path = safe_join_rel(&root, &rel_path)?;
 
@@ -142,14 +204,14 @@ pub fn flick_to_ashtray(
     let (file_id, tags_json, note, media_json) = match existing {
         Some(row) => row,
         None => (
-            next_sequence_id(&conn, "file_id", "F")?,
+            new_id(),
             "[]".to_string(),
             String::new(),
             None,
         ),
     };
 
-    let ash_id = next_sequence_id(&conn, "ash_id", "ASH")?;
+    let ash_id = new_id();
     let trash_dir = state.app_data_dir.join("ashtray").join(&ash_id);
     let trash_target = trash_dir.join(&name);
 
@@ -391,7 +453,7 @@ pub fn retrieve_ashtray_to_moodboard(
         )
         .unwrap_or(false);
     let item_id = if id_exists {
-        next_sequence_id(&conn, "moodboard_item_id", "MBI")?
+        new_id()
     } else {
         archived.id.clone()
     };
@@ -472,6 +534,7 @@ pub fn retrieve_ashtray_to_workspace(
     state: State<'_, AppState>,
     ashtray_id: String,
     target_rel_dir: Option<String>,
+    target_workspace_id: Option<String>,
 ) -> Result<String, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let row: (String, String, String, String, Option<String>) = conn
@@ -483,8 +546,11 @@ pub fn retrieve_ashtray_to_workspace(
         )
         .map_err(|e| format!("ashtray item not found: {e}"))?;
 
-    let (workspace_id, name, trash_path_str, source_kind, item_json_opt) = row;
-    let root = get_workspace_root(&conn, &workspace_id)?;
+    let (origin_workspace_id, name, trash_path_str, source_kind, item_json_opt) = row;
+    let effective_ws_id = target_workspace_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(origin_workspace_id);
+    let root = get_workspace_root(&conn, &effective_ws_id)?;
     let parent_rel = target_rel_dir.unwrap_or_default();
     let dest_dir = safe_join_rel(&root, &parent_rel)?;
     fs::create_dir_all(&dest_dir).map_err(|e| format!("failed to prepare destination folder: {e}"))?;
@@ -584,14 +650,14 @@ pub fn burn_ashtray_item(
 #[tauri::command]
 pub fn clear_ashtray(
     state: State<'_, AppState>,
-    workspace_id: String,
+    _workspace_id: Option<String>,
 ) -> Result<(), String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
-        .prepare("SELECT trash_path FROM ashtray WHERE workspace_id = ?1")
+        .prepare("SELECT trash_path FROM ashtray")
         .map_err(|e| e.to_string())?;
     let paths: Vec<String> = stmt
-        .query_map(params![&workspace_id], |r| r.get(0))
+        .query_map([], |r| r.get(0))
         .map_err(|e| e.to_string())?
         .filter_map(Result::ok)
         .collect();
@@ -601,10 +667,7 @@ pub fn clear_ashtray(
         delete_trash_on_disk(Path::new(&tp));
     }
 
-    conn.execute(
-        "DELETE FROM ashtray WHERE workspace_id = ?1",
-        params![&workspace_id],
-    )
-    .map_err(|e| format!("failed to clear ashtray: {e}"))?;
+    conn.execute("DELETE FROM ashtray", [])
+        .map_err(|e| format!("failed to clear ashtray: {e}"))?;
     Ok(())
 }
