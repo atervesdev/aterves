@@ -36,6 +36,7 @@ export interface Dictionary {
   storageTitle: string;
   gitTitle: string;
   devToolsTitle: string;
+  vpnTitle: string;
   viewAllFiles: string;
   viewMedia: string;
   viewTagged: string;
@@ -367,6 +368,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     storageTitle: "Storage",
     gitTitle: "Git",
     devToolsTitle: "Dev Tools",
+    vpnTitle: "VPN",
     viewAllFiles: "All Files",
     viewMedia: "Media & Reels",
     viewTagged: "Tagged Archive",
@@ -677,6 +679,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     storageTitle: "ストレージ",
     gitTitle: "Git",
     devToolsTitle: "開発ツール",
+    vpnTitle: "VPN",
     viewAllFiles: "すべてのファイル",
     viewMedia: "映像・音声",
     viewTagged: "タグ書庫",

@@ -3,6 +3,7 @@ import type { BackgroundJob } from "../types";
 import type { AutoTagQueueState } from "../hooks/useAutoTagQueue";
 import { FocusStatusPill } from "../../modules/focus";
 import type { GitStatusDto } from "../../modules/git";
+import { VpnStatusPill, type VpnRuntimeStatus } from "../../modules/vpn";
 
 interface AutoTagQueueControls {
   state: AutoTagQueueState;
@@ -23,6 +24,9 @@ interface StatusBarProps {
   vaultUnlocked?: boolean;
   onOpenVault?: () => void;
   onLockVault?: () => void;
+  vpnStatus?: VpnRuntimeStatus | null;
+  onOpenVpn?: () => void;
+  onDisconnectVpn?: () => void;
   bottomOffset?: boolean;
 }
 
@@ -38,6 +42,9 @@ export function StatusBar({
   vaultUnlocked,
   onOpenVault,
   onLockVault,
+  vpnStatus,
+  onOpenVpn,
+  onDisconnectVpn,
   bottomOffset = false,
 }: StatusBarProps) {
   const gitDirtyCount =
@@ -53,6 +60,13 @@ export function StatusBar({
     <div
       className={`fixed ${bottomOffset ? "bottom-10" : "bottom-4"} right-5 z-40 flex flex-col items-end gap-2 pointer-events-none [&>*]:pointer-events-auto`}
     >
+      {vpnStatus && onOpenVpn && onDisconnectVpn && (
+        <VpnStatusPill
+          status={vpnStatus}
+          onOpenVpn={onOpenVpn}
+          onDisconnect={onDisconnectVpn}
+        />
+      )}
       {vaultUnlocked && onLockVault && (
         <div
           className="px-2.5 py-1 border rounded-[3px] backdrop-blur-xl flex items-center gap-2 font-mono-tech text-[10px]"

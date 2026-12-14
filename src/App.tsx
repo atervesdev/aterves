@@ -92,6 +92,12 @@ import { SwatchesPane } from "./modules/swatches";
 import { BookmarksPane } from "./modules/bookmarks";
 import { DevToolsPane } from "./modules/devtools";
 import {
+  VpnPane,
+  vpnDisconnect,
+  vpnGetRuntimeStatus,
+  type VpnRuntimeStatus,
+} from "./modules/vpn";
+import {
   VAULT_MOVE_MODAL_ID,
   VaultPane,
   vaultGetStatus,
@@ -176,6 +182,7 @@ export function App() {
   const swatchesOpen = activeTab?.kind === "swatches";
   const bookmarksOpen = activeTab?.kind === "bookmarks";
   const devToolsOpen = activeTab?.kind === "devtools";
+  const vpnOpen = activeTab?.kind === "vpn";
   const youtubeOpen = activeTab?.kind === "youtube";
   const ashtrayOpen = activeTab?.kind === "ashtray";
   const floatingCalcOpen = useSyncExternalStore(
@@ -192,6 +199,7 @@ export function App() {
   const [gitStatus, setGitStatus] = useState<GitStatusDto | null>(null);
   const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
   const [vaultRefreshTick, setVaultRefreshTick] = useState(0);
+  const [vpnStatus, setVpnStatus] = useState<VpnRuntimeStatus | null>(null);
   const editingItem = activeTab?.kind === "editor" ? activeTab.item ?? null : null;
   const editingItemId = editingItem?.id ?? null;
 
@@ -221,6 +229,29 @@ export function App() {
     }, 30_000);
     return () => window.clearInterval(timer);
   }, [vaultStatus?.unlocked]);
+
+  // Keep VPN runtime status synced on boot and while a tunnel is active
+  useEffect(() => {
+    let active = true;
+    void vpnGetRuntimeStatus()
+      .then((s) => {
+        if (active) setVpnStatus(s);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [ws.rootStatus.rootDir]);
+
+  useEffect(() => {
+    if (!vpnStatus || vpnStatus.connectionState === "disconnected" || vpnOpen) return;
+    const timer = window.setInterval(() => {
+      void vpnGetRuntimeStatus()
+        .then((s) => setVpnStatus(s))
+        .catch(() => {});
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [vpnStatus?.connectionState, vpnOpen]);
 
   // Refresh lightweight Git status for active workspace (StatusBar pill + Explorer badges)
   useEffect(() => {
@@ -658,6 +689,17 @@ export function App() {
     tabState.openModuleTab("devtools");
   }, [tabState.openModuleTab]);
 
+  const openVpn = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("vpn");
+  }, [tabState.openModuleTab]);
+
+  const disconnectVpn = useCallback(() => {
+    void vpnDisconnect(null)
+      .then((next) => setVpnStatus(next))
+      .catch(console.error);
+  }, []);
+
   const notifyExpensesChanged = useCallback(() => {
     setExpensesRefreshTick((v) => v + 1);
   }, []);
@@ -862,6 +904,7 @@ export function App() {
     swatchesOpen,
     bookmarksOpen,
     devToolsOpen,
+    vpnOpen,
     activeModal,
     t,
     locale: prefs.locale,
@@ -900,6 +943,7 @@ export function App() {
     openSwatches,
     openBookmarks,
     openDevTools,
+    openVpn,
     notifyExpensesChanged,
     openInspector: prefs.openInspector,
     openModal,
@@ -1092,6 +1136,9 @@ export function App() {
       onOpenStorage: openStorage,
       onOpenGit: openGit,
       onOpenDevTools: openDevTools,
+      vpnConnected: vpnStatus?.connectionState === "connected",
+      onOpenVpn: openVpn,
+      onDisconnectVpn: disconnectVpn,
       onToggleSplitPane: () =>
         tabState.splitTabId ? tabState.closeSplitPane() : tabState.openInSplitPane(),
       onOpenSettings: openSettings,
@@ -1142,6 +1189,9 @@ export function App() {
     openCalculator,
     openFocus,
     openExpenses,
+    openVpn,
+    disconnectVpn,
+    vpnStatus?.connectionState,
     openSettings,
     openItem,
   ]);
@@ -1188,6 +1238,7 @@ export function App() {
     !swatchesOpen &&
     !bookmarksOpen &&
     !devToolsOpen &&
+    !vpnOpen &&
     !activeEditorModule?.hideInspectorWhenEditing;
 
   const pendingCloseTab = pendingCloseTabId
@@ -1444,6 +1495,17 @@ export function App() {
         );
       case "devtools":
         return <DevToolsPane t={t} />;
+      case "vpn":
+        return (
+          <VpnPane
+            t={t}
+            bilingual={prefs.bilingual}
+            status={vpnStatus}
+            onStatusChange={setVpnStatus}
+            wireguardPathPref={prefs.wireguardPath}
+            onWireguardPathChange={prefs.setWireguardPath}
+          />
+        );
       case "youtube":
         return (
           <EmbeddedYoutubePane
@@ -1734,6 +1796,9 @@ export function App() {
             onOpenGit={openGit}
             devToolsOpen={devToolsOpen}
             onOpenDevTools={openDevTools}
+            vpnOpen={vpnOpen}
+            vpnConnected={vpnStatus?.connectionState === "connected"}
+            onOpenVpn={openVpn}
             ashtrayOpen={ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}
@@ -1841,6 +1906,9 @@ export function App() {
         vaultUnlocked={Boolean(vaultStatus?.unlocked)}
         onOpenVault={openVault}
         onLockVault={lockVault}
+        vpnStatus={vpnStatus}
+        onOpenVpn={openVpn}
+        onDisconnectVpn={disconnectVpn}
         bottomOffset={Boolean(
           audioDeck.track && editingItem?.path !== audioDeck.track.path
         )}

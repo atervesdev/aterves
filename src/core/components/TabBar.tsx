@@ -25,6 +25,7 @@ import {
   PinOff,
   PlaySquare,
   Plus,
+  Shield,
   Sparkles,
   StickyNote,
   Table2,
@@ -102,6 +103,8 @@ function getTabIcon(tab: WorkspaceTab) {
       return Bookmark;
     case "devtools":
       return Wrench;
+    case "vpn":
+      return Shield;
     case "ashtray":
       return Flame;
     case "editor": {
@@ -171,6 +174,8 @@ function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): s
       return "Bookmarks";
     case "devtools":
       return "Dev Tools";
+    case "vpn":
+      return t.vpnTitle || "VPN";
     case "ashtray":
       return t.ashtrayTitle || "Ashtray";
   }

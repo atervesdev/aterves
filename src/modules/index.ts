@@ -31,6 +31,7 @@ import { devToolsModule } from "./devtools";
 import { libraryModule } from "./library";
 import { thisPcModule } from "./this-pc";
 import { vaultModule } from "./vault";
+import { vpnModule } from "./vpn";
 
 let initialized = false;
 
@@ -79,6 +80,7 @@ export function registerBuiltinModules(): void {
     swatchesModule,
     bookmarksModule,
     devToolsModule,
+    vpnModule,
     libraryModule,
     thisPcModule,
   ]);

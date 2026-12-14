@@ -31,6 +31,7 @@ import {
   GitCompare,
   HardDrive,
   Palette,
+  Shield,
   Wrench,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../i18n";
@@ -112,6 +113,8 @@ function QuickActionIcon({ icon }: { icon?: QuickAction["icon"] }) {
       return <Bookmark className={cls} />;
     case "devtools":
       return <Wrench className={cls} />;
+    case "vpn":
+      return <Shield className={cls} />;
     case "clipboard":
       return <Clipboard className={cls} />;
     default:
@@ -138,6 +141,7 @@ const QUICK_ACTION_JP: Record<string, string> = {
   swatches: "色彩",
   bookmarks: "栞",
   devtools: "工具",
+  vpn: "通信",
   clipboard: "履歴",
 };
 

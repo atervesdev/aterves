@@ -12,7 +12,7 @@ atelier/
 │   │   ├── hooks/         # Core shell hooks (usePreferences, useWorkspace, useBackgroundJobs, useDragAndDrop)
 │   │   ├── registry.ts    # Dynamic module registry & action/editor/shortcut dispatchers
 │   │   └── types.ts       # AtelierModule & ModuleRuntimeContext contracts
-│   └── modules/           # Self-contained frontend modules (MOD.01 – MOD.29)
+│   └── modules/           # Self-contained frontend modules (MOD.01 – MOD.33)
 │       ├── index.ts       # Single manifest calling registerBuiltinModules()
 │       ├── ai/            # MOD.13 AI Chat & Studio Tools
 │       ├── archive/       # MOD.23 Archive Inspector & Zipper
@@ -31,6 +31,7 @@ atelier/
 │       ├── global-search/ # MOD.18 Unified Cross-Workspace Search
 │       ├── home/          # Editorial Home Overview
 │       ├── image-editor/  # MOD.08 Image Editor & Palette Extractor
+│       ├── library/       # MOD.30 Shared Library & OS Intake
 │       ├── media/         # MOD.09 FFmpeg Media & Image Studio
 │       ├── metadata/      # MOD.03 SQLite Metadata DB
 │       ├── moodboard/     # MOD.11 Infinite Spatial Moodboard
@@ -43,13 +44,16 @@ atelier/
 │       ├── swatches/      # MOD.27 Color & Token Swatch Vault
 │       ├── tasks/         # MOD.24 Workspace Tasks / Kanban & TODO.md Sync
 │       ├── text-editor/   # MOD.06 CodeMirror 6 & Markdown Live Preview
+│       ├── this-pc/       # MOD.32 Local Drives & System File Browser
+│       ├── vault/         # MOD.31 Zero-Knowledge E2EE Vault
 │       ├── video-player/  # MOD.14 Inline Video Player
+│       ├── vpn/           # MOD.33 WireGuard VPN Controller (see docs/vpn.md)
 │       ├── workspaces/    # Workspaces & Portable Backup/Restore
 │       └── youtube/       # MOD.12 Embedded YouTube & yt-dlp
 └── src-tauri/             # Rust backend
     └── src/
         ├── core/          # App state, SQLite DB, FS ops, FS watcher, Binary resolver
-        └── modules/       # Matching Rust commands/services per module (28 modules)
+        └── modules/       # Matching Rust commands/services per module (32 modules)
 ```
 
 ## Core Primitives

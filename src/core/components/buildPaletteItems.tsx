@@ -33,6 +33,8 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Shield,
+  ShieldOff,
   Sparkles,
   StickyNote,
   SunMoon,
@@ -148,6 +150,9 @@ export interface BuildPaletteParams {
   onOpenStorage: () => void;
   onOpenGit: () => void;
   onOpenDevTools: () => void;
+  vpnConnected?: boolean;
+  onOpenVpn: () => void;
+  onDisconnectVpn?: () => void;
   onToggleSplitPane: () => void;
   onOpenSettings: (page?: SettingsPageId) => void;
   onEmptyAshtray: () => void;
@@ -425,6 +430,32 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       icon: <Wrench className={ICON_CLS} />,
       run: () => p.onOpenDevTools(),
     });
+
+    result.push({
+      id: "nav:vpn",
+      section: "navigation",
+      filterKind: "place",
+      label: p.vpnConnected ? "VPN (Connected)" : "VPN",
+      subLabel: p.bilingual ? "通信" : "WireGuard tunnels & exit IP",
+      keywords: ["vpn", "wireguard", "tunnel", "oracle", "oci", "proxy", "ip", "通信"],
+      shortcut: "alt+v",
+      icon: <Shield className={ICON_CLS} />,
+      run: () => p.onOpenVpn(),
+    });
+
+    if (p.vpnConnected && p.onDisconnectVpn) {
+      const disconnectVpn = p.onDisconnectVpn;
+      result.push({
+        id: "cmd:vpn-disconnect",
+        section: "commands",
+        filterKind: "command",
+        label: "Disconnect VPN",
+        subLabel: "Stop active WireGuard tunnel",
+        keywords: ["vpn", "disconnect", "stop", "wireguard", "通信"],
+        icon: <ShieldOff className={ICON_CLS} />,
+        run: () => disconnectVpn(),
+      });
+    }
 
     result.push({
       id: "cmd:clipboard-history",

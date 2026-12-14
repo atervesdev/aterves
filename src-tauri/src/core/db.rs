@@ -162,6 +162,15 @@ impl VaultRuntimeState {
     }
 }
 
+#[derive(Default)]
+pub struct VpnRuntimeState {
+    pub active_tunnel: Option<String>,
+    pub connected_since: Option<i64>,
+    pub last_sample_at: Option<Instant>,
+    pub last_rx_bytes: u64,
+    pub last_tx_bytes: u64,
+}
+
 pub struct AppState {
     pub db: Mutex<Connection>,
     pub watcher: Mutex<Option<WatcherHandle>>,
@@ -171,6 +180,7 @@ pub struct AppState {
     pub app_data_dir: Mutex<PathBuf>,
     pub ai_cancellations: Mutex<HashMap<String, Arc<Notify>>>,
     pub vault: Mutex<VaultRuntimeState>,
+    pub vpn: Mutex<VpnRuntimeState>,
 }
 
 impl AppState {
@@ -199,6 +209,7 @@ impl AppState {
                     app_data_dir: Mutex::new(app_data_dir),
                     ai_cancellations: Mutex::new(HashMap::new()),
                     vault: Mutex::new(VaultRuntimeState::default()),
+                    vpn: Mutex::new(VpnRuntimeState::default()),
                 });
             }
         }
@@ -218,6 +229,7 @@ impl AppState {
             app_data_dir: Mutex::new(bootstrap_dir),
             ai_cancellations: Mutex::new(HashMap::new()),
             vault: Mutex::new(VaultRuntimeState::default()),
+            vpn: Mutex::new(VpnRuntimeState::default()),
         })
     }
 
@@ -726,6 +738,29 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
 
             CREATE INDEX IF NOT EXISTS idx_vault_items_type ON vault_items(item_type, pinned DESC, updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_vault_items_ws ON vault_items(workspace_id, pinned DESC, updated_at DESC);
+
+            CREATE TABLE IF NOT EXISTS vpn_profiles (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                tunnel_name TEXT NOT NULL UNIQUE,
+                provider TEXT NOT NULL DEFAULT 'custom',
+                region_label TEXT NOT NULL DEFAULT '',
+                endpoint TEXT NOT NULL DEFAULT '',
+                address TEXT NOT NULL DEFAULT '',
+                dns TEXT NOT NULL DEFAULT '',
+                allowed_ips TEXT NOT NULL DEFAULT '0.0.0.0/0',
+                public_key TEXT NOT NULL DEFAULT '',
+                has_preshared_key INTEGER NOT NULL DEFAULT 0,
+                config_path TEXT NOT NULL DEFAULT '',
+                note TEXT NOT NULL DEFAULT '',
+                service_installed INTEGER NOT NULL DEFAULT 0,
+                acl_granted INTEGER NOT NULL DEFAULT 0,
+                last_connected_at INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_vpn_profiles_updated ON vpn_profiles(updated_at DESC);
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;

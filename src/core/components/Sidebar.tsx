@@ -28,6 +28,8 @@ import {
   PanelLeftOpen,
   PlaySquare,
   Plus,
+  Shield,
+  ShieldCheck,
   Sparkles,
   StickyNote,
   Timer,
@@ -100,6 +102,9 @@ interface SidebarProps {
   onOpenGit: () => void;
   devToolsOpen: boolean;
   onOpenDevTools: () => void;
+  vpnOpen: boolean;
+  vpnConnected: boolean;
+  onOpenVpn: () => void;
   ashtrayOpen: boolean;
   ashtrayCount: number;
   onOpenAshtray: () => void;
@@ -313,6 +318,9 @@ export function Sidebar({
   onOpenGit,
   devToolsOpen,
   onOpenDevTools,
+  vpnOpen,
+  vpnConnected,
+  onOpenVpn,
   ashtrayOpen,
   ashtrayCount,
   onOpenAshtray,
@@ -357,7 +365,8 @@ export function Sidebar({
     !compareOpen &&
     !storageOpen &&
     !gitOpen &&
-    !devToolsOpen;
+    !devToolsOpen &&
+    !vpnOpen;
 
   useEffect(() => {
     if (collapsed) {
@@ -635,6 +644,14 @@ export function Sidebar({
           label: t.devToolsTitle,
           onClick: onOpenDevTools,
           icon: Wrench,
+        },
+        {
+          key: "vpn",
+          active: vpnOpen,
+          count: vpnConnected ? 1 : 0,
+          label: vpnConnected ? `${t.vpnTitle} · ON` : t.vpnTitle,
+          onClick: onOpenVpn,
+          icon: vpnConnected ? ShieldCheck : Shield,
         },
       ],
     },

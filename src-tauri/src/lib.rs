@@ -245,6 +245,20 @@ pub fn run() {
             modules::vault::vault_copy_secret,
             modules::vault::vault_generate_totp,
             modules::vault::vault_generate_password,
+            // WireGuard VPN module (MOD.33)
+            modules::vpn::vpn_get_runtime_status,
+            modules::vpn::vpn_import_config,
+            modules::vpn::vpn_read_config,
+            modules::vpn::vpn_update_profile,
+            modules::vpn::vpn_delete_profile,
+            modules::vpn::vpn_authorize_profile,
+            modules::vpn::vpn_uninstall_service,
+            modules::vpn::vpn_connect,
+            modules::vpn::vpn_disconnect,
+            modules::vpn::vpn_check_ip,
+            modules::vpn::vpn_ping_endpoint,
+            modules::vpn::vpn_generate_keypair,
+            modules::vpn::vpn_export_config,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -215,6 +215,7 @@ export interface QuickAction {
     | "swatches"
     | "bookmarks"
     | "devtools"
+    | "vpn"
     | "clipboard";
   accent?: boolean;
   order?: number;
@@ -297,6 +298,7 @@ export type WorkspaceTabKind =
   | "swatches"
   | "bookmarks"
   | "devtools"
+  | "vpn"
   | "ashtray";
 
 export interface WorkspaceTab {
@@ -348,6 +350,7 @@ export interface ModuleRuntimeContext {
   swatchesOpen: boolean;
   bookmarksOpen: boolean;
   devToolsOpen: boolean;
+  vpnOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
   locale: Locale;
@@ -394,6 +397,7 @@ export interface ModuleRuntimeContext {
   openSwatches: () => void;
   openBookmarks: () => void;
   openDevTools: () => void;
+  openVpn: () => void;
   notifyExpensesChanged: () => void;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;
