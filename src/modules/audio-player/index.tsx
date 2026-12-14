@@ -22,7 +22,7 @@ export const audioPlayerModule: AtelierModule = {
     summary:
       "Inline audio deck with live spectrum visualizer, A-B looping, speed control, folder queue, and persistent StatusBar mini-deck.",
     capabilities: [
-      "Play MP3, WAV, FLAC, OGG, M4A, and AAC directly inside Atelier",
+      "Play MP3, WAV, FLAC, OGG, OPUS, M4A, and AAC directly inside Atelier",
       "Real-time Web Audio spectrum visualizer, A-B loop points, and FFmpeg A-B segment export",
       "Persistent mini-deck in StatusBar keeps audio playing while browsing other tabs",
     ],

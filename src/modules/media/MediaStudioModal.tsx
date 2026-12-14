@@ -29,6 +29,7 @@ type FormatOption =
   | "mp3"
   | "wav"
   | "flac"
+  | "opus"
   | "gif";
 
 const FORMAT_OPTIONS: { id: FormatOption; label: string; ext: string; audioOnly?: boolean }[] = [
@@ -36,6 +37,7 @@ const FORMAT_OPTIONS: { id: FormatOption; label: string; ext: string; audioOnly?
   { id: "mp4_h265", label: "MP4 · H.265", ext: "mp4" },
   { id: "webm_vp9", label: "WebM · VP9", ext: "webm" },
   { id: "mp3", label: "MP3 Audio", ext: "mp3", audioOnly: true },
+  { id: "opus", label: "Opus Audio", ext: "opus", audioOnly: true },
   { id: "wav", label: "WAV PCM", ext: "wav", audioOnly: true },
   { id: "flac", label: "FLAC", ext: "flac", audioOnly: true },
   { id: "gif", label: "GIF", ext: "gif" },
@@ -98,6 +100,7 @@ export function MediaStudioModal({
     if (isAudioOnly) {
       parts.push("-vn");
       if (format === "mp3") parts.push("-c:a libmp3lame", `-b:a ${audioKbps}k`);
+      else if (format === "opus") parts.push("-c:a libopus", `-b:a ${audioKbps}k`);
       else if (format === "wav") parts.push("-c:a pcm_s16le");
       else parts.push("-c:a flac");
     } else {

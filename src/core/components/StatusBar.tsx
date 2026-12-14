@@ -1,7 +1,6 @@
 import { Check, AlertCircle, GitBranch, Pause, Play, RotateCw, Sparkles, X } from "lucide-react";
-import type { BackgroundJob, WorkspaceItem } from "../types";
+import type { BackgroundJob } from "../types";
 import type { AutoTagQueueState } from "../hooks/useAutoTagQueue";
-import { MiniAudioDeck } from "../../modules/audio-player";
 import { FocusStatusPill } from "../../modules/focus";
 import type { GitStatusDto } from "../../modules/git";
 
@@ -17,25 +16,23 @@ interface StatusBarProps {
   activeJob: BackgroundJob | null;
   onDismiss: () => void;
   autoTagQueue?: AutoTagQueueControls;
-  activeEditingPath?: string | null;
   focusTabActive?: boolean;
-  onOpenAudioTrack?: (item: WorkspaceItem) => void;
   onOpenFocus?: () => void;
   gitStatus?: GitStatusDto | null;
   onOpenGit?: () => void;
+  bottomOffset?: boolean;
 }
 
-/** Floating status pills for background jobs (FFmpeg / Image), AI auto-tag queue, Focus timer, and persistent Audio mini-deck. */
+/** Floating status pills for background jobs (FFmpeg / Image), AI auto-tag queue, Focus timer, and Git status. */
 export function StatusBar({
   activeJob,
   onDismiss,
   autoTagQueue,
-  activeEditingPath,
   focusTabActive,
-  onOpenAudioTrack,
   onOpenFocus,
   gitStatus,
   onOpenGit,
+  bottomOffset = false,
 }: StatusBarProps) {
   const gitDirtyCount =
     (gitStatus?.stagedCount ?? 0) +
@@ -47,7 +44,9 @@ export function StatusBar({
   );
 
   return (
-    <div className="fixed bottom-4 right-5 z-40 flex flex-col items-end gap-2 pointer-events-none [&>*]:pointer-events-auto">
+    <div
+      className={`fixed ${bottomOffset ? "bottom-10" : "bottom-4"} right-5 z-40 flex flex-col items-end gap-2 pointer-events-none [&>*]:pointer-events-auto`}
+    >
       {gitStatus?.isRepo && onOpenGit && (
         <button
           type="button"
@@ -71,12 +70,6 @@ export function StatusBar({
       )}
       {onOpenFocus && (
         <FocusStatusPill hideWhenActive={focusTabActive} onOpenFocus={onOpenFocus} />
-      )}
-      {onOpenAudioTrack && (
-        <MiniAudioDeck
-          activeEditingPath={activeEditingPath}
-          onOpenTrack={onOpenAudioTrack}
-        />
       )}
       {showAutoTag && q && autoTagQueue && (
         <div

@@ -78,6 +78,8 @@ import {
   toggleFloatingFocus,
 } from "./modules/focus";
 import { ExpensesPane } from "./modules/expenses";
+import { MiniAudioDeck } from "./modules/audio-player";
+import { getAudioDeckState, subscribeAudioDeck } from "./modules/audio-player/store";
 import { ComparePane } from "./modules/compare";
 import { TasksPane } from "./modules/tasks";
 import { StoragePane } from "./modules/storage";
@@ -156,6 +158,7 @@ export function App() {
     subscribeFocus,
     getFocusState
   ).floatingOpen;
+  const audioDeck = useSyncExternalStore(subscribeAudioDeck, getAudioDeckState);
   const [expensesRefreshTick, setExpensesRefreshTick] = useState(0);
   const [tasksRefreshTick, setTasksRefreshTick] = useState(0);
   const [gitStatus, setGitStatus] = useState<GitStatusDto | null>(null);
@@ -1447,31 +1450,33 @@ export function App() {
             />
 
             <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
-              {tabState.tabs.map((tab) => {
-                const isActive = tab.id === tabState.activeTabId;
-                const isSplit = Boolean(tabState.splitTabId && tab.id === tabState.splitTabId);
-                return (
-                  <div
-                    key={tab.id}
-                    className={
-                      isActive
-                        ? "flex-1 flex min-w-0 min-h-0 overflow-hidden"
-                        : isSplit
-                        ? "flex-1 flex min-w-0 min-h-0 overflow-hidden border-l"
-                        : "hidden"
-                    }
-                    style={
-                      isSplit
-                        ? { borderColor: "var(--rule-strong)", order: 2 }
-                        : isActive
-                        ? { order: 1 }
-                        : undefined
-                    }
-                  >
-                    {renderTabPane(tab, isActive || isSplit)}
-                  </div>
-                );
-              })}
+              <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+                {tabState.tabs.map((tab) => {
+                  const isActive = tab.id === tabState.activeTabId;
+                  const isSplit = Boolean(tabState.splitTabId && tab.id === tabState.splitTabId);
+                  return (
+                    <div
+                      key={tab.id}
+                      className={
+                        isActive
+                          ? "flex-1 flex min-w-0 min-h-0 overflow-hidden"
+                          : isSplit
+                          ? "flex-1 flex min-w-0 min-h-0 overflow-hidden border-l"
+                          : "hidden"
+                      }
+                      style={
+                        isSplit
+                          ? { borderColor: "var(--rule-strong)", order: 2 }
+                          : isActive
+                          ? { order: 1 }
+                          : undefined
+                      }
+                    >
+                      {renderTabPane(tab, isActive || isSplit)}
+                    </div>
+                  );
+                })}
+              </div>
 
               <InspectorPane
                 open={showInspector}
@@ -1506,15 +1511,21 @@ export function App() {
         </div>
       )}
 
+      <MiniAudioDeck
+        activeEditingPath={editingItem?.path ?? null}
+        onOpenTrack={(track) => openInEditor(track)}
+      />
+
       <StatusBar
         activeJob={activeJob}
         onDismiss={dismissJob}
-        activeEditingPath={editingItem?.path ?? null}
         focusTabActive={focusOpen}
-        onOpenAudioTrack={(track) => openInEditor(track)}
         onOpenFocus={openFocus}
         gitStatus={gitStatus}
         onOpenGit={openGit}
+        bottomOffset={Boolean(
+          audioDeck.track && editingItem?.path !== audioDeck.track.path
+        )}
         autoTagQueue={{
           state: autoTagQueue.queueState,
           onApproveBackfill: autoTagQueue.approveBackfill,

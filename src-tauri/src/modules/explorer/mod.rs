@@ -175,7 +175,7 @@ pub fn classify_file(ext_lower: &str, is_dir: bool) -> &'static str {
     }
     match ext_lower {
         "mp4" | "mkv" | "mov" | "webm" | "avi" | "m4v" => "video",
-        "wav" | "mp3" | "flac" | "ogg" | "m4a" | "aac" => "audio",
+        "wav" | "mp3" | "flac" | "ogg" | "opus" | "m4a" | "aac" => "audio",
         "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" | "avif" => "image",
         "rs" | "ts" | "tsx" | "js" | "jsx" | "py" | "html" | "css" | "scss" | "json"
         | "toml" | "yaml" | "yml" | "sh" | "ps1" | "c" | "cpp" | "h" | "go" | "java"

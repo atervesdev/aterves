@@ -49,7 +49,7 @@ pub struct FfmpegJobRequest {
     pub mode: String, // "ui" | "raw"
     // UI mode fields
     pub target_mb: Option<f64>,
-    pub format: Option<String>, // "mp4_h264" | "mp4_h265" | "webm_vp9" | "mp3" | "wav" | "flac" | "gif"
+    pub format: Option<String>, // "mp4_h264" | "mp4_h265" | "webm_vp9" | "mp3" | "wav" | "flac" | "opus" | "gif"
     pub crf: Option<u8>,
     pub audio_bitrate_kbps: Option<u32>,
     pub max_height: Option<u32>,
@@ -355,7 +355,7 @@ pub fn run_ffmpeg_job(
         let audio_kbps = request.audio_bitrate_kbps.unwrap_or(128);
         let mute = request.mute_audio.unwrap_or(false);
 
-        let is_audio_only = matches!(fmt, "mp3" | "wav" | "flac");
+        let is_audio_only = matches!(fmt, "mp3" | "wav" | "flac" | "opus");
 
         if is_audio_only {
             args.push("-vn".into());
@@ -364,6 +364,14 @@ pub fn run_ffmpeg_job(
                     args.extend([
                         "-c:a".into(),
                         "libmp3lame".into(),
+                        "-b:a".into(),
+                        format!("{audio_kbps}k"),
+                    ]);
+                }
+                "opus" => {
+                    args.extend([
+                        "-c:a".into(),
+                        "libopus".into(),
                         "-b:a".into(),
                         format!("{audio_kbps}k"),
                     ]);
