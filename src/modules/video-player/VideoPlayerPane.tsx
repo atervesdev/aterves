@@ -44,6 +44,7 @@ interface VideoPlayerPaneProps {
   onQuickCompress: (item: WorkspaceItem) => void;
   onConvertMp4: (item: WorkspaceItem) => void;
   onFrameCaptured: () => void;
+  isActive?: boolean;
 }
 
 function formatTime(seconds: number): string {
@@ -77,6 +78,7 @@ export function VideoPlayerPane({
   onQuickCompress,
   onConvertMp4,
   onFrameCaptured,
+  isActive = true,
 }: VideoPlayerPaneProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -250,8 +252,16 @@ export function VideoPlayerPane({
     };
   }, [isScrubbing, seekFromClientX]);
 
+  // Auto-pause video when tab is backgrounded
+  useEffect(() => {
+    if (!isActive && videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause();
+    }
+  }, [isActive]);
+
   // Keyboard shortcuts while player is active
   useEffect(() => {
+    if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
@@ -322,6 +332,7 @@ export function VideoPlayerPane({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    isActive,
     nextVideo,
     onSelectVideo,
     prevVideo,

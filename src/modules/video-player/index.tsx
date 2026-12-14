@@ -48,7 +48,7 @@ export const videoPlayerModule: AtelierModule = {
       ctx.openInEditor(item);
     }
   },
-  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx }) => {
+  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx, isActive }) => {
     const siblingVideos = ctx.items.filter((i) => i.category === "video");
     return (
       <VideoPlayerPane
@@ -59,6 +59,7 @@ export const videoPlayerModule: AtelierModule = {
         onToggleInspector={onToggleInspector}
         onSelectVideo={(next) => ctx.openInEditor(next)}
         onClose={onClose}
+        isActive={isActive}
         onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}
         onOpenMediaStudio={(it) =>
           ctx.openModal(MEDIA_STUDIO_MODAL_ID, { item: it } satisfies MediaStudioPayload)

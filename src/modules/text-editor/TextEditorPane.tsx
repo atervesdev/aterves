@@ -37,6 +37,8 @@ interface TextEditorPaneProps {
   onSaved: () => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
+  isActive?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function TextEditorPane({
@@ -48,6 +50,8 @@ export function TextEditorPane({
   onSaved,
   inspectorOpen,
   onToggleInspector,
+  isActive = true,
+  onDirtyChange,
 }: TextEditorPaneProps) {
   const ext = item.ext.toLowerCase();
   const isMarkdown = ext === "md" || ext === "markdown";
@@ -197,8 +201,14 @@ export function TextEditorPane({
     };
   }, [loading, error, ext, isMarkdown, mdMode, item.path]);
 
+  // Report dirty state up to the tab bar
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
   // Global Ctrl+S fallback when editor isn't focused
   useEffect(() => {
+    if (!isActive) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -207,7 +217,7 @@ export function TextEditorPane({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [isActive]);
 
   return (
     <section

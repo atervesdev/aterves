@@ -48,6 +48,8 @@ interface CsvEditorPaneProps {
   onSaved: () => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
+  isActive?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 interface CellCoord {
@@ -85,6 +87,8 @@ export function CsvEditorPane({
   onSaved,
   inspectorOpen,
   onToggleInspector,
+  isActive = true,
+  onDirtyChange,
 }: CsvEditorPaneProps) {
   const ext = item.ext.toLowerCase();
 
@@ -527,8 +531,14 @@ export function CsvEditorPane({
     [colWidths]
   );
 
+  // Report dirty state up to the tab bar
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
   // Global keyboard shortcuts (Ctrl+S, Undo/Redo, Table grid navigation)
   useEffect(() => {
+    if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
 
@@ -628,6 +638,7 @@ export function CsvEditorPane({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    isActive,
     selectedCell,
     visibleRowIndices,
     colCount,

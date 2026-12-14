@@ -54,6 +54,7 @@ interface MoodboardPaneProps {
   onRenameBoard: (boardId: string, name: string) => Promise<void>;
   onDeleteBoard: (boardId: string) => Promise<void>;
   onItemsChanged: () => void;
+  isActive?: boolean;
 }
 
 const MIN_ZOOM = 0.2;
@@ -84,6 +85,7 @@ export function MoodboardPane({
   onRenameBoard,
   onDeleteBoard,
   onItemsChanged,
+  isActive = true,
 }: MoodboardPaneProps) {
   const [items, setItems] = useState<MoodboardItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -412,7 +414,7 @@ export function MoodboardPane({
 
   // Clipboard paste (Ctrl+V) directly onto moodboard
   useEffect(() => {
-    if (!board) return;
+    if (!board || !isActive) return;
     const onPaste = (e: ClipboardEvent) => {
       const targetEl = e.target as HTMLElement | null;
       const tag = targetEl?.tagName;
@@ -458,11 +460,11 @@ export function MoodboardPane({
 
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [board, viewportCenter, addBrowserFilesAt, addNoteAt]);
+  }, [board, isActive, viewportCenter, addBrowserFilesAt, addNoteAt]);
 
   // Delete key flicks selected moodboard item to Ashtray
   useEffect(() => {
-    if (!board) return;
+    if (!board || !isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const targetEl = e.target as HTMLElement | null;
       const tag = targetEl?.tagName;
@@ -476,7 +478,7 @@ export function MoodboardPane({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [board, selectedId, handleFlickItem]);
+  }, [board, isActive, selectedId, handleFlickItem]);
 
   // Canvas panning (left-drag on empty canvas or middle-drag anywhere)
   const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {

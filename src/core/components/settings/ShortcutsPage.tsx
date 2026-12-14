@@ -12,6 +12,10 @@ const SHORTCUTS = [
   { keys: "F2", action: "Rename selected file or folder" },
   { keys: "Delete", action: "Flick selected item to Ashtray (soft delete)" },
   { keys: "Ctrl + Drag", action: "Copy item into target folder instead of moving" },
+  { keys: "Ctrl + T", action: "Open a new Explorer tab" },
+  { keys: "Ctrl + W", action: "Close active tab" },
+  { keys: "Ctrl + Tab / Ctrl + Shift + Tab", action: "Switch to next or previous tab" },
+  { keys: "Ctrl + 1–9", action: "Jump directly to tab by position" },
   { keys: "Esc", action: "Close palette, modal, exit editor, or return to workspace" },
 ];
 

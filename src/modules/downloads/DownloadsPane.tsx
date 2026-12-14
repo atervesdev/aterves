@@ -47,6 +47,7 @@ interface DownloadsPaneProps {
     conflictStrategy?: DownloadConflictStrategy
   ) => Promise<TransferDownloadResult | null>;
   onFlickToAshtray: (item: DownloadItem) => Promise<void>;
+  isActive?: boolean;
 }
 
 interface PendingConflictPrompt {
@@ -94,6 +95,7 @@ export function DownloadsPane({
   onMoveToWorkspace,
   onCopyToWorkspace,
   onFlickToAshtray,
+  isActive = true,
 }: DownloadsPaneProps) {
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<"all" | FileCategory>("all");
@@ -132,6 +134,7 @@ export function DownloadsPane({
 
   // Keyboard shortcuts: Ctrl+A / Escape
   useEffect(() => {
+    if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const inInput =
@@ -152,7 +155,7 @@ export function DownloadsPane({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [orderedPaths, selection, conflictPrompt]);
+  }, [isActive, orderedPaths, selection, conflictPrompt]);
 
   const targetLabel = activeRelDir
     ? `${activeWorkspaceName}/${activeRelDir}`

@@ -40,7 +40,7 @@ export const textEditorModule: AtelierModule = {
       ctx.openInEditor(item);
     }
   },
-  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx }) => (
+  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx, isActive, onDirtyChange }) => (
     <TextEditorPane
       t={t}
       item={item}
@@ -50,6 +50,8 @@ export const textEditorModule: AtelierModule = {
       onSaved={() => void ctx.refreshWorkspace()}
       inspectorOpen={inspectorOpen}
       onToggleInspector={onToggleInspector}
+      isActive={isActive}
+      onDirtyChange={onDirtyChange}
     />
   ),
 };

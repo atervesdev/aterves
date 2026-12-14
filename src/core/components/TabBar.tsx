@@ -1,0 +1,344 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  Download,
+  FileCode,
+  FileText,
+  Film,
+  Flame,
+  Folder,
+  Image as ImageIcon,
+  LayoutDashboard,
+  Pin,
+  PinOff,
+  PlaySquare,
+  Plus,
+  Sparkles,
+  StickyNote,
+  Table2,
+  X,
+} from "lucide-react";
+import type { Dictionary } from "../i18n";
+import type { WorkspaceTab } from "../types";
+
+interface TabBarProps {
+  t: Dictionary;
+  workspaceName: string;
+  tabs: WorkspaceTab[];
+  activeTabId: string;
+  onActivate: (tabId: string) => void;
+  onClose: (tabId: string) => void;
+  onCloseOthers: (tabId: string) => void;
+  onCloseToRight: (tabId: string) => void;
+  onTogglePin: (tabId: string) => void;
+  onNewExplorerTab: () => void;
+}
+
+function getTabIcon(tab: WorkspaceTab) {
+  switch (tab.kind) {
+    case "explorer":
+      return Folder;
+    case "ai":
+      return Sparkles;
+    case "notes":
+      return StickyNote;
+    case "moodboard":
+      return LayoutDashboard;
+    case "youtube":
+      return PlaySquare;
+    case "downloads":
+      return Download;
+    case "ashtray":
+      return Flame;
+    case "editor": {
+      const ext = tab.item?.ext.toLowerCase() ?? "";
+      if (ext === "csv" || ext === "tsv") return Table2;
+      if (tab.item?.category === "image") return ImageIcon;
+      if (tab.item?.category === "video") return Film;
+      if (tab.item?.category === "code") return FileCode;
+      return FileText;
+    }
+  }
+}
+
+function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): string {
+  switch (tab.kind) {
+    case "explorer": {
+      const rel = tab.relDir?.trim();
+      if (!rel) return workspaceName || "Explorer";
+      const parts = rel.split("/").filter(Boolean);
+      return parts[parts.length - 1] || workspaceName || "Explorer";
+    }
+    case "editor":
+      return tab.item?.name ?? "Untitled";
+    case "ai":
+      return t.aiTitle || "AI Chat";
+    case "notes":
+      return t.notesTitle || "Notes";
+    case "moodboard":
+      return t.moodboardTitle || "Moodboard";
+    case "youtube":
+      return t.youtubeTitle || "YouTube";
+    case "downloads":
+      return "Downloads";
+    case "ashtray":
+      return t.ashtrayTitle || "Ashtray";
+  }
+}
+
+function getTabTitleTooltip(tab: WorkspaceTab, workspaceName: string, t: Dictionary): string {
+  if (tab.kind === "editor" && tab.item) {
+    return tab.item.relPath || tab.item.path;
+  }
+  if (tab.kind === "explorer") {
+    return tab.relDir ? `${workspaceName}/${tab.relDir}` : workspaceName;
+  }
+  return getTabLabel(tab, workspaceName, t);
+}
+
+export function TabBar({
+  t,
+  workspaceName,
+  tabs,
+  activeTabId,
+  onActivate,
+  onClose,
+  onCloseOthers,
+  onCloseToRight,
+  onTogglePin,
+  onNewExplorerTab,
+}: TabBarProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; tab: WorkspaceTab } | null>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointerDown = () => setMenu(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(null);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menu]);
+
+  // Keep active tab scrolled into view
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    const activeEl = container.querySelector<HTMLElement>(
+      `[data-tab-id="${CSS.escape(activeTabId)}"]`
+    );
+    activeEl?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeTabId]);
+
+  return (
+    <div
+      className="h-[32px] shrink-0 flex items-stretch border-b select-none relative"
+      style={{
+        backgroundColor: "var(--bg-canvas)",
+        borderColor: "var(--rule)",
+      }}
+    >
+      <div
+        ref={scrollRef}
+        onWheel={(e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && scrollRef.current) {
+            scrollRef.current.scrollLeft += e.deltaY;
+          }
+        }}
+        className="flex-1 flex items-stretch overflow-x-auto min-w-0"
+        style={{ scrollbarWidth: "none" }}
+      >
+        {tabs.map((tab) => {
+          const isActive = tab.id === activeTabId;
+          const Icon = getTabIcon(tab);
+          const label = getTabLabel(tab, workspaceName, t);
+          const tooltip = getTabTitleTooltip(tab, workspaceName, t);
+          const canClose = !tab.pinned && (tabs.length > 1 || tab.kind !== "explorer");
+
+          return (
+            <div
+              key={tab.id}
+              data-tab-id={tab.id}
+              role="tab"
+              aria-selected={isActive}
+              title={tooltip}
+              onClick={() => onActivate(tab.id)}
+              onMouseDown={(e) => {
+                if (e.button === 1 && canClose) {
+                  e.preventDefault();
+                  onClose(tab.id);
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setMenu({ x: e.clientX, y: e.clientY, tab });
+              }}
+              className="group relative flex items-center gap-1.5 pl-2.5 pr-1.5 border-r cursor-pointer transition-colors duration-100 shrink-0 max-w-[190px] min-w-[84px]"
+              style={{
+                borderColor: "var(--rule)",
+                backgroundColor: isActive ? "var(--bg-surface)" : "transparent",
+                color: isActive ? "var(--ink-primary)" : "var(--ink-muted)",
+              }}
+            >
+              {/* Top accent bar for active tab */}
+              {isActive && (
+                <span
+                  className="absolute top-0 left-0 right-0 h-[2px]"
+                  style={{ backgroundColor: "var(--accent)" }}
+                />
+              )}
+
+              <Icon
+                className="w-3 h-3 shrink-0 stroke-[1.4]"
+                style={{
+                  color: isActive ? "var(--accent)" : "var(--ink-faint)",
+                }}
+              />
+
+              <span className="text-[11.5px] font-light truncate flex-1 min-w-0">
+                {label}
+              </span>
+
+              {tab.pinned ? (
+                <Pin
+                  className="w-2.5 h-2.5 shrink-0 stroke-[1.4] opacity-60"
+                  style={{ color: "var(--ink-faint)" }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (canClose) onClose(tab.id);
+                  }}
+                  disabled={!canClose}
+                  aria-label={`Close ${label}`}
+                  className="w-4 h-4 rounded-[2px] flex items-center justify-center shrink-0 hover:bg-[var(--bg-hover)] transition-opacity duration-100 cursor-pointer disabled:opacity-0 disabled:pointer-events-none"
+                  style={{ color: "var(--ink-muted)" }}
+                >
+                  {tab.dirty ? (
+                    <>
+                      <span
+                        className="w-1.5 h-1.5 rounded-full group-hover:hidden"
+                        style={{ backgroundColor: "var(--accent)" }}
+                      />
+                      <X className="w-3 h-3 stroke-[1.5] hidden group-hover:block" />
+                    </>
+                  ) : (
+                    <X
+                      className={`w-3 h-3 stroke-[1.4] ${
+                        isActive
+                          ? "opacity-70 group-hover:opacity-100"
+                          : "opacity-0 group-hover:opacity-80"
+                      }`}
+                    />
+                  )}
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        {/* New Explorer Tab button */}
+        <button
+          type="button"
+          onClick={onNewExplorerTab}
+          title="New Explorer Tab"
+          aria-label="New Explorer Tab"
+          className="w-8 shrink-0 flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{ color: "var(--ink-muted)" }}
+        >
+          <Plus className="w-3.5 h-3.5 stroke-[1.4]" />
+        </button>
+      </div>
+
+      {/* Tab Context Menu */}
+      {menu && (
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          className="fixed z-50 min-w-[168px] py-1 border rounded-[3px] shadow-lg backdrop-blur-xl"
+          style={{
+            left: Math.min(menu.x, window.innerWidth - 180),
+            top: Math.min(menu.y, window.innerHeight - 160),
+            backgroundColor: "var(--bg-glass)",
+            borderColor: "var(--rule-strong)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              onTogglePin(menu.tab.id);
+              setMenu(null);
+            }}
+            className="w-full px-3 py-1.5 text-left text-[11.5px] font-light flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{ color: "var(--ink-primary)" }}
+          >
+            {menu.tab.pinned ? (
+              <>
+                <PinOff className="w-3 h-3 stroke-[1.4]" />
+                <span>Unpin Tab</span>
+              </>
+            ) : (
+              <>
+                <Pin className="w-3 h-3 stroke-[1.4]" />
+                <span>Pin Tab</span>
+              </>
+            )}
+          </button>
+
+          <div
+            className="my-1 border-t"
+            style={{ borderColor: "var(--rule)" }}
+          />
+
+          <button
+            type="button"
+            disabled={menu.tab.pinned || (tabs.length === 1 && menu.tab.kind === "explorer")}
+            onClick={() => {
+              onClose(menu.tab.id);
+              setMenu(null);
+            }}
+            className="w-full px-3 py-1.5 text-left text-[11.5px] font-light flex items-center justify-between hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+            style={{ color: "var(--ink-primary)" }}
+          >
+            <span>Close</span>
+            <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
+              Ctrl+W
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={tabs.length <= 1}
+            onClick={() => {
+              onCloseOthers(menu.tab.id);
+              setMenu(null);
+            }}
+            className="w-full px-3 py-1.5 text-left text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+            style={{ color: "var(--ink-primary)" }}
+          >
+            Close Others
+          </button>
+
+          <button
+            type="button"
+            disabled={tabs.findIndex((x) => x.id === menu.tab.id) === tabs.length - 1}
+            onClick={() => {
+              onCloseToRight(menu.tab.id);
+              setMenu(null);
+            }}
+            className="w-full px-3 py-1.5 text-left text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+            style={{ color: "var(--ink-primary)" }}
+          >
+            Close Tabs to the Right
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -45,6 +45,7 @@ interface AshtrayPaneProps {
   onRetrieveToWorkspace: (id: string) => void;
   onBurn: (id: string) => void;
   onClearAll: () => void;
+  isActive?: boolean;
 }
 
 type SourceFilter = "all" | "workspace" | "moodboard";
@@ -147,6 +148,7 @@ export function AshtrayPane({
   onRetrieveToWorkspace,
   onBurn,
   onClearAll,
+  isActive = true,
 }: AshtrayPaneProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmBurnId, setConfirmBurnId] = useState<string | null>(null);
@@ -207,6 +209,7 @@ export function AshtrayPane({
   }, [items, selection]);
 
   useEffect(() => {
+    if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const inInput =
@@ -228,7 +231,7 @@ export function AshtrayPane({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [orderedIds, selection]);
+  }, [isActive, orderedIds, selection]);
 
   const handleBatchRetrieve = () => {
     for (const item of selectedItems) {

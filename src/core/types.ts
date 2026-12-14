@@ -204,6 +204,34 @@ export interface ModuleEditorProps {
   onToggleInspector: () => void;
   onClose: () => void;
   ctx: ModuleRuntimeContext;
+  /** True when this editor's tab is currently visible/active */
+  isActive?: boolean;
+  /** Report unsaved-changes state to the tab bar */
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+export type WorkspaceTabKind =
+  | "explorer"
+  | "editor"
+  | "ai"
+  | "notes"
+  | "moodboard"
+  | "youtube"
+  | "downloads"
+  | "ashtray";
+
+export interface WorkspaceTab {
+  id: string;
+  kind: WorkspaceTabKind;
+  workspaceId: string;
+  /** Folder path relative to workspace root (for kind === "explorer") */
+  relDir?: string;
+  /** Snapshot of the opened item (for kind === "editor") */
+  item?: WorkspaceItem;
+  /** True when an editor tab has unsaved changes */
+  dirty?: boolean;
+  /** Pinned tabs stay on the left and resist bulk-close */
+  pinned?: boolean;
 }
 
 export interface ModuleRuntimeContext {

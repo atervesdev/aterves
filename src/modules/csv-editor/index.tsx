@@ -44,7 +44,7 @@ export const csvEditorModule: AtelierModule = {
       ctx.openInEditor(item);
     }
   },
-  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx }) => (
+  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx, isActive, onDirtyChange }) => (
     <CsvEditorPane
       t={t}
       item={item}
@@ -53,6 +53,8 @@ export const csvEditorModule: AtelierModule = {
       onSaved={() => void ctx.refreshWorkspace()}
       inspectorOpen={inspectorOpen}
       onToggleInspector={onToggleInspector}
+      isActive={isActive}
+      onDirtyChange={onDirtyChange}
     />
   ),
 };

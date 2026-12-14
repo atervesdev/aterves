@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dictionaries } from "./core/i18n";
 import {
   dispatchModuleAction,
@@ -13,17 +13,20 @@ import type {
   ActiveModal,
   ModuleRuntimeContext,
   WorkspaceItem,
+  WorkspaceTab,
 } from "./core/types";
 
 // Core Shell Hooks
 import { usePreferences } from "./core/hooks/usePreferences";
 import { useWorkspace } from "./core/hooks/useWorkspace";
+import { useTabs } from "./core/hooks/useTabs";
 import { useBackgroundJobs } from "./core/hooks/useBackgroundJobs";
 import { useAutoTagQueue } from "./core/hooks/useAutoTagQueue";
 import { useDragAndDrop } from "./core/hooks/useDragAndDrop";
 
 // Core Shell Components
 import { TitleBar } from "./core/components/TitleBar";
+import { TabBar } from "./core/components/TabBar";
 import { OnboardingView } from "./core/components/OnboardingView";
 import { SettingsView, type SettingsPageId } from "./core/components/SettingsView";
 import { Sidebar } from "./core/components/Sidebar";
@@ -32,6 +35,7 @@ import { ContextMenu } from "./core/components/ContextMenu";
 import { StatusBar } from "./core/components/StatusBar";
 import { CommandPalette, type PaletteItem } from "./core/components/CommandPalette";
 import { buildPaletteItems } from "./core/components/buildPaletteItems";
+import { Button, Modal } from "./core/ui";
 
 // Feature Module Panes & Helpers
 import { ExplorerPane } from "./modules/explorer/ExplorerPane";
@@ -65,44 +69,134 @@ export function App() {
   } | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal | null>(null);
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
+  const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
 
   const prefs = usePreferences();
+  const applyLoadedTabsRef = useRef<(loaded: Record<string, string>) => void>(() => {});
+  const handleLoadedPreferences = useCallback(
+    (loaded: Record<string, string>) => {
+      prefs.applyLoadedPreferences(loaded);
+      applyLoadedTabsRef.current(loaded);
+    },
+    [prefs.applyLoadedPreferences]
+  );
+
   const ws = useWorkspace({
-    applyLoadedPreferences: prefs.applyLoadedPreferences,
+    applyLoadedPreferences: handleLoadedPreferences,
     setScreen,
   });
+
+  const tabState = useTabs(ws.activeWorkspaceId, ws.hydrated);
+  applyLoadedTabsRef.current = tabState.applyLoadedTabs;
+
+  const activeTab = tabState.activeTab;
+  const aiOpen = activeTab?.kind === "ai";
+  const notesOpen = activeTab?.kind === "notes";
+  const moodboardOpen = activeTab?.kind === "moodboard";
+  const downloadsOpen = activeTab?.kind === "downloads";
+  const youtubeOpen = activeTab?.kind === "youtube";
+  const ashtrayOpen = activeTab?.kind === "ashtray";
+  const editingItem = activeTab?.kind === "editor" ? activeTab.item ?? null : null;
+  const editingItemId = editingItem?.id ?? null;
+
+  // Keep open editor tabs' metadata in sync with refreshed directory items
+  useEffect(() => {
+    tabState.syncWorkspaceItems(ws.items);
+  }, [ws.items, tabState.syncWorkspaceItems]);
+
+  // Sync active Explorer tab's folder with workspace directory
+  useEffect(() => {
+    if (activeTab?.kind === "explorer") {
+      const targetDir = activeTab.relDir ?? "";
+      if (targetDir !== ws.activeRelDir) {
+        ws.navigateToDir(targetDir);
+      }
+    }
+  }, [activeTab?.id, activeTab?.kind, activeTab?.relDir, ws.activeRelDir, ws.navigateToDir]);
+
+  const requestCloseTab = useCallback(
+    (tabId: string) => {
+      const res = tabState.closeTab(tabId);
+      if (res === "confirm-dirty") {
+        tabState.activateTab(tabId);
+        setPendingCloseTabId(tabId);
+      }
+    },
+    [tabState.closeTab, tabState.activateTab]
+  );
+
+  const flickToAshAndSyncTabs = useCallback(
+    async (item: WorkspaceItem) => {
+      await ws.flickToAsh(item);
+      tabState.closeTabsForPaths([item.path]);
+    },
+    [ws.flickToAsh, tabState.closeTabsForPaths]
+  );
+
+  const flickManyToAshAndSyncTabs = useCallback(
+    async (itemsToFlick: WorkspaceItem[]) => {
+      await ws.flickManyToAsh(itemsToFlick);
+      tabState.closeTabsForPaths(itemsToFlick.map((it) => it.path));
+    },
+    [ws.flickManyToAsh, tabState.closeTabsForPaths]
+  );
 
   const { activeJob, reportJob, dismissJob } = useBackgroundJobs(() => {
     void ws.refreshCurrent();
   });
 
   const { dragState, startDrag } = useDragAndDrop({
-    onDropAshtray: (items) => void ws.flickManyToAsh(items),
+    onDropAshtray: (items) => void flickManyToAshAndSyncTabs(items),
     onDropFolder: (items, targetRelDir, copyMode) =>
       void ws.moveOrCopyItems(items, targetRelDir, copyMode),
   });
 
   const t = dictionaries[prefs.locale];
 
+  const navigateToDir = useCallback(
+    (rel: string) => {
+      setScreen("workspace");
+      ws.navigateToDir(rel);
+      tabState.openExplorerTab(rel);
+    },
+    [ws.navigateToDir, tabState.openExplorerTab]
+  );
+
+  const navigateUp = useCallback(() => {
+    if (!ws.activeRelDir) return;
+    const parts = ws.activeRelDir.split("/").filter(Boolean);
+    parts.pop();
+    const parentRel = parts.join("/");
+    ws.navigateUp();
+    tabState.openExplorerTab(parentRel);
+  }, [ws.activeRelDir, ws.navigateUp, tabState.openExplorerTab]);
+
   const openInEditor = useCallback(
     (item: WorkspaceItem) => {
+      setScreen("workspace");
       ws.setSelectedId(item.id);
-      ws.setEditingItemId(item.id);
+      tabState.openEditorTab(item);
     },
-    [ws.setSelectedId, ws.setEditingItemId]
+    [ws.setSelectedId, tabState.openEditorTab]
   );
+
+  const closeEditor = useCallback(() => {
+    if (activeTab?.kind === "editor") {
+      requestCloseTab(activeTab.id);
+    }
+  }, [activeTab, requestCloseTab]);
 
   const openItem = useCallback(
     (item: WorkspaceItem) => {
       if (item.category === "folder") {
-        ws.navigateToDir(item.relPath);
+        navigateToDir(item.relPath);
       } else if (resolveEditorModule(item)) {
         openInEditor(item);
       } else {
         void openWithDefault(item.path).catch(console.error);
       }
     },
-    [ws.navigateToDir, openInEditor]
+    [navigateToDir, openInEditor]
   );
 
   const openModal = useCallback((id: string, payload?: unknown) => {
@@ -116,68 +210,19 @@ export function App() {
 
   const openYoutube = useCallback(() => {
     setScreen("workspace");
-    ws.setYoutubeOpen(true);
-    ws.setAshtrayOpen(false);
-    ws.setMoodboardOpen(false);
-    ws.setNotesOpen(false);
-    ws.setAiOpen(false);
-    ws.setDownloadsOpen(false);
-    ws.setEditingItemId(null);
-    ws.setSelectedId(null);
-  }, [
-    ws.setYoutubeOpen,
-    ws.setAshtrayOpen,
-    ws.setMoodboardOpen,
-    ws.setNotesOpen,
-    ws.setAiOpen,
-    ws.setDownloadsOpen,
-    ws.setEditingItemId,
-    ws.setSelectedId,
-  ]);
+    tabState.openModuleTab("youtube");
+  }, [tabState.openModuleTab]);
 
   const openAshtray = useCallback(() => {
     setScreen("workspace");
-    ws.setAshtrayOpen(true);
-    ws.setYoutubeOpen(false);
-    ws.setMoodboardOpen(false);
-    ws.setNotesOpen(false);
-    ws.setAiOpen(false);
-    ws.setDownloadsOpen(false);
-    ws.setEditingItemId(null);
-    ws.setSelectedId(null);
-  }, [
-    ws.setAshtrayOpen,
-    ws.setYoutubeOpen,
-    ws.setMoodboardOpen,
-    ws.setNotesOpen,
-    ws.setAiOpen,
-    ws.setDownloadsOpen,
-    ws.setEditingItemId,
-    ws.setSelectedId,
-  ]);
+    tabState.openModuleTab("ashtray");
+  }, [tabState.openModuleTab]);
 
   const openMoodboard = useCallback(() => {
     setScreen("workspace");
     ws.setActiveMoodboardId(null);
-    ws.setMoodboardOpen(true);
-    ws.setAshtrayOpen(false);
-    ws.setYoutubeOpen(false);
-    ws.setNotesOpen(false);
-    ws.setAiOpen(false);
-    ws.setDownloadsOpen(false);
-    ws.setEditingItemId(null);
-    ws.setSelectedId(null);
-  }, [
-    ws.setActiveMoodboardId,
-    ws.setMoodboardOpen,
-    ws.setAshtrayOpen,
-    ws.setYoutubeOpen,
-    ws.setNotesOpen,
-    ws.setAiOpen,
-    ws.setDownloadsOpen,
-    ws.setEditingItemId,
-    ws.setSelectedId,
-  ]);
+    tabState.openModuleTab("moodboard");
+  }, [ws.setActiveMoodboardId, tabState.openModuleTab]);
 
   const openNotes = useCallback(
     (noteId?: string | null) => {
@@ -185,26 +230,9 @@ export function App() {
       if (noteId !== undefined) {
         ws.setActiveNoteId(noteId);
       }
-      ws.setNotesOpen(true);
-      ws.setAshtrayOpen(false);
-      ws.setYoutubeOpen(false);
-      ws.setMoodboardOpen(false);
-      ws.setAiOpen(false);
-      ws.setDownloadsOpen(false);
-      ws.setEditingItemId(null);
-      ws.setSelectedId(null);
+      tabState.openModuleTab("notes");
     },
-    [
-      ws.setActiveNoteId,
-      ws.setNotesOpen,
-      ws.setAshtrayOpen,
-      ws.setYoutubeOpen,
-      ws.setMoodboardOpen,
-      ws.setAiOpen,
-      ws.setDownloadsOpen,
-      ws.setEditingItemId,
-      ws.setSelectedId,
-    ]
+    [ws.setActiveNoteId, tabState.openModuleTab]
   );
 
   const openAi = useCallback(
@@ -213,70 +241,21 @@ export function App() {
       if (chatId !== undefined) {
         ws.setActiveAiChatId(chatId);
       }
-      ws.setAiOpen(true);
-      ws.setNotesOpen(false);
-      ws.setAshtrayOpen(false);
-      ws.setYoutubeOpen(false);
-      ws.setMoodboardOpen(false);
-      ws.setDownloadsOpen(false);
-      ws.setEditingItemId(null);
-      ws.setSelectedId(null);
+      tabState.openModuleTab("ai");
     },
-    [
-      ws.setActiveAiChatId,
-      ws.setAiOpen,
-      ws.setNotesOpen,
-      ws.setAshtrayOpen,
-      ws.setYoutubeOpen,
-      ws.setMoodboardOpen,
-      ws.setDownloadsOpen,
-      ws.setEditingItemId,
-      ws.setSelectedId,
-    ]
+    [ws.setActiveAiChatId, tabState.openModuleTab]
   );
 
   const openDownloads = useCallback(() => {
     setScreen("workspace");
-    ws.setDownloadsOpen(true);
-    ws.setAshtrayOpen(false);
-    ws.setYoutubeOpen(false);
-    ws.setMoodboardOpen(false);
-    ws.setNotesOpen(false);
-    ws.setAiOpen(false);
-    ws.setEditingItemId(null);
-    ws.setSelectedId(null);
+    tabState.openModuleTab("downloads");
     void ws.refreshDownloads();
-  }, [
-    ws.setDownloadsOpen,
-    ws.setAshtrayOpen,
-    ws.setYoutubeOpen,
-    ws.setMoodboardOpen,
-    ws.setNotesOpen,
-    ws.setAiOpen,
-    ws.setEditingItemId,
-    ws.setSelectedId,
-    ws.refreshDownloads,
-  ]);
+  }, [tabState.openModuleTab, ws.refreshDownloads]);
 
   const openExplorer = useCallback(() => {
     setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
-    ws.setAshtrayOpen(false);
-    ws.setYoutubeOpen(false);
-    ws.setMoodboardOpen(false);
-    ws.setNotesOpen(false);
-    ws.setAiOpen(false);
-    ws.setDownloadsOpen(false);
-    ws.setEditingItemId(null);
-  }, [
-    ws.workspaces.length,
-    ws.setAshtrayOpen,
-    ws.setYoutubeOpen,
-    ws.setMoodboardOpen,
-    ws.setNotesOpen,
-    ws.setAiOpen,
-    ws.setDownloadsOpen,
-    ws.setEditingItemId,
-  ]);
+    tabState.openExplorerTab();
+  }, [ws.workspaces.length, tabState.openExplorerTab]);
 
   const openSettings = useCallback((page: SettingsPageId = "appearance") => {
     setSettingsPage(page);
@@ -423,12 +402,12 @@ export function App() {
     selectedIds: ws.selectedIds,
     selectionAnchorId: ws.selectionAnchorId,
     fileClipboard: ws.fileClipboard,
-    editingItemId: ws.editingItemId,
-    ashtrayOpen: ws.ashtrayOpen,
-    youtubeOpen: ws.youtubeOpen,
-    moodboardOpen: ws.moodboardOpen,
-    notesOpen: ws.notesOpen,
-    aiOpen: ws.aiOpen,
+    editingItemId,
+    ashtrayOpen,
+    youtubeOpen,
+    moodboardOpen,
+    notesOpen,
+    aiOpen,
     activeModal,
     t,
     locale: prefs.locale,
@@ -438,10 +417,10 @@ export function App() {
     setSelectedIds: ws.setSelectedIds,
     setItems: ws.setItems,
     openInEditor,
-    closeEditor: () => ws.setEditingItemId(null),
+    closeEditor,
     openItem,
-    navigateToDir: ws.navigateToDir,
-    navigateUp: ws.navigateUp,
+    navigateToDir,
+    navigateUp,
     openYoutube,
     addEmbeddedYoutubeItem: ws.addYoutubeItem,
     openNotes,
@@ -453,8 +432,8 @@ export function App() {
     reportJob,
     addTag: ws.addTag,
     aiAutoTagItems,
-    flickToAsh: ws.flickToAsh,
-    flickManyToAsh: ws.flickManyToAsh,
+    flickToAsh: flickToAshAndSyncTabs,
+    flickManyToAsh: flickManyToAshAndSyncTabs,
     copyItemsToClipboard: ws.copyItemsToClipboard,
     clearFileClipboard: ws.clearFileClipboard,
     pasteFileClipboard: ws.pasteFileClipboard,
@@ -469,17 +448,49 @@ export function App() {
     return () => window.removeEventListener("paste", onPaste);
   });
 
-  // Global keyboard shortcuts: Ctrl+K palette, registered modules, then shell Escape
+  // Global keyboard shortcuts: Ctrl+K palette, tab shortcuts, registered modules, then shell Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+      const mod = e.ctrlKey || e.metaKey;
+
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setContextMenu(null);
         setPaletteOpen((prev) => !prev);
         return;
       }
 
-      if (paletteOpen) return;
+      if (paletteOpen || pendingCloseTabId) return;
+
+      // Tab navigation shortcuts in workspace view
+      if (screen === "workspace" && !activeModal && mod && !e.altKey) {
+        if (e.key === "Tab") {
+          e.preventDefault();
+          tabState.cycleTab(e.shiftKey ? -1 : 1);
+          return;
+        }
+        if (!e.shiftKey && e.key.toLowerCase() === "w") {
+          if (
+            activeTab &&
+            !activeTab.pinned &&
+            (tabState.tabs.length > 1 || activeTab.kind !== "explorer")
+          ) {
+            e.preventDefault();
+            requestCloseTab(activeTab.id);
+            return;
+          }
+        }
+        if (!e.shiftKey && e.key.toLowerCase() === "t") {
+          e.preventDefault();
+          tabState.openExplorerTab("", { newTab: true });
+          return;
+        }
+        if (!e.shiftKey && e.key >= "1" && e.key <= "9") {
+          e.preventDefault();
+          tabState.activateTabByIndex(Number(e.key));
+          return;
+        }
+      }
 
       const targetEl = e.target as HTMLElement | null;
       const tag = targetEl?.tagName;
@@ -495,8 +506,8 @@ export function App() {
       if (e.key === "Escape" && !inInput) {
         if (screen === "settings") {
           setScreen("workspace");
-        } else if (ws.editingItemId) {
-          ws.setEditingItemId(null);
+        } else if (editingItemId) {
+          closeEditor();
         } else if (ws.selectedIds.length > 0) {
           ws.setSelectedIds([], null);
         } else if (ws.fileClipboard?.mode === "cut") {
@@ -527,20 +538,20 @@ export function App() {
       items: ws.items,
       selectedItem: ws.selectedItem,
       selectedCount: ws.selectedIds.length,
-      ashtrayOpen: ws.ashtrayOpen,
+      ashtrayOpen,
       ashtrayCount: ws.ashtrayItems.length,
-      youtubeOpen: ws.youtubeOpen,
+      youtubeOpen,
       youtubeCount: ws.youtubeItems.length,
-      notesOpen: ws.notesOpen,
+      notesOpen,
       notesCount: ws.notes.length,
-      aiOpen: ws.aiOpen,
+      aiOpen,
       aiCount: ws.aiChats.length,
-      editingItemId: ws.editingItemId,
+      editingItemId,
       moduleCtx,
       onSelectWorkspace: ws.selectWorkspace,
       onAddWorkspace: () => void ws.pickWatchedFolder(),
-      onNavigateDir: ws.navigateToDir,
-      onNavigateUp: ws.navigateUp,
+      onNavigateDir: navigateToDir,
+      onNavigateUp: navigateUp,
       onOpenExplorer: openExplorer,
       onOpenAshtray: openAshtray,
       onOpenYoutube: openYoutube,
@@ -563,7 +574,14 @@ export function App() {
     t,
     prefs,
     ws,
+    ashtrayOpen,
+    youtubeOpen,
+    notesOpen,
+    aiOpen,
+    editingItemId,
     moduleCtx,
+    navigateToDir,
+    navigateUp,
     openExplorer,
     openAshtray,
     openYoutube,
@@ -582,9 +600,9 @@ export function App() {
     item.run();
   }, []);
 
-  const activeEditorModule = resolveEditorModule(ws.editingItem);
+  const activeEditorModule = resolveEditorModule(editingItem);
   const quickActions = getQuickActions();
-  const hasLeftSubPanel = ws.aiOpen || (ws.notesOpen && ws.notes.length > 0);
+  const hasLeftSubPanel = aiOpen || (notesOpen && ws.notes.length > 0);
 
   useEffect(() => {
     setSidebarOverride(null);
@@ -594,12 +612,194 @@ export function App() {
 
   const showInspector =
     prefs.inspectorOpen &&
-    !ws.ashtrayOpen &&
-    !ws.youtubeOpen &&
-    !ws.moodboardOpen &&
-    !ws.notesOpen &&
-    !ws.aiOpen &&
+    !ashtrayOpen &&
+    !youtubeOpen &&
+    !moodboardOpen &&
+    !notesOpen &&
+    !aiOpen &&
     !activeEditorModule?.hideInspectorWhenEditing;
+
+  const pendingCloseTab = pendingCloseTabId
+    ? tabState.tabs.find((tab) => tab.id === pendingCloseTabId) ?? null
+    : null;
+
+  const renderTabPane = (tab: WorkspaceTab, isActive: boolean) => {
+    if (!ws.activeWorkspace) return null;
+
+    switch (tab.kind) {
+      case "ai":
+        return (
+          <AiChatPane
+            t={t}
+            locale={prefs.locale}
+            bilingual={prefs.bilingual}
+            aiSettings={prefs.aiSettings}
+            workspaceId={ws.activeWorkspace.id}
+            workspaceName={ws.activeWorkspace.name}
+            activeRelDir={ws.activeRelDir}
+            chats={ws.aiChats}
+            activeChatId={ws.activeAiChatId}
+            workspaceItems={ws.items}
+            onWorkspaceMutated={() => void ws.refreshCurrent()}
+            onStreamingChange={setAiChatStreaming}
+            onSelectChat={ws.setActiveAiChatId}
+            onCreateChat={ws.createNewAiChat}
+            onUpdateChat={ws.saveAiChat}
+            onDeleteChat={ws.removeAiChat}
+            onRefreshChats={ws.refreshAiChats}
+            onSaveToNote={async (title, content) => {
+              await ws.addQuickNote(title, content);
+            }}
+            onExportChatToWorkspace={ws.exportAiChatToWorkspace}
+            onSaveDefaults={prefs.updateAiSettingsPersisted}
+            onOpenAiSettings={() => openSettings("ai")}
+          />
+        );
+      case "notes":
+        return (
+          <NotesPane
+            t={t}
+            locale={prefs.locale}
+            bilingual={prefs.bilingual}
+            notes={ws.notes}
+            activeNoteId={ws.activeNoteId}
+            onSelectNote={ws.setActiveNoteId}
+            onCreateNote={ws.addQuickNote}
+            onUpdateNote={ws.saveNoteItem}
+            onDeleteNote={ws.removeNoteItem}
+            onExportNoteToWorkspace={ws.exportNoteToWorkspace}
+          />
+        );
+      case "moodboard":
+        return (
+          <MoodboardPane
+            t={t}
+            locale={prefs.locale}
+            bilingual={prefs.bilingual}
+            boards={ws.moodboards}
+            board={ws.activeMoodboard}
+            onSelectBoard={(id) => ws.setActiveMoodboardId(id)}
+            onBackToList={() => ws.setActiveMoodboardId(null)}
+            onCreateBoard={(name) => ws.createNewMoodboard(name)}
+            onRenameBoard={(id, name) => ws.renameActiveMoodboard(id, name)}
+            onDeleteBoard={(id) => ws.deleteActiveMoodboard(id)}
+            onItemsChanged={() => void ws.refreshCurrent()}
+            isActive={isActive}
+          />
+        );
+      case "downloads":
+        return (
+          <DownloadsPane
+            t={t}
+            bilingual={prefs.bilingual}
+            downloadsDir={ws.downloadsDir}
+            items={ws.downloadItems}
+            activeWorkspaceName={ws.activeWorkspace.name}
+            activeRelDir={ws.activeRelDir}
+            onRefresh={ws.refreshDownloads}
+            onMoveToWorkspace={(item, strategy) =>
+              ws.transferDownload(item, false, strategy)
+            }
+            onCopyToWorkspace={(item, strategy) =>
+              ws.transferDownload(item, true, strategy)
+            }
+            onFlickToAshtray={(item) => ws.flickDownloadToAsh(item)}
+            isActive={isActive}
+          />
+        );
+      case "youtube":
+        return (
+          <EmbeddedYoutubePane
+            t={t}
+            locale={prefs.locale}
+            bilingual={prefs.bilingual}
+            items={ws.youtubeItems}
+            onAdd={(vid, url, title) => void ws.addYoutubeItem(vid, url, title)}
+            onUpdate={(id, title, note) => void ws.updateYoutubeItem(id, title, note)}
+            onRemove={(id) => void ws.removeYoutubeItem(id)}
+            onDownload={(url, format) => {
+              if (!ws.activeWorkspace) return;
+              void downloadYoutubeVideo(
+                ws.activeWorkspace.id,
+                ws.activeRelDir,
+                url,
+                format
+              ).catch((err) => {
+                reportJob({
+                  id: `yt-err-${Date.now()}`,
+                  moduleId: "youtube",
+                  label: "error",
+                  targetFile: `yt-dlp (${format})`,
+                  progress: 0,
+                  status: "error",
+                  detail: typeof err === "string" ? err : String(err),
+                });
+              });
+            }}
+            onOpenExternal={(url) => void openInBrowser(url).catch(console.error)}
+          />
+        );
+      case "ashtray":
+        return (
+          <AshtrayPane
+            t={t}
+            locale={prefs.locale}
+            bilingual={prefs.bilingual}
+            items={ws.ashtrayItems}
+            onRetrieve={(id) => void ws.retrieveAshtray(id)}
+            onRetrieveToMoodboard={(id) => void ws.retrieveAshtrayToBoard(id)}
+            onRetrieveToWorkspace={(id) => void ws.retrieveAshtrayToWs(id)}
+            onBurn={(id) => void ws.burnAshtray(id)}
+            onClearAll={() => void ws.emptyAshtray()}
+            isActive={isActive}
+          />
+        );
+      case "editor": {
+        const editorMod = resolveEditorModule(tab.item);
+        if (tab.item && editorMod?.renderEditor) {
+          return editorMod.renderEditor({
+            item: tab.item,
+            t,
+            inspectorOpen: prefs.inspectorOpen,
+            onToggleInspector: prefs.toggleInspector,
+            onClose: () => requestCloseTab(tab.id),
+            ctx: moduleCtx,
+            isActive,
+            onDirtyChange: (dirty) => tabState.setTabDirty(tab.id, dirty),
+          });
+        }
+        return null;
+      }
+      case "explorer":
+      default:
+        return (
+          <ExplorerPane
+            t={t}
+            bilingual={prefs.bilingual}
+            workspaceName={ws.activeWorkspace.name}
+            workspaceJpLabel={ws.activeWorkspace.jpLabel}
+            currentFullPath={ws.currentFullPath}
+            activeRelDir={ws.activeRelDir}
+            items={ws.items}
+            selectedIds={ws.selectedIds}
+            selectionAnchorId={ws.selectionAnchorId}
+            fileClipboard={ws.fileClipboard}
+            onSelectIds={ws.setSelectedIds}
+            onOpenItem={openItem}
+            onNavigateUp={navigateUp}
+            onContextMenu={(e, item) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setContextMenu({ x: e.clientX, y: e.clientY, item });
+            }}
+            onStartDrag={startDrag}
+            dragState={dragState}
+            inspectorOpen={prefs.inspectorOpen}
+            onToggleInspector={prefs.toggleInspector}
+          />
+        );
+    }
+  };
 
   const dragBadgeLabel = dragState
     ? dragState.dropKind === "ashtray"
@@ -705,23 +905,23 @@ export function App() {
             onAddWorkspace={() => void ws.pickWatchedFolder()}
             folderTree={ws.folderTree}
             activeRelDir={ws.activeRelDir}
-            onNavigateDir={ws.navigateToDir}
-            moodboardOpen={ws.moodboardOpen}
+            onNavigateDir={navigateToDir}
+            moodboardOpen={moodboardOpen}
             moodboardCount={ws.moodboards.length}
             onOpenMoodboard={openMoodboard}
-            notesOpen={ws.notesOpen}
+            notesOpen={notesOpen}
             notesCount={ws.notes.length}
             onOpenNotes={() => openNotes()}
-            aiOpen={ws.aiOpen}
+            aiOpen={aiOpen}
             aiCount={ws.aiChats.length}
             onOpenAi={() => openAi()}
-            youtubeOpen={ws.youtubeOpen}
+            youtubeOpen={youtubeOpen}
             youtubeCount={ws.youtubeItems.length}
             onOpenYoutube={openYoutube}
-            downloadsOpen={ws.downloadsOpen}
+            downloadsOpen={downloadsOpen}
             downloadsCount={ws.downloadItems.length}
             onOpenDownloads={openDownloads}
-            ashtrayOpen={ws.ashtrayOpen}
+            ashtrayOpen={ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}
             onOpenExplorer={openExplorer}
@@ -732,178 +932,67 @@ export function App() {
             dragState={dragState}
           />
 
-          {ws.aiOpen ? (
-            <AiChatPane
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+            <TabBar
               t={t}
-              locale={prefs.locale}
-              bilingual={prefs.bilingual}
-              aiSettings={prefs.aiSettings}
-              workspaceId={ws.activeWorkspace.id}
               workspaceName={ws.activeWorkspace.name}
-              activeRelDir={ws.activeRelDir}
-              chats={ws.aiChats}
-              activeChatId={ws.activeAiChatId}
-              workspaceItems={ws.items}
-              onWorkspaceMutated={() => void ws.refreshCurrent()}
-              onStreamingChange={setAiChatStreaming}
-              onSelectChat={ws.setActiveAiChatId}
-              onCreateChat={ws.createNewAiChat}
-              onUpdateChat={ws.saveAiChat}
-              onDeleteChat={ws.removeAiChat}
-              onRefreshChats={ws.refreshAiChats}
-              onSaveToNote={async (title, content) => {
-                await ws.addQuickNote(title, content);
-              }}
-              onExportChatToWorkspace={ws.exportAiChatToWorkspace}
-              onSaveDefaults={prefs.updateAiSettingsPersisted}
-              onOpenAiSettings={() => openSettings("ai")}
+              tabs={tabState.tabs}
+              activeTabId={tabState.activeTabId}
+              onActivate={tabState.activateTab}
+              onClose={requestCloseTab}
+              onCloseOthers={tabState.closeOtherTabs}
+              onCloseToRight={tabState.closeTabsToRight}
+              onTogglePin={tabState.togglePinTab}
+              onNewExplorerTab={() => tabState.openExplorerTab("", { newTab: true })}
             />
-          ) : ws.notesOpen ? (
-            <NotesPane
-              t={t}
-              locale={prefs.locale}
-              bilingual={prefs.bilingual}
-              notes={ws.notes}
-              activeNoteId={ws.activeNoteId}
-              onSelectNote={ws.setActiveNoteId}
-              onCreateNote={ws.addQuickNote}
-              onUpdateNote={ws.saveNoteItem}
-              onDeleteNote={ws.removeNoteItem}
-              onExportNoteToWorkspace={ws.exportNoteToWorkspace}
-            />
-          ) : ws.moodboardOpen ? (
-            <MoodboardPane
-              t={t}
-              locale={prefs.locale}
-              bilingual={prefs.bilingual}
-              boards={ws.moodboards}
-              board={ws.activeMoodboard}
-              onSelectBoard={(id) => ws.setActiveMoodboardId(id)}
-              onBackToList={() => ws.setActiveMoodboardId(null)}
-              onCreateBoard={(name) => ws.createNewMoodboard(name)}
-              onRenameBoard={(id, name) => ws.renameActiveMoodboard(id, name)}
-              onDeleteBoard={(id) => ws.deleteActiveMoodboard(id)}
-              onItemsChanged={() => void ws.refreshCurrent()}
-            />
-          ) : ws.downloadsOpen ? (
-            <DownloadsPane
-              t={t}
-              bilingual={prefs.bilingual}
-              downloadsDir={ws.downloadsDir}
-              items={ws.downloadItems}
-              activeWorkspaceName={ws.activeWorkspace.name}
-              activeRelDir={ws.activeRelDir}
-              onRefresh={ws.refreshDownloads}
-              onMoveToWorkspace={(item, strategy) => ws.transferDownload(item, false, strategy)}
-              onCopyToWorkspace={(item, strategy) => ws.transferDownload(item, true, strategy)}
-              onFlickToAshtray={(item) => ws.flickDownloadToAsh(item)}
-            />
-          ) : ws.youtubeOpen ? (
-            <EmbeddedYoutubePane
-              t={t}
-              locale={prefs.locale}
-              bilingual={prefs.bilingual}
-              items={ws.youtubeItems}
-              onAdd={(vid, url, title) => void ws.addYoutubeItem(vid, url, title)}
-              onUpdate={(id, title, note) => void ws.updateYoutubeItem(id, title, note)}
-              onRemove={(id) => void ws.removeYoutubeItem(id)}
-              onDownload={(url, format) => {
-                if (!ws.activeWorkspace) return;
-                void downloadYoutubeVideo(
-                  ws.activeWorkspace.id,
-                  ws.activeRelDir,
-                  url,
-                  format
-                ).catch((err) => {
-                  reportJob({
-                    id: `yt-err-${Date.now()}`,
-                    moduleId: "youtube",
-                    label: "error",
-                    targetFile: `yt-dlp (${format})`,
-                    progress: 0,
-                    status: "error",
-                    detail: typeof err === "string" ? err : String(err),
-                  });
-                });
-              }}
-              onOpenExternal={(url) => void openInBrowser(url).catch(console.error)}
-            />
-          ) : ws.ashtrayOpen ? (
-            <AshtrayPane
-              t={t}
-              locale={prefs.locale}
-              bilingual={prefs.bilingual}
-              items={ws.ashtrayItems}
-              onRetrieve={(id) => void ws.retrieveAshtray(id)}
-              onRetrieveToMoodboard={(id) => void ws.retrieveAshtrayToBoard(id)}
-              onRetrieveToWorkspace={(id) => void ws.retrieveAshtrayToWs(id)}
-              onBurn={(id) => void ws.burnAshtray(id)}
-              onClearAll={() => void ws.emptyAshtray()}
-            />
-          ) : ws.editingItem && activeEditorModule?.renderEditor ? (
-            activeEditorModule.renderEditor({
-              item: ws.editingItem,
-              t,
-              inspectorOpen: prefs.inspectorOpen,
-              onToggleInspector: prefs.toggleInspector,
-              onClose: () => ws.setEditingItemId(null),
-              ctx: moduleCtx,
-            })
-          ) : (
-            <ExplorerPane
-              t={t}
-              bilingual={prefs.bilingual}
-              workspaceName={ws.activeWorkspace.name}
-              workspaceJpLabel={ws.activeWorkspace.jpLabel}
-              currentFullPath={ws.currentFullPath}
-              activeRelDir={ws.activeRelDir}
-              items={ws.items}
-              selectedIds={ws.selectedIds}
-              selectionAnchorId={ws.selectionAnchorId}
-              fileClipboard={ws.fileClipboard}
-              onSelectIds={ws.setSelectedIds}
-              onOpenItem={openItem}
-              onNavigateUp={ws.navigateUp}
-              onContextMenu={(e, item) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setContextMenu({ x: e.clientX, y: e.clientY, item });
-              }}
-              onStartDrag={startDrag}
-              dragState={dragState}
-              inspectorOpen={prefs.inspectorOpen}
-              onToggleInspector={prefs.toggleInspector}
-            />
-          )}
 
-          <InspectorPane
-            open={showInspector}
-            t={t}
-            locale={prefs.locale}
-            bilingual={prefs.bilingual}
-            workspace={ws.activeWorkspace}
-            itemCount={ws.items.length}
-            workspaceMemo={ws.activeWorkspace.memo}
-            onChangeWorkspaceMemo={ws.updateMemo}
-            quickActions={quickActions}
-            onRunQuickAction={(action) => dispatchQuickAction(action, moduleCtx)}
-            recentNotes={ws.notes}
-            onOpenNote={(id) => openNotes(id)}
-            item={ws.selectedItem}
-            onClose={prefs.toggleInspector}
-            onOpenInEditor={openInEditor}
-            onOpenInBrowser={(p) => void openInBrowser(p).catch(console.error)}
-            onOpenMediaStudio={(it) => openModal(MEDIA_STUDIO_MODAL_ID, { item: it })}
-            onOpenImageStudio={(it) => openModal(IMAGE_STUDIO_MODAL_ID, it)}
-            onUpdateMedia={ws.updateMedia}
-            onUpdateNote={ws.updateNote}
-            onAddTag={ws.addTag}
-            onRemoveTag={ws.removeTag}
-            onAiAutoTag={(it) => aiAutoTagItems([it])}
-            aiAutoTaggingId={aiAutoTaggingId}
-            aiSupportsVision={aiSupportsVision}
-            onTriggerMediaJob={(it) => runQuickCompress(it, 8, moduleCtx)}
-          />
+            <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+              {tabState.tabs.map((tab) => {
+                const isActive = tab.id === tabState.activeTabId;
+                return (
+                  <div
+                    key={tab.id}
+                    className={
+                      isActive
+                        ? "flex-1 flex min-w-0 min-h-0 overflow-hidden"
+                        : "hidden"
+                    }
+                  >
+                    {renderTabPane(tab, isActive)}
+                  </div>
+                );
+              })}
+
+              <InspectorPane
+                open={showInspector}
+                t={t}
+                locale={prefs.locale}
+                bilingual={prefs.bilingual}
+                workspace={ws.activeWorkspace}
+                itemCount={ws.items.length}
+                workspaceMemo={ws.activeWorkspace.memo}
+                onChangeWorkspaceMemo={ws.updateMemo}
+                quickActions={quickActions}
+                onRunQuickAction={(action) => dispatchQuickAction(action, moduleCtx)}
+                recentNotes={ws.notes}
+                onOpenNote={(id) => openNotes(id)}
+                item={editingItem ?? ws.selectedItem}
+                onClose={prefs.toggleInspector}
+                onOpenInEditor={openInEditor}
+                onOpenInBrowser={(p) => void openInBrowser(p).catch(console.error)}
+                onOpenMediaStudio={(it) => openModal(MEDIA_STUDIO_MODAL_ID, { item: it })}
+                onOpenImageStudio={(it) => openModal(IMAGE_STUDIO_MODAL_ID, it)}
+                onUpdateMedia={ws.updateMedia}
+                onUpdateNote={ws.updateNote}
+                onAddTag={ws.addTag}
+                onRemoveTag={ws.removeTag}
+                onAiAutoTag={(it) => aiAutoTagItems([it])}
+                aiAutoTaggingId={aiAutoTaggingId}
+                aiSupportsVision={aiSupportsVision}
+                onTriggerMediaJob={(it) => runQuickCompress(it, 8, moduleCtx)}
+              />
+            </div>
+          </div>
         </div>
       )}
 
@@ -976,6 +1065,41 @@ export function App() {
         mod.renderModal ? (
           <Fragment key={mod.id}>{mod.renderModal(moduleCtx)}</Fragment>
         ) : null
+      )}
+
+      {pendingCloseTab && (
+        <Modal
+          title="Unsaved Changes"
+          size="sm"
+          onClose={() => setPendingCloseTabId(null)}
+        >
+          <div className="p-5 space-y-4">
+            <p
+              className="text-[12.5px] font-light leading-relaxed"
+              style={{ color: "var(--ink-secondary)" }}
+            >
+              <span style={{ color: "var(--ink-primary)" }}>
+                {pendingCloseTab.item?.name ?? "This tab"}
+              </span>{" "}
+              has unsaved changes. Discard them and close the tab?
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="ghost" onClick={() => setPendingCloseTabId(null)}>
+                {t.newFileCancel}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const id = pendingCloseTab.id;
+                  setPendingCloseTabId(null);
+                  tabState.closeTab(id, { force: true });
+                }}
+              >
+                Discard &amp; Close
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {paletteOpen && (
