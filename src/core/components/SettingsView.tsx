@@ -50,6 +50,7 @@ interface SettingsViewProps {
   activeWorkspaceId: string;
   onSelectWorkspace: (id: string) => void;
   onRemoveWorkspace: (id: string) => void;
+  onToggleWorkspaceAutoTag: (id: string, enabled: boolean) => void;
   onBack: () => void;
   onOpenOnboarding: () => void;
 }
@@ -132,6 +133,7 @@ export function SettingsView({
   activeWorkspaceId,
   onSelectWorkspace,
   onRemoveWorkspace,
+  onToggleWorkspaceAutoTag,
   onBack,
   onOpenOnboarding,
 }: SettingsViewProps) {
@@ -320,6 +322,7 @@ export function SettingsView({
                 }}
                 onAddWorkspace={onOpenOnboarding}
                 onRemoveWorkspace={onRemoveWorkspace}
+                onToggleAutoTag={onToggleWorkspaceAutoTag}
               />
             )}
 

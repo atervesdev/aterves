@@ -19,6 +19,7 @@ import type {
 import { usePreferences } from "./core/hooks/usePreferences";
 import { useWorkspace } from "./core/hooks/useWorkspace";
 import { useBackgroundJobs } from "./core/hooks/useBackgroundJobs";
+import { useAutoTagQueue } from "./core/hooks/useAutoTagQueue";
 import { useDragAndDrop } from "./core/hooks/useDragAndDrop";
 
 // Core Shell Components
@@ -40,6 +41,7 @@ import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { NotesPane } from "./modules/notes/NotesPane";
 import { AiChatPane } from "./modules/ai/AiChatPane";
+import { autoTagWorkspaceItem, inspectAiModel } from "./modules/ai/api";
 import { downloadYoutubeVideo } from "./modules/youtube/api";
 import { handleSmartPasteEvent } from "./modules/smart-clipboard";
 import {
@@ -245,6 +247,135 @@ export function App() {
     setScreen("settings");
   }, []);
 
+  const [aiSupportsVision, setAiSupportsVision] = useState(false);
+  const [aiAutoTaggingId, setAiAutoTaggingId] = useState<string | null>(null);
+  const [aiChatStreaming, setAiChatStreaming] = useState(false);
+
+  const handleAutoTagItemUpdated = useCallback(
+    (
+      itemId: string,
+      patch: Partial<
+        Pick<WorkspaceItem, "tags" | "note" | "aiTagStatus" | "aiTagError" | "aiTagAttempts">
+      >
+    ) => {
+      ws.setItems((prev) =>
+        prev.map((it) => (it.id === itemId ? { ...it, ...patch } : it))
+      );
+    },
+    [ws.setItems]
+  );
+
+  const autoTagQueue = useAutoTagQueue({
+    workspace: ws.activeWorkspace,
+    aiSettings: prefs.aiSettings,
+    aiSupportsVision,
+    aiChatBusy: aiChatStreaming,
+    onItemUpdated: handleAutoTagItemUpdated,
+  });
+
+  useEffect(() => {
+    const model = prefs.aiSettings.defaultModel.trim();
+    if (!model) {
+      setAiSupportsVision(false);
+      return;
+    }
+    let cancelled = false;
+    void inspectAiModel(
+      prefs.aiSettings.baseUrl,
+      prefs.aiSettings.apiKey,
+      prefs.aiSettings.providerMode,
+      model
+    ).then((caps) => {
+      if (!cancelled) setAiSupportsVision(caps.vision);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    prefs.aiSettings.baseUrl,
+    prefs.aiSettings.apiKey,
+    prefs.aiSettings.providerMode,
+    prefs.aiSettings.defaultModel,
+  ]);
+
+  const aiAutoTagItems = useCallback(
+    async (targets: WorkspaceItem[]) => {
+      if (!ws.activeWorkspaceId || targets.length === 0) return;
+      const jobId = `ai-tag-${Date.now()}`;
+      let taggedCount = 0;
+      let skippedCount = 0;
+      let lastError: string | null = null;
+
+      for (let i = 0; i < targets.length; i++) {
+        const target = targets[i];
+        setAiAutoTaggingId(target.id);
+        reportJob({
+          id: jobId,
+          moduleId: "ai",
+          label: "AI AUTO-TAG",
+          targetFile: target.name,
+          progress: Math.round((i / targets.length) * 100),
+          status: "running",
+          detail: targets.length > 1 ? `${i + 1} / ${targets.length}` : undefined,
+        });
+
+        const res = await autoTagWorkspaceItem({
+          workspaceId: ws.activeWorkspaceId,
+          item: target,
+          aiSettings: prefs.aiSettings,
+        });
+
+        if (res.ok && res.skipped) {
+          skippedCount++;
+        } else if (res.ok) {
+          taggedCount++;
+          ws.setItems((prev) =>
+            prev.map((it) =>
+              it.id === target.id
+                ? {
+                    ...it,
+                    tags: res.tags ?? it.tags,
+                    note: res.note !== undefined ? res.note : it.note,
+                  }
+                : it
+            )
+          );
+        } else if (res.error) {
+          lastError = res.error;
+        }
+      }
+
+      setAiAutoTaggingId(null);
+
+      if (lastError && taggedCount === 0) {
+        reportJob({
+          id: jobId,
+          moduleId: "ai",
+          label: "AI AUTO-TAG",
+          targetFile: targets[0].name,
+          progress: 100,
+          status: "error",
+          detail: lastError,
+        });
+      } else {
+        const detailParts: string[] = [];
+        if (taggedCount > 0) detailParts.push(`${taggedCount} tagged`);
+        if (skippedCount > 0) detailParts.push(`${skippedCount} skipped`);
+        reportJob({
+          id: jobId,
+          moduleId: "ai",
+          label: "AI AUTO-TAG",
+          targetFile:
+            targets.length === 1 ? targets[0].name : `${targets.length} items`,
+          progress: 100,
+          status: "done",
+          detail: detailParts.join(" · ") || "Done",
+        });
+      }
+    },
+    [ws.activeWorkspaceId, ws.setItems, prefs.aiSettings, reportJob]
+  );
+
   const moduleCtx: ModuleRuntimeContext = {
     screen,
     activeWorkspace: ws.activeWorkspace,
@@ -285,6 +416,7 @@ export function App() {
     closeModal,
     reportJob,
     addTag: ws.addTag,
+    aiAutoTagItems,
     flickToAsh: ws.flickToAsh,
     flickManyToAsh: ws.flickManyToAsh,
     copyItemsToClipboard: ws.copyItemsToClipboard,
@@ -521,6 +653,7 @@ export function App() {
           activeWorkspaceId={ws.activeWorkspaceId}
           onSelectWorkspace={ws.selectWorkspace}
           onRemoveWorkspace={(id) => void ws.deleteWorkspace(id)}
+          onToggleWorkspaceAutoTag={(id, enabled) => void ws.toggleWorkspaceAutoTag(id, enabled)}
           onBack={() => setScreen("workspace")}
           onOpenOnboarding={() => void ws.pickWatchedFolder()}
         />
@@ -565,9 +698,14 @@ export function App() {
               locale={prefs.locale}
               bilingual={prefs.bilingual}
               aiSettings={prefs.aiSettings}
+              workspaceId={ws.activeWorkspace.id}
+              workspaceName={ws.activeWorkspace.name}
+              activeRelDir={ws.activeRelDir}
               chats={ws.aiChats}
               activeChatId={ws.activeAiChatId}
               workspaceItems={ws.items}
+              onWorkspaceMutated={() => void ws.refreshCurrent()}
+              onStreamingChange={setAiChatStreaming}
               onSelectChat={ws.setActiveAiChatId}
               onCreateChat={ws.createNewAiChat}
               onUpdateChat={ws.saveAiChat}
@@ -708,12 +846,25 @@ export function App() {
             onUpdateNote={ws.updateNote}
             onAddTag={ws.addTag}
             onRemoveTag={ws.removeTag}
+            onAiAutoTag={(it) => aiAutoTagItems([it])}
+            aiAutoTaggingId={aiAutoTaggingId}
+            aiSupportsVision={aiSupportsVision}
             onTriggerMediaJob={(it) => runQuickCompress(it, 8, moduleCtx)}
           />
         </div>
       )}
 
-      <StatusBar activeJob={activeJob} onDismiss={dismissJob} />
+      <StatusBar
+        activeJob={activeJob}
+        onDismiss={dismissJob}
+        autoTagQueue={{
+          state: autoTagQueue.queueState,
+          onApproveBackfill: autoTagQueue.approveBackfill,
+          onPause: autoTagQueue.pause,
+          onResume: autoTagQueue.resume,
+          onRetryFailed: () => void autoTagQueue.retryFailed(),
+        }}
+      />
 
       {/* Sleek Floating Drag Pill */}
       {dragState && (

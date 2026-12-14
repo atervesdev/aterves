@@ -199,6 +199,60 @@ impl AppState {
             "TEXT NOT NULL DEFAULT ''",
         )?;
         ensure_column(&conn, "ashtray", "moodboard_item_json", "TEXT")?;
+        ensure_column(
+            &conn,
+            "ai_messages",
+            "tool_calls_json",
+            "TEXT NOT NULL DEFAULT '[]'",
+        )?;
+        ensure_column(
+            &conn,
+            "ai_messages",
+            "tool_call_id",
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(
+            &conn,
+            "ai_messages",
+            "tool_name",
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(
+            &conn,
+            "files",
+            "ai_tag_status",
+            "TEXT NOT NULL DEFAULT 'none'",
+        )?;
+        ensure_column(
+            &conn,
+            "files",
+            "ai_tag_error",
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(
+            &conn,
+            "files",
+            "ai_tag_attempts",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            &conn,
+            "files",
+            "ai_tag_updated_at",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            &conn,
+            "workspaces",
+            "auto_tag_enabled",
+            "INTEGER NOT NULL DEFAULT -1",
+        )?;
+
+        // Crash / abrupt-close recovery: reset any in-flight AI auto-tag items back to 'none'
+        let _ = conn.execute(
+            "UPDATE files SET ai_tag_status = 'none' WHERE ai_tag_status = 'running'",
+            [],
+        );
 
         Ok(Self {
             db: Mutex::new(conn),

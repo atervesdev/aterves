@@ -23,6 +23,7 @@ import {
   Square,
   StickyNote,
   Trash2,
+  Wrench,
   X,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../../core/i18n";
@@ -36,6 +37,7 @@ import {
   deleteAiMessage,
   fetchAiModels,
   generateAiChatTitle,
+  inspectAiModel,
   listAiMessages,
   saveAiMessage,
   streamAiChat,
@@ -44,17 +46,25 @@ import {
 } from "./api";
 import { MarkdownMessage } from "./MarkdownMessage";
 import {
+  ATELIER_AI_TOOLS,
+  buildAiToolsSystemAddendum,
+  executeAiToolCall,
+} from "./tools";
+import {
   composeEffectiveSystemPrompt,
   parseAiAttachments,
   parseAiParams,
+  parseAiToolCalls,
   parseAiUsage,
   type AiAttachment,
   type AiChatDto,
   type AiGenParams,
   type AiMessageDto,
+  type AiModelCapabilities,
   type AiModelInfo,
   type AiSettingsConfig,
   type AiStreamEventPayload,
+  type AiToolCall,
 } from "./types";
 
 interface AiChatPaneProps {
@@ -62,9 +72,14 @@ interface AiChatPaneProps {
   locale: Locale;
   bilingual: boolean;
   aiSettings: AiSettingsConfig;
+  workspaceId: string;
+  workspaceName: string;
+  activeRelDir: string;
   chats: AiChatDto[];
   activeChatId: string | null;
   workspaceItems: WorkspaceItem[];
+  onWorkspaceMutated: () => void;
+  onStreamingChange?: (streaming: boolean) => void;
   onSelectChat: (id: string | null) => void;
   onCreateChat: (
     title?: string,
@@ -179,9 +194,138 @@ function ReasoningBlock({
   );
 }
 
+function ToolCallsBlock({ toolCalls }: { toolCalls: AiToolCall[] }) {
+  const [open, setOpen] = useState(false);
+  if (toolCalls.length === 0) return null;
+
+  return (
+    <div
+      className="mb-2.5 border rounded-[2px] overflow-hidden"
+      style={{
+        borderColor: "var(--rule)",
+        backgroundColor: "var(--bg-surface)",
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full h-7 px-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer select-none"
+      >
+        <span className="flex items-center gap-1.5 min-w-0">
+          {open ? (
+            <ChevronDown className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+          ) : (
+            <ChevronRight className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+          )}
+          <Wrench className="w-3 h-3 stroke-[1.3] shrink-0" style={{ color: "var(--accent)" }} />
+          <span
+            className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] truncate"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            {toolCalls.map((tc) => tc.name).join(", ")}
+          </span>
+        </span>
+        <span className="font-mono-tech text-[9px] shrink-0" style={{ color: "var(--ink-faint)" }}>
+          {toolCalls.length} CALL{toolCalls.length > 1 ? "S" : ""}
+        </span>
+      </button>
+
+      {open && (
+        <div
+          className="px-3 py-2 border-t space-y-1.5 font-mono-tech text-[10.5px] leading-[1.5] max-h-[220px] overflow-y-auto select-text"
+          style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+        >
+          {toolCalls.map((tc) => (
+            <div key={tc.id} className="break-all">
+              <span style={{ color: "var(--accent)" }}>{tc.name}</span>
+              <span style={{ color: "var(--ink-faint)" }}>({tc.arguments})</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ToolResultRow({ msg }: { msg: AiMessageDto }) {
+  const [open, setOpen] = useState(false);
+
+  const summary = useMemo(() => {
+    try {
+      const parsed = JSON.parse(msg.content) as Record<string, unknown>;
+      if (typeof parsed.error === "string") return `Error: ${parsed.error}`;
+      if (parsed.applied === true && typeof parsed.relPath === "string") {
+        const count = Array.isArray(parsed.tags) ? parsed.tags.length : 0;
+        return `Tagged ${parsed.relPath} (${count} tags)`;
+      }
+      if (parsed.skipped === true && typeof parsed.relPath === "string") {
+        return `Skipped ${parsed.relPath}`;
+      }
+      if (typeof parsed.count === "number") {
+        return `Found ${parsed.count} file${parsed.count === 1 ? "" : "s"}`;
+      }
+      if (typeof parsed.relPath === "string") {
+        return `Read ${parsed.relPath}`;
+      }
+      if (Array.isArray(parsed.tags)) {
+        return `${parsed.tags.length} workspace tags`;
+      }
+    } catch {
+      // fallback
+    }
+    return `${msg.content.length} chars`;
+  }, [msg.content]);
+
+  return (
+    <div
+      className="border rounded-[2px] overflow-hidden"
+      style={{
+        borderColor: "var(--rule)",
+        backgroundColor: "var(--bg-surface)",
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full h-7 px-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer select-none"
+      >
+        <span className="flex items-center gap-1.5 min-w-0">
+          {open ? (
+            <ChevronDown className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+          ) : (
+            <ChevronRight className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+          )}
+          <Wrench className="w-3 h-3 stroke-[1.3] shrink-0" style={{ color: "var(--ink-faint)" }} />
+          <span
+            className="font-mono-tech text-[9.5px] uppercase tracking-[0.1em] shrink-0"
+            style={{ color: "var(--ink-secondary)" }}
+          >
+            {msg.toolName || "TOOL"}
+          </span>
+          <span
+            className="font-mono-tech text-[9.5px] truncate"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            · {summary}
+          </span>
+        </span>
+      </button>
+
+      {open && (
+        <pre
+          className="px-3 py-2 border-t font-mono-tech text-[10px] leading-[1.5] whitespace-pre-wrap break-words max-h-[220px] overflow-y-auto select-text"
+          style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+        >
+          {msg.content}
+        </pre>
+      )}
+    </div>
+  );
+}
+
 const STARTER_PROMPTS = [
-  "Summarize the key tradeoffs of SQLite vs Postgres for a local-first desktop app.",
-  "Write a clean TypeScript debounce utility with abort support and JSDoc.",
+  "Find recent files in this workspace and list any that are missing tags.",
+  "Find me an invoice or receipt from the past week and summarize it.",
   "Help me brainstorm a structured outline for a creative project brief.",
 ];
 
@@ -190,9 +334,14 @@ export function AiChatPane({
   locale,
   bilingual,
   aiSettings,
+  workspaceId,
+  workspaceName,
+  activeRelDir,
   chats,
   activeChatId,
   workspaceItems,
+  onWorkspaceMutated,
+  onStreamingChange,
   onSelectChat,
   onCreateChat,
   onUpdateChat,
@@ -232,9 +381,19 @@ export function AiChatPane({
   const [streaming, setStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
   const [streamingReasoning, setStreamingReasoning] = useState("");
+  const [activeToolStatus, setActiveToolStatus] = useState<string | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [toolsEnabled, setToolsEnabled] = useState(true);
+  const [modelCaps, setModelCaps] = useState<AiModelCapabilities | null>(null);
   const activeStreamIdRef = useRef<string | null>(null);
   const activeChatIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    onStreamingChange?.(streaming);
+    return () => {
+      if (streaming) onStreamingChange?.(false);
+    };
+  }, [streaming, onStreamingChange]);
 
   // Per-message editing / feedback state
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -301,6 +460,27 @@ export function AiChatPane({
   useEffect(() => {
     void refreshModels();
   }, [refreshModels]);
+
+  // Inspect active model capabilities (vision / tools / thinking)
+  useEffect(() => {
+    const target = (chatModel || aiSettings.defaultModel).trim();
+    if (!target) {
+      setModelCaps(null);
+      return;
+    }
+    let cancelled = false;
+    void inspectAiModel(
+      aiSettings.baseUrl,
+      aiSettings.apiKey,
+      aiSettings.providerMode,
+      target
+    ).then((caps) => {
+      if (!cancelled) setModelCaps(caps);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [chatModel, aiSettings.defaultModel, aiSettings.baseUrl, aiSettings.apiKey, aiSettings.providerMode]);
 
   // Load messages and per-chat config whenever activeChat changes
   useEffect(() => {
@@ -434,25 +614,56 @@ export function AiChatPane({
 
       const sysPrompt = overrideSystem ?? systemPrompt;
       const genParams = overrideParams ?? params;
-      const streamId = `stream-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-      activeStreamIdRef.current = streamId;
-      pendingContentRef.current = "";
-      pendingReasoningRef.current = "";
-      setStreaming(true);
-      setStreamingContent("");
-      setStreamingReasoning("");
-      setStreamError(null);
+      const caps = await inspectAiModel(
+        aiSettings.baseUrl,
+        aiSettings.apiKey,
+        aiSettings.providerMode,
+        targetModel
+      );
+      const supportsVision = caps.vision;
+      const useTools = Boolean(toolsEnabled && workspaceId);
 
-      const inputMessages: {
+      const baseSystemPrompt = composeEffectiveSystemPrompt(sysPrompt, aiSettings);
+      const effectiveSystemPrompt = useTools
+        ? [
+            baseSystemPrompt,
+            buildAiToolsSystemAddendum({
+              workspaceName,
+              activeRelDir,
+              supportsVision,
+            }),
+          ]
+            .filter(Boolean)
+            .join("\n\n")
+        : baseSystemPrompt;
+
+      const toInputMessage = (m: AiMessageDto) => {
+        const rawAtts = parseAiAttachments(m.attachmentsJson);
+        const filteredAtts = supportsVision
+          ? rawAtts
+          : rawAtts.filter((a) => a.kind !== "image");
+        return {
+          role: m.role,
+          content: m.content,
+          attachments: filteredAtts,
+          toolCalls: parseAiToolCalls(m.toolCallsJson),
+          toolCallId: m.toolCallId || undefined,
+          toolName: m.toolName || undefined,
+        };
+      };
+
+      const workingMessages: {
         role: string;
         content: string;
         attachments: AiAttachment[];
+        toolCalls?: AiToolCall[];
+        toolCallId?: string;
+        toolName?: string;
       }[] = [];
 
-      const effectiveSystemPrompt = composeEffectiveSystemPrompt(sysPrompt, aiSettings);
       if (effectiveSystemPrompt) {
-        inputMessages.push({
+        workingMessages.push({
           role: "system",
           content: effectiveSystemPrompt,
           attachments: [],
@@ -460,90 +671,177 @@ export function AiChatPane({
       }
 
       for (const m of historyMessages) {
-        inputMessages.push({
-          role: m.role,
-          content: m.content,
-          attachments: parseAiAttachments(m.attachmentsJson),
-        });
+        workingMessages.push(toInputMessage(m));
       }
 
+      setStreaming(true);
+      setStreamError(null);
+      setActiveToolStatus(null);
+
+      const MAX_TOOL_ROUNDS = 6;
+      let finalAssistantText = "";
+      let wasAborted = false;
+
       try {
-        const done = await streamAiChat(
-          {
-            streamId,
-            baseUrl: aiSettings.baseUrl,
-            apiKey: aiSettings.apiKey,
-            providerMode: aiSettings.providerMode,
-            model: targetModel,
-            messages: inputMessages,
-            params: genParams,
-          },
-          (payload: AiStreamEventPayload) => {
-            if (!payload || payload.streamId !== activeStreamIdRef.current) return;
-            if (payload.kind === "delta") {
-              if (payload.contentDelta) {
-                pendingContentRef.current += payload.contentDelta;
-              }
-              if (payload.reasoningDelta) {
-                pendingReasoningRef.current += payload.reasoningDelta;
-              }
-              scheduleStreamFlush();
-            }
-          }
-        );
+        for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+          const streamId = `stream-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          activeStreamIdRef.current = streamId;
+          pendingContentRef.current = "";
+          pendingReasoningRef.current = "";
+          setStreamingContent("");
+          setStreamingReasoning("");
+          setActiveToolStatus(null);
 
-        flushStreamBuffers();
-
-        const finalContent = done.content;
-        const finalReasoning = done.reasoning;
-
-        if (finalContent.trim() || finalReasoning.trim()) {
-          const saved = await saveAiMessage(
-            chat.id,
-            "assistant",
-            finalContent,
-            finalReasoning,
-            "[]",
-            targetModel,
-            JSON.stringify(done.usage ?? {})
-          );
-          if (activeChatIdRef.current === chat.id) {
-            setMessages((prev) => [...prev, saved]);
-          }
-          await onRefreshChats();
-
-          // Silent background AI title summary after the first completed exchange
-          const isFirstExchange =
-            !done.aborted &&
-            finalContent.trim().length > 0 &&
-            historyMessages.length === 1 &&
-            historyMessages[0].role === "user" &&
-            !manuallyRenamedChatIdsRef.current.has(chat.id);
-
-          if (isFirstExchange) {
-            const firstUserText = historyMessages[0].content;
-            const chatSnapshot = chat;
-            void generateAiChatTitle({
+          const done = await streamAiChat(
+            {
+              streamId,
               baseUrl: aiSettings.baseUrl,
               apiKey: aiSettings.apiKey,
               providerMode: aiSettings.providerMode,
               model: targetModel,
-              userMessage: firstUserText,
-              assistantMessage: finalContent,
-            }).then((smartTitle) => {
-              if (!smartTitle || manuallyRenamedChatIdsRef.current.has(chatSnapshot.id)) {
-                return;
+              messages: workingMessages,
+              params: genParams,
+              tools: useTools ? ATELIER_AI_TOOLS : [],
+            },
+            (payload: AiStreamEventPayload) => {
+              if (!payload || payload.streamId !== activeStreamIdRef.current) return;
+              if (payload.kind === "delta") {
+                if (payload.contentDelta) {
+                  pendingContentRef.current += payload.contentDelta;
+                }
+                if (payload.reasoningDelta) {
+                  pendingReasoningRef.current += payload.reasoningDelta;
+                }
+                scheduleStreamFlush();
               }
-              void onUpdateChat(
-                chatSnapshot.id,
-                smartTitle,
-                targetModel,
-                chatSnapshot.systemPrompt,
-                genParams,
-                chatSnapshot.pinned
-              );
+            }
+          );
+
+          flushStreamBuffers();
+          wasAborted = done.aborted;
+
+          const finalContent = done.content;
+          const finalReasoning = done.reasoning;
+          const toolCalls = done.toolCalls ?? [];
+
+          if (toolCalls.length > 0 && useTools && !done.aborted) {
+            const savedToolCallMsg = await saveAiMessage(
+              chat.id,
+              "assistant",
+              finalContent,
+              finalReasoning,
+              "[]",
+              targetModel,
+              JSON.stringify(done.usage ?? {}),
+              { toolCallsJson: JSON.stringify(toolCalls) }
+            );
+            if (activeChatIdRef.current === chat.id) {
+              setMessages((prev) => [...prev, savedToolCallMsg]);
+            }
+            workingMessages.push({
+              role: "assistant",
+              content: finalContent,
+              attachments: [],
+              toolCalls,
             });
+
+            const pendingImageAttachments: AiAttachment[] = [];
+
+            for (const tc of toolCalls) {
+              setActiveToolStatus(`Running ${tc.name}…`);
+              const res = await executeAiToolCall(tc, {
+                workspaceId,
+                supportsVision,
+                onWorkspaceMutated,
+              });
+              if (res.imageAttachment && supportsVision) {
+                pendingImageAttachments.push(res.imageAttachment);
+              }
+              const savedToolRes = await saveAiMessage(
+                chat.id,
+                "tool",
+                res.content,
+                "",
+                "[]",
+                targetModel,
+                "{}",
+                { toolCallId: tc.id, toolName: tc.name }
+              );
+              if (activeChatIdRef.current === chat.id) {
+                setMessages((prev) => [...prev, savedToolRes]);
+              }
+              workingMessages.push({
+                role: "tool",
+                content: res.content,
+                attachments: [],
+                toolCallId: tc.id,
+                toolName: tc.name,
+              });
+            }
+
+            if (pendingImageAttachments.length > 0 && supportsVision) {
+              workingMessages.push({
+                role: "user",
+                content:
+                  "Here is the attached image returned by read_file so you can visually inspect it for your answer or tagging.",
+                attachments: pendingImageAttachments,
+              });
+            }
+
+            await onRefreshChats();
+            continue;
           }
+
+          if (finalContent.trim() || finalReasoning.trim()) {
+            finalAssistantText = finalContent;
+            const saved = await saveAiMessage(
+              chat.id,
+              "assistant",
+              finalContent,
+              finalReasoning,
+              "[]",
+              targetModel,
+              JSON.stringify(done.usage ?? {})
+            );
+            if (activeChatIdRef.current === chat.id) {
+              setMessages((prev) => [...prev, saved]);
+            }
+            await onRefreshChats();
+          }
+          break;
+        }
+
+        // Silent background AI title summary after the first completed exchange
+        const isFirstExchange =
+          !wasAborted &&
+          finalAssistantText.trim().length > 0 &&
+          historyMessages.length === 1 &&
+          historyMessages[0].role === "user" &&
+          !manuallyRenamedChatIdsRef.current.has(chat.id);
+
+        if (isFirstExchange) {
+          const firstUserText = historyMessages[0].content;
+          const chatSnapshot = chat;
+          void generateAiChatTitle({
+            baseUrl: aiSettings.baseUrl,
+            apiKey: aiSettings.apiKey,
+            providerMode: aiSettings.providerMode,
+            model: targetModel,
+            userMessage: firstUserText,
+            assistantMessage: finalAssistantText,
+          }).then((smartTitle) => {
+            if (!smartTitle || manuallyRenamedChatIdsRef.current.has(chatSnapshot.id)) {
+              return;
+            }
+            void onUpdateChat(
+              chatSnapshot.id,
+              smartTitle,
+              targetModel,
+              chatSnapshot.systemPrompt,
+              genParams,
+              chatSnapshot.pinned
+            );
+          });
         }
       } catch (err) {
         const msg = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
@@ -552,15 +850,28 @@ export function AiChatPane({
         flushStreamBuffers();
         pendingContentRef.current = "";
         pendingReasoningRef.current = "";
-        if (activeStreamIdRef.current === streamId) {
-          activeStreamIdRef.current = null;
-        }
+        activeStreamIdRef.current = null;
+        setActiveToolStatus(null);
         setStreaming(false);
         setStreamingContent("");
         setStreamingReasoning("");
       }
     },
-    [aiSettings, chatModel, systemPrompt, params, onRefreshChats, onUpdateChat, scheduleStreamFlush, flushStreamBuffers]
+    [
+      aiSettings,
+      chatModel,
+      systemPrompt,
+      params,
+      toolsEnabled,
+      workspaceId,
+      workspaceName,
+      activeRelDir,
+      onWorkspaceMutated,
+      onRefreshChats,
+      onUpdateChat,
+      scheduleStreamFlush,
+      flushStreamBuffers,
+    ]
   );
 
   const handleStopStream = () => {
@@ -1147,8 +1458,27 @@ export function AiChatPane({
             </button>
           </div>
 
-          {/* Right: Export + Parameters Drawer + Provider Settings */}
+          {/* Right: Tools Toggle + Export + Provider Settings */}
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setToolsEnabled((v) => !v)}
+              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[9.5px] tracking-[0.08em] hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+              style={{
+                borderColor: toolsEnabled ? "var(--accent)" : "var(--rule)",
+                backgroundColor: toolsEnabled ? "var(--accent-soft)" : "transparent",
+                color: toolsEnabled ? "var(--accent)" : "var(--ink-muted)",
+              }}
+              title={
+                toolsEnabled
+                  ? `Workspace tools ON (search_files, read_file, tag_file${modelCaps ? ` · vision: ${modelCaps.vision ? "yes" : "no"}` : ""})`
+                  : "Workspace tools OFF — click to enable file search & auto-tagging"
+              }
+            >
+              <Wrench className="w-3 h-3 stroke-[1.35]" />
+              <span>TOOLS</span>
+            </button>
+
             {activeChat && messages.length > 0 && (
               <button
                 type="button"
@@ -1265,9 +1595,14 @@ export function AiChatPane({
             ) : (
               <div className="space-y-6">
                 {messages.map((msg) => {
+                  if (msg.role === "tool") {
+                    return <ToolResultRow key={msg.id} msg={msg} />;
+                  }
+
                   const isUser = msg.role === "user";
                   const isEditing = editingMsgId === msg.id;
                   const msgAttachments = parseAiAttachments(msg.attachmentsJson);
+                  const msgToolCalls = parseAiToolCalls(msg.toolCallsJson);
                   const usage = parseAiUsage(msg.usageJson);
 
                   return (
@@ -1367,9 +1702,12 @@ export function AiChatPane({
                         </div>
                       )}
 
-                      {/* Reasoning Trace (Assistant) */}
+                      {/* Reasoning Trace & Tool Calls (Assistant) */}
                       {!isUser && !isEditing && (
-                        <ReasoningBlock reasoning={msg.reasoning} />
+                        <>
+                          <ReasoningBlock reasoning={msg.reasoning} />
+                          <ToolCallsBlock toolCalls={msgToolCalls} />
+                        </>
                       )}
 
                       {/* Body or Inline Editor */}
@@ -1553,9 +1891,23 @@ export function AiChatPane({
 
                     <ReasoningBlock reasoning={streamingReasoning} streaming />
 
+                    {activeToolStatus && (
+                      <div
+                        className="mb-2.5 px-2.5 h-7 border rounded-[2px] flex items-center gap-2 font-mono-tech text-[10px]"
+                        style={{
+                          borderColor: "var(--accent)",
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        <Wrench className="w-3 h-3 stroke-[1.4] animate-spin" />
+                        <span>{activeToolStatus}</span>
+                      </div>
+                    )}
+
                     {streamingContent ? (
                       <MarkdownMessage content={streamingContent} streaming />
-                    ) : !streamingReasoning ? (
+                    ) : !streamingReasoning && !activeToolStatus ? (
                       <div
                         className="font-mono-tech text-[11px] animate-pulse"
                         style={{ color: "var(--ink-faint)" }}

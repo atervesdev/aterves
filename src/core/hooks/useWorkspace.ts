@@ -19,6 +19,7 @@ import {
   listWorkspaces,
   pickFolderDialog,
   removeWorkspace,
+  setWorkspaceAutoTag,
   updateWorkspaceMemo,
   watchWorkspace,
 } from "../../modules/workspaces/api";
@@ -987,6 +988,18 @@ export function useWorkspace({
     [activeWorkspaceId, activeRelDir, refreshCurrent]
   );
 
+  const toggleWorkspaceAutoTag = useCallback(
+    async (wsId: string, enabled: boolean) => {
+      setWorkspaces((prev) =>
+        prev.map((w) => (w.id === wsId ? { ...w, autoTagEnabled: enabled } : w))
+      );
+      if (isTauriRuntime()) {
+        await setWorkspaceAutoTag(wsId, enabled).catch(console.error);
+      }
+    },
+    []
+  );
+
   const deleteWorkspace = useCallback(
     async (wsId: string) => {
       if (isTauriRuntime()) {
@@ -1090,6 +1103,7 @@ export function useWorkspace({
     addYoutubeItem,
     updateYoutubeItem,
     removeYoutubeItem,
+    toggleWorkspaceAutoTag,
     deleteWorkspace,
   };
 }

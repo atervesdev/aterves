@@ -103,6 +103,7 @@ export interface AiSettingsConfig {
   userOccupation: string;
   userAbout: string;
   includeAtelierContext: boolean;
+  autoTagIncludeCode: boolean;
   defaultParams: AiGenParams;
 }
 
@@ -118,6 +119,7 @@ export const DEFAULT_AI_SETTINGS: AiSettingsConfig = {
   userOccupation: "",
   userAbout: "",
   includeAtelierContext: false,
+  autoTagIncludeCode: false,
   defaultParams: { ...DEFAULT_AI_GEN_PARAMS },
 };
 
@@ -201,15 +203,41 @@ export interface AiChatDto {
   updatedAt: number;
 }
 
+export interface AiToolCall {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
+export interface AiModelCapabilities {
+  model: string;
+  vision: boolean;
+  tools: boolean;
+  thinking: boolean;
+  detected: boolean;
+}
+
+export interface AiToolDefinition {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+
 export interface AiMessageDto {
   id: string;
   chatId: string;
-  role: "user" | "assistant" | "system";
+  role: "user" | "assistant" | "system" | "tool";
   content: string;
   reasoning: string;
   attachmentsJson: string;
   model: string;
   usageJson: string;
+  toolCallsJson?: string;
+  toolCallId?: string;
+  toolName?: string;
   createdAt: number;
 }
 
@@ -243,6 +271,7 @@ export interface AiStreamDonePayload {
   reasoning: string;
   usage: AiUsageInfo;
   aborted: boolean;
+  toolCalls?: AiToolCall[];
 }
 
 export function parseAiParams(jsonStr: string, fallback: AiGenParams = DEFAULT_AI_GEN_PARAMS): AiGenParams {
@@ -281,6 +310,16 @@ export function parseAiUsage(jsonStr: string): AiUsageInfo {
   }
 }
 
+export function parseAiToolCalls(jsonStr?: string): AiToolCall[] {
+  if (!jsonStr) return [];
+  try {
+    const parsed = JSON.parse(jsonStr);
+    return Array.isArray(parsed) ? (parsed as AiToolCall[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function parseAiSettingsFromPrefs(prefs: Record<string, string>): AiSettingsConfig {
   const mode = prefs.aiProviderMode;
   const providerMode: AiProviderMode =
@@ -302,6 +341,7 @@ export function parseAiSettingsFromPrefs(prefs: Record<string, string>): AiSetti
     userOccupation: prefs.aiUserOccupation ?? "",
     userAbout: prefs.aiUserAbout ?? "",
     includeAtelierContext: prefs.aiIncludeAtelierContext === "true",
+    autoTagIncludeCode: prefs.aiAutoTagIncludeCode === "true",
     defaultParams: parseAiParams(prefs.aiDefaultParams || "", DEFAULT_AI_GEN_PARAMS),
   };
 }

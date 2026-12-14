@@ -34,6 +34,14 @@ export async function updateWorkspaceMemo(
   await tauriInvoke<void>("update_workspace_memo", { workspaceId, memo });
 }
 
+export async function setWorkspaceAutoTag(
+  workspaceId: string,
+  enabled: boolean
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await tauriInvoke<void>("set_workspace_auto_tag", { workspaceId, enabled });
+}
+
 export async function removeWorkspace(workspaceId: string): Promise<void> {
   if (!isTauriRuntime()) return;
   await tauriInvoke<void>("remove_workspace", { workspaceId });

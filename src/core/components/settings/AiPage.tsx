@@ -825,6 +825,43 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
             {aiSettings.includeAtelierContext ? "ON" : "OFF"}
           </button>
         </div>
+
+        {/* Background Auto-Tag Code Files Toggle */}
+        <div
+          className="flex items-center justify-between gap-4 pt-3 border-t"
+          style={{ borderColor: "var(--rule)" }}
+        >
+          <div>
+            <div className="text-[11.5px] font-normal" style={{ color: "var(--ink-primary)" }}>
+              Include Code Files in Auto-Tagging
+            </div>
+            <div className="text-[10px] font-light" style={{ color: "var(--ink-muted)" }}>
+              Off by default so background tagging focuses on documents &amp; images (enable per workspace in Settings → Workspaces)
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateAiSettings({
+                autoTagIncludeCode: !aiSettings.autoTagIncludeCode,
+              })
+            }
+            className="h-7 px-3 rounded-[2px] border font-mono-tech text-[10px] tracking-[0.1em] cursor-pointer shrink-0"
+            style={{
+              backgroundColor: aiSettings.autoTagIncludeCode
+                ? "var(--accent)"
+                : "var(--bg-elevated)",
+              borderColor: aiSettings.autoTagIncludeCode
+                ? "var(--accent)"
+                : "var(--rule-strong)",
+              color: aiSettings.autoTagIncludeCode
+                ? "var(--accent-ink)"
+                : "var(--ink-muted)",
+            }}
+          >
+            {aiSettings.autoTagIncludeCode ? "ON" : "OFF"}
+          </button>
+        </div>
       </section>
 
       {/* Default Generation Parameters */}

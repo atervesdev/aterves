@@ -1,5 +1,49 @@
 import { isTauriRuntime, tauriInvoke } from "../../core/ipc";
-import type { FolderNode, WorkspaceItem } from "../../core/types";
+import type { FileCategory, FolderNode, MediaSpecs, WorkspaceItem } from "../../core/types";
+
+export interface SearchWorkspaceFilesParams {
+  workspaceId: string;
+  query?: string;
+  category?: FileCategory;
+  extensions?: string[];
+  tags?: string[];
+  modifiedAfter?: string;
+  modifiedBefore?: string;
+  includeContent?: boolean;
+  limit?: number;
+}
+
+export interface WorkspaceSearchHit {
+  id: string;
+  name: string;
+  ext: string;
+  category: FileCategory;
+  path: string;
+  relPath: string;
+  sizeBytes: number;
+  sizeLabel: string;
+  modified: string;
+  tags: string[];
+  note: string;
+  snippet?: string | null;
+  score: number;
+}
+
+export interface WorkspaceFilePreview {
+  id: string;
+  name: string;
+  ext: string;
+  category: FileCategory;
+  path: string;
+  relPath: string;
+  sizeBytes: number;
+  modified: string;
+  tags: string[];
+  note: string;
+  media?: MediaSpecs | null;
+  content?: string | null;
+  truncated: boolean;
+}
 
 export async function listDirectory(
   workspaceId: string,
@@ -70,5 +114,24 @@ export async function copyItem(
     workspaceId,
     sourceRelPath,
     targetRelDir,
+  });
+}
+
+export async function searchWorkspaceFiles(
+  request: SearchWorkspaceFilesParams
+): Promise<WorkspaceSearchHit[]> {
+  if (!isTauriRuntime()) return [];
+  return tauriInvoke<WorkspaceSearchHit[]>("search_workspace_files", { request });
+}
+
+export async function readWorkspaceFilePreview(
+  workspaceId: string,
+  relPath: string,
+  maxBytes?: number
+): Promise<WorkspaceFilePreview> {
+  return tauriInvoke<WorkspaceFilePreview>("read_workspace_file_preview", {
+    workspaceId,
+    relPath,
+    maxBytes,
   });
 }

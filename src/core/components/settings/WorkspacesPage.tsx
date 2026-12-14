@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, FolderOpen, Trash2 } from "lucide-react";
+import { Check, FolderOpen, Sparkles, Trash2 } from "lucide-react";
 import type { Dictionary } from "../../i18n";
 import type { WorkspaceEntry } from "../../types";
 
@@ -10,6 +10,7 @@ interface WorkspacesPageProps {
   onSelectWorkspace: (id: string) => void;
   onAddWorkspace: () => void;
   onRemoveWorkspace: (id: string) => void;
+  onToggleAutoTag: (id: string, enabled: boolean) => void;
 }
 
 export function WorkspacesPage({
@@ -19,6 +20,7 @@ export function WorkspacesPage({
   onSelectWorkspace,
   onAddWorkspace,
   onRemoveWorkspace,
+  onToggleAutoTag,
 }: WorkspacesPageProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
@@ -96,6 +98,18 @@ export function WorkspacesPage({
                         ACTIVE
                       </span>
                     )}
+                    {ws.isProjectFolder && (
+                      <span
+                        className="font-mono-tech text-[9px] px-1.5 py-[1px] rounded-[2px]"
+                        style={{
+                          backgroundColor: "var(--bg-elevated)",
+                          color: "var(--ink-faint)",
+                        }}
+                        title="Project folder detected (.git / package.json / Cargo.toml) — auto-tag defaults to OFF"
+                      >
+                        PROJECT
+                      </span>
+                    )}
                   </div>
                   <div
                     className="font-mono-tech text-[10.5px] truncate mt-0.5 pl-3.5"
@@ -106,6 +120,25 @@ export function WorkspacesPage({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleAutoTag(ws.id, !ws.autoTagEnabled)}
+                    className="h-7 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] tracking-[0.06em] hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                    style={{
+                      borderColor: ws.autoTagEnabled ? "var(--accent)" : "var(--rule-strong)",
+                      backgroundColor: ws.autoTagEnabled ? "var(--accent-soft)" : "transparent",
+                      color: ws.autoTagEnabled ? "var(--accent)" : "var(--ink-muted)",
+                    }}
+                    title={
+                      ws.autoTagEnabled
+                        ? "Background AI auto-tagging is ON for untagged files in this workspace"
+                        : "Background AI auto-tagging is OFF for this workspace"
+                    }
+                  >
+                    <Sparkles className="w-2.5 h-2.5 stroke-[1.4]" />
+                    <span>AUTO-TAG {ws.autoTagEnabled ? "ON" : "OFF"}</span>
+                  </button>
+
                   {!isActive && (
                     <button
                       onClick={() => onSelectWorkspace(ws.id)}

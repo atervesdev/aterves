@@ -34,6 +34,9 @@ export interface WorkspaceItem {
   tags: string[];
   note: string;
   media?: MediaSpecs;
+  aiTagStatus?: "none" | "running" | "done" | "skipped" | "failed";
+  aiTagError?: string;
+  aiTagAttempts?: number;
 }
 
 export interface WorkspaceEntry {
@@ -43,6 +46,8 @@ export interface WorkspaceEntry {
   path: string;
   memo: string;
   itemCount: number;
+  isProjectFolder?: boolean;
+  autoTagEnabled?: boolean;
 }
 
 export interface FolderNode {
@@ -229,6 +234,7 @@ export interface ModuleRuntimeContext {
   closeModal: () => void;
   reportJob: (job: BackgroundJob | null) => void;
   addTag: (itemId: string, tag: string) => void;
+  aiAutoTagItems: (items: WorkspaceItem[]) => Promise<void>;
   flickToAsh: (item: WorkspaceItem) => Promise<void>;
   flickManyToAsh: (items: WorkspaceItem[]) => Promise<void>;
   copyItemsToClipboard: (items: WorkspaceItem[], mode: "copy" | "cut") => void;

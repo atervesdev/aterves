@@ -27,6 +27,7 @@ pub fn run() {
             modules::workspaces::add_workspace,
             modules::workspaces::watch_workspace,
             modules::workspaces::update_workspace_memo,
+            modules::workspaces::set_workspace_auto_tag,
             modules::workspaces::remove_workspace,
             // Explorer module
             modules::explorer::list_directory,
@@ -38,6 +39,8 @@ pub fn run() {
             modules::explorer::rename_item,
             modules::explorer::move_item,
             modules::explorer::copy_item,
+            modules::explorer::search_workspace_files,
+            modules::explorer::read_workspace_file_preview,
             // Ashtray module
             modules::ashtray::list_ashtray,
             modules::ashtray::flick_to_ashtray,
@@ -51,6 +54,11 @@ pub fn run() {
             modules::quick_create::create_folder,
             // Metadata module
             modules::metadata::update_file_metadata,
+            modules::metadata::list_workspace_tags,
+            modules::metadata::apply_file_metadata_by_path,
+            modules::metadata::list_auto_tag_candidates,
+            modules::metadata::set_file_ai_tag_state,
+            modules::metadata::reset_failed_ai_tags,
             // Text Editor module
             modules::text_editor::read_text_file,
             modules::text_editor::write_text_file,
@@ -103,6 +111,7 @@ pub fn run() {
             modules::ai::delete_ai_message,
             modules::ai::truncate_ai_messages_from,
             modules::ai::ai_list_models,
+            modules::ai::ai_inspect_model,
             modules::ai::ai_stream_chat,
             modules::ai::ai_cancel_stream,
         ])

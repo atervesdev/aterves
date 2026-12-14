@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -34,6 +35,24 @@ pub struct AiChatDto {
     pub updated_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiToolCallDto {
+    pub id: String,
+    pub name: String,
+    pub arguments: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiModelCapabilities {
+    pub model: String,
+    pub vision: bool,
+    pub tools: bool,
+    pub thinking: bool,
+    pub detected: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiMessageDto {
@@ -45,6 +64,9 @@ pub struct AiMessageDto {
     pub attachments_json: String,
     pub model: String,
     pub usage_json: String,
+    pub tool_calls_json: String,
+    pub tool_call_id: String,
+    pub tool_name: String,
     pub created_at: i64,
 }
 
@@ -82,6 +104,12 @@ pub struct AiChatInputMessage {
     pub content: String,
     #[serde(default)]
     pub attachments: Vec<AiAttachmentInput>,
+    #[serde(default)]
+    pub tool_calls: Vec<AiToolCallDto>,
+    #[serde(default)]
+    pub tool_call_id: Option<String>,
+    #[serde(default)]
+    pub tool_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -113,6 +141,8 @@ pub struct AiStreamChatRequest {
     pub messages: Vec<AiChatInputMessage>,
     #[serde(default)]
     pub params: AiGenParams,
+    #[serde(default)]
+    pub tools: Vec<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -143,6 +173,7 @@ pub struct AiStreamDonePayload {
     pub reasoning: String,
     pub usage: AiUsageInfo,
     pub aborted: bool,
+    pub tool_calls: Vec<AiToolCallDto>,
 }
 
 // ============================================================================
@@ -214,6 +245,51 @@ fn read_image_base64(path: &str) -> Result<(String, &'static str), String> {
 fn build_openai_messages(messages: &[AiChatInputMessage]) -> Result<Vec<Value>, String> {
     let mut out = Vec::with_capacity(messages.len());
     for msg in messages {
+        if msg.role == "tool" {
+            let mut obj = serde_json::Map::new();
+            obj.insert("role".into(), json!("tool"));
+            obj.insert(
+                "tool_call_id".into(),
+                json!(msg.tool_call_id.clone().unwrap_or_default()),
+            );
+            if let Some(ref name) = msg.tool_name {
+                if !name.is_empty() {
+                    obj.insert("name".into(), json!(name));
+                }
+            }
+            obj.insert("content".into(), json!(msg.content));
+            out.push(Value::Object(obj));
+            continue;
+        }
+
+        if msg.role == "assistant" && !msg.tool_calls.is_empty() {
+            let tc_arr: Vec<Value> = msg
+                .tool_calls
+                .iter()
+                .map(|tc| {
+                    json!({
+                        "id": tc.id,
+                        "type": "function",
+                        "function": {
+                            "name": tc.name,
+                            "arguments": tc.arguments,
+                        }
+                    })
+                })
+                .collect();
+            let content_val = if msg.content.is_empty() {
+                Value::Null
+            } else {
+                json!(msg.content)
+            };
+            out.push(json!({
+                "role": "assistant",
+                "content": content_val,
+                "tool_calls": tc_arr,
+            }));
+            continue;
+        }
+
         if msg.attachments.is_empty() {
             out.push(json!({
                 "role": msg.role,
@@ -269,6 +345,42 @@ fn build_openai_messages(messages: &[AiChatInputMessage]) -> Result<Vec<Value>, 
 fn build_ollama_messages(messages: &[AiChatInputMessage]) -> Result<Vec<Value>, String> {
     let mut out = Vec::with_capacity(messages.len());
     for msg in messages {
+        if msg.role == "tool" {
+            let mut obj = serde_json::Map::new();
+            obj.insert("role".into(), json!("tool"));
+            if let Some(ref name) = msg.tool_name {
+                if !name.is_empty() {
+                    obj.insert("tool_name".into(), json!(name));
+                }
+            }
+            obj.insert("content".into(), json!(msg.content));
+            out.push(Value::Object(obj));
+            continue;
+        }
+
+        if msg.role == "assistant" && !msg.tool_calls.is_empty() {
+            let tc_arr: Vec<Value> = msg
+                .tool_calls
+                .iter()
+                .map(|tc| {
+                    let args_val = serde_json::from_str::<Value>(&tc.arguments)
+                        .unwrap_or_else(|_| json!({}));
+                    json!({
+                        "function": {
+                            "name": tc.name,
+                            "arguments": args_val,
+                        }
+                    })
+                })
+                .collect();
+            out.push(json!({
+                "role": "assistant",
+                "content": msg.content,
+                "tool_calls": tc_arr,
+            }));
+            continue;
+        }
+
         let mut text_parts = Vec::new();
         let mut images = Vec::new();
 
@@ -463,7 +575,7 @@ pub fn list_ai_messages(
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
-            "SELECT id, chat_id, role, content, reasoning, attachments_json, model, usage_json, created_at
+            "SELECT id, chat_id, role, content, reasoning, attachments_json, model, usage_json, tool_calls_json, tool_call_id, tool_name, created_at
              FROM ai_messages
              WHERE chat_id = ?1
              ORDER BY rowid ASC",
@@ -481,7 +593,10 @@ pub fn list_ai_messages(
                 attachments_json: row.get(5)?,
                 model: row.get(6)?,
                 usage_json: row.get(7)?,
-                created_at: row.get(8)?,
+                tool_calls_json: row.get(8)?,
+                tool_call_id: row.get(9)?,
+                tool_name: row.get(10)?,
+                created_at: row.get(11)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -503,15 +618,21 @@ pub fn save_ai_message(
     attachments_json: String,
     model: String,
     usage_json: String,
+    tool_calls_json: Option<String>,
+    tool_call_id: Option<String>,
+    tool_name: Option<String>,
 ) -> Result<AiMessageDto, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let id = next_sequence_id(&conn, "ai_messages", "MSG")?;
     let now = now_unix();
+    let tc_json = tool_calls_json.unwrap_or_else(|| "[]".to_string());
+    let tc_id = tool_call_id.unwrap_or_default();
+    let t_name = tool_name.unwrap_or_default();
 
     conn.execute(
-        "INSERT INTO ai_messages (id, chat_id, role, content, reasoning, attachments_json, model, usage_json, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-        params![id, chat_id, role, content, reasoning, attachments_json, model, usage_json, now],
+        "INSERT INTO ai_messages (id, chat_id, role, content, reasoning, attachments_json, model, usage_json, tool_calls_json, tool_call_id, tool_name, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        params![id, chat_id, role, content, reasoning, attachments_json, model, usage_json, tc_json, tc_id, t_name, now],
     )
     .map_err(|e| format!("failed to save AI message: {e}"))?;
 
@@ -529,6 +650,9 @@ pub fn save_ai_message(
         attachments_json,
         model,
         usage_json,
+        tool_calls_json: tc_json,
+        tool_call_id: tc_id,
+        tool_name: t_name,
         created_at: now,
     })
 }
@@ -549,7 +673,7 @@ pub fn update_ai_message(
 
     let msg = conn
         .query_row(
-            "SELECT id, chat_id, role, content, reasoning, attachments_json, model, usage_json, created_at
+            "SELECT id, chat_id, role, content, reasoning, attachments_json, model, usage_json, tool_calls_json, tool_call_id, tool_name, created_at
              FROM ai_messages WHERE id = ?1",
             params![id],
             |row| {
@@ -562,7 +686,10 @@ pub fn update_ai_message(
                     attachments_json: row.get(5)?,
                     model: row.get(6)?,
                     usage_json: row.get(7)?,
-                    created_at: row.get(8)?,
+                    tool_calls_json: row.get(8)?,
+                    tool_call_id: row.get(9)?,
+                    tool_name: row.get(10)?,
+                    created_at: row.get(11)?,
                 })
             },
         )
@@ -772,6 +899,121 @@ fn extract_error_msg(raw: &str) -> String {
     }
 }
 
+fn heuristic_model_capabilities(model: &str) -> AiModelCapabilities {
+    let m = model.to_lowercase();
+    let vision = [
+        "gpt-4o",
+        "gpt-4.1",
+        "gpt-4-vision",
+        "gpt-5",
+        "o1",
+        "o3",
+        "o4",
+        "claude-3",
+        "claude-4",
+        "gemini",
+        "qwen2.5-vl",
+        "qwen2-vl",
+        "qwen3.5",
+        "qwen3-vl",
+        "llava",
+        "pixtral",
+        "vision",
+        "-vl",
+        "_vl",
+        "gemma3",
+        "gemma-3",
+        "minicpm-v",
+        "internvl",
+        "molmo",
+        "bakllava",
+        "moondream",
+        "llama3.2-vision",
+        "llama-3.2-vision",
+    ]
+    .iter()
+    .any(|kw| m.contains(kw));
+
+    let thinking = ["qwen3", "deepseek-r1", "o1", "o3", "o4", "thinking", "reason"]
+        .iter()
+        .any(|kw| m.contains(kw));
+
+    AiModelCapabilities {
+        model: model.to_string(),
+        vision,
+        tools: true,
+        thinking,
+        detected: false,
+    }
+}
+
+#[tauri::command]
+pub async fn ai_inspect_model(
+    base_url: String,
+    api_key: String,
+    provider_mode: String,
+    model: String,
+) -> Result<AiModelCapabilities, String> {
+    let fallback = heuristic_model_capabilities(&model);
+    if provider_mode != "ollama" || model.trim().is_empty() {
+        return Ok(fallback);
+    }
+
+    let norm = normalize_base_url(&base_url);
+    let show_url = format!("{}/api/show", ollama_root_url(&norm));
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(6))
+        .build()
+        .map_err(|e| format!("failed to build HTTP client: {e}"))?;
+
+    let mut req = client.post(&show_url).json(&json!({ "name": model.trim() }));
+    if !api_key.trim().is_empty() {
+        req = req.bearer_auth(api_key.trim());
+    }
+
+    let Ok(resp) = req.send().await else {
+        return Ok(fallback);
+    };
+    if !resp.status().is_success() {
+        return Ok(fallback);
+    }
+    let Ok(val) = resp.json::<Value>().await else {
+        return Ok(fallback);
+    };
+
+    if let Some(caps) = val.get("capabilities").and_then(|v| v.as_array()) {
+        let cap_strs: Vec<String> = caps
+            .iter()
+            .filter_map(|v| v.as_str().map(|s| s.to_lowercase()))
+            .collect();
+        return Ok(AiModelCapabilities {
+            model,
+            vision: cap_strs.iter().any(|c| c == "vision"),
+            tools: cap_strs.iter().any(|c| c == "tools"),
+            thinking: cap_strs.iter().any(|c| c == "thinking"),
+            detected: true,
+        });
+    }
+
+    // Fallback for older Ollama versions without `capabilities` array
+    let has_vision_key = val
+        .get("model_info")
+        .and_then(|v| v.as_object())
+        .map(|map| {
+            map.keys()
+                .any(|k| k.contains("vision") || k.contains("projector") || k.contains("clip"))
+        })
+        .unwrap_or(false);
+
+    Ok(AiModelCapabilities {
+        model,
+        vision: has_vision_key || fallback.vision,
+        tools: fallback.tools,
+        thinking: fallback.thinking,
+        detected: has_vision_key,
+    })
+}
+
 #[tauri::command]
 pub fn ai_cancel_stream(state: State<'_, AppState>, stream_id: String) -> Result<(), String> {
     let map = state.ai_cancellations.lock().map_err(|e| e.to_string())?;
@@ -901,6 +1143,9 @@ async fn run_ollama_native_stream(
     if !options.is_empty() {
         payload.insert("options".into(), Value::Object(options));
     }
+    if !request.tools.is_empty() {
+        payload.insert("tools".into(), Value::Array(request.tools.clone()));
+    }
 
     let client = reqwest::Client::new();
     let mut req_builder = client.post(&url).json(&Value::Object(payload));
@@ -916,6 +1161,7 @@ async fn run_ollama_native_stream(
                 reasoning: String::new(),
                 usage: AiUsageInfo::default(),
                 aborted: true,
+                tool_calls: Vec::new(),
             });
         }
         r = req_builder.send() => r.map_err(|e| format!("Ollama request failed: {e}"))?,
@@ -937,6 +1183,7 @@ async fn run_ollama_native_stream(
     let mut full_reasoning = String::new();
     let mut usage = AiUsageInfo::default();
     let mut aborted = false;
+    let mut tool_calls: Vec<AiToolCallDto> = Vec::new();
 
     loop {
         let next_chunk = tokio::select! {
@@ -986,6 +1233,35 @@ async fn run_ollama_native_stream(
                         reasoning_delta = Some(r.to_string());
                     }
                 }
+                if let Some(tcs) = msg.get("tool_calls").and_then(|v| v.as_array()) {
+                    for tc in tcs {
+                        if let Some(func) = tc.get("function") {
+                            let name = func
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            if name.is_empty() {
+                                continue;
+                            }
+                            let args_str = match func.get("arguments") {
+                                Some(Value::String(s)) => s.clone(),
+                                Some(other) => serde_json::to_string(other).unwrap_or_else(|_| "{}".to_string()),
+                                None => "{}".to_string(),
+                            };
+                            let id = tc
+                                .get("id")
+                                .and_then(|v| v.as_str())
+                                .map(|s| s.to_string())
+                                .unwrap_or_else(|| format!("call_ollama_{}", tool_calls.len() + 1));
+                            tool_calls.push(AiToolCallDto {
+                                id,
+                                name,
+                                arguments: args_str,
+                            });
+                        }
+                    }
+                }
             }
 
             if content_delta.is_some() || reasoning_delta.is_some() {
@@ -1024,6 +1300,7 @@ async fn run_ollama_native_stream(
         reasoning: full_reasoning,
         usage,
         aborted,
+        tool_calls,
     })
 }
 
@@ -1094,6 +1371,11 @@ async fn run_openai_compat_stream(
         }
     }
 
+    if !request.tools.is_empty() {
+        payload.insert("tools".into(), Value::Array(request.tools.clone()));
+        payload.insert("tool_choice".into(), json!("auto"));
+    }
+
     let client = reqwest::Client::new();
     let mut req_builder = client.post(&url).json(&Value::Object(payload));
     if !request.api_key.trim().is_empty() {
@@ -1108,6 +1390,7 @@ async fn run_openai_compat_stream(
                 reasoning: String::new(),
                 usage: AiUsageInfo::default(),
                 aborted: true,
+                tool_calls: Vec::new(),
             });
         }
         r = req_builder.send() => r.map_err(|e| format!("API request failed: {e}"))?,
@@ -1130,6 +1413,7 @@ async fn run_openai_compat_stream(
     let mut full_reasoning = String::new();
     let mut usage = AiUsageInfo::default();
     let mut aborted = false;
+    let mut tc_acc: BTreeMap<usize, (String, String, String)> = BTreeMap::new();
 
     loop {
         let next_chunk = tokio::select! {
@@ -1194,6 +1478,27 @@ async fn run_openai_compat_stream(
                         reasoning_delta = Some(r.to_string());
                     }
                 }
+                if let Some(tcs) = delta.get("tool_calls").and_then(|v| v.as_array()) {
+                    for tc in tcs {
+                        let idx = tc.get("index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                        let entry = tc_acc
+                            .entry(idx)
+                            .or_insert_with(|| (String::new(), String::new(), String::new()));
+                        if let Some(id) = tc.get("id").and_then(|v| v.as_str()) {
+                            if !id.is_empty() {
+                                entry.0 = id.to_string();
+                            }
+                        }
+                        if let Some(func) = tc.get("function") {
+                            if let Some(name) = func.get("name").and_then(|v| v.as_str()) {
+                                entry.1.push_str(name);
+                            }
+                            if let Some(args) = func.get("arguments").and_then(|v| v.as_str()) {
+                                entry.2.push_str(args);
+                            }
+                        }
+                    }
+                }
             }
 
             if content_delta.is_some() || reasoning_delta.is_some() {
@@ -1232,11 +1537,30 @@ async fn run_openai_compat_stream(
         }
     }
 
+    let tool_calls: Vec<AiToolCallDto> = tc_acc
+        .into_iter()
+        .filter(|(_, (_, name, _))| !name.is_empty())
+        .map(|(idx, (id, name, arguments))| AiToolCallDto {
+            id: if id.is_empty() {
+                format!("call_oai_{}", idx + 1)
+            } else {
+                id
+            },
+            name,
+            arguments: if arguments.trim().is_empty() {
+                "{}".to_string()
+            } else {
+                arguments
+            },
+        })
+        .collect();
+
     Ok(AiStreamDonePayload {
         stream_id: request.stream_id.clone(),
         content: full_content,
         reasoning: full_reasoning,
         usage,
         aborted,
+        tool_calls,
     })
 }

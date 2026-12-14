@@ -17,6 +17,8 @@ pub struct WorkspaceDto {
     pub path: String,
     pub memo: String,
     pub item_count: usize,
+    pub is_project_folder: bool,
+    pub auto_tag_enabled: bool,
 }
 
 fn count_root_items(path: &str) -> usize {
@@ -25,21 +27,51 @@ fn count_root_items(path: &str) -> usize {
         .unwrap_or(0)
 }
 
+pub fn detect_project_folder(path: &str) -> bool {
+    let root = Path::new(path);
+    const MARKERS: &[&str] = &[
+        ".git",
+        "package.json",
+        "Cargo.toml",
+        "pyproject.toml",
+        "go.mod",
+        "pom.xml",
+        "build.gradle",
+        "composer.json",
+        "Gemfile",
+        "Makefile",
+        "CMakeLists.txt",
+    ];
+    MARKERS.iter().any(|m| root.join(m).exists())
+}
+
+fn resolve_auto_tag_enabled(raw_flag: i64, is_project: bool) -> bool {
+    match raw_flag {
+        1 => true,
+        0 => false,
+        _ => !is_project, // -1 (default): OFF for detected project folders, ON otherwise
+    }
+}
+
 #[tauri::command]
 pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
-        .prepare("SELECT id, name, jp_label, path, memo FROM workspaces ORDER BY created_at ASC")
+        .prepare("SELECT id, name, jp_label, path, memo, auto_tag_enabled FROM workspaces ORDER BY created_at ASC")
         .map_err(|e| format!("failed to query workspaces: {e}"))?;
 
     let rows = stmt
         .query_map([], |row| {
             let path: String = row.get(3)?;
+            let raw_flag: i64 = row.get(5)?;
+            let is_project = detect_project_folder(&path);
             Ok(WorkspaceDto {
                 id: row.get(0)?,
                 name: row.get(1)?,
                 jp_label: row.get(2)?,
                 item_count: count_root_items(&path),
+                is_project_folder: is_project,
+                auto_tag_enabled: resolve_auto_tag_enabled(raw_flag, is_project),
                 path,
                 memo: row.get(4)?,
             })
@@ -82,21 +114,24 @@ pub fn add_workspace(
 
     let dto = {
         let conn = state.db.lock().map_err(|e| e.to_string())?;
-        let existing: Option<(String, String, String, String)> = conn
+        let existing: Option<(String, String, String, String, i64)> = conn
             .query_row(
-                "SELECT id, name, jp_label, memo FROM workspaces WHERE path = ?1",
+                "SELECT id, name, jp_label, memo, auto_tag_enabled FROM workspaces WHERE path = ?1",
                 params![&normalized],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )
             .optional()
             .map_err(|e| e.to_string())?;
 
-        if let Some((id, name, jp_label, memo)) = existing {
+        let is_project = detect_project_folder(&normalized);
+        if let Some((id, name, jp_label, memo, raw_flag)) = existing {
             WorkspaceDto {
                 id,
                 name,
                 jp_label,
                 item_count: count_root_items(&normalized),
+                is_project_folder: is_project,
+                auto_tag_enabled: resolve_auto_tag_enabled(raw_flag, is_project),
                 path: normalized.clone(),
                 memo,
             }
@@ -116,6 +151,8 @@ pub fn add_workspace(
                 name: folder_name,
                 jp_label,
                 item_count: count_root_items(&normalized),
+                is_project_folder: is_project,
+                auto_tag_enabled: resolve_auto_tag_enabled(-1, is_project),
                 path: normalized.clone(),
                 memo,
             }
@@ -170,6 +207,22 @@ pub fn update_workspace_memo(
         params![memo, workspace_id],
     )
     .map_err(|e| format!("failed to update workspace memo: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_workspace_auto_tag(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let val: i64 = if enabled { 1 } else { 0 };
+    conn.execute(
+        "UPDATE workspaces SET auto_tag_enabled = ?1 WHERE id = ?2",
+        params![val, workspace_id],
+    )
+    .map_err(|e| format!("failed to update workspace auto-tag setting: {e}"))?;
     Ok(())
 }
 

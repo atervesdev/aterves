@@ -58,6 +58,9 @@ interface InspectorPaneProps {
   onUpdateNote: (id: string, note: string) => void;
   onAddTag: (id: string, tag: string) => void;
   onRemoveTag: (id: string, tag: string) => void;
+  onAiAutoTag?: (item: WorkspaceItem) => Promise<void>;
+  aiAutoTaggingId?: string | null;
+  aiSupportsVision?: boolean;
   onTriggerMediaJob: (item: WorkspaceItem, actionLabel: string) => void;
 }
 
@@ -112,6 +115,9 @@ export function InspectorPane({
   onUpdateNote,
   onAddTag,
   onRemoveTag,
+  onAiAutoTag,
+  aiAutoTaggingId,
+  aiSupportsVision = false,
   onTriggerMediaJob,
 }: InspectorPaneProps) {
   const [editingMeta, setEditingMeta] = useState(false);
@@ -949,11 +955,47 @@ export function InspectorPane({
             style={{ borderColor: "var(--rule)" }}
           >
             <div>
-              <div
-                className="text-[10px] tracking-[0.16em] mb-2"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                {t.metaTags}
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div
+                  className="text-[10px] tracking-[0.16em]"
+                  style={{ color: "var(--ink-muted)" }}
+                >
+                  {t.metaTags}
+                </div>
+
+                {onAiAutoTag && item.category !== "folder" && (() => {
+                  const isBusy = aiAutoTaggingId === item.id || item.aiTagStatus === "running";
+                  const isFailed = item.aiTagStatus === "failed";
+                  const unsupported =
+                    item.category === "video" ||
+                    (item.category === "image" && !aiSupportsVision);
+                  return (
+                    <button
+                      type="button"
+                      disabled={isBusy || unsupported}
+                      onClick={() => void onAiAutoTag(item)}
+                      className="h-5 px-1.5 rounded-[2px] flex items-center gap-1 font-mono-tech text-[9px] tracking-[0.08em] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                      style={{
+                        color: isBusy || isFailed ? "var(--accent)" : "var(--ink-muted)",
+                      }}
+                      title={
+                        unsupported
+                          ? item.category === "video"
+                            ? "Video files are skipped for AI auto-tagging"
+                            : "Active AI model does not support vision/multimodal"
+                          : isFailed
+                          ? `Last auto-tag failed: ${item.aiTagError || "Unknown error"} — click to retry`
+                          : "AI auto-tag & generate note"
+                      }
+                    >
+                      <Sparkles
+                        className={`w-2.5 h-2.5 stroke-[1.4] ${isBusy ? "animate-pulse" : ""}`}
+                        style={{ color: isBusy || isFailed || !unsupported ? "var(--accent)" : "var(--ink-faint)" }}
+                      />
+                      <span>{isBusy ? "TAGGING…" : isFailed ? "RETRY" : "AUTO"}</span>
+                    </button>
+                  );
+                })()}
               </div>
 
               <div className="flex flex-wrap gap-1.5">

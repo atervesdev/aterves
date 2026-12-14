@@ -162,6 +162,9 @@ export function usePreferences() {
       if (patch.includeAtelierContext !== undefined) {
         void savePreference("aiIncludeAtelierContext", String(next.includeAtelierContext));
       }
+      if (patch.autoTagIncludeCode !== undefined) {
+        void savePreference("aiAutoTagIncludeCode", String(next.autoTagIncludeCode));
+      }
       if (patch.defaultParams !== undefined) {
         void savePreference("aiDefaultParams", JSON.stringify(next.defaultParams));
       }

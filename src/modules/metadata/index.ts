@@ -34,6 +34,12 @@ export const metadataModule: AtelierModule = {
           group: "metadata",
         },
         {
+          id: "ai-auto-tag",
+          moduleId: "metadata",
+          label: "AI Auto-Tag & Note",
+          group: "metadata",
+        },
+        {
           id: "cat-quick-tag",
           moduleId: "metadata",
           labelKey: "ctxQuickTag",
@@ -54,6 +60,12 @@ export const metadataModule: AtelierModule = {
     if (action.id === "meta-edit") {
       ctx.setSelectedId(item.id);
       ctx.openInspector();
+    } else if (action.id === "ai-auto-tag") {
+      const targets =
+        ctx.selectedIds.includes(item.id) && ctx.selectedIds.length > 1
+          ? ctx.items.filter((i) => ctx.selectedIds.includes(i.id))
+          : [item];
+      void ctx.aiAutoTagItems(targets);
     } else if (action.id.startsWith("tag:")) {
       ctx.addTag(item.id, action.id.slice(4));
     }
