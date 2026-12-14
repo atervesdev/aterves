@@ -148,6 +148,10 @@ export interface Dictionary {
   fontSizeSmall: string;
   fontSizeNormal: string;
   fontSizeLarge: string;
+  settingsCursor: string;
+  cursorAtelier: string;
+  cursorAtelierLarge: string;
+  cursorSystem: string;
   settingsLanguage: string;
   settingsBilingual: string;
   settingsBilingualDesc: string;
@@ -407,6 +411,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
     fontSizeSmall: "Small",
     fontSizeNormal: "Normal",
     fontSizeLarge: "Large",
+    settingsCursor: "Cursor",
+    cursorAtelier: "Atelier",
+    cursorAtelierLarge: "Atelier Large",
+    cursorSystem: "System",
     settingsLanguage: "LANGUAGE",
     settingsBilingual: "Bilingual sub-labels",
     settingsBilingualDesc: "Show secondary EN/JP labels on section titles",
@@ -657,6 +665,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
     fontSizeSmall: "小",
     fontSizeNormal: "標準",
     fontSizeLarge: "大",
+    settingsCursor: "カーソル",
+    cursorAtelier: "Atelier",
+    cursorAtelierLarge: "Atelier (大)",
+    cursorSystem: "システム",
     settingsLanguage: "言語",
     settingsBilingual: "日英併記ラベル",
     settingsBilingualDesc: "セクション見出しに補助ラベルを表示する",

@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
   Keyboard,
   Languages,
+  MousePointer2,
   Music,
   Palette,
   PanelRight,
@@ -30,7 +31,7 @@ import {
 } from "lucide-react";
 import { dictionaries, type Dictionary, type Locale } from "../i18n";
 import { dispatchModuleAction, getContextActionsFor, getModuleById } from "../registry";
-import type { AccentMode, FontSizeMode, ThemeMode } from "../theme";
+import type { AccentMode, CursorMode, FontSizeMode, ThemeMode } from "../theme";
 import type {
   FileCategory,
   FolderNode,
@@ -74,6 +75,7 @@ export interface BuildPaletteParams {
   theme: ThemeMode;
   accent: AccentMode;
   fontSize: FontSizeMode;
+  cursorMode: CursorMode;
   inspectorOpen: boolean;
   workspaces: WorkspaceEntry[];
   activeWorkspace: WorkspaceEntry | undefined;
@@ -114,6 +116,7 @@ export interface BuildPaletteParams {
   onThemeChange: (mode: ThemeMode) => void;
   onAccentChange: (accent: AccentMode) => void;
   onFontSizeChange: (size: FontSizeMode) => void;
+  onCursorModeChange: (mode: CursorMode) => void;
   onLocaleChange: (locale: Locale) => void;
   onBilingualChange: (next: boolean) => void;
 }
@@ -600,6 +603,38 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       badge: p.fontSize === fs.id ? "ACTIVE" : undefined,
       icon: <Type className={ICON_CLS} />,
       run: () => p.onFontSizeChange(fs.id),
+    });
+  }
+
+  const cursorModes: { id: CursorMode; label: string; other: string }[] = [
+    { id: "atelier", label: p.t.cursorAtelier, other: otherDict.cursorAtelier },
+    {
+      id: "atelier-large",
+      label: p.t.cursorAtelierLarge,
+      other: otherDict.cursorAtelierLarge,
+    },
+    { id: "system", label: p.t.cursorSystem, other: otherDict.cursorSystem },
+  ];
+  for (const cm of cursorModes) {
+    result.push({
+      id: `ui:cursor:${cm.id}`,
+      section: "appearance",
+      filterKind: "command",
+      label: `${p.t.settingsCursor}: ${cm.label}`,
+      keywords: [
+        "cursor",
+        "pointer",
+        "mouse",
+        "windows",
+        "カーソル",
+        "マウス",
+        cm.id,
+        cm.label,
+        cm.other,
+      ],
+      badge: p.cursorMode === cm.id ? "ACTIVE" : undefined,
+      icon: <MousePointer2 className={ICON_CLS} />,
+      run: () => p.onCursorModeChange(cm.id),
     });
   }
 

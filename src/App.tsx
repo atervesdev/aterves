@@ -43,6 +43,7 @@ import { ContextMenu } from "./core/components/ContextMenu";
 import { StatusBar } from "./core/components/StatusBar";
 import { CommandPalette, type PaletteItem } from "./core/components/CommandPalette";
 import { buildPaletteItems } from "./core/components/buildPaletteItems";
+import { AtelierCursor } from "./core/components/AtelierCursor";
 import { Button, Modal } from "./core/ui";
 
 // Feature Module Panes & Helpers
@@ -652,6 +653,7 @@ export function App() {
       theme: prefs.theme,
       accent: prefs.accent,
       fontSize: prefs.fontSize,
+      cursorMode: prefs.cursorMode,
       inspectorOpen: prefs.inspectorOpen,
       workspaces: ws.workspaces,
       activeWorkspace: ws.activeWorkspace,
@@ -691,6 +693,7 @@ export function App() {
       onThemeChange: prefs.setThemePersisted,
       onAccentChange: prefs.setAccentPersisted,
       onFontSizeChange: prefs.setFontSizePersisted,
+      onCursorModeChange: prefs.setCursorModePersisted,
       onLocaleChange: prefs.setLocalePersisted,
       onBilingualChange: prefs.setBilingualPersisted,
     });
@@ -1051,6 +1054,8 @@ export function App() {
           onFontSizeChange={prefs.setFontSizePersisted}
           jpStyle={prefs.jpStyle}
           onJpStyleChange={prefs.setJpStylePersisted}
+          cursorMode={prefs.cursorMode}
+          onCursorModeChange={prefs.setCursorModePersisted}
           ffmpegPath={prefs.ffmpegPath}
           onFfmpegPathChange={prefs.setFfmpegPath}
           ffprobePath={prefs.ffprobePath}
@@ -1279,6 +1284,12 @@ export function App() {
           </div>
         </Modal>
       )}
+
+      {/* Software-rendered Atelier cursor (immune to Windows 11 cursor disappearance bug) */}
+      <AtelierCursor
+        mode={prefs.cursorMode}
+        overrideCursor={dragState ? (dragState.copyMode ? "copy" : "grabbing") : null}
+      />
 
       {paletteOpen && (
         <CommandPalette

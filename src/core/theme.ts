@@ -1,6 +1,7 @@
 export type ThemeMode = "light" | "dark" | "system";
 export type AccentMode = "ember" | "brass" | "mono";
 export type FontSizeMode = "small" | "normal" | "large";
+export type CursorMode = "atelier" | "atelier-large" | "system";
 export type JpStyleMode =
   | "tokyo-editorial"
   | "shibuya-street"

@@ -1,5 +1,12 @@
 import type { Dictionary, Locale } from "../../i18n";
-import type { AccentMode, FontSizeMode, JpStyleMode, ThemeMode } from "../../theme";
+import type {
+  AccentMode,
+  CursorMode,
+  FontSizeMode,
+  JpStyleMode,
+  ThemeMode,
+} from "../../theme";
+import { AtelierCursorGlyph } from "../AtelierCursor";
 
 interface AppearancePageProps {
   t: Dictionary;
@@ -15,6 +22,8 @@ interface AppearancePageProps {
   onFontSizeChange: (size: FontSizeMode) => void;
   jpStyle: JpStyleMode;
   onJpStyleChange: (style: JpStyleMode) => void;
+  cursorMode: CursorMode;
+  onCursorModeChange: (mode: CursorMode) => void;
 }
 
 const ACCENT_META: Record<
@@ -86,6 +95,27 @@ const FONT_SIZE_META: Record<
     scaleLabel: "125%",
     descEn: "Comfortable reading",
     descJa: "読みやすい大きめ",
+  },
+};
+
+const CURSOR_META: Record<
+  CursorMode,
+  { badge: string; descEn: string; descJa: string }
+> = {
+  atelier: {
+    badge: "1×",
+    descEn: "Always-visible software cursor",
+    descJa: "消失バグを防ぐ独自カーソル",
+  },
+  "atelier-large": {
+    badge: "1.28×",
+    descEn: "High-visibility software cursor",
+    descJa: "視認性の高い大きめ独自カーソル",
+  },
+  system: {
+    badge: "OS",
+    descEn: "Native Windows pointer",
+    descJa: "OS標準カーソルを使用",
   },
 };
 
@@ -185,6 +215,8 @@ export function AppearancePage({
   onFontSizeChange,
   jpStyle,
   onJpStyleChange,
+  cursorMode,
+  onCursorModeChange,
 }: AppearancePageProps) {
   const themes: { id: ThemeMode; label: string }[] = [
     { id: "light", label: t.themeLight },
@@ -202,6 +234,12 @@ export function AppearancePage({
     { id: "small", label: t.fontSizeSmall },
     { id: "normal", label: t.fontSizeNormal },
     { id: "large", label: t.fontSizeLarge },
+  ];
+
+  const cursorOptions: { id: CursorMode; label: string }[] = [
+    { id: "atelier", label: t.cursorAtelier },
+    { id: "atelier-large", label: t.cursorAtelierLarge },
+    { id: "system", label: t.cursorSystem },
   ];
 
   return (
@@ -365,6 +403,90 @@ export function AppearancePage({
                     }}
                   >
                     {active ? "ACTIVE" : meta.scaleLabel}
+                  </span>
+                </div>
+                <div>
+                  <div
+                    className="text-[11.5px] tracking-[0.1em]"
+                    style={{
+                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                      fontWeight: active ? 500 : 300,
+                    }}
+                  >
+                    {opt.label}
+                  </div>
+                  <div className="text-[10.5px] font-light text-ink-muted">
+                    {locale === "ja" ? meta.descJa : meta.descEn}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Cursor Mode */}
+      <section className="pt-8 border-t border-rule space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[10px] tracking-[0.18em] uppercase text-ink-muted">
+            {t.settingsCursor}
+          </div>
+          <span className="font-mono-tech text-[9.5px] text-ink-faint">
+            {locale === "ja"
+              ? "Win11 カーソル消失対策"
+              : "SOFTWARE RENDERED · WIN11 FIX"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3">
+          {cursorOptions.map((opt) => {
+            const active = cursorMode === opt.id;
+            const meta = CURSOR_META[opt.id];
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onCursorModeChange(opt.id)}
+                className="p-3 rounded-[2px] border text-left transition-colors cursor-pointer space-y-2"
+                style={{
+                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
+                  borderColor: active ? "var(--accent)" : "var(--rule)",
+                }}
+              >
+                <div className="flex items-center justify-between h-6">
+                  {opt.id === "system" ? (
+                    <span
+                      className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[2px] border"
+                      style={{
+                        borderColor: "var(--rule-strong)",
+                        color: active ? "var(--ink-primary)" : "var(--ink-muted)",
+                      }}
+                    >
+                      NATIVE
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <AtelierCursorGlyph
+                        kind="default"
+                        size={opt.id === "atelier-large" ? 20 : 16}
+                      />
+                      <AtelierCursorGlyph
+                        kind="text"
+                        size={opt.id === "atelier-large" ? 18 : 15}
+                      />
+                      <AtelierCursorGlyph
+                        kind="pointer"
+                        size={opt.id === "atelier-large" ? 20 : 16}
+                      />
+                    </div>
+                  )}
+                  <span
+                    className="font-mono-tech text-[9.5px]"
+                    style={{
+                      color: active ? "var(--accent)" : "var(--ink-faint)",
+                    }}
+                  >
+                    {active ? "ACTIVE" : meta.badge}
                   </span>
                 </div>
                 <div>

@@ -8,7 +8,13 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
-import type { AccentMode, FontSizeMode, JpStyleMode, ThemeMode } from "../theme";
+import type {
+  AccentMode,
+  CursorMode,
+  FontSizeMode,
+  JpStyleMode,
+  ThemeMode,
+} from "../theme";
 import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
 import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../types";
@@ -38,6 +44,8 @@ interface SettingsViewProps {
   onFontSizeChange: (size: FontSizeMode) => void;
   jpStyle: JpStyleMode;
   onJpStyleChange: (style: JpStyleMode) => void;
+  cursorMode: CursorMode;
+  onCursorModeChange: (mode: CursorMode) => void;
   ffmpegPath: string;
   onFfmpegPathChange: (val: string) => void;
   ffprobePath: string;
@@ -122,6 +130,8 @@ export function SettingsView({
   onFontSizeChange,
   jpStyle,
   onJpStyleChange,
+  cursorMode,
+  onCursorModeChange,
   ffmpegPath,
   onFfmpegPathChange,
   ffprobePath,
@@ -310,6 +320,8 @@ export function SettingsView({
                 onFontSizeChange={onFontSizeChange}
                 jpStyle={jpStyle}
                 onJpStyleChange={onJpStyleChange}
+                cursorMode={cursorMode}
+                onCursorModeChange={onCursorModeChange}
               />
             )}
 

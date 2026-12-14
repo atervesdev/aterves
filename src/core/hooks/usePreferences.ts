@@ -3,6 +3,7 @@ import {
   applyThemeAttributes,
   JP_STYLE_ORDER,
   type AccentMode,
+  type CursorMode,
   type FontSizeMode,
   type JpStyleMode,
   type ThemeMode,
@@ -20,6 +21,7 @@ export function usePreferences() {
   const [accent, setAccent] = useState<AccentMode>("ember");
   const [fontSize, setFontSize] = useState<FontSizeMode>("normal");
   const [jpStyle, setJpStyle] = useState<JpStyleMode>("tokyo-editorial");
+  const [cursorMode, setCursorMode] = useState<CursorMode>("atelier");
   const [locale, setLocale] = useState<Locale>("en");
   const [bilingual, setBilingual] = useState<boolean>(true);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
@@ -46,6 +48,13 @@ export function usePreferences() {
     ) {
       setJpStyle(prefs.jpStyle);
     }
+    if (
+      prefs.cursorMode === "atelier" ||
+      prefs.cursorMode === "atelier-large" ||
+      prefs.cursorMode === "system"
+    ) {
+      setCursorMode(prefs.cursorMode);
+    }
     if (prefs.locale === "en" || prefs.locale === "ja") {
       setLocale(prefs.locale);
     }
@@ -66,7 +75,8 @@ export function usePreferences() {
     applyThemeAttributes(theme, accent, fontSize, jpStyle);
     if (theme !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const listener = () => applyThemeAttributes("system", accent, fontSize, jpStyle);
+    const listener = () =>
+      applyThemeAttributes("system", accent, fontSize, jpStyle);
     mq.addEventListener("change", listener);
     return () => mq.removeEventListener("change", listener);
   }, [theme, accent, fontSize, jpStyle]);
@@ -89,6 +99,11 @@ export function usePreferences() {
   const setJpStylePersisted = useCallback((next: JpStyleMode) => {
     setJpStyle(next);
     void savePreference("jpStyle", next);
+  }, []);
+
+  const setCursorModePersisted = useCallback((next: CursorMode) => {
+    setCursorMode(next);
+    void savePreference("cursorMode", next);
   }, []);
 
   const cycleJpStyle = useCallback(() => {
@@ -177,6 +192,7 @@ export function usePreferences() {
     accent,
     fontSize,
     jpStyle,
+    cursorMode,
     locale,
     bilingual,
     inspectorOpen,
@@ -193,6 +209,7 @@ export function usePreferences() {
     setAccentPersisted,
     setFontSizePersisted,
     setJpStylePersisted,
+    setCursorModePersisted,
     cycleJpStyle,
     setLocalePersisted,
     setBilingualPersisted,

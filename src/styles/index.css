@@ -43,6 +43,11 @@
   --accent-soft: rgba(217, 56, 41, 0.09);
   --accent-ink: #ffffff;
 
+  /* Software-Rendered Custom Cursor Tokens (Light) */
+  --cursor-fill: #111112;
+  --cursor-stroke: #ffffff;
+  --cursor-shadow: rgba(0, 0, 0, 0.28);
+
   /* Restrained Editorial Syntax Tokens (Light) */
   --syn-keyword: var(--accent);
   --syn-string: #3d6b4d;
@@ -203,6 +208,11 @@
   --accent: #ef4b3c;
   --accent-soft: rgba(239, 75, 60, 0.13);
   --accent-ink: #0b0b0c;
+
+  /* Software-Rendered Custom Cursor Tokens (Dark) */
+  --cursor-fill: #f5f5f7;
+  --cursor-stroke: #09090b;
+  --cursor-shadow: rgba(0, 0, 0, 0.58);
 
   /* Restrained Editorial Syntax Tokens (Dark) */
   --syn-keyword: var(--accent);
@@ -943,4 +953,54 @@ body,
 
 .ashtray-spark-dot {
   animation: ashtray-spark-dot 1.45s cubic-bezier(0.18, 0.7, 0.3, 1) var(--spark-delay, 0.15s) forwards;
+}
+
+/* ============================================================================
+   Atelier Custom Software Cursor (Immune to Windows 11 Hardware Cursor Bug)
+   ============================================================================ */
+
+:root[data-custom-cursor="on"],
+:root[data-custom-cursor="on"] *,
+:root[data-custom-cursor="on"] *::before,
+:root[data-custom-cursor="on"] *::after {
+  cursor: none !important;
+}
+
+:root[data-custom-cursor="on"] iframe,
+:root[data-custom-cursor="on"] webview {
+  cursor: auto !important;
+}
+
+.atelier-cursor-root {
+  position: fixed;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  z-index: 2147483647;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(-100px, -100px, 0);
+  will-change: transform;
+}
+
+.atelier-cursor-glyph {
+  transform-origin: 0 0;
+  transition: transform 75ms cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 1px 2px var(--cursor-shadow));
+}
+
+@keyframes atelier-cursor-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.atelier-cursor-spin {
+  transform-origin: 16.5px 16.5px;
+  animation: atelier-cursor-spin 0.85s linear infinite;
 }
