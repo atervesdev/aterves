@@ -69,6 +69,11 @@ export function createAtelierTheme(isMarkdownLive: boolean): Extension {
     ".cm-activeLine": {
       backgroundColor: isMarkdownLive ? "transparent" : "var(--bg-hover)",
     },
+    ".cm-placeholder": {
+      color: "var(--ink-faint)",
+      fontStyle: isMarkdownLive ? "italic" : "normal",
+      pointerEvents: "none",
+    },
     ".cm-gutters": {
       backgroundColor: "var(--bg-canvas)",
       color: "var(--ink-faint)",

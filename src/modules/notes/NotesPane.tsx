@@ -18,6 +18,7 @@ import {
   highlightActiveLineGutter,
   keymap,
   lineNumbers,
+  placeholder,
 } from "@codemirror/view";
 import {
   defaultKeymap,
@@ -234,6 +235,7 @@ export function NotesPane({
         ...searchKeymap,
       ]),
       createAtelierTheme(liveMd),
+      placeholder(t.notesBodyPlaceholder),
       ...getLanguageExtension("md"),
       EditorView.lineWrapping,
       EditorView.updateListener.of((update) => {
@@ -275,7 +277,7 @@ export function NotesPane({
       view.destroy();
       viewRef.current = null;
     };
-  }, [activeNote?.id, mdMode, scheduleAutoSave]);
+  }, [activeNote?.id, mdMode, scheduleAutoSave, t.notesBodyPlaceholder]);
 
   const handleCreateBlank = async () => {
     await flushSave();

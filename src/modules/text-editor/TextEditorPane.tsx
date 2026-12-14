@@ -8,6 +8,7 @@ import {
   highlightActiveLine,
   highlightActiveLineGutter,
   drawSelection,
+  placeholder,
 } from "@codemirror/view";
 import {
   defaultKeymap,
@@ -149,6 +150,7 @@ export function TextEditorPane({
         ...searchKeymap,
       ]),
       createAtelierTheme(liveMd),
+      placeholder(isMarkdown ? "Start writing in Markdown…" : "Start typing…"),
       ...getLanguageExtension(ext),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
