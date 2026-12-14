@@ -1,6 +1,7 @@
 import {
   ArrowUp,
   Blocks,
+  Calculator,
   Command,
   FileCode2,
   FileText,
@@ -38,6 +39,7 @@ import type {
   WorkspaceItem,
 } from "../types";
 import { QUICK_NOTE_MODAL_ID } from "../../modules/notes";
+import { openFloatingCalculator } from "../../modules/calculator";
 import {
   flattenContextActions,
   flattenFolderTree,
@@ -88,6 +90,7 @@ export interface BuildPaletteParams {
   notesCount: number;
   aiOpen: boolean;
   aiCount: number;
+  calculatorOpen: boolean;
   editingItemId: string | null;
   moduleCtx: ModuleRuntimeContext;
   // Actions
@@ -100,6 +103,7 @@ export interface BuildPaletteParams {
   onOpenYoutube: () => void;
   onOpenNotes: () => void;
   onOpenAi: () => void;
+  onOpenCalculator: () => void;
   onOpenSettings: (page?: SettingsPageId) => void;
   onEmptyAshtray: () => void;
   onRefreshWorkspace: () => void;
@@ -123,7 +127,12 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   const otherDict = dictionaries[p.locale === "en" ? "ja" : "en"];
   const inWorkspace = p.screen === "workspace" && Boolean(p.activeWorkspace);
   const inExplorer =
-    inWorkspace && !p.ashtrayOpen && !p.youtubeOpen && !p.notesOpen && !p.editingItemId;
+    inWorkspace &&
+    !p.ashtrayOpen &&
+    !p.youtubeOpen &&
+    !p.notesOpen &&
+    !p.calculatorOpen &&
+    !p.editingItemId;
 
   // 1. Selected Item Contextual Actions (auto-pulled from Module Registry)
   if (inExplorer && p.selectedItem) {
@@ -224,6 +233,26 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
     });
 
     result.push({
+      id: "cmd:quick-calculator",
+      section: "commands",
+      filterKind: "command",
+      label: p.t.calcQuickTitle,
+      subLabel: p.t.calcQuickDesc,
+      keywords: [
+        otherDict.calcQuickTitle,
+        "calc",
+        "calculator",
+        "math",
+        "float",
+        "電卓",
+        "計算",
+      ],
+      shortcut: "alt+c",
+      icon: <Calculator className={ICON_CLS} />,
+      run: () => openFloatingCalculator(),
+    });
+
+    result.push({
       id: "cmd:refresh",
       section: "commands",
       filterKind: "command",
@@ -265,6 +294,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
     p.youtubeOpen ||
     p.notesOpen ||
     p.aiOpen ||
+    p.calculatorOpen ||
     p.editingItemId
   ) {
     result.push({
@@ -334,6 +364,30 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       badge: p.youtubeCount > 0 ? String(p.youtubeCount) : undefined,
       icon: <Youtube className={ICON_CLS} />,
       run: () => p.onOpenYoutube(),
+    });
+
+    result.push({
+      id: "nav:calculator",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.calcTitle,
+      subLabel: p.bilingual ? otherDict.calcTitle : undefined,
+      keywords: [
+        otherDict.calcTitle,
+        "calculator",
+        "calc",
+        "math",
+        "scratchpad",
+        "scientific",
+        "graph",
+        "converter",
+        "hex",
+        "電卓",
+        "計算",
+      ],
+      shortcut: "Alt+Shift+C",
+      icon: <Calculator className={ICON_CLS} />,
+      run: () => p.onOpenCalculator(),
     });
   }
 

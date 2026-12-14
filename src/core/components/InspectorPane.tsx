@@ -21,6 +21,7 @@ import {
   LayoutDashboard,
   Sparkles,
   Pin,
+  Calculator,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
@@ -79,6 +80,8 @@ function QuickActionIcon({ icon }: { icon?: QuickAction["icon"] }) {
       return <PlaySquare className={cls} />;
     case "moodboard":
       return <LayoutDashboard className={cls} />;
+    case "calculator":
+      return <Calculator className={cls} />;
     default:
       return <Sparkles className={cls} />;
   }
@@ -92,6 +95,7 @@ const QUICK_ACTION_JP: Record<string, string> = {
   youtube: "映像",
   moodboard: "画廊",
   sparkles: "対話",
+  calculator: "電卓",
 };
 
 export function InspectorPane({

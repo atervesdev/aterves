@@ -154,7 +154,7 @@ export interface QuickAction {
   descriptionKey?: keyof Dictionary;
   description?: string;
   shortcut?: string;
-  icon?: "note" | "file" | "folder" | "paste" | "youtube" | "moodboard" | "sparkles";
+  icon?: "note" | "file" | "folder" | "paste" | "youtube" | "moodboard" | "sparkles" | "calculator";
   accent?: boolean;
   order?: number;
 }
@@ -219,6 +219,7 @@ export type WorkspaceTabKind =
   | "moodboard"
   | "youtube"
   | "downloads"
+  | "calculator"
   | "ashtray";
 
 export interface WorkspaceTab {
@@ -254,6 +255,7 @@ export interface ModuleRuntimeContext {
   notesOpen: boolean;
   aiOpen: boolean;
   downloadsOpen: boolean;
+  calculatorOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
   locale: Locale;
@@ -281,6 +283,7 @@ export interface ModuleRuntimeContext {
     color?: string
   ) => Promise<void>;
   openAi: (chatId?: string | null) => void;
+  openCalculator: () => void;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;
   closeModal: () => void;

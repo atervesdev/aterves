@@ -1,4 +1,12 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { dictionaries } from "./core/i18n";
 import {
   dispatchModuleAction,
@@ -51,6 +59,12 @@ import { DownloadsPane } from "./modules/downloads/DownloadsPane";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { NotesPane } from "./modules/notes/NotesPane";
 import { AiChatPane } from "./modules/ai/AiChatPane";
+import { CalculatorPane } from "./modules/calculator/CalculatorPane";
+import {
+  getCalculatorState,
+  subscribeCalculator,
+  toggleFloatingCalculator,
+} from "./modules/calculator/store";
 import { autoTagWorkspaceItem, inspectAiModel } from "./modules/ai/api";
 import { downloadYoutubeVideo } from "./modules/youtube/api";
 import { handleSmartPasteEvent } from "./modules/smart-clipboard";
@@ -99,8 +113,13 @@ export function App() {
   const notesOpen = activeTab?.kind === "notes";
   const moodboardOpen = activeTab?.kind === "moodboard";
   const downloadsOpen = activeTab?.kind === "downloads";
+  const calculatorOpen = activeTab?.kind === "calculator";
   const youtubeOpen = activeTab?.kind === "youtube";
   const ashtrayOpen = activeTab?.kind === "ashtray";
+  const floatingCalcOpen = useSyncExternalStore(
+    subscribeCalculator,
+    getCalculatorState
+  ).floatingOpen;
   const editingItem = activeTab?.kind === "editor" ? activeTab.item ?? null : null;
   const editingItemId = editingItem?.id ?? null;
 
@@ -335,6 +354,11 @@ export function App() {
     void ws.refreshDownloads();
   }, [tabState.openModuleTab, ws.refreshDownloads]);
 
+  const openCalculator = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("calculator");
+  }, [tabState.openModuleTab]);
+
   const openExplorer = useCallback(() => {
     setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
     tabState.openExplorerTab();
@@ -492,6 +516,7 @@ export function App() {
     notesOpen,
     aiOpen,
     downloadsOpen,
+    calculatorOpen,
     activeModal,
     t,
     locale: prefs.locale,
@@ -511,6 +536,7 @@ export function App() {
     addQuickNote: ws.addQuickNote,
     saveNoteItem: ws.saveNoteItem,
     openAi,
+    openCalculator,
     openInspector: prefs.openInspector,
     openModal,
     closeModal,
@@ -631,6 +657,7 @@ export function App() {
       notesCount: ws.notes.length,
       aiOpen,
       aiCount: ws.aiChats.length,
+      calculatorOpen,
       editingItemId,
       moduleCtx,
       onSelectWorkspace: ws.selectWorkspace,
@@ -642,6 +669,7 @@ export function App() {
       onOpenYoutube: openYoutube,
       onOpenNotes: () => openNotes(),
       onOpenAi: () => openAi(),
+      onOpenCalculator: openCalculator,
       onOpenSettings: openSettings,
       onEmptyAshtray: () => void ws.emptyAshtray(),
       onRefreshWorkspace: () => void ws.refreshCurrent(),
@@ -663,6 +691,7 @@ export function App() {
     youtubeOpen,
     notesOpen,
     aiOpen,
+    calculatorOpen,
     editingItemId,
     moduleCtx,
     navigateToDir,
@@ -672,6 +701,7 @@ export function App() {
     openYoutube,
     openNotes,
     openAi,
+    openCalculator,
     openSettings,
     openItem,
   ]);
@@ -687,7 +717,8 @@ export function App() {
 
   const activeEditorModule = resolveEditorModule(editingItem);
   const quickActions = getQuickActions();
-  const hasLeftSubPanel = aiOpen || (notesOpen && ws.notes.length > 0);
+  const hasLeftSubPanel =
+    aiOpen || calculatorOpen || (notesOpen && ws.notes.length > 0);
 
   useEffect(() => {
     setSidebarOverride(null);
@@ -702,6 +733,7 @@ export function App() {
     !moodboardOpen &&
     !notesOpen &&
     !aiOpen &&
+    !calculatorOpen &&
     !activeEditorModule?.hideInspectorWhenEditing;
 
   const pendingCloseTab = pendingCloseTabId
@@ -797,6 +829,17 @@ export function App() {
             }
             onFlickToAshtray={(item) => ws.flickDownloadToAsh(item)}
             isActive={isActive}
+          />
+        );
+      case "calculator":
+        return (
+          <CalculatorPane
+            t={t}
+            locale={prefs.locale}
+            bilingual={prefs.bilingual}
+            onSaveToNote={async (title, content) => {
+              await ws.addQuickNote(title, content);
+            }}
           />
         );
       case "youtube":
@@ -928,6 +971,8 @@ export function App() {
         jpStyle={prefs.jpStyle}
         onCycleJpStyle={prefs.cycleJpStyle}
         settingsOpen={screen === "settings"}
+        calculatorOpen={floatingCalcOpen}
+        onToggleCalculator={toggleFloatingCalculator}
         onOpenPalette={() => {
           setContextMenu(null);
           setPaletteOpen(true);
@@ -1014,6 +1059,8 @@ export function App() {
             downloadsOpen={downloadsOpen}
             downloadsCount={ws.downloadItems.length}
             onOpenDownloads={openDownloads}
+            calculatorOpen={calculatorOpen}
+            onOpenCalculator={openCalculator}
             ashtrayOpen={ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}

@@ -7,6 +7,8 @@ const SHORTCUTS = [
   { keys: "Ctrl + C / X", action: "Copy or cut selected items" },
   { keys: "Ctrl + Shift + C", action: "Copy path of selected items or current folder" },
   { keys: "Alt + N", action: "Open Quick Note modal" },
+  { keys: "Alt + C", action: "Toggle Floating Quick Calculator" },
+  { keys: "Alt + Shift + C", action: "Open full Calculator & Math Scratchpad tab" },
   { keys: "Ctrl + Shift + A", action: "Open AI Chat tab" },
   { keys: "Alt + R", action: "Reveal selected item or current folder in Explorer" },
   { keys: "Alt + T", action: "Open selected item or current folder in Terminal" },

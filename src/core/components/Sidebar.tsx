@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Calculator,
   ChevronDown,
   ChevronRight,
   Download,
@@ -42,6 +43,8 @@ interface SidebarProps {
   downloadsOpen: boolean;
   downloadsCount: number;
   onOpenDownloads: () => void;
+  calculatorOpen: boolean;
+  onOpenCalculator: () => void;
   ashtrayOpen: boolean;
   ashtrayCount: number;
   onOpenAshtray: () => void;
@@ -177,6 +180,8 @@ export function Sidebar({
   downloadsOpen,
   downloadsCount,
   onOpenDownloads,
+  calculatorOpen,
+  onOpenCalculator,
   ashtrayOpen,
   ashtrayCount,
   onOpenAshtray,
@@ -193,7 +198,8 @@ export function Sidebar({
     !moodboardOpen &&
     !notesOpen &&
     !aiOpen &&
-    !downloadsOpen;
+    !downloadsOpen &&
+    !calculatorOpen;
 
   useEffect(() => {
     if (collapsed) {
@@ -256,6 +262,16 @@ export function Sidebar({
       label: "Downloads",
       onClick: onOpenDownloads,
       icon: Download,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "calculator",
+      active: calculatorOpen,
+      count: 0,
+      label: t.calcTitle,
+      onClick: onOpenCalculator,
+      icon: Calculator,
       isDrop: false,
       dropKind: undefined as string | undefined,
     },
@@ -726,6 +742,28 @@ export function Sidebar({
               {String(downloadsCount).padStart(2, "0")}
             </span>
           )}
+        </button>
+
+        <button
+          onClick={onOpenCalculator}
+          className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            backgroundColor: calculatorOpen ? "var(--bg-active)" : "transparent",
+            color: calculatorOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Calculator
+              className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+              style={{ color: "var(--accent)" }}
+            />
+            <span
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: calculatorOpen ? 500 : 300 }}
+            >
+              {t.calcTitle}
+            </span>
+          </span>
         </button>
 
         <button

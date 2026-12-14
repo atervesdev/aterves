@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Calculator,
   Download,
   FileCode,
   FileText,
@@ -47,6 +48,8 @@ function getTabIcon(tab: WorkspaceTab) {
       return PlaySquare;
     case "downloads":
       return Download;
+    case "calculator":
+      return Calculator;
     case "ashtray":
       return Flame;
     case "editor": {
@@ -80,6 +83,8 @@ function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): s
       return t.youtubeTitle || "YouTube";
     case "downloads":
       return "Downloads";
+    case "calculator":
+      return t.calcTitle || "Calculator";
     case "ashtray":
       return t.ashtrayTitle || "Ashtray";
   }

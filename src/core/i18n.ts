@@ -250,6 +250,18 @@ export interface Dictionary {
   aiInputPlaceholder: string;
   aiQuickActionLabel: string;
   aiQuickActionDesc: string;
+  // Calculator
+  calcTitle: string;
+  calcQuickTitle: string;
+  calcQuickDesc: string;
+  calcOpenFullPage: string;
+  calcHistory: string;
+  calcHistoryEmpty: string;
+  calcNewSheet: string;
+  calcModeScratchpad: string;
+  calcModeScientific: string;
+  calcModeGraph: string;
+  calcModeTools: string;
 }
 
 export const dictionaries: Record<Locale, Dictionary> = {
@@ -485,6 +497,17 @@ export const dictionaries: Record<Locale, Dictionary> = {
     aiInputPlaceholder: "Ask anything… (Enter to send, Shift+Enter for newline)",
     aiQuickActionLabel: "AI Chat",
     aiQuickActionDesc: "Chat with Ollama or OpenAI-compatible models",
+    calcTitle: "Calculator",
+    calcQuickTitle: "Quick Calculator",
+    calcQuickDesc: "Floating calculator & math scratchpad",
+    calcOpenFullPage: "Open Calculator Page (Alt+Shift+C)",
+    calcHistory: "History",
+    calcHistoryEmpty: "No calculations yet.",
+    calcNewSheet: "New Sheet",
+    calcModeScratchpad: "Scratchpad",
+    calcModeScientific: "Scientific",
+    calcModeGraph: "Graph",
+    calcModeTools: "Tools",
   },
   ja: {
     appName: "ATELIER",
@@ -718,6 +741,17 @@ export const dictionaries: Record<Locale, Dictionary> = {
     aiInputPlaceholder: "メッセージを入力… (Enter で送信、Shift+Enter で改行)",
     aiQuickActionLabel: "AIチャット",
     aiQuickActionDesc: "OllamaやOpenAI互換モデルと対話",
+    calcTitle: "電卓",
+    calcQuickTitle: "クイック電卓",
+    calcQuickDesc: "フローティング電卓・高度な数式シート",
+    calcOpenFullPage: "電卓ページを開く (Alt+Shift+C)",
+    calcHistory: "履歴",
+    calcHistoryEmpty: "計算履歴はまだありません。",
+    calcNewSheet: "新規シート",
+    calcModeScratchpad: "計算メモ",
+    calcModeScientific: "関数電卓",
+    calcModeGraph: "グラフ",
+    calcModeTools: "変換・進数",
   },
 };
 
