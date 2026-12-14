@@ -48,7 +48,6 @@ export function BookmarksPane({
   const [adding, setAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
-  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const list = await listBookmarks(workspaceId, scope).catch(() => []);
@@ -89,7 +88,6 @@ export function BookmarksPane({
     if (!raw || adding) return;
     const normalized = raw.startsWith("http://") || raw.startsWith("https://") ? raw : `https://${raw}`;
     setAdding(true);
-    setToast(null);
     try {
       let meta = null;
       try {
@@ -117,7 +115,6 @@ export function BookmarksPane({
       setTagsInput("");
       setSelectedId(created.id);
       const msg = meta ? `Clipped "${created.title}"` : `Saved bookmark (metadata offline)`;
-      setToast(msg);
       notifySuccess(msg, {
         category: "module",
         source: "MOD.28 Bookmarks",
@@ -125,8 +122,6 @@ export function BookmarksPane({
       });
       await load();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setToast(msg);
       notifyError("Failed to save bookmark", err, {
         category: "module",
         source: "MOD.28 Bookmarks",
@@ -141,12 +136,10 @@ export function BookmarksPane({
     if (!active) return;
     try {
       await updateBookmark({ id: active.id, note: noteDraft });
-      setToast("Note saved");
       notifySuccess("Bookmark note saved", {
         category: "module",
         source: "MOD.28 Bookmarks",
         workspaceId,
-        toast: false,
       });
       await load();
     } catch (err) {
@@ -162,7 +155,6 @@ export function BookmarksPane({
     try {
       const outPath = await exportBookmarkSnapshot(bm.id, workspaceId);
       const msg = `Saved Markdown clipping → ${outPath.split(/[\\/]/).pop()}`;
-      setToast(msg);
       notifySuccess("Bookmark snapshot exported", {
         category: "module",
         source: "MOD.28 Bookmarks",
@@ -171,8 +163,6 @@ export function BookmarksPane({
       });
       await onRefreshWorkspace?.();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setToast(msg);
       notifyError("Bookmark snapshot export failed", err, {
         category: "module",
         source: "MOD.28 Bookmarks",
@@ -275,12 +265,6 @@ export function BookmarksPane({
             />
           </div>
         </div>
-
-        {toast && (
-          <div className="font-mono-tech text-[10.5px]" style={{ color: "var(--accent)" }}>
-            {toast}
-          </div>
-        )}
       </div>
 
       {/* Main Grid + Detail Split */}

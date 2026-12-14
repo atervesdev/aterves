@@ -12,8 +12,8 @@ import {
 } from "lucide-react";
 import { isTauriRuntime } from "../../core/ipc";
 import type { ModuleRuntimeContext } from "../../core/types";
-import { Button, Modal, SegmentedButton } from "../../core/ui";
-import { notifySuccess, notifyWarning } from "../../core/notifications";
+import { Button, Input, Modal, SegmentedButton } from "../../core/ui";
+import { notifyInfo, notifySuccess, notifyWarning } from "../../core/notifications";
 import {
   clearClipboardHistory,
   deleteClipboardEntry,
@@ -44,7 +44,6 @@ export function ClipboardHistoryModal({
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<string>("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const list = await listClipboardHistory(query, kind, 150);
@@ -59,29 +58,29 @@ export function ClipboardHistoryModal({
     try {
       const txt = await navigator.clipboard.readText();
       if (!txt.trim()) {
-        setToast("Clipboard text is empty");
+        notifyInfo("Clipboard text is empty", {
+          category: "downloads",
+          source: "MOD.04 Clipboard",
+          workspaceId: ctx.activeWorkspaceId,
+        });
         return;
       }
       await recordClipboardEntry({
         workspaceId: ctx.activeWorkspaceId,
         content: txt,
       });
-      setToast("Captured current clipboard");
       notifySuccess("Captured current clipboard", {
         category: "downloads",
         source: "MOD.04 Clipboard",
         workspaceId: ctx.activeWorkspaceId,
-        toast: false,
       });
       await load();
     } catch {
       const msg = "Unable to read clipboard directly — press Ctrl+C inside Atelier or Ctrl+V to log";
-      setToast(msg);
       notifyWarning("Clipboard read blocked", {
         category: "downloads",
         source: "MOD.04 Clipboard",
         message: msg,
-        toast: false,
       });
     }
   };
@@ -119,13 +118,13 @@ export function ClipboardHistoryModal({
               className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2"
               style={{ color: "var(--ink-faint)" }}
             />
-            <input
+            <Input
               autoFocus
+              size="sm"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search clipboard history…"
-              className="w-full h-8 pl-8 pr-3 text-[12px] rounded-[2px] border bg-transparent outline-none"
-              style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
+              className="pl-8 pr-3 bg-transparent"
             />
           </div>
           <Button variant="outline" size="sm" onClick={() => void handleCaptureNow()}>
@@ -149,11 +148,6 @@ export function ClipboardHistoryModal({
               </SegmentedButton>
             ))}
           </div>
-          {toast && (
-            <span className="font-mono-tech text-[10px]" style={{ color: "var(--accent)" }}>
-              {toast}
-            </span>
-          )}
         </div>
 
         {/* Entries */}

@@ -23,11 +23,11 @@ import type { Dictionary } from "../../core/i18n";
 import { notifyError, notifySuccess } from "../../core/notifications";
 import {
   Button,
+  Dropdown,
   Input,
   Modal,
   SectionLabel,
   SegmentedButton,
-  Select,
   Textarea,
 } from "../../core/ui";
 import {
@@ -161,11 +161,8 @@ export function VpnPane({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>("overview");
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [errorMsg, setErrorMsgState] = useState<string | null>(null);
-  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
 
   const setErrorMsg = useCallback((msg: string | null) => {
-    setErrorMsgState(msg);
     if (msg) {
       notifyError("VPN operation failed", msg, {
         category: "vpn",
@@ -207,14 +204,10 @@ export function VpnPane({
   const [pasteRaw, setPasteRaw] = useState("");
 
   const flashNotice = useCallback((msg: string) => {
-    setNoticeMsg(msg);
     notifySuccess(msg, {
       category: "vpn",
       source: "MOD.33 VPN",
     });
-    setTimeout(() => {
-      setNoticeMsg((cur) => (cur === msg ? null : cur));
-    }, 3200);
   }, []);
 
   const refreshStatus = useCallback(async () => {
@@ -606,65 +599,32 @@ export function VpnPane({
         </div>
       </div>
 
-      {/* Banners */}
-      {(errorMsg || noticeMsg || !status.wireguardFound) && (
-        <div className="px-6 pt-3 space-y-2 shrink-0">
-          {!status.wireguardFound && (
-            <div
-              className="px-3.5 py-2.5 border rounded-[2px] flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
-              style={{
-                borderColor: "var(--accent)",
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--ink-primary)",
-              }}
-            >
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />
-                <span>
-                  <strong>WireGuard for Windows</strong> was not detected. You can import profiles now, and install WireGuard via{" "}
-                  <code className="font-mono-tech">winget install WireGuard.WireGuard</code> to connect.
-                </span>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setDetailTab("guide")}
-              >
-                Open Setup Guide
-              </Button>
+      {/* Setup Prerequisite Banner */}
+      {!status.wireguardFound && (
+        <div className="px-6 pt-3 shrink-0">
+          <div
+            className="px-3.5 py-2.5 border rounded-[2px] flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
+            style={{
+              borderColor: "var(--accent)",
+              backgroundColor: "var(--accent-soft)",
+              color: "var(--ink-primary)",
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />
+              <span>
+                <strong>WireGuard for Windows</strong> was not detected. You can import profiles now, and install WireGuard via{" "}
+                <code className="font-mono-tech">winget install WireGuard.WireGuard</code> to connect.
+              </span>
             </div>
-          )}
-          {errorMsg && (
-            <div
-              className="px-3.5 py-2 border rounded-[2px] flex items-center justify-between gap-2 font-mono-tech text-[11px]"
-              style={{
-                borderColor: "var(--accent)",
-                backgroundColor: "var(--bg-surface)",
-                color: "var(--accent)",
-              }}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setDetailTab("guide")}
             >
-              <span className="truncate">{errorMsg}</span>
-              <button
-                type="button"
-                onClick={() => setErrorMsg(null)}
-                className="text-[10px] underline cursor-pointer shrink-0"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-          {noticeMsg && (
-            <div
-              className="px-3.5 py-2 border rounded-[2px] font-mono-tech text-[11px]"
-              style={{
-                borderColor: "var(--rule-strong)",
-                backgroundColor: "var(--bg-surface)",
-                color: "var(--ink-primary)",
-              }}
-            >
-              {noticeMsg}
-            </div>
-          )}
+              Open Setup Guide
+            </Button>
+          </div>
         </div>
       )}
 
@@ -1216,6 +1176,7 @@ export function VpnPane({
                         Display Name
                       </label>
                       <Input
+                        size="sm"
                         value={editName}
                         onChange={(e) => {
                           setEditName(e.target.value);
@@ -1223,29 +1184,30 @@ export function VpnPane({
                         }}
                       />
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-1 min-w-0">
                       <label className="font-mono-tech text-[9.5px] uppercase" style={{ color: "var(--ink-faint)" }}>
                         Provider
                       </label>
-                      <Select
+                      <Dropdown
+                        variant="field"
+                        size="md"
                         value={editProvider}
-                        onChange={(e) => {
-                          setEditProvider(e.target.value);
+                        options={PROVIDER_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: opt.label,
+                        }))}
+                        onChange={(v) => {
+                          setEditProvider(v);
                           setMetaDirty(true);
                         }}
-                      >
-                        {PROVIDER_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </Select>
+                      />
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-1 min-w-0">
                       <label className="font-mono-tech text-[9.5px] uppercase" style={{ color: "var(--ink-faint)" }}>
                         Region Tag
                       </label>
                       <Input
+                        size="sm"
                         value={editRegion}
                         placeholder="e.g. SGP / NRT / FRA"
                         onChange={(e) => {
@@ -1346,36 +1308,38 @@ export function VpnPane({
         >
           <div className="p-4 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <label className="font-mono-tech text-[9.5px] uppercase" style={{ color: "var(--ink-faint)" }}>
                 Profile Name
               </label>
               <Input
+                size="sm"
                 value={pasteName}
                 onChange={(e) => setPasteName(e.target.value)}
                 placeholder="e.g. Oracle Singapore"
               />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <label className="font-mono-tech text-[9.5px] uppercase" style={{ color: "var(--ink-faint)" }}>
                 Provider
               </label>
-              <Select
+              <Dropdown
+                variant="field"
+                size="md"
                 value={pasteProvider}
-                onChange={(e) => setPasteProvider(e.target.value)}
-              >
-                {PROVIDER_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </Select>
+                options={PROVIDER_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                }))}
+                onChange={setPasteProvider}
+              />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <label className="font-mono-tech text-[9.5px] uppercase" style={{ color: "var(--ink-faint)" }}>
                 Region Tag
               </label>
               <Input
+                size="sm"
                 value={pasteRegion}
                 onChange={(e) => setPasteRegion(e.target.value)}
                 placeholder="e.g. SGP / NRT"

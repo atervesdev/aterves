@@ -22,6 +22,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceEntry } from "../../core/types";
+import { Dropdown } from "../../core/ui";
 import { notifyInfo, notifySuccess, notifyWarning } from "../../core/notifications";
 import {
   fetchHomeCurrency,
@@ -143,7 +144,6 @@ export function ExpensesPane({
   const [editingEntry, setEditingEntry] = useState<ExpenseEntry | null>(null);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
-  const toast: string | null = null;
   const csvFileInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = (msg: string) => {
@@ -559,14 +559,6 @@ export function ExpensesPane({
           {bilingual && (
             <span className="font-jp-display text-[11px] tracking-[0.14em]" style={{ color: "var(--ink-faint)" }}>
               出納帳
-            </span>
-          )}
-          {toast && (
-            <span
-              className="font-mono-tech text-[9.5px] px-2 py-0.5 rounded-[2px]"
-              style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
-            >
-              {toast}
             </span>
           )}
         </div>
@@ -1084,54 +1076,47 @@ export function ExpensesPane({
             </button>
 
             {/* Wallet Dropdown (required) */}
-            <select
+            <Dropdown
+              variant="field"
+              fullWidth={false}
+              size="md"
               value={qWalletId}
-              onChange={(e) => {
-                const nextId = e.target.value;
+              invalid={!qWalletId}
+              placeholder="No Wallet"
+              title="Wallet"
+              className="max-w-[160px]"
+              options={activeWallets.map((w) => ({
+                value: w.id,
+                label: `${w.name} (${w.currency})`,
+              }))}
+              onChange={(nextId) => {
                 setQWalletId(nextId);
                 const w = activeWallets.find((it) => it.id === nextId);
                 if (w && (w.currency === "USD" || w.currency === "JPY" || w.currency === "IDR")) {
                   setQCurrency(w.currency);
                 }
               }}
-              className="h-8 px-2 border rounded-[2px] text-[11px] outline-none max-w-[150px]"
-              style={{
-                backgroundColor: "var(--bg-canvas)",
-                borderColor: !qWalletId ? "var(--accent)" : "var(--rule)",
-                color: "var(--ink-primary)",
-              }}
-              title="Wallet"
-            >
-              {activeWallets.length === 0 && <option value="">No Wallet</option>}
-              {activeWallets.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} ({w.currency})
-                </option>
-              ))}
-            </select>
+            />
 
             {qKind === "transfer" && (
               <>
                 <ArrowRight className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent)" }} />
-                <select
+                <Dropdown
+                  variant="field"
+                  fullWidth={false}
+                  size="md"
                   value={qTransferToId}
-                  onChange={(e) => setQTransferToId(e.target.value)}
-                  className="h-8 px-2 border rounded-[2px] text-[11px] outline-none max-w-[150px]"
-                  style={{
-                    backgroundColor: "var(--bg-canvas)",
-                    borderColor: "var(--rule)",
-                    color: "var(--ink-primary)",
-                  }}
+                  placeholder="Destination…"
                   title="Destination Wallet"
-                >
-                  {activeWallets
+                  className="max-w-[160px]"
+                  options={activeWallets
                     .filter((w) => w.id !== qWalletId)
-                    .map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} ({w.currency})
-                      </option>
-                    ))}
-                </select>
+                    .map((w) => ({
+                      value: w.id,
+                      label: `${w.name} (${w.currency})`,
+                    }))}
+                  onChange={setQTransferToId}
+                />
               </>
             )}
 
@@ -1158,38 +1143,35 @@ export function ExpensesPane({
               style={{ borderColor: "var(--rule)", color: "var(--ink-primary)" }}
             />
 
-            <select
+            <Dropdown
+              variant="field"
+              fullWidth={false}
+              size="md"
+              mono
               value={qCurrency}
-              onChange={(e) => setQCurrency(e.target.value as ExpenseCurrency)}
-              className="h-8 px-2 border rounded-[2px] font-mono-tech text-[10.5px] outline-none"
-              style={{
-                backgroundColor: "var(--bg-canvas)",
-                borderColor: "var(--rule)",
-                color: "var(--ink-primary)",
-              }}
-            >
-              <option value="IDR">IDR</option>
-              <option value="USD">USD</option>
-              <option value="JPY">JPY</option>
-            </select>
+              options={[
+                { value: "IDR", label: "IDR" },
+                { value: "USD", label: "USD" },
+                { value: "JPY", label: "JPY" },
+              ]}
+              onChange={(v) => setQCurrency(v as ExpenseCurrency)}
+              ariaLabel="Quick add currency"
+            />
 
             {qKind !== "transfer" && (
-              <select
+              <Dropdown
+                variant="field"
+                fullWidth={false}
+                size="md"
                 value={qCategory}
-                onChange={(e) => setQCategory(e.target.value)}
-                className="h-8 px-2 border rounded-[2px] text-[11px] outline-none max-w-[146px]"
-                style={{
-                  backgroundColor: "var(--bg-canvas)",
-                  borderColor: "var(--rule)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                {(qKind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                className="max-w-[156px]"
+                options={(qKind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => ({
+                  value: c,
+                  label: c,
+                }))}
+                onChange={setQCategory}
+                ariaLabel="Quick add category"
+              />
             )}
 
             <button
@@ -1225,57 +1207,52 @@ export function ExpensesPane({
                 />
               </div>
 
-              <select
+              <Dropdown
+                size="sm"
+                align="right"
                 value={walletFilter}
-                onChange={(e) => setWalletFilter(e.target.value)}
-                className="h-7 px-2 border rounded-[2px] font-mono-tech text-[10px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: walletFilter !== "all" ? "var(--accent)" : "var(--rule)",
-                  color: walletFilter !== "all" ? "var(--accent)" : "var(--ink-secondary)",
-                }}
-              >
-                <option value="all">All Wallets</option>
-                {wallets.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name} ({w.currency})
-                  </option>
-                ))}
-              </select>
+                activeHighlight={walletFilter !== "all"}
+                options={[
+                  { value: "all", label: "All Wallets" },
+                  ...wallets.map((w) => ({
+                    value: w.id,
+                    label: `${w.name} (${w.currency})`,
+                  })),
+                ]}
+                onChange={setWalletFilter}
+                ariaLabel="Filter by wallet"
+              />
 
-              <select
+              <Dropdown
+                size="sm"
+                align="right"
                 value={kindFilter}
-                onChange={(e) => setKindFilter(e.target.value as "all" | ExpenseKind)}
-                className="h-7 px-2 border rounded-[2px] font-mono-tech text-[10px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule)",
-                  color: "var(--ink-secondary)",
-                }}
-              >
-                <option value="all">All Types</option>
-                <option value="expense">Expenses Only</option>
-                <option value="income">Income Only</option>
-                <option value="transfer">Transfers Only</option>
-              </select>
+                activeHighlight={kindFilter !== "all"}
+                options={[
+                  { value: "all", label: "All Types" },
+                  { value: "expense", label: "Expenses Only" },
+                  { value: "income", label: "Income Only" },
+                  { value: "transfer", label: "Transfers Only" },
+                ]}
+                onChange={(v) => setKindFilter(v as "all" | ExpenseKind)}
+                ariaLabel="Filter by type"
+              />
 
-              <select
+              <Dropdown
+                size="sm"
+                align="right"
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="h-7 px-2 border rounded-[2px] font-mono-tech text-[10px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule)",
-                  color: "var(--ink-secondary)",
-                }}
-              >
-                <option value="all">All Categories</option>
-                {[...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES, "Transfer"].map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                activeHighlight={categoryFilter !== "all"}
+                options={[
+                  { value: "all", label: "All Categories" },
+                  ...[...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES, "Transfer"].map((c) => ({
+                    value: c,
+                    label: c,
+                  })),
+                ]}
+                onChange={setCategoryFilter}
+                ariaLabel="Filter by category"
+              />
 
               <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
                 {visibleEntries.length} ROWS

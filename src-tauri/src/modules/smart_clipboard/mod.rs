@@ -170,9 +170,24 @@ pub fn download_url_to_file(
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
-    let out = cmd
-        .output()
-        .map_err(|e| format!("failed to run curl: {e}"))?;
+    let out = match cmd.output() {
+        Ok(o) => o,
+        Err(e) => {
+            let err_msg = format!("failed to run curl: {e}");
+            let _ = app.emit(
+                "atelier://job-progress",
+                JobProgressEvent {
+                    id: job_id,
+                    target_file: clean_name,
+                    output_path: dest_str,
+                    progress: 0,
+                    status: "error".into(),
+                    detail: Some(err_msg.clone()),
+                },
+            );
+            return Err(err_msg);
+        }
+    };
 
     if !out.status.success() {
         let _ = fs::remove_file(&file_path);

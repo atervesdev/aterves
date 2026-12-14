@@ -41,6 +41,7 @@ export function useBackgroundJobs(onJobDone: () => void) {
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    let cancelled = false;
     let unlistenJob: (() => void) | undefined;
     let unlistenNotif: (() => void) | undefined;
 
@@ -60,7 +61,11 @@ export function useBackgroundJobs(onJobDone: () => void) {
         onJobDoneRef.current();
       }
     }).then((fn) => {
-      unlistenJob = fn;
+      if (cancelled) {
+        fn();
+      } else {
+        unlistenJob = fn;
+      }
     });
 
     void listen<BackendNotificationPayload>("atelier://notification", (event) => {
@@ -77,10 +82,15 @@ export function useBackgroundJobs(onJobDone: () => void) {
         workspaceId: p.workspaceId,
       });
     }).then((fn) => {
-      unlistenNotif = fn;
+      if (cancelled) {
+        fn();
+      } else {
+        unlistenNotif = fn;
+      }
     });
 
     return () => {
+      cancelled = true;
       unlistenJob?.();
       unlistenNotif?.();
     };

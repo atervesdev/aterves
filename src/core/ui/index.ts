@@ -4,10 +4,8 @@ export { Modal, type ModalProps, type ModalSize } from "./Modal";
 export {
   Input,
   Textarea,
-  Select,
   type InputProps,
   type TextareaProps,
-  type SelectProps,
 } from "./Input";
 export { SectionLabel, type SectionLabelProps } from "./SectionLabel";
 export {

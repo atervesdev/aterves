@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { AutoTagQueueState } from "../hooks/useAutoTagQueue";
+import { Dropdown } from "../ui";
 import {
   clearNotificationLog,
   closeNotificationCenter,
@@ -605,24 +606,20 @@ export function NotificationCenter({
             )}
           </div>
 
-          <select
+          <Dropdown
+            size="sm"
+            align="right"
             value={categoryFilter}
-            onChange={(e) =>
-              setCategoryFilter(e.target.value as "all" | NotificationCategory)
+            activeHighlight={categoryFilter !== "all"}
+            options={CATEGORY_OPTIONS.map((opt) => ({
+              value: opt.id,
+              label: opt.label,
+            }))}
+            onChange={(v) =>
+              setCategoryFilter(v as "all" | NotificationCategory)
             }
-            className="h-7 px-2 rounded-[2px] border font-mono-tech text-[10px] outline-none cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--rule)",
-              color: "var(--ink-secondary)",
-            }}
-          >
-            {CATEGORY_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            ariaLabel="Filter notifications by category"
+          />
         </div>
 
         {/* Pinned Active Operations (Live Jobs + Auto-Tag Queue) */}

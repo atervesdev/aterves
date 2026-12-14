@@ -35,6 +35,7 @@ import {
 import type { Dictionary, Locale } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceItem } from "../../core/types";
+import { Dropdown } from "../../core/ui";
 import {
   notifyError,
   notifySuccess,
@@ -1822,25 +1823,23 @@ export function AiChatPane({
             </button>
 
             <div className="flex items-center gap-1.5 min-w-0">
-              <select
+              <Dropdown
+                variant="field"
+                fullWidth={false}
+                size="md"
                 value={chatModel}
-                onChange={(e) => handleModelChange(e.target.value)}
                 disabled={streaming}
-                className="h-8 max-w-[270px] px-2.5 rounded-lg border text-[12.5px] font-medium outline-none cursor-pointer disabled:opacity-50"
-                style={{
-                  borderColor: "var(--chat-border-strong)",
-                  backgroundColor: "var(--bg-elevated)",
-                  color: "var(--chat-ink)",
-                }}
                 title="Active Model"
-              >
-                {modelChoices.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                    {m.parameterSize ? ` (${m.parameterSize})` : ""}
-                  </option>
-                ))}
-              </select>
+                ariaLabel="Active Model"
+                className="max-w-[270px]"
+                triggerClassName="rounded-lg text-[12.5px] font-medium"
+                options={modelChoices.map((m) => ({
+                  value: m.id,
+                  label: m.id,
+                  hint: m.parameterSize || undefined,
+                }))}
+                onChange={handleModelChange}
+              />
 
               <button
                 type="button"

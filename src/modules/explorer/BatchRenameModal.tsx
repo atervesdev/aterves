@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowRight, Check, Files } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
-import { Button, Input, Modal } from "../../core/ui";
+import { Button, Dropdown, Input, Modal } from "../../core/ui";
 
 type CaseMode = "keep" | "lower" | "upper" | "title" | "kebab" | "snake";
 
@@ -257,8 +257,8 @@ export function BatchRenameModal({
   };
 
   return (
-    <Modal title={`${t.batchRenameTitle || "Batch Rename"} (${items.length})`} size="lg" onClose={onClose}>
-      <div className="p-4 space-y-4 max-h-[82vh] flex flex-col">
+    <Modal title={`${t.batchRenameTitle || "Batch Rename"} (${items.length})`} size="2xl" onClose={onClose}>
+      <div className="p-4 space-y-4 flex flex-col">
         {/* Quick Presets */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 font-mono-tech text-[10px]">
@@ -299,12 +299,12 @@ export function BatchRenameModal({
           style={{ borderColor: "var(--rule)", backgroundColor: "var(--bg-canvas)" }}
         >
           {/* Find & Replace */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
+          <div className="space-y-2 min-w-0">
+            <div className="flex items-center justify-between gap-2">
               <span className="font-mono-tech text-[9.5px] tracking-[0.14em]" style={{ color: "var(--ink-faint)" }}>
                 FIND &amp; REPLACE
               </span>
-              <div className="flex items-center gap-2 font-mono-tech text-[9.5px]">
+              <div className="flex items-center gap-2 font-mono-tech text-[9.5px] shrink-0">
                 <label className="flex items-center gap-1 cursor-pointer" style={{ color: "var(--ink-muted)" }}>
                   <input
                     type="checkbox"
@@ -327,16 +327,18 @@ export function BatchRenameModal({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Input
+                size="sm"
+                mono
                 value={findText}
                 onChange={(e) => setFindText(e.target.value)}
                 placeholder="Find…"
-                className="font-mono-tech text-[11.5px]"
               />
               <Input
+                size="sm"
+                mono
                 value={replaceText}
                 onChange={(e) => setReplaceText(e.target.value)}
                 placeholder="Replace with…"
-                className="font-mono-tech text-[11.5px]"
               />
             </div>
             {regexError && (
@@ -347,99 +349,103 @@ export function BatchRenameModal({
           </div>
 
           {/* Prefix & Suffix */}
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             <span className="block font-mono-tech text-[9.5px] tracking-[0.14em]" style={{ color: "var(--ink-faint)" }}>
               PREFIX / SUFFIX
             </span>
             <div className="grid grid-cols-2 gap-2">
               <Input
+                size="sm"
+                mono
                 value={prefix}
                 onChange={(e) => setPrefix(e.target.value)}
                 placeholder="Prefix (e.g. {n:3}_)"
-                className="font-mono-tech text-[11.5px]"
               />
               <Input
+                size="sm"
+                mono
                 value={suffix}
                 onChange={(e) => setSuffix(e.target.value)}
                 placeholder="Suffix (e.g. _v2)"
-                className="font-mono-tech text-[11.5px]"
               />
             </div>
           </div>
 
           {/* Case & Extension */}
-          <div className="grid grid-cols-2 gap-2">
-            <div>
+          <div className="grid grid-cols-2 gap-2 min-w-0">
+            <div className="min-w-0">
               <span className="block font-mono-tech text-[9.5px] tracking-[0.14em] mb-1" style={{ color: "var(--ink-faint)" }}>
                 CASE STYLE
               </span>
-              <select
+              <Dropdown
+                variant="field"
+                size="md"
+                mono
                 value={caseMode}
-                onChange={(e) => setCaseMode(e.target.value as CaseMode)}
-                className="w-full h-8 px-2 border rounded-[2px] font-mono-tech text-[11px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                <option value="keep">Keep original</option>
-                <option value="lower">lowercase</option>
-                <option value="upper">UPPERCASE</option>
-                <option value="title">Title Case</option>
-                <option value="kebab">kebab-case</option>
-                <option value="snake">snake_case</option>
-              </select>
+                options={[
+                  { value: "keep", label: "Keep original" },
+                  { value: "lower", label: "lowercase" },
+                  { value: "upper", label: "UPPERCASE" },
+                  { value: "title", label: "Title Case" },
+                  { value: "kebab", label: "kebab-case" },
+                  { value: "snake", label: "snake_case" },
+                ]}
+                onChange={(v) => setCaseMode(v as CaseMode)}
+              />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="block font-mono-tech text-[9.5px] tracking-[0.14em] mb-1" style={{ color: "var(--ink-faint)" }}>
                 EXTENSION (OPT)
               </span>
               <Input
+                size="sm"
+                mono
                 value={extOverride}
                 onChange={(e) => setExtOverride(e.target.value)}
                 placeholder="Keep (e.g. webp)"
-                className="font-mono-tech text-[11.5px]"
               />
             </div>
           </div>
 
           {/* Counter Settings */}
-          <div className="grid grid-cols-3 gap-2">
-            <div>
+          <div className="grid grid-cols-3 gap-2 min-w-0">
+            <div className="min-w-0">
               <span className="block font-mono-tech text-[9.5px] tracking-[0.14em] mb-1" style={{ color: "var(--ink-faint)" }}>
                 START
               </span>
               <Input
                 type="number"
+                size="sm"
+                mono
                 value={startNum}
                 onChange={(e) => setStartNum(Number(e.target.value) || 0)}
-                className="font-mono-tech text-[11.5px]"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="block font-mono-tech text-[9.5px] tracking-[0.14em] mb-1" style={{ color: "var(--ink-faint)" }}>
                 STEP
               </span>
               <Input
                 type="number"
+                size="sm"
+                mono
                 min={1}
                 value={stepNum}
                 onChange={(e) => setStepNum(Math.max(1, Number(e.target.value) || 1))}
-                className="font-mono-tech text-[11.5px]"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="block font-mono-tech text-[9.5px] tracking-[0.14em] mb-1" style={{ color: "var(--ink-faint)" }}>
                 ZERO PAD
               </span>
               <Input
                 type="number"
+                size="sm"
+                mono
                 min={1}
                 max={8}
                 value={padWidth}
                 onChange={(e) => setPadWidth(Math.max(1, Math.min(8, Number(e.target.value) || 1)))}
-                className="font-mono-tech text-[11.5px]"
               />
             </div>
           </div>

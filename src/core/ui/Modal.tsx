@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { Button } from "./Button";
 import { cn } from "./cn";
 
-export type ModalSize = "sm" | "md" | "lg" | "xl";
+export type ModalSize = "sm" | "md" | "lg" | "xl" | "2xl";
 
 export interface ModalProps {
   title: string;
@@ -21,6 +21,7 @@ const MODAL_WIDTHS: Record<ModalSize, string> = {
   md: "max-w-[440px]",
   lg: "max-w-[490px]",
   xl: "max-w-[540px]",
+  "2xl": "max-w-[640px]",
 };
 
 export function Modal({
@@ -36,6 +37,9 @@ export function Modal({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (document.querySelector('[data-atelier-dropdown-open="true"]')) {
+          return;
+        }
         e.stopPropagation();
         onClose();
       }
@@ -43,6 +47,8 @@ export function Modal({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
+
+  const hasExplicitMaxWidth = Boolean(className && /\bmax-w-/.test(className));
 
   return (
     <div
@@ -54,13 +60,13 @@ export function Modal({
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "atelier-modal w-full border border-rule-strong bg-glass backdrop-blur-xl",
-          MODAL_WIDTHS[size],
-          overflowHidden && "overflow-hidden",
+          "atelier-modal w-full max-h-[90vh] flex flex-col border border-rule-strong bg-glass backdrop-blur-xl",
+          !hasExplicitMaxWidth && MODAL_WIDTHS[size],
+          overflowHidden ? "overflow-hidden" : "overflow-x-hidden",
           className
         )}
       >
-        <div className="px-5 py-3.5 border-b border-rule flex items-center justify-between gap-2">
+        <div className="shrink-0 px-5 py-3.5 border-b border-rule flex items-center justify-between gap-2">
           <div className="min-w-0 flex items-center gap-2.5">
             {icon ? (
               <span className="self-center shrink-0">{icon}</span>
@@ -90,7 +96,9 @@ export function Modal({
           </Button>
         </div>
 
-        {children}
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          {children}
+        </div>
       </div>
     </div>
   );

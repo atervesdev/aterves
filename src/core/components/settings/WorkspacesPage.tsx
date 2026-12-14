@@ -64,24 +64,22 @@ export function WorkspacesPage({
 }: WorkspacesPageProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [sortingId, setSortingId] = useState<string | null>(null);
-  const [sortNotice, setSortNotice] = useState<string | null>(null);
   const [intakeBusyId, setIntakeBusyId] = useState<string | null>(null);
-  const [intakeNotice, setIntakeNotice] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
-  const [backupMsg, setBackupMsg] = useState<string | null>(null);
 
   const handleOsIntakeSweep = async (sourceId?: string | null, label?: string) => {
     if (!onSweepOsIntakeNow || intakeBusyId) return;
     setIntakeBusyId(sourceId ?? "__all__");
-    setIntakeNotice(null);
     try {
       const res = await onSweepOsIntakeNow(sourceId ?? null);
       if (res.movedCount === 0) {
-        setIntakeNotice(
-          label
+        notifyInfo("OS Intake sweep", {
+          category: "downloads",
+          source: "OS Intake",
+          message: label
             ? `"${label}": No loose sortable files waiting.`
-            : "No loose sortable files waiting in enabled OS Intake sources."
-        );
+            : "No loose sortable files waiting in enabled OS Intake sources.",
+        });
       } else {
         const parts: string[] = [];
         if (res.documents > 0) parts.push(`${res.documents} Doc`);
@@ -90,7 +88,6 @@ export function WorkspacesPage({
         if (res.videos > 0) parts.push(`${res.videos} Video`);
         const srcTag = label ? ` from ${label}` : "";
         const msg = `Moved ${res.movedCount} file${res.movedCount > 1 ? "s" : ""}${srcTag} → Atelier Library (${parts.join(", ")})`;
-        setIntakeNotice(msg);
         notifySuccess("OS Intake sweep completed", {
           category: "downloads",
           source: "OS Intake",
@@ -98,8 +95,6 @@ export function WorkspacesPage({
         });
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setIntakeNotice(msg);
       notifyError("OS Intake sweep failed", err, {
         category: "downloads",
         source: "OS Intake",
@@ -112,11 +107,15 @@ export function WorkspacesPage({
   const handleSortNow = async (ws: WorkspaceEntry) => {
     if (sortingId) return;
     setSortingId(ws.id);
-    setSortNotice(null);
     try {
       const res = await onSortWorkspaceNow(ws.id);
       if (res.movedCount === 0) {
-        setSortNotice(`"${ws.name}": No sortable media/documents in workspace root.`);
+        notifyInfo("Nothing to sort", {
+          category: "files",
+          source: "Auto-Sort",
+          workspaceId: ws.id,
+          message: `"${ws.name}": No sortable media/documents in workspace root.`,
+        });
       } else {
         const parts: string[] = [];
         if (res.documents > 0) parts.push(`${res.documents} Doc`);
@@ -124,7 +123,6 @@ export function WorkspacesPage({
         if (res.audio > 0) parts.push(`${res.audio} Audio`);
         if (res.videos > 0) parts.push(`${res.videos} Video`);
         const msg = `Sorted ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} from "${ws.name}" → Library (${parts.join(", ")})`;
-        setSortNotice(msg);
         notifySuccess("Workspace sorted to Library", {
           category: "files",
           source: "Auto-Sort",
@@ -133,8 +131,6 @@ export function WorkspacesPage({
         });
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setSortNotice(msg);
       notifyError(`Failed to sort "${ws.name}"`, err, {
         category: "files",
         source: "Auto-Sort",
@@ -148,7 +144,6 @@ export function WorkspacesPage({
   const handleExportBackup = async (scope: "active" | "all", format: "json" | "zip") => {
     if (!isTauriRuntime() || backupBusy) return;
     setBackupBusy(true);
-    setBackupMsg(null);
     try {
       const dateStamp = new Date().toISOString().slice(0, 10);
       const ext = format === "zip" ? "zip" : "atelier.json";
@@ -176,15 +171,12 @@ export function WorkspacesPage({
         res.counts.palettes +
         res.counts.expenses;
       const msg = `Exported ${total} metadata records (${(res.sizeBytes / 1024).toFixed(1)} KB) → ${res.path.split(/[\\/]/).pop()}`;
-      setBackupMsg(msg);
       notifySuccess("Backup exported", {
         category: "backup",
         source: "Backup",
         message: msg,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setBackupMsg(msg);
       notifyError("Backup export failed", err, {
         category: "backup",
         source: "Backup",
@@ -197,7 +189,6 @@ export function WorkspacesPage({
   const handleImportBackup = async () => {
     if (!isTauriRuntime() || backupBusy) return;
     setBackupBusy(true);
-    setBackupMsg(null);
     try {
       const selected = await openDialog({
         title: "Import Atelier Metadata Backup",
@@ -208,15 +199,12 @@ export function WorkspacesPage({
       if (!sourcePath) return;
       const counts = await importWorkspaceBackup(sourcePath);
       const msg = `Imported: ${counts.workspaces} workspaces, ${counts.files} file tags/notes, ${counts.notes} notes, ${counts.tasks} tasks, ${counts.bookmarks} bookmarks, ${counts.palettes} palettes, ${counts.expenses} expenses.`;
-      setBackupMsg(msg);
       notifyInfo("Backup imported", {
         category: "backup",
         source: "Backup",
         message: msg,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setBackupMsg(msg);
       notifyError("Backup import failed", err, {
         category: "backup",
         source: "Backup",
@@ -355,19 +343,6 @@ export function WorkspacesPage({
               </span>
             </button>
           </div>
-
-          {intakeNotice && (
-            <div
-              className="px-4 py-2 border-b font-mono-tech text-[10.5px]"
-              style={{
-                borderColor: "var(--rule)",
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--accent)",
-              }}
-            >
-              {intakeNotice}
-            </div>
-          )}
 
           <div className="divide-y" style={{ borderColor: "var(--rule)" }}>
             {osIntake.sources.map((src) => {
@@ -514,19 +489,6 @@ export function WorkspacesPage({
           <span>New Workspace</span>
         </button>
       </div>
-
-      {sortNotice && (
-        <div
-          className="px-3.5 py-2 border rounded-[2px] font-mono-tech text-[10.5px]"
-          style={{
-            borderColor: "var(--accent)",
-            backgroundColor: "var(--accent-soft)",
-            color: "var(--accent)",
-          }}
-        >
-          {sortNotice}
-        </div>
-      )}
 
       {/* Workspace List */}
       <div
@@ -797,12 +759,6 @@ export function WorkspacesPage({
             <span>Import Backup…</span>
           </button>
         </div>
-
-        {backupMsg && (
-          <div className="font-mono-tech text-[10.5px]" style={{ color: "var(--accent)" }}>
-            {backupMsg}
-          </div>
-        )}
       </div>
     </div>
   );

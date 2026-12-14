@@ -238,18 +238,9 @@ export const smartClipboardModule: AtelierModule = {
 
     const handleDownloadUrl = async (url: string, filename: string) => {
       if (isTauriRuntime()) {
-        try {
-          const created = await downloadUrlToFile(wsId, relDir, url, filename);
-          await ctx.refreshWorkspace();
-          ctx.setSelectedId(created.id);
-        } catch (err) {
-          notifyError(`Download failed: ${filename}`, err, {
-            category: "downloads",
-            source: "MOD.04 Clipboard",
-            workspaceId: wsId,
-          });
-          throw err;
-        }
+        const created = await downloadUrlToFile(wsId, relDir, url, filename);
+        await ctx.refreshWorkspace();
+        ctx.setSelectedId(created.id);
         return;
       }
       ctx.reportJob({

@@ -25,7 +25,7 @@ import type { Dictionary, Locale } from "../../core/i18n";
 import { getSubLabel } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { MoodboardEntry, MoodboardItem } from "../../core/types";
-import { Modal } from "../../core/ui";
+import { Button, Input, Modal } from "../../core/ui";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
 import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 import { retrieveAshtrayToMoodboard } from "../ashtray/api";
@@ -3399,39 +3399,28 @@ export function MoodboardPane({
               }}
               className="p-5 space-y-4"
             >
-              <input
+              <Input
                 autoFocus
                 type="text"
                 value={newBoardName}
                 onChange={(e) => setNewBoardName(e.target.value)}
                 placeholder="e.g. Color References, UI Ideas..."
-                className="w-full h-9 px-3 rounded-[2px] border text-[13px] font-light outline-none select-text"
-                style={{
-                  backgroundColor: "var(--bg-canvas)",
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
+                className="select-text"
               />
               <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   onClick={() => setCreateModalOpen(false)}
-                  className="h-8 px-3 rounded-[2px] text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                  style={{ color: "var(--ink-muted)" }}
                 >
                   {t.newFileCancel}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
+                  variant="accent"
                   disabled={!newBoardName.trim()}
-                  className="h-8 px-4 rounded-[2px] text-[11.5px] font-normal transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  style={{
-                    backgroundColor: "var(--accent)",
-                    color: "var(--accent-ink)",
-                  }}
                 >
                   {t.newFileCreate}
-                </button>
+                </Button>
               </div>
             </form>
           </Modal>

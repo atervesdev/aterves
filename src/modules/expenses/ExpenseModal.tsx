@@ -18,7 +18,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceEntry } from "../../core/types";
-import { Button, Input, Modal } from "../../core/ui";
+import { Button, Dropdown, Input, Modal } from "../../core/ui";
 import {
   EXPENSE_CATEGORIES,
   formatLedgerMoney,
@@ -264,7 +264,7 @@ export function ExpenseFormModal({
   return (
     <Modal
       title={initialEntry ? "Edit Ledger Entry" : "Log Transaction"}
-      size="md"
+      size="xl"
       onClose={onClose}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="p-4 space-y-3.5">
@@ -331,104 +331,91 @@ export function ExpenseFormModal({
             )}
           </div>
 
-          <div className={kind === "transfer" ? "grid grid-cols-[1fr_20px_1fr] items-center gap-1.5" : ""}>
-            <select
+          <div className={kind === "transfer" ? "grid grid-cols-[minmax(0,1fr)_20px_minmax(0,1fr)] items-center gap-1.5" : ""}>
+            <Dropdown
+              variant="field"
+              size="md"
               value={walletId}
-              onChange={(e) => handleWalletSelect(e.target.value)}
-              className="w-full h-8 px-2 border rounded-[2px] text-[12px] outline-none"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: !walletId ? "var(--accent)" : "var(--rule-strong)",
-                color: "var(--ink-primary)",
-              }}
-            >
-              {activeWallets.length === 0 && <option value="">No wallets — add one first</option>}
-              {activeWallets.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} ({w.currency} · {w.walletType})
-                </option>
-              ))}
-            </select>
+              invalid={!walletId}
+              placeholder="No wallets — add one first"
+              options={activeWallets.map((w) => ({
+                value: w.id,
+                label: `${w.name} (${w.currency} · ${w.walletType})`,
+              }))}
+              onChange={handleWalletSelect}
+            />
 
             {kind === "transfer" && (
               <>
                 <ArrowRightLeft className="w-3.5 h-3.5 mx-auto" style={{ color: "var(--accent)" }} />
-                <select
+                <Dropdown
+                  variant="field"
+                  size="md"
                   value={transferToWalletId}
-                  onChange={(e) => setTransferToWalletId(e.target.value)}
-                  className="w-full h-8 px-2 border rounded-[2px] text-[12px] outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-surface)",
-                    borderColor: "var(--rule-strong)",
-                    color: "var(--ink-primary)",
-                  }}
-                >
-                  <option value="">Select destination…</option>
-                  {activeWallets
-                    .filter((w) => w.id !== walletId)
-                    .map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} ({w.currency} · {w.walletType})
-                      </option>
-                    ))}
-                </select>
+                  placeholder="Select destination…"
+                  options={[
+                    { value: "", label: "Select destination…" },
+                    ...activeWallets
+                      .filter((w) => w.id !== walletId)
+                      .map((w) => ({
+                        value: w.id,
+                        label: `${w.name} (${w.currency} · ${w.walletType})`,
+                      })),
+                  ]}
+                  onChange={setTransferToWalletId}
+                />
               </>
             )}
           </div>
 
           {addingWallet && (
-            <div className="pt-1.5 border-t flex items-center gap-1.5" style={{ borderColor: "var(--rule)" }}>
+            <div className="pt-2 border-t space-y-2" style={{ borderColor: "var(--rule)" }}>
               <Input
+                size="sm"
                 value={newWalName}
                 onChange={(e) => setNewWalName(e.target.value)}
                 placeholder="Wallet name (e.g. GoPay, BCA, Cash)"
-                className="flex-1 text-[11.5px]"
               />
-              <select
-                value={newWalType}
-                onChange={(e) => setNewWalType(e.target.value as WalletType)}
-                className="h-8 px-1.5 border rounded-[2px] text-[11px]"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                {WALLET_TYPES.map((wt) => (
-                  <option key={wt.id} value={wt.id}>
-                    {wt.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={newWalCur}
-                onChange={(e) => setNewWalCur(e.target.value as ExpenseCurrency)}
-                className="h-8 px-1.5 border rounded-[2px] font-mono-tech text-[10.5px]"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                <option value="IDR">IDR</option>
-                <option value="USD">USD</option>
-                <option value="JPY">JPY</option>
-              </select>
-              <Button type="button" variant="primary" onClick={() => void handleInlineCreateWallet()}>
-                Add
-              </Button>
+              <div className="grid grid-cols-[minmax(0,1fr)_96px_auto] items-center gap-1.5">
+                <Dropdown
+                  variant="field"
+                  size="md"
+                  value={newWalType}
+                  options={WALLET_TYPES.map((wt) => ({
+                    value: wt.id,
+                    label: wt.label,
+                  }))}
+                  onChange={(v) => setNewWalType(v as WalletType)}
+                />
+                <Dropdown
+                  variant="field"
+                  size="md"
+                  mono
+                  value={newWalCur}
+                  options={[
+                    { value: "IDR", label: "IDR" },
+                    { value: "USD", label: "USD" },
+                    { value: "JPY", label: "JPY" },
+                  ]}
+                  onChange={(v) => setNewWalCur(v as ExpenseCurrency)}
+                />
+                <Button type="button" variant="primary" onClick={() => void handleInlineCreateWallet()}>
+                  Add
+                </Button>
+              </div>
             </div>
           )}
         </div>
 
         {/* Title & Amount */}
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_130px_84px] gap-2">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_130px_92px] gap-2">
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               TITLE *
             </label>
             <Input
               autoFocus
+              size="sm"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={
@@ -440,12 +427,13 @@ export function ExpenseFormModal({
               }
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               AMOUNT *
             </label>
             <Input
               type="number"
+              size="sm"
               step="any"
               min="0"
               value={amount}
@@ -454,126 +442,108 @@ export function ExpenseFormModal({
               className="font-mono-tech text-right"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               CURRENCY
             </label>
-            <select
+            <Dropdown
+              variant="field"
+              size="md"
+              mono
               value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              className="w-full h-8 px-2 border rounded-[2px] font-mono-tech text-[11px] outline-none"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--rule-strong)",
-                color: "var(--ink-primary)",
-              }}
-            >
-              <option value="IDR">IDR</option>
-              <option value="USD">USD</option>
-              <option value="JPY">JPY</option>
-            </select>
+              options={[
+                { value: "IDR", label: "IDR" },
+                { value: "USD", label: "USD" },
+                { value: "JPY", label: "JPY" },
+              ]}
+              onChange={setCurrency}
+            />
           </div>
         </div>
 
         {/* Date, Category, Scope */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               DATE
             </label>
             <Input
               type="date"
+              size="sm"
               value={date}
               onChange={(e) => setDate(e.target.value)}
               className="font-mono-tech text-[11px]"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               CATEGORY
             </label>
             {kind === "transfer" ? (
-              <Input value="Transfer" disabled className="text-[11.5px] opacity-70" />
+              <Input size="sm" value="Transfer" disabled className="text-[11.5px] opacity-70" />
             ) : (
-              <select
+              <Dropdown
+                variant="field"
+                size="md"
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full h-8 px-2 border rounded-[2px] text-[11.5px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                {categories.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                options={categories.map((c) => ({ value: c, label: c }))}
+                onChange={setCategory}
+              />
             )}
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               SCOPE / WORKSPACE
             </label>
-            <select
+            <Dropdown
+              variant="field"
+              size="md"
               value={workspaceId}
-              onChange={(e) => setWorkspaceId(e.target.value)}
-              className="w-full h-8 px-2 border rounded-[2px] text-[11.5px] outline-none"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--rule-strong)",
-                color: "var(--ink-primary)",
-              }}
-            >
-              <option value="">Personal / General</option>
-              {workspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "Personal / General" },
+                ...workspaces.map((ws) => ({ value: ws.id, label: ws.name })),
+              ]}
+              onChange={setWorkspaceId}
+            />
           </div>
         </div>
 
         {/* Vendor, Recurring, Tags */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               VENDOR / PAYEE
             </label>
             <Input
+              size="sm"
               value={vendor}
               onChange={(e) => setVendor(e.target.value)}
               placeholder="e.g. AWS, Tokopedia"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               RECURRING
             </label>
-            <select
+            <Dropdown
+              variant="field"
+              size="md"
               value={recurring}
-              onChange={(e) => setRecurring(e.target.value)}
-              className="w-full h-8 px-2 border rounded-[2px] text-[11.5px] outline-none"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--rule-strong)",
-                color: "var(--ink-primary)",
-              }}
-            >
-              <option value="none">One-time</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-              <option value="yearly">Yearly</option>
-            </select>
+              options={[
+                { value: "none", label: "One-time" },
+                { value: "weekly", label: "Weekly" },
+                { value: "monthly", label: "Monthly" },
+                { value: "yearly", label: "Yearly" },
+              ]}
+              onChange={setRecurring}
+            />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               TAGS
             </label>
             <Input
+              size="sm"
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
               placeholder="tax, client-a"
@@ -583,12 +553,13 @@ export function ExpenseFormModal({
 
         {/* Receipt & Note */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               RECEIPT / INVOICE FILE
             </label>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
               <Input
+                size="sm"
                 value={receiptPath}
                 onChange={(e) => setReceiptPath(e.target.value)}
                 placeholder="Attach image or PDF…"
@@ -620,11 +591,12 @@ export function ExpenseFormModal({
               )}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
               NOTE
             </label>
             <Input
+              size="sm"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Optional memo or reference…"
@@ -745,8 +717,8 @@ export function WalletManagerModal({
   };
 
   return (
-    <Modal title="Wallets & Accounts / 口座・財布" size="lg" onClose={onClose}>
-      <div className="p-4 space-y-4 max-h-[82vh] overflow-y-auto">
+    <Modal title="Wallets & Accounts / 口座・財布" size="xl" onClose={onClose}>
+      <div className="p-4 space-y-4">
         {/* Quick Preset Chips */}
         {!editingId && (
           <div className="space-y-1.5">
@@ -790,73 +762,68 @@ export function WalletManagerModal({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_120px_84px_130px] gap-2">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="min-w-0">
               <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>
                 NAME *
               </label>
               <Input
+                size="sm"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. GoPay, Cash, BCA, Wise"
               />
             </div>
-            <div>
-              <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>
-                TYPE
-              </label>
-              <select
-                value={walletType}
-                onChange={(e) => setWalletType(e.target.value as WalletType)}
-                className="w-full h-8 px-2 border rounded-[2px] text-[11.5px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                {WALLET_TYPES.map((wt) => (
-                  <option key={wt.id} value={wt.id}>
-                    {wt.label} ({wt.jp})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>
-                CURRENCY
-              </label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as ExpenseCurrency)}
-                className="w-full h-8 px-2 border rounded-[2px] font-mono-tech text-[11px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                <option value="IDR">IDR</option>
-                <option value="USD">USD</option>
-                <option value="JPY">JPY</option>
-              </select>
-            </div>
-            <div>
+            <div className="min-w-0">
               <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>
                 OPENING BAL.
               </label>
               <Input
                 type="number"
+                size="sm"
                 step="any"
                 value={initialBalance}
                 onChange={(e) => setInitialBalance(e.target.value)}
                 className="font-mono-tech text-right"
               />
             </div>
+            <div className="min-w-0">
+              <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>
+                TYPE
+              </label>
+              <Dropdown
+                variant="field"
+                size="md"
+                value={walletType}
+                options={WALLET_TYPES.map((wt) => ({
+                  value: wt.id,
+                  label: `${wt.label} (${wt.jp})`,
+                }))}
+                onChange={(v) => setWalletType(v as WalletType)}
+              />
+            </div>
+            <div className="min-w-0">
+              <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>
+                CURRENCY
+              </label>
+              <Dropdown
+                variant="field"
+                size="md"
+                mono
+                value={currency}
+                options={[
+                  { value: "IDR", label: "IDR" },
+                  { value: "USD", label: "USD" },
+                  { value: "JPY", label: "JPY" },
+                ]}
+                onChange={(v) => setCurrency(v as ExpenseCurrency)}
+              />
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <Input
+              size="sm"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Optional note (account last 4 digits, purpose…)"
@@ -1023,38 +990,32 @@ export function BudgetModal({
   };
 
   return (
-    <Modal title="Monthly Budgets" size="md" onClose={onClose}>
+    <Modal title="Monthly Budgets" size="lg" onClose={onClose}>
       <div className="p-4 space-y-4">
         <form onSubmit={(e) => void handleSave(e)} className="space-y-3">
-          <div className="grid grid-cols-[1fr_110px_80px] gap-2">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_120px_92px] gap-2">
+            <div className="min-w-0">
               <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
                 TARGET
               </label>
-              <select
+              <Dropdown
+                variant="field"
+                size="md"
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full h-8 px-2 border rounded-[2px] text-[11.5px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                <option value="__total__">Total Monthly Cap</option>
-                {EXPENSE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "__total__", label: "Total Monthly Cap" },
+                  ...EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c })),
+                ]}
+                onChange={setCategory}
+              />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
                 LIMIT
               </label>
               <Input
                 type="number"
+                size="sm"
                 step="any"
                 min="0"
                 value={amount}
@@ -1063,24 +1024,22 @@ export function BudgetModal({
                 className="font-mono-tech text-right"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block font-mono-tech text-[9.5px] mb-1" style={{ color: "var(--ink-faint)" }}>
                 CUR
               </label>
-              <select
+              <Dropdown
+                variant="field"
+                size="md"
+                mono
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value as ExpenseCurrency)}
-                className="w-full h-8 px-2 border rounded-[2px] font-mono-tech text-[11px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                <option value="IDR">IDR</option>
-                <option value="USD">USD</option>
-                <option value="JPY">JPY</option>
-              </select>
+                options={[
+                  { value: "IDR", label: "IDR" },
+                  { value: "USD", label: "USD" },
+                  { value: "JPY", label: "JPY" },
+                ]}
+                onChange={(v) => setCurrency(v as ExpenseCurrency)}
+              />
             </div>
           </div>
 

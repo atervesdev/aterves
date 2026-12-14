@@ -13,7 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
-import { Button, Input, Modal, SegmentedButton, Textarea } from "../../core/ui";
+import { Button, Dropdown, Input, Modal, SegmentedButton, Textarea } from "../../core/ui";
 import {
   createTask,
   deleteTask,
@@ -210,16 +210,20 @@ export function TasksPane({
             placeholder="Add a task and press Enter…"
             className="flex-1 h-7"
           />
-          <select
+          <Dropdown
+            variant="field"
+            fullWidth={false}
+            size="sm"
+            mono
             value={quickPriority}
-            onChange={(e) => setQuickPriority(e.target.value as TaskPriority)}
-            className="h-7 px-2 rounded-[2px] border bg-transparent font-mono-tech text-[10.5px] outline-none"
-            style={{ borderColor: "var(--rule-strong)", color: "var(--ink-secondary)" }}
-          >
-            <option value="high" style={{ backgroundColor: "var(--bg-elevated)" }}>HIGH</option>
-            <option value="med" style={{ backgroundColor: "var(--bg-elevated)" }}>MED</option>
-            <option value="low" style={{ backgroundColor: "var(--bg-elevated)" }}>LOW</option>
-          </select>
+            options={[
+              { value: "high", label: "HIGH" },
+              { value: "med", label: "MED" },
+              { value: "low", label: "LOW" },
+            ]}
+            onChange={(v) => setQuickPriority(v as TaskPriority)}
+            ariaLabel="Quick task priority"
+          />
           <input
             type="date"
             value={quickDue}
@@ -522,7 +526,7 @@ function TaskEditModal({
   const [tagsRaw, setTagsRaw] = useState(task.tags.join(", "));
 
   return (
-    <Modal title="Edit Task" subtitle="MOD.24 // 課題" size="md" onClose={onClose}>
+    <Modal title="Edit Task" subtitle="MOD.24 // 課題" size="lg" onClose={onClose}>
       <div className="p-5 space-y-3.5">
         <div>
           <label className="block font-mono-tech text-[10px] uppercase mb-1" style={{ color: "var(--ink-muted)" }}>
@@ -536,42 +540,50 @@ function TaskEditModal({
           </label>
           <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
-        <div className="grid grid-cols-3 gap-3">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px] gap-3">
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[10px] uppercase mb-1" style={{ color: "var(--ink-muted)" }}>
               Status
             </label>
-            <select
+            <Dropdown
+              variant="field"
+              size="md"
               value={status}
-              onChange={(e) => setStatus(e.target.value as TaskStatus)}
-              className="w-full h-8 px-2 rounded-[2px] border bg-transparent text-[12px] outline-none"
-              style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
-            >
-              <option value="todo" style={{ backgroundColor: "var(--bg-elevated)" }}>To Do</option>
-              <option value="doing" style={{ backgroundColor: "var(--bg-elevated)" }}>In Progress</option>
-              <option value="done" style={{ backgroundColor: "var(--bg-elevated)" }}>Done</option>
-            </select>
+              options={[
+                { value: "todo", label: "To Do" },
+                { value: "doing", label: "In Progress" },
+                { value: "done", label: "Done" },
+              ]}
+              onChange={(v) => setStatus(v as TaskStatus)}
+            />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[10px] uppercase mb-1" style={{ color: "var(--ink-muted)" }}>
               Priority
             </label>
-            <select
+            <Dropdown
+              variant="field"
+              size="md"
               value={priority}
-              onChange={(e) => setPriority(e.target.value as TaskPriority)}
-              className="w-full h-8 px-2 rounded-[2px] border bg-transparent text-[12px] outline-none"
-              style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
-            >
-              <option value="high" style={{ backgroundColor: "var(--bg-elevated)" }}>High</option>
-              <option value="med" style={{ backgroundColor: "var(--bg-elevated)" }}>Medium</option>
-              <option value="low" style={{ backgroundColor: "var(--bg-elevated)" }}>Low</option>
-            </select>
+              options={[
+                { value: "high", label: "High" },
+                { value: "med", label: "Medium" },
+                { value: "low", label: "Low" },
+              ]}
+              onChange={(v) => setPriority(v as TaskPriority)}
+            />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block font-mono-tech text-[10px] uppercase mb-1" style={{ color: "var(--ink-muted)" }}>
               Due Date
             </label>
-            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <Input
+              type="date"
+              size="sm"
+              mono
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+            />
           </div>
         </div>
         <div>

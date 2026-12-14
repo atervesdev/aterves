@@ -7,6 +7,7 @@ import {
   Film,
   Scale,
 } from "lucide-react";
+import { Dropdown } from "../../core/ui";
 import { formatNumber } from "./engine";
 
 type ToolTabId = "programmer" | "units" | "media";
@@ -721,23 +722,19 @@ export function ToolsPanel() {
             >
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
                 {/* Input side */}
-                <div className="space-y-1.5">
-                  <select
+                <div className="space-y-1.5 min-w-0">
+                  <Dropdown
+                    variant="field"
+                    size="sm"
+                    mono
                     value={fromUnit}
-                    onChange={(e) => setFromUnit(e.target.value)}
-                    className="w-full h-7 px-2 rounded-[2px] border font-mono-tech text-[11px] outline-none"
-                    style={{
-                      backgroundColor: "var(--bg-surface)",
-                      borderColor: "var(--rule)",
-                      color: "var(--ink-secondary)",
-                    }}
-                  >
-                    {unitList.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={unitList.map((u) => ({
+                      value: u.id,
+                      label: u.label,
+                    }))}
+                    onChange={setFromUnit}
+                    ariaLabel="Source unit"
+                  />
                   <input
                     type="number"
                     value={unitAmount}
@@ -771,23 +768,19 @@ export function ToolsPanel() {
                 </button>
 
                 {/* Output side */}
-                <div className="space-y-1.5">
-                  <select
+                <div className="space-y-1.5 min-w-0">
+                  <Dropdown
+                    variant="field"
+                    size="sm"
+                    mono
                     value={toUnit}
-                    onChange={(e) => setToUnit(e.target.value)}
-                    className="w-full h-7 px-2 rounded-[2px] border font-mono-tech text-[11px] outline-none"
-                    style={{
-                      backgroundColor: "var(--bg-surface)",
-                      borderColor: "var(--rule)",
-                      color: "var(--ink-secondary)",
-                    }}
-                  >
-                    {unitList.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={unitList.map((u) => ({
+                      value: u.id,
+                      label: u.label,
+                    }))}
+                    onChange={setToUnit}
+                    ariaLabel="Target unit"
+                  />
                   <button
                     type="button"
                     onClick={() => copyText("unit-main", primaryUnitResult)}

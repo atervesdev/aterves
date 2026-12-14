@@ -1986,13 +1986,6 @@ export function App() {
         bottomOffset={Boolean(
           audioDeck.track && editingItem?.path !== audioDeck.track.path
         )}
-        autoTagQueue={{
-          state: autoTagQueue.queueState,
-          onApproveBackfill: autoTagQueue.approveBackfill,
-          onPause: autoTagQueue.pause,
-          onResume: autoTagQueue.resume,
-          onRetryFailed: () => void autoTagQueue.retryFailed(),
-        }}
       />
 
       <NotificationCenter

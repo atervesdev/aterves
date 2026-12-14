@@ -1,7 +1,6 @@
 import {
   forwardRef,
   type InputHTMLAttributes,
-  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
 import { cn } from "./cn";
@@ -22,11 +21,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { size = "md", mono = false, className, ...rest },
   ref
 ) {
+  const hasExplicitWidth = Boolean(
+    className && /\b(?:w-|flex-1\b|flex-\[)/.test(className)
+  );
   return (
     <input
       ref={ref}
       className={cn(
-        "atelier-input border border-rule-strong bg-elevated text-ink-primary font-light outline-none placeholder:text-ink-faint",
+        "atelier-input min-w-0 max-w-full border border-rule-strong bg-elevated text-ink-primary font-light outline-none placeholder:text-ink-faint",
+        !hasExplicitWidth && "w-full",
         INPUT_SIZES[size],
         mono && "font-mono-tech",
         className
@@ -47,35 +50,12 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       <textarea
         ref={ref}
         className={cn(
-          "atelier-input w-full p-3 border border-rule-strong bg-elevated text-ink-primary text-[12px] font-light leading-relaxed outline-none resize-none placeholder:text-ink-faint",
+          "atelier-input w-full min-w-0 max-w-full p-3 border border-rule-strong bg-elevated text-ink-primary text-[12px] font-light leading-relaxed outline-none resize-none placeholder:text-ink-faint",
           mono && "font-mono-tech",
           className
         )}
         {...rest}
       />
-    );
-  }
-);
-
-export interface SelectProps
-  extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> {
-  size?: "sm" | "md";
-}
-
-export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  function Select({ size = "sm", className, children, ...rest }, ref) {
-    return (
-      <select
-        ref={ref}
-        className={cn(
-          "atelier-input w-full border border-rule-strong bg-elevated text-ink-primary font-light outline-none",
-          size === "sm" ? "h-8 px-2 text-[11.5px]" : "h-9 px-2.5 text-[12.5px]",
-          className
-        )}
-        {...rest}
-      >
-        {children}
-      </select>
     );
   }
 );

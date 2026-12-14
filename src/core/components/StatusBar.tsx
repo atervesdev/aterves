@@ -1,21 +1,10 @@
-import { GitBranch, Lock, LockOpen, Pause, Play, RotateCw, Sparkles } from "lucide-react";
-import type { AutoTagQueueState } from "../hooks/useAutoTagQueue";
-import { openNotificationCenter } from "../notifications";
+import { GitBranch, Lock, LockOpen } from "lucide-react";
 import { FocusStatusPill } from "../../modules/focus";
 import type { GitStatusDto } from "../../modules/git";
 import { VpnStatusPill, type VpnRuntimeStatus } from "../../modules/vpn";
 import { NotificationToasts } from "./NotificationToasts";
 
-interface AutoTagQueueControls {
-  state: AutoTagQueueState;
-  onApproveBackfill: () => void;
-  onPause: () => void;
-  onResume: () => void;
-  onRetryFailed: () => void;
-}
-
 interface StatusBarProps {
-  autoTagQueue?: AutoTagQueueControls;
   focusTabActive?: boolean;
   onOpenFocus?: () => void;
   gitStatus?: GitStatusDto | null;
@@ -29,9 +18,8 @@ interface StatusBarProps {
   bottomOffset?: boolean;
 }
 
-/** Floating status dock: centralized notification toasts, live background jobs, AI auto-tag queue, Focus timer, Git, Vault, and VPN pills. */
+/** Floating status dock: centralized notification toasts, live background jobs, Focus timer, Git, Vault, and VPN pills. */
 export function StatusBar({
-  autoTagQueue,
   focusTabActive,
   onOpenFocus,
   gitStatus,
@@ -48,10 +36,6 @@ export function StatusBar({
     (gitStatus?.stagedCount ?? 0) +
     (gitStatus?.modifiedCount ?? 0) +
     (gitStatus?.untrackedCount ?? 0);
-  const q = autoTagQueue?.state;
-  const showAutoTag = Boolean(
-    q && (q.status !== "idle" || q.failedCount > 0)
-  );
 
   return (
     <div
@@ -119,135 +103,6 @@ export function StatusBar({
       )}
       {onOpenFocus && (
         <FocusStatusPill hideWhenActive={focusTabActive} onOpenFocus={onOpenFocus} />
-      )}
-      {showAutoTag && q && autoTagQueue && (
-        <div
-          className="px-3 py-1.5 border rounded-[3px] backdrop-blur-xl flex items-center gap-2.5 font-mono-tech text-[10px] max-w-[440px]"
-          style={{
-            backgroundColor: "var(--bg-glass)",
-            borderColor:
-              q.status === "paused_offline" || q.failedCount > 0
-                ? "var(--accent)"
-                : "var(--rule-strong)",
-          }}
-        >
-          <button
-            type="button"
-            onClick={() =>
-              openNotificationCenter(
-                q.status === "paused_offline" || q.failedCount > 0 ? "error" : "all"
-              )
-            }
-            className="flex items-center gap-2 min-w-0 cursor-pointer hover:opacity-80"
-            title="Open Notifications & Error Log"
-          >
-            <Sparkles
-              className={`w-3 h-3 stroke-[1.45] shrink-0 ${q.status === "running" ? "animate-pulse" : ""}`}
-              style={{ color: "var(--accent)" }}
-            />
-
-            {q.status === "running" && (
-              <>
-                <span className="truncate max-w-[160px]" style={{ color: "var(--ink-primary)" }}>
-                  {q.currentFile || "Auto-tagging…"}
-                </span>
-                <span className="shrink-0" style={{ color: "var(--ink-muted)" }}>
-                  {q.completedInBatch + 1}/{q.totalInBatch}
-                </span>
-              </>
-            )}
-
-            {q.status === "awaiting_approval" && (
-              <span style={{ color: "var(--ink-primary)" }}>
-                {q.pendingCount} untagged files
-              </span>
-            )}
-
-            {q.status === "paused_user" && (
-              <span style={{ color: "var(--ink-muted)" }}>
-                AUTO-TAG PAUSED · {q.pendingCount} LEFT
-              </span>
-            )}
-
-            {q.status === "paused_offline" && (
-              <span
-                className="truncate max-w-[200px]"
-                style={{ color: "var(--accent)" }}
-                title={q.lastError || "AI provider unreachable"}
-              >
-                AI OFFLINE · {q.pendingCount} WAITING
-              </span>
-            )}
-
-            {q.status === "idle" && q.failedCount > 0 && (
-              <span style={{ color: "var(--accent)" }}>
-                AUTO-TAG: {q.failedCount} FAILED
-              </span>
-            )}
-          </button>
-
-          {q.status === "running" && (
-            <button
-              type="button"
-              onClick={autoTagQueue.onPause}
-              className="h-5 px-1.5 rounded-[2px] flex items-center gap-1 hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-              style={{ color: "var(--ink-muted)" }}
-              title="Pause background auto-tagging"
-            >
-              <Pause className="w-2.5 h-2.5 stroke-[1.5]" />
-            </button>
-          )}
-
-          {q.status === "awaiting_approval" && (
-            <button
-              type="button"
-              onClick={autoTagQueue.onApproveBackfill}
-              className="h-5 px-2 rounded-[2px] cursor-pointer shrink-0"
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-ink)",
-              }}
-            >
-              START
-            </button>
-          )}
-
-          {q.status === "paused_user" && (
-            <button
-              type="button"
-              onClick={autoTagQueue.onResume}
-              className="h-5 px-1.5 rounded-[2px] flex items-center gap-1 hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-              style={{ color: "var(--accent)" }}
-            >
-              <Play className="w-2.5 h-2.5 stroke-[1.5]" />
-              <span>RESUME</span>
-            </button>
-          )}
-
-          {q.status === "paused_offline" && (
-            <button
-              type="button"
-              onClick={autoTagQueue.onResume}
-              className="h-5 px-1.5 rounded-[2px] flex items-center gap-1 hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              <RotateCw className="w-2.5 h-2.5 stroke-[1.5]" />
-              <span>RETRY</span>
-            </button>
-          )}
-
-          {q.status === "idle" && q.failedCount > 0 && (
-            <button
-              type="button"
-              onClick={autoTagQueue.onRetryFailed}
-              className="h-5 px-1.5 rounded-[2px] flex items-center gap-1 hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              <RotateCw className="w-2.5 h-2.5 stroke-[1.5]" />
-              <span>RETRY</span>
-            </button>
-          )}
-        </div>
       )}
     </div>
   );

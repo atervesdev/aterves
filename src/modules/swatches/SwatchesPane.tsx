@@ -8,7 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
-import { Button, Input } from "../../core/ui";
+import { Button, Dropdown, Input } from "../../core/ui";
 import { notifyError, notifySuccess, notifyWarning } from "../../core/notifications";
 import { addMoodboardTextItem, listMoodboards } from "../moodboard/api";
 import {
@@ -51,7 +51,6 @@ export function SwatchesPane({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [fgIdx, setFgIdx] = useState(0);
   const [bgIdx, setBgIdx] = useState(1);
-  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const list = await listColorPalettes(workspaceId, "workspace").catch(() => []);
@@ -122,7 +121,6 @@ export function SwatchesPane({
       const targetBoard = boards[0];
       if (!targetBoard) {
         const msg = "Open Moodboard once to create a board first.";
-        setToast(msg);
         notifyWarning(msg, {
           category: "module",
           source: "MOD.27 Swatches",
@@ -144,7 +142,6 @@ export function SwatchesPane({
         220
       );
       const msg = `Dropped "${palette.name}" card onto Moodboard "${targetBoard.name}"`;
-      setToast(msg);
       notifySuccess("Palette sent to Moodboard", {
         category: "module",
         source: "MOD.27 Swatches",
@@ -153,8 +150,6 @@ export function SwatchesPane({
       });
       onOpenMoodboard?.();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setToast(msg);
       notifyError("Failed to drop palette onto Moodboard", err, {
         category: "module",
         source: "MOD.27 Swatches",
@@ -210,15 +205,6 @@ export function SwatchesPane({
           </Button>
         </div>
       </div>
-
-      {toast && (
-        <div
-          className="px-4 py-1.5 border-b font-mono-tech text-[10.5px]"
-          style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--rule)", color: "var(--accent)" }}
-        >
-          {toast}
-        </div>
-      )}
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Left Palette List */}
@@ -396,31 +382,47 @@ export function SwatchesPane({
                     </span>
                     <div className="flex items-center gap-2 font-mono-tech text-[10.5px]">
                       <span>FG:</span>
-                      <select
-                        value={fgIdx}
-                        onChange={(e) => setFgIdx(Number(e.target.value))}
-                        className="h-6 px-1.5 rounded-[2px] border bg-transparent"
-                        style={{ borderColor: "var(--rule-strong)" }}
-                      >
-                        {active.swatches.map((s, idx) => (
-                          <option key={idx} value={idx} style={{ backgroundColor: "var(--bg-elevated)" }}>
-                            {s.name} ({s.hex})
-                          </option>
-                        ))}
-                      </select>
+                      <Dropdown
+                        variant="field"
+                        fullWidth={false}
+                        size="xs"
+                        mono
+                        align="right"
+                        value={String(fgIdx)}
+                        options={active.swatches.map((s, idx) => ({
+                          value: String(idx),
+                          label: `${s.name} (${s.hex})`,
+                          icon: (
+                            <span
+                              className="w-2.5 h-2.5 rounded-[1px] border border-rule-strong shrink-0"
+                              style={{ backgroundColor: s.hex }}
+                            />
+                          ),
+                        }))}
+                        onChange={(v) => setFgIdx(Number(v))}
+                        ariaLabel="Foreground swatch"
+                      />
                       <span>BG:</span>
-                      <select
-                        value={bgIdx}
-                        onChange={(e) => setBgIdx(Number(e.target.value))}
-                        className="h-6 px-1.5 rounded-[2px] border bg-transparent"
-                        style={{ borderColor: "var(--rule-strong)" }}
-                      >
-                        {active.swatches.map((s, idx) => (
-                          <option key={idx} value={idx} style={{ backgroundColor: "var(--bg-elevated)" }}>
-                            {s.name} ({s.hex})
-                          </option>
-                        ))}
-                      </select>
+                      <Dropdown
+                        variant="field"
+                        fullWidth={false}
+                        size="xs"
+                        mono
+                        align="right"
+                        value={String(bgIdx)}
+                        options={active.swatches.map((s, idx) => ({
+                          value: String(idx),
+                          label: `${s.name} (${s.hex})`,
+                          icon: (
+                            <span
+                              className="w-2.5 h-2.5 rounded-[1px] border border-rule-strong shrink-0"
+                              style={{ backgroundColor: s.hex }}
+                            />
+                          ),
+                        }))}
+                        onChange={(v) => setBgIdx(Number(v))}
+                        ariaLabel="Background swatch"
+                      />
                     </div>
                   </div>
                   <div

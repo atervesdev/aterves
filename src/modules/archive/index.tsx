@@ -46,8 +46,9 @@ export const archiveModule: AtelierModule = {
       const selected = ctx.items.filter((it) => ctx.selectedIds.includes(it.id));
       const targets = selected.length > 0 ? selected : [item];
       const paths = targets.map((t) => t.path);
+      const jobId = `zip-${Date.now()}`;
       ctx.reportJob({
-        id: `zip-${Date.now()}`,
+        id: jobId,
         moduleId: "archive",
         label: "Compress to .zip",
         targetFile: targets.length > 1 ? `${targets.length} items` : item.name,
@@ -57,7 +58,7 @@ export const archiveModule: AtelierModule = {
       try {
         const res = await compressToZip(paths, ctx.currentFullPath || undefined);
         ctx.reportJob({
-          id: `zip-${Date.now()}`,
+          id: jobId,
           moduleId: "archive",
           label: "Compressed",
           targetFile: res.zipPath.split(/[\\/]/).pop() ?? "archive.zip",
@@ -68,7 +69,7 @@ export const archiveModule: AtelierModule = {
         await ctx.refreshWorkspace();
       } catch (err) {
         ctx.reportJob({
-          id: `zip-${Date.now()}`,
+          id: jobId,
           moduleId: "archive",
           label: "Compression failed",
           targetFile: item.name,
@@ -82,8 +83,9 @@ export const archiveModule: AtelierModule = {
 
     if (action.id === "extract-archive-here") {
       if (!isArchiveFileName(item.name, item.ext)) return;
+      const jobId = `unzip-${Date.now()}`;
       ctx.reportJob({
-        id: `unzip-${Date.now()}`,
+        id: jobId,
         moduleId: "archive",
         label: "Extract Archive",
         targetFile: item.name,
@@ -93,7 +95,7 @@ export const archiveModule: AtelierModule = {
       try {
         const res = await extractArchive(item.path, undefined, undefined, true);
         ctx.reportJob({
-          id: `unzip-${Date.now()}`,
+          id: jobId,
           moduleId: "archive",
           label: "Extracted",
           targetFile: item.name,
@@ -104,7 +106,7 @@ export const archiveModule: AtelierModule = {
         await ctx.refreshWorkspace();
       } catch (err) {
         ctx.reportJob({
-          id: `unzip-${Date.now()}`,
+          id: jobId,
           moduleId: "archive",
           label: "Extraction failed",
           targetFile: item.name,

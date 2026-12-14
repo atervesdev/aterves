@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
-import { Button, Input, Modal, cn } from "../../core/ui";
+import { Button, Dropdown, Input, Modal } from "../../core/ui";
 
 const USUAL_FORMATS = [
   { ext: ".txt", label: "Text" },
@@ -54,7 +53,6 @@ function resolveFilename(rawInput: string, selectedFormat: string): {
 export function NewFileModal({ t, onClose, onCreate }: NewFileModalProps) {
   const [name, setName] = useState("");
   const [format, setFormat] = useState<string>(".py");
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -84,53 +82,26 @@ export function NewFileModal({ t, onClose, onCreate }: NewFileModalProps) {
             className="flex-1"
           />
 
-          {/* Custom Minimal Format Dropdown */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setDropdownOpen((v) => !v)}
-              className={cn(
-                "h-9 px-3 rounded-[2px] border border-rule-strong bg-elevated flex items-center gap-2 font-mono-tech text-[11.5px] font-light hover:bg-hover transition-colors cursor-pointer",
-                hasManualExt ? "text-ink-faint opacity-55" : "text-ink-primary"
-              )}
-              title={t.newFileFormat}
-            >
-              <span>{format}</span>
-              <ChevronDown className="w-3 h-3 stroke-[1.3]" />
-            </button>
-
-            {dropdownOpen && (
-              <div className="absolute right-0 top-[calc(100%+4px)] w-[148px] max-h-[210px] overflow-y-auto border border-rule-strong bg-elevated rounded-[3px] py-1 z-50 backdrop-blur-xl">
-                {USUAL_FORMATS.map((opt) => {
-                  const active = opt.ext === format;
-                  return (
-                    <button
-                      key={opt.ext}
-                      type="button"
-                      onClick={() => {
-                        setFormat(opt.ext);
-                        setDropdownOpen(false);
-                        inputRef.current?.focus();
-                      }}
-                      className="w-full px-3 py-1.5 flex items-center justify-between text-left hover:bg-hover transition-colors cursor-pointer"
-                    >
-                      <span
-                        className={cn(
-                          "font-mono-tech text-[11px]",
-                          active ? "text-accent" : "text-ink-primary"
-                        )}
-                      >
-                        {opt.ext}
-                      </span>
-                      <span className="text-[10.5px] font-light text-ink-muted">
-                        {opt.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <Dropdown
+            variant="field"
+            fullWidth={false}
+            size="lg"
+            mono
+            align="right"
+            value={format}
+            options={USUAL_FORMATS.map((opt) => ({
+              value: opt.ext,
+              label: opt.ext,
+              hint: opt.label,
+            }))}
+            onChange={(ext) => {
+              setFormat(ext);
+              inputRef.current?.focus();
+            }}
+            title={t.newFileFormat}
+            ariaLabel={t.newFileFormat}
+            triggerClassName={hasManualExt ? "opacity-55" : undefined}
+          />
         </div>
 
         {/* Live Resolved Filename Preview / Hint */}

@@ -21,7 +21,6 @@ import {
   LockOpen,
   Pin,
   Plus,
-  RefreshCw,
   Save,
   Search,
   Settings2,
@@ -35,7 +34,7 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceEntry } from "../../core/types";
-import { Button, Input, Modal, Textarea } from "../../core/ui";
+import { Button, Dropdown, Input, Modal, Textarea } from "../../core/ui";
 import { notifyError, notifyInfo, notifySuccess } from "../../core/notifications";
 import {
   vaultCopySecret,
@@ -124,7 +123,6 @@ export function VaultPane({
 }: VaultPaneProps) {
   const [status, setStatus] = useState<VaultStatus | null>(vaultStatus);
   const [loading, setLoading] = useState(!vaultStatus);
-  const toast: string | null = null;
 
   const showToast = useCallback((msg: string) => {
     const lower = msg.toLowerCase();
@@ -1121,19 +1119,6 @@ export function VaultPane({
             </>
           )}
         </div>
-
-        {toast && (
-          <div
-            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 border rounded-[3px] font-mono-tech text-[11px] backdrop-blur-xl"
-            style={{
-              backgroundColor: "var(--bg-glass)",
-              borderColor: "var(--accent)",
-              color: "var(--ink-primary)",
-            }}
-          >
-            {toast}
-          </div>
-        )}
       </div>
     );
   }
@@ -1465,19 +1450,6 @@ export function VaultPane({
             </div>
           </div>
         </Modal>
-        )}
-
-        {toast && (
-          <div
-            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 border rounded-[3px] font-mono-tech text-[11px] backdrop-blur-xl"
-            style={{
-              backgroundColor: "var(--bg-glass)",
-              borderColor: "var(--accent)",
-              color: "var(--ink-primary)",
-            }}
-          >
-            {toast}
-          </div>
         )}
       </div>
     );
@@ -2038,23 +2010,20 @@ export function VaultPane({
                 >
                   Workspace Scope
                 </label>
-                <select
+                <Dropdown
+                  variant="field"
+                  size="lg"
                   value={draftWorkspaceId}
-                  onChange={(e) => setDraftWorkspaceId(e.target.value)}
-                  className="w-full h-9 px-2.5 rounded-[2px] border text-[12px] outline-none focus:border-[var(--accent)]"
-                  style={{
-                    backgroundColor: "var(--bg-surface)",
-                    borderColor: "var(--rule)",
-                    color: "var(--ink-primary)",
-                  }}
-                >
-                  <option value="">Global (All Workspaces)</option>
-                  {workspaces.map((ws) => (
-                    <option key={ws.id} value={ws.id}>
-                      {ws.name}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "Global (All Workspaces)" },
+                    ...workspaces.map((ws) => ({
+                      value: ws.id,
+                      label: ws.name,
+                    })),
+                  ]}
+                  onChange={setDraftWorkspaceId}
+                  ariaLabel="Workspace scope"
+                />
               </div>
             </div>
 
@@ -3252,21 +3221,6 @@ export function VaultPane({
         }}
         onToast={showToast}
       />
-
-      {/* Toast */}
-      {toast && (
-        <div
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 border rounded-[3px] font-mono-tech text-[11px] backdrop-blur-xl flex items-center gap-2"
-          style={{
-            backgroundColor: "var(--bg-glass)",
-            borderColor: "var(--accent)",
-            color: "var(--ink-primary)",
-          }}
-        >
-          <RefreshCw className="w-3 h-3 hidden" />
-          <span>{toast}</span>
-        </div>
-      )}
     </div>
   );
 }

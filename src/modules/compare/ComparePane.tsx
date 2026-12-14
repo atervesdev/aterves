@@ -13,7 +13,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceItem } from "../../core/types";
-import { Button, SegmentedButton } from "../../core/ui";
+import { Button, Dropdown, SegmentedButton } from "../../core/ui";
 import { readTextFile } from "../text-editor/api";
 import { computeLineDiff, formatUnifiedPatch } from "./diff";
 import { getCompareState, setCompareItems, setCompareSlot, subscribeCompare } from "./store";
@@ -205,27 +205,30 @@ export function ComparePane({ items }: ComparePaneProps) {
         style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--rule)" }}
       >
         <div className="flex-1 min-w-[200px] flex items-center gap-2">
-          <span className="font-mono-tech text-[9.5px] uppercase" style={{ color: "var(--ink-muted)" }}>
+          <span className="font-mono-tech text-[9.5px] uppercase shrink-0" style={{ color: "var(--ink-muted)" }}>
             A (BEFORE)
           </span>
-          <select
+          <Dropdown
+            variant="field"
+            size="sm"
+            mono
+            className="flex-1 min-w-0"
             value={store.leftItem?.id ?? ""}
-            onChange={(e) => {
-              const found = comparableFiles.find((it) => it.id === e.target.value) ?? null;
+            options={[
+              { value: "", label: "— Paste / Pick Left File —" },
+              ...comparableFiles
+                .filter((f) => (mode === "image" ? f.category === "image" : f.category !== "image"))
+                .map((f) => ({
+                  value: f.id,
+                  label: f.relPath || f.name,
+                })),
+            ]}
+            onChange={(id) => {
+              const found = comparableFiles.find((it) => it.id === id) ?? null;
               setCompareSlot("left", found);
             }}
-            className="flex-1 h-7 px-2 rounded-[2px] border bg-transparent font-mono-tech text-[11px] outline-none"
-            style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
-          >
-            <option value="">— Paste / Pick Left File —</option>
-            {comparableFiles
-              .filter((f) => (mode === "image" ? f.category === "image" : f.category !== "image"))
-              .map((f) => (
-                <option key={f.id} value={f.id} style={{ backgroundColor: "var(--bg-elevated)" }}>
-                  {f.relPath || f.name}
-                </option>
-              ))}
-          </select>
+            ariaLabel="Left file to compare"
+          />
         </div>
 
         <Button
@@ -245,27 +248,30 @@ export function ComparePane({ items }: ComparePaneProps) {
         </Button>
 
         <div className="flex-1 min-w-[200px] flex items-center gap-2">
-          <span className="font-mono-tech text-[9.5px] uppercase" style={{ color: "var(--ink-muted)" }}>
+          <span className="font-mono-tech text-[9.5px] uppercase shrink-0" style={{ color: "var(--ink-muted)" }}>
             B (AFTER)
           </span>
-          <select
+          <Dropdown
+            variant="field"
+            size="sm"
+            mono
+            className="flex-1 min-w-0"
             value={store.rightItem?.id ?? ""}
-            onChange={(e) => {
-              const found = comparableFiles.find((it) => it.id === e.target.value) ?? null;
+            options={[
+              { value: "", label: "— Paste / Pick Right File —" },
+              ...comparableFiles
+                .filter((f) => (mode === "image" ? f.category === "image" : f.category !== "image"))
+                .map((f) => ({
+                  value: f.id,
+                  label: f.relPath || f.name,
+                })),
+            ]}
+            onChange={(id) => {
+              const found = comparableFiles.find((it) => it.id === id) ?? null;
               setCompareSlot("right", found);
             }}
-            className="flex-1 h-7 px-2 rounded-[2px] border bg-transparent font-mono-tech text-[11px] outline-none"
-            style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
-          >
-            <option value="">— Paste / Pick Right File —</option>
-            {comparableFiles
-              .filter((f) => (mode === "image" ? f.category === "image" : f.category !== "image"))
-              .map((f) => (
-                <option key={f.id} value={f.id} style={{ backgroundColor: "var(--bg-elevated)" }}>
-                  {f.relPath || f.name}
-                </option>
-              ))}
-          </select>
+            ariaLabel="Right file to compare"
+          />
         </div>
 
         {/* Summary Telemetry */}

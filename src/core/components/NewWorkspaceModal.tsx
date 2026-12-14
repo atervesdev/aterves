@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { FolderPlus, X } from "lucide-react";
+import { FolderPlus } from "lucide-react";
+import { Button, Input, Modal } from "../ui";
 
 interface NewWorkspaceModalProps {
   rootDir: string | null;
@@ -19,14 +20,7 @@ export function NewWorkspaceModal({
 
   useEffect(() => {
     inputRef.current?.focus();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, onClose]);
+  }, []);
 
   const trimmed = name.trim();
   const basePreview = rootDir
@@ -48,49 +42,21 @@ export function NewWorkspaceModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0, 0, 0, 0.45)" }}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose();
+    <Modal
+      title="New Workspace"
+      icon={
+        <FolderPlus
+          className="w-3.5 h-3.5 stroke-[1.4]"
+          style={{ color: "var(--accent)" }}
+        />
+      }
+      size="md"
+      className="max-w-[420px]"
+      onClose={() => {
+        if (!busy) onClose();
       }}
     >
-      <form
-        onSubmit={(e) => void handleSubmit(e)}
-        className="atelier-modal w-full max-w-[420px] border rounded-[2px] overflow-hidden"
-        style={{
-          backgroundColor: "var(--bg-surface)",
-          borderColor: "var(--rule-strong)",
-          boxShadow: "0 18px 48px rgba(0,0,0,0.32)",
-        }}
-      >
-        <div
-          className="px-4 py-3 border-b flex items-center justify-between gap-3"
-          style={{ borderColor: "var(--rule)" }}
-        >
-          <div className="flex items-center gap-2">
-            <FolderPlus
-              className="w-3.5 h-3.5 stroke-[1.4]"
-              style={{ color: "var(--accent)" }}
-            />
-            <span
-              className="text-[12.5px] font-normal"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              New Workspace
-            </span>
-          </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-            className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{ color: "var(--ink-faint)" }}
-          >
-            <X className="w-3.5 h-3.5 stroke-[1.4]" />
-          </button>
-        </div>
-
+      <form onSubmit={(e) => void handleSubmit(e)}>
         <div className="p-4 space-y-3">
           <div>
             <label
@@ -99,7 +65,7 @@ export function NewWorkspaceModal({
             >
               Workspace Name
             </label>
-            <input
+            <Input
               ref={inputRef}
               type="text"
               value={name}
@@ -108,12 +74,7 @@ export function NewWorkspaceModal({
                 setError(null);
               }}
               placeholder="e.g. studio, design, inbox"
-              className="w-full h-9 px-3 rounded-[2px] border text-[12.5px] font-light outline-none focus:border-[var(--accent)]"
-              style={{
-                borderColor: "var(--rule-strong)",
-                backgroundColor: "var(--bg-canvas)",
-                color: "var(--ink-primary)",
-              }}
+              className="text-[12.5px]"
             />
           </div>
 
@@ -143,28 +104,14 @@ export function NewWorkspaceModal({
           className="px-4 py-3 border-t flex items-center justify-end gap-2"
           style={{ borderColor: "var(--rule)" }}
         >
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-            className="h-8 px-3 rounded-[2px] text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{ color: "var(--ink-muted)" }}
-          >
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={!trimmed || busy}
-            className="h-8 px-4 rounded-[2px] text-[11.5px] font-normal cursor-pointer disabled:opacity-45"
-            style={{
-              backgroundColor: "var(--ink-primary)",
-              color: "var(--bg-canvas)",
-            }}
-          >
+          </Button>
+          <Button type="submit" variant="primary" disabled={!trimmed || busy}>
             {busy ? "Creating..." : "Create Workspace"}
-          </button>
+          </Button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

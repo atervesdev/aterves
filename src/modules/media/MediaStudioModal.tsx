@@ -4,11 +4,11 @@ import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
 import {
   Button,
+  Dropdown,
   Input,
   Modal,
   SectionLabel,
   SegmentedButton,
-  Select,
   Textarea,
   cn,
 } from "../../core/ui";
@@ -303,61 +303,72 @@ export function MediaStudioModal({
             {/* Video Scale / FPS / Audio Row */}
             <div className="grid grid-cols-3 gap-3 pt-2 border-t border-rule">
               {!isAudioOnly && (
-                <div>
+                <div className="min-w-0">
                   <SectionLabel className="text-[9.5px] tracking-[0.14em] mb-1.5">
                     SCALE
                   </SectionLabel>
-                  <Select
-                    value={maxHeight}
-                    onChange={(e) => setMaxHeight(Number(e.target.value))}
-                  >
-                    <option value={0}>Original</option>
-                    <option value={1080}>1080p</option>
-                    <option value={720}>720p</option>
-                    <option value={480}>480p</option>
-                  </Select>
+                  <Dropdown
+                    variant="field"
+                    size="md"
+                    value={String(maxHeight)}
+                    options={[
+                      { value: "0", label: "Original" },
+                      { value: "1080", label: "1080p" },
+                      { value: "720", label: "720p" },
+                      { value: "480", label: "480p" },
+                    ]}
+                    onChange={(v) => setMaxHeight(Number(v))}
+                  />
                 </div>
               )}
 
               {!isAudioOnly && (
-                <div>
+                <div className="min-w-0">
                   <SectionLabel className="text-[9.5px] tracking-[0.14em] mb-1.5">
                     FPS
                   </SectionLabel>
-                  <Select
-                    value={fps}
-                    onChange={(e) => setFps(Number(e.target.value))}
-                  >
-                    <option value={0}>Original</option>
-                    <option value={60}>60 FPS</option>
-                    <option value={30}>30 FPS</option>
-                    <option value={24}>24 FPS</option>
-                  </Select>
+                  <Dropdown
+                    variant="field"
+                    size="md"
+                    value={String(fps)}
+                    options={[
+                      { value: "0", label: "Original" },
+                      { value: "60", label: "60 FPS" },
+                      { value: "30", label: "30 FPS" },
+                      { value: "24", label: "24 FPS" },
+                    ]}
+                    onChange={(v) => setFps(Number(v))}
+                  />
                 </div>
               )}
 
               {format !== "gif" && format !== "wav" && format !== "flac" && (
-                <div>
+                <div className="min-w-0">
                   <SectionLabel className="text-[9.5px] tracking-[0.14em] mb-1.5">
                     AUDIO
                   </SectionLabel>
-                  <Select
-                    value={muteAudio ? -1 : audioKbps}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
+                  <Dropdown
+                    variant="field"
+                    size="md"
+                    value={String(muteAudio ? -1 : audioKbps)}
+                    options={[
+                      { value: "96", label: "96 kbps" },
+                      { value: "128", label: "128 kbps" },
+                      { value: "192", label: "192 kbps" },
+                      { value: "320", label: "320 kbps" },
+                      ...(!isAudioOnly
+                        ? [{ value: "-1", label: "Mute (-an)" }]
+                        : []),
+                    ]}
+                    onChange={(val) => {
+                      const v = Number(val);
                       if (v === -1) setMuteAudio(true);
                       else {
                         setMuteAudio(false);
                         setAudioKbps(v);
                       }
                     }}
-                  >
-                    <option value={96}>96 kbps</option>
-                    <option value={128}>128 kbps</option>
-                    <option value={192}>192 kbps</option>
-                    <option value={320}>320 kbps</option>
-                    {!isAudioOnly && <option value={-1}>Mute (-an)</option>}
-                  </Select>
+                  />
                 </div>
               )}
             </div>
