@@ -1,6 +1,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceItem } from "../../core/types";
+import { notifyError } from "../../core/notifications";
 
 export const AUDIO_PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
@@ -120,6 +121,11 @@ function ensureAudioElement(): HTMLAudioElement {
   el.addEventListener("error", () => {
     state.playing = false;
     state.loadError = "Unable to decode audio in WebView. Try converting to MP3/WAV via FFmpeg Studio.";
+    notifyError("Audio playback failed", state.loadError, {
+      category: "media",
+      source: "MOD.17 Audio",
+      message: state.track ? `${state.track.name} — ${state.loadError}` : state.loadError,
+    });
     emit();
   });
 

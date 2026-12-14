@@ -36,6 +36,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceEntry } from "../../core/types";
 import { Button, Input, Modal, Textarea } from "../../core/ui";
+import { notifyError, notifyInfo, notifySuccess } from "../../core/notifications";
 import {
   vaultCopySecret,
   vaultCreateItem,
@@ -123,13 +124,34 @@ export function VaultPane({
 }: VaultPaneProps) {
   const [status, setStatus] = useState<VaultStatus | null>(vaultStatus);
   const [loading, setLoading] = useState(!vaultStatus);
-  const [toast, setToast] = useState<string | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
+  const toast: string | null = null;
 
   const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+    const lower = msg.toLowerCase();
+    const isErr =
+      lower.includes("failed") ||
+      lower.includes("error") ||
+      lower.includes("invalid") ||
+      lower.includes("incorrect") ||
+      lower.includes("could not") ||
+      lower.includes("denied") ||
+      lower.includes("locked due to");
+    if (isErr) {
+      notifyError("Vault notice", msg, {
+        category: "vault",
+        source: "MOD.31 Vault",
+      });
+    } else if (lower.includes("copied") || lower.includes("locked")) {
+      notifyInfo(msg, {
+        category: "vault",
+        source: "MOD.31 Vault",
+      });
+    } else {
+      notifySuccess(msg, {
+        category: "vault",
+        source: "MOD.31 Vault",
+      });
+    }
   }, []);
 
   useEffect(() => {

@@ -22,6 +22,13 @@ pub fn run() {
             // Preferences module
             modules::preferences::get_preferences,
             modules::preferences::set_preference,
+            // Centralized Notifications & Error Log module
+            modules::notifications::list_notifications,
+            modules::notifications::record_notification,
+            modules::notifications::mark_notification_read,
+            modules::notifications::mark_all_notifications_read,
+            modules::notifications::delete_notification,
+            modules::notifications::clear_notifications,
             // Workspaces & Managed Root module
             modules::workspaces::get_atelier_root_status,
             modules::workspaces::inspect_atelier_root_candidate,

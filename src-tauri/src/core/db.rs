@@ -761,6 +761,22 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
             );
 
             CREATE INDEX IF NOT EXISTS idx_vpn_profiles_updated ON vpn_profiles(updated_at DESC);
+
+            CREATE TABLE IF NOT EXISTS notifications (
+                id TEXT PRIMARY KEY,
+                level TEXT NOT NULL DEFAULT 'info',
+                category TEXT NOT NULL DEFAULT 'system',
+                source TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL,
+                message TEXT NOT NULL DEFAULT '',
+                detail TEXT NOT NULL DEFAULT '',
+                workspace_id TEXT NOT NULL DEFAULT '',
+                read INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_notifications_level ON notifications(level, created_at DESC);
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;

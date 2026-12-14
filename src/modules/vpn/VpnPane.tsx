@@ -20,6 +20,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
+import { notifyError, notifySuccess } from "../../core/notifications";
 import {
   Button,
   Input,
@@ -160,8 +161,18 @@ export function VpnPane({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>("overview");
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsgState] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+
+  const setErrorMsg = useCallback((msg: string | null) => {
+    setErrorMsgState(msg);
+    if (msg) {
+      notifyError("VPN operation failed", msg, {
+        category: "vpn",
+        source: "MOD.33 VPN",
+      });
+    }
+  }, []);
 
   // Live IP & Ping
   const [ipInfo, setIpInfo] = useState<VpnIpInfo | null>(null);
@@ -197,6 +208,10 @@ export function VpnPane({
 
   const flashNotice = useCallback((msg: string) => {
     setNoticeMsg(msg);
+    notifySuccess(msg, {
+      category: "vpn",
+      source: "MOD.33 VPN",
+    });
     setTimeout(() => {
       setNoticeMsg((cur) => (cur === msg ? null : cur));
     }, 3200);

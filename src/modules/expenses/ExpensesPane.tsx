@@ -22,6 +22,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceEntry } from "../../core/types";
+import { notifyInfo, notifySuccess, notifyWarning } from "../../core/notifications";
 import {
   fetchHomeCurrency,
   loadCachedCurrency,
@@ -142,12 +143,27 @@ export function ExpensesPane({
   const [editingEntry, setEditingEntry] = useState<ExpenseEntry | null>(null);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const toast: string | null = null;
   const csvFileInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
+    const lower = msg.toLowerCase();
+    if (lower.includes("first") || lower.includes("before") || lower.includes("no valid") || lower.includes("different")) {
+      notifyWarning(msg, {
+        category: "module",
+        source: "MOD.20 Ledger",
+      });
+    } else if (lower.includes("deleted") || lower.includes("removed")) {
+      notifyInfo(msg, {
+        category: "module",
+        source: "MOD.20 Ledger",
+      });
+    } else {
+      notifySuccess(msg, {
+        category: "module",
+        source: "MOD.20 Ledger",
+      });
+    }
   };
 
   const handleCurrencyChange = (next: ExpenseCurrency) => {

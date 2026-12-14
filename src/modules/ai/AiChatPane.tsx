@@ -35,6 +35,11 @@ import {
 import type { Dictionary, Locale } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceItem } from "../../core/types";
+import {
+  notifyError,
+  notifySuccess,
+  notifyWarning,
+} from "../../core/notifications";
 import { readWorkspaceFilePreview } from "../explorer/api";
 import {
   cancelAiStream,
@@ -109,6 +114,8 @@ interface AiChatPaneProps {
   onOpenWorkspaceFile?: (relPath: string) => void;
   onLocateWorkspaceFile?: (relPath: string) => void;
   onRevealWorkspaceFile?: (relPath: string) => void;
+  isActive?: boolean;
+  onFocusAiTab?: (chatId: string) => void;
 }
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
@@ -636,7 +643,13 @@ export function AiChatPane({
   onOpenWorkspaceFile,
   onLocateWorkspaceFile,
   onRevealWorkspaceFile,
+  isActive = true,
+  onFocusAiTab,
 }: AiChatPaneProps) {
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+  const onFocusAiTabRef = useRef(onFocusAiTab);
+  onFocusAiTabRef.current = onFocusAiTab;
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -797,6 +810,11 @@ export function AiChatPane({
       })
       .catch((err) => {
         console.error("Failed to load AI messages:", err);
+        notifyError("Failed to load AI chat history", err, {
+          category: "ai",
+          source: "MOD.13 AI",
+          workspaceId,
+        });
       })
       .finally(() => {
         if (!cancelled) setLoadingMessages(false);
@@ -920,7 +938,20 @@ export function AiChatPane({
     ) => {
       const targetModel = (overrideModel ?? chatModel ?? aiSettings.defaultModel).trim();
       if (!targetModel) {
-        setStreamError("No model selected. Pick a model or configure one in AI Settings.");
+        const msg = "No model selected. Pick a model or configure one in AI Settings.";
+        setStreamError(msg);
+        notifyError("AI model not configured", msg, {
+          category: "ai",
+          source: "MOD.13 AI",
+          workspaceId,
+          actions: [
+            {
+              label: "AI SETTINGS",
+              accent: true,
+              run: () => onOpenAiSettings(),
+            },
+          ],
+        });
         return;
       }
 
@@ -1066,6 +1097,20 @@ export function AiChatPane({
                 supportsVision,
                 onWorkspaceMutated,
               });
+              try {
+                const parsedTool = JSON.parse(res.content);
+                if (parsedTool && typeof parsedTool.error === "string") {
+                  notifyWarning(`AI tool error: ${formatToolLabel(tc.name)}`, {
+                    category: "ai",
+                    source: "MOD.13 AI",
+                    workspaceId,
+                    message: parsedTool.error,
+                    detail: `Tool: ${tc.name}\nArgs: ${tc.arguments}\nError: ${parsedTool.error}`,
+                  });
+                }
+              } catch {
+                // ignore non-JSON tool result
+              }
               if (res.imageAttachment && supportsVision) {
                 pendingImageAttachments.push(res.imageAttachment);
               }
@@ -1119,6 +1164,33 @@ export function AiChatPane({
               setMessages((prev) => [...prev, saved]);
             }
             await onRefreshChats();
+
+            if (!wasAborted) {
+              const snippet = (finalContent || finalReasoning)
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 110);
+              const awayFromAi = !isActiveRef.current || document.hidden;
+              notifySuccess("AI response ready", {
+                category: "ai",
+                source: `MOD.13 AI · ${targetModel}`,
+                workspaceId,
+                message: snippet
+                  ? `${chat.title || "Chat"}: ${snippet}${snippet.length >= 110 ? "…" : ""}`
+                  : chat.title || targetModel,
+                durationMs: awayFromAi ? 5500 : 3200,
+                actions:
+                  awayFromAi && onFocusAiTabRef.current
+                    ? [
+                        {
+                          label: "OPEN AI",
+                          accent: true,
+                          run: () => onFocusAiTabRef.current?.(chat.id),
+                        },
+                      ]
+                    : undefined,
+              });
+            }
           }
           break;
         }
@@ -1158,6 +1230,21 @@ export function AiChatPane({
       } catch (err) {
         const msg = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
         setStreamError(msg);
+        notifyError("AI response failed", err, {
+          category: "ai",
+          source: `MOD.13 AI · ${targetModel}`,
+          workspaceId,
+          detail: `Model: ${targetModel}\nChat: ${chat.title || chat.id}\nError: ${msg}`,
+          actions:
+            !isActiveRef.current && onFocusAiTabRef.current
+              ? [
+                  {
+                    label: "OPEN AI",
+                    run: () => onFocusAiTabRef.current?.(chat.id),
+                  },
+                ]
+              : undefined,
+        });
       } finally {
         flushStreamBuffers();
         pendingContentRef.current = "";

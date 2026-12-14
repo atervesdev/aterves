@@ -1,7 +1,13 @@
+import { useSyncExternalStore } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, X, Settings, Search, Calculator, Timer } from "lucide-react";
+import { Minus, Square, X, Settings, Search, Calculator, Timer, Bell } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { JpStyleMode } from "../theme";
+import {
+  getNotificationsState,
+  subscribeNotifications,
+  toggleNotificationCenter,
+} from "../notifications";
 import { ZineKanjiStamp } from "./ZineArt";
 
 interface TitleBarProps {
@@ -50,6 +56,13 @@ export function TitleBar({
   onToggleFocus,
 }: TitleBarProps) {
   const badge = JP_STYLE_BADGE[jpStyle];
+  const notifState = useSyncExternalStore(
+    subscribeNotifications,
+    getNotificationsState
+  );
+  const hasUnread = notifState.unreadCount > 0;
+  const hasErrors = notifState.unreadErrorCount > 0;
+  const hasLiveJobs = notifState.liveJobs.length > 0;
 
   return (
     <header
@@ -153,6 +166,54 @@ export function TitleBar({
           aria-label={t.calcQuickTitle}
         >
           <Calculator className="w-3.5 h-3.5 stroke-[1.3]" />
+        </button>
+
+        <button
+          onClick={toggleNotificationCenter}
+          className="relative w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            color:
+              notifState.drawerOpen || hasErrors
+                ? "var(--accent)"
+                : hasUnread
+                ? "var(--ink-primary)"
+                : "var(--ink-muted)",
+          }}
+          title={`${t.notificationsTitle} (Alt+Shift+N)${
+            notifState.unreadErrorCount > 0
+              ? ` · ${notifState.unreadErrorCount} unread error${
+                  notifState.unreadErrorCount > 1 ? "s" : ""
+                }`
+              : notifState.unreadCount > 0
+              ? ` · ${notifState.unreadCount} unread`
+              : ""
+          }`}
+          aria-label={t.notificationsTitle}
+        >
+          <Bell className={`w-3.5 h-3.5 stroke-[1.3] ${hasLiveJobs ? "animate-pulse" : ""}`} />
+          {(hasUnread || hasLiveJobs) && (
+            <span
+              className="absolute top-[5px] right-[4px] min-w-[13px] h-[13px] px-[3px] rounded-[2px] font-mono-tech text-[8px] leading-[13px] text-center font-medium"
+              style={{
+                backgroundColor: hasErrors
+                  ? "var(--accent)"
+                  : hasUnread
+                  ? "var(--ink-primary)"
+                  : "var(--accent)",
+                color: hasErrors
+                  ? "var(--accent-ink)"
+                  : hasUnread
+                  ? "var(--bg-canvas)"
+                  : "var(--accent-ink)",
+              }}
+            >
+              {notifState.unreadCount > 99
+                ? "99+"
+                : notifState.unreadCount > 0
+                ? notifState.unreadCount
+                : notifState.liveJobs.length}
+            </span>
+          )}
         </button>
 
         <button

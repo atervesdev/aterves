@@ -1,5 +1,6 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { Dictionary, Locale } from "./i18n";
+import type { NotifyInput } from "./notifications";
 
 export type FileCategory = "folder" | "code" | "video" | "audio" | "image" | "text";
 
@@ -403,6 +404,7 @@ export interface ModuleRuntimeContext {
   openModal: (id: string, payload?: unknown) => void;
   closeModal: () => void;
   reportJob: (job: BackgroundJob | null) => void;
+  notify: (input: NotifyInput) => void;
   addTag: (itemId: string, tag: string) => void;
   aiAutoTagItems: (items: WorkspaceItem[]) => Promise<void>;
   flickToAsh: (item: WorkspaceItem) => Promise<void>;

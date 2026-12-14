@@ -5,6 +5,7 @@ import {
   type FocusMode,
   type FocusSession,
 } from "./api";
+import { notifyError, notifySuccess } from "../../core/notifications";
 
 export const FOCUS_PRESETS: Record<
   Exclude<FocusMode, "stopwatch">,
@@ -113,6 +114,10 @@ export async function refreshFocusSessions(): Promise<void> {
     emit();
   } catch (err) {
     console.error("Failed to load focus sessions:", err);
+    notifyError("Failed to load focus sessions", err, {
+      category: "focus",
+      source: "MOD.19 Focus",
+    });
   }
 }
 
@@ -187,6 +192,10 @@ async function finalizeCurrentSession(completed: boolean): Promise<void> {
     emit();
   } catch (err) {
     console.error("Failed to record focus session:", err);
+    notifyError("Failed to record focus session", err, {
+      category: "focus",
+      source: "MOD.19 Focus",
+    });
   }
 }
 
@@ -233,10 +242,19 @@ export function startFocusTimer(): void {
     state.elapsedSec += delta;
 
     if (state.mode !== "stopwatch" && state.elapsedSec >= state.targetSec) {
+      const finishedMode = state.mode;
+      const finishedLabel =
+        state.label.trim() || FOCUS_PRESETS[finishedMode].label;
+      const mins = Math.round(state.targetSec / 60);
       state.elapsedSec = state.targetSec;
       state.running = false;
       stopTicker();
       playZenChime();
+      notifySuccess(`${finishedLabel} session complete`, {
+        category: "focus",
+        source: "MOD.19 Focus",
+        message: `${mins} min ${FOCUS_PRESETS[finishedMode].label.toLowerCase()} completed.`,
+      });
       void finalizeCurrentSession(true).then(() => {
         state.elapsedSec = 0;
         state.sessionStartedAt = null;

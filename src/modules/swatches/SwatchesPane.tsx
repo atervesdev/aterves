@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import { Button, Input } from "../../core/ui";
+import { notifyError, notifySuccess, notifyWarning } from "../../core/notifications";
 import { addMoodboardTextItem, listMoodboards } from "../moodboard/api";
 import {
   createColorPalette,
@@ -120,7 +121,13 @@ export function SwatchesPane({
       const boards = await listMoodboards(workspaceId);
       const targetBoard = boards[0];
       if (!targetBoard) {
-        setToast("Open Moodboard once to create a board first.");
+        const msg = "Open Moodboard once to create a board first.";
+        setToast(msg);
+        notifyWarning(msg, {
+          category: "module",
+          source: "MOD.27 Swatches",
+          workspaceId,
+        });
         return;
       }
       const summary = palette.swatches
@@ -136,10 +143,23 @@ export function SwatchesPane({
         300,
         220
       );
-      setToast(`Dropped "${palette.name}" card onto Moodboard "${targetBoard.name}"`);
+      const msg = `Dropped "${palette.name}" card onto Moodboard "${targetBoard.name}"`;
+      setToast(msg);
+      notifySuccess("Palette sent to Moodboard", {
+        category: "module",
+        source: "MOD.27 Swatches",
+        workspaceId,
+        message: msg,
+      });
       onOpenMoodboard?.();
     } catch (err) {
-      setToast(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setToast(msg);
+      notifyError("Failed to drop palette onto Moodboard", err, {
+        category: "module",
+        source: "MOD.27 Swatches",
+        workspaceId,
+      });
     }
   };
 

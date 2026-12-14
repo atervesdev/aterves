@@ -12,6 +12,7 @@ const SHORTCUTS = [
   { keys: "Ctrl + Shift + C", action: "Copy path of selected items or current folder" },
   { keys: "Ctrl + Shift + R", action: "Batch Rename selected items (or folder items)" },
   { keys: "Alt + N", action: "Open Quick Note modal" },
+  { keys: "Alt + Shift + N", action: "Toggle Notifications & Error Log drawer" },
   { keys: "Alt + C", action: "Toggle Floating Quick Calculator" },
   { keys: "Alt + Shift + C", action: "Open full Calculator & Math Scratchpad tab" },
   { keys: "Alt + P", action: "Toggle Floating Focus Timer (Pomodoro & Stopwatch)" },

@@ -13,6 +13,7 @@ import {
 import { isTauriRuntime } from "../../core/ipc";
 import type { ModuleRuntimeContext } from "../../core/types";
 import { Button, Modal, SegmentedButton } from "../../core/ui";
+import { notifySuccess, notifyWarning } from "../../core/notifications";
 import {
   clearClipboardHistory,
   deleteClipboardEntry,
@@ -66,9 +67,22 @@ export function ClipboardHistoryModal({
         content: txt,
       });
       setToast("Captured current clipboard");
+      notifySuccess("Captured current clipboard", {
+        category: "downloads",
+        source: "MOD.04 Clipboard",
+        workspaceId: ctx.activeWorkspaceId,
+        toast: false,
+      });
       await load();
     } catch {
-      setToast("Unable to read clipboard directly — press Ctrl+C inside Atelier or Ctrl+V to log");
+      const msg = "Unable to read clipboard directly — press Ctrl+C inside Atelier or Ctrl+V to log";
+      setToast(msg);
+      notifyWarning("Clipboard read blocked", {
+        category: "downloads",
+        source: "MOD.04 Clipboard",
+        message: msg,
+        toast: false,
+      });
     }
   };
 

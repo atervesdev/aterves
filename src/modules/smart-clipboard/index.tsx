@@ -4,6 +4,7 @@ import type {
   ModuleRuntimeContext,
   WorkspaceItem,
 } from "../../core/types";
+import { notifyError, notifySuccess } from "../../core/notifications";
 import { downloadYoutubeVideo } from "../youtube/api";
 import {
   createFileWithContent,
@@ -163,9 +164,23 @@ export const smartClipboardModule: AtelierModule = {
 
     const handleSaveTextFile = async (filename: string, content: string) => {
       if (isTauriRuntime()) {
-        const created = await createFileWithContent(wsId, relDir, filename, content);
-        await ctx.refreshWorkspace();
-        ctx.setSelectedId(created.id);
+        try {
+          const created = await createFileWithContent(wsId, relDir, filename, content);
+          await ctx.refreshWorkspace();
+          ctx.setSelectedId(created.id);
+          notifySuccess(`Created "${filename}" from clipboard`, {
+            category: "downloads",
+            source: "MOD.04 Clipboard",
+            workspaceId: wsId,
+          });
+        } catch (err) {
+          notifyError(`Failed to save "${filename}"`, err, {
+            category: "downloads",
+            source: "MOD.04 Clipboard",
+            workspaceId: wsId,
+          });
+          throw err;
+        }
         return;
       }
       const extRaw = filename.includes(".")
@@ -191,9 +206,23 @@ export const smartClipboardModule: AtelierModule = {
 
     const handleSaveClipboardImage = async (filename: string, base64Data: string) => {
       if (isTauriRuntime()) {
-        const created = await saveClipboardImage(wsId, relDir, filename, base64Data);
-        await ctx.refreshWorkspace();
-        ctx.setSelectedId(created.id);
+        try {
+          const created = await saveClipboardImage(wsId, relDir, filename, base64Data);
+          await ctx.refreshWorkspace();
+          ctx.setSelectedId(created.id);
+          notifySuccess(`Saved clipboard image "${filename}"`, {
+            category: "downloads",
+            source: "MOD.04 Clipboard",
+            workspaceId: wsId,
+          });
+        } catch (err) {
+          notifyError(`Failed to save clipboard image "${filename}"`, err, {
+            category: "downloads",
+            source: "MOD.04 Clipboard",
+            workspaceId: wsId,
+          });
+          throw err;
+        }
         return;
       }
       ctx.reportJob({
@@ -209,9 +238,18 @@ export const smartClipboardModule: AtelierModule = {
 
     const handleDownloadUrl = async (url: string, filename: string) => {
       if (isTauriRuntime()) {
-        const created = await downloadUrlToFile(wsId, relDir, url, filename);
-        await ctx.refreshWorkspace();
-        ctx.setSelectedId(created.id);
+        try {
+          const created = await downloadUrlToFile(wsId, relDir, url, filename);
+          await ctx.refreshWorkspace();
+          ctx.setSelectedId(created.id);
+        } catch (err) {
+          notifyError(`Download failed: ${filename}`, err, {
+            category: "downloads",
+            source: "MOD.04 Clipboard",
+            workspaceId: wsId,
+          });
+          throw err;
+        }
         return;
       }
       ctx.reportJob({
@@ -238,7 +276,16 @@ export const smartClipboardModule: AtelierModule = {
         });
         return;
       }
-      await downloadYoutubeVideo(wsId, relDir, url, format);
+      try {
+        await downloadYoutubeVideo(wsId, relDir, url, format);
+      } catch (err) {
+        notifyError(`YouTube download failed (${format})`, err, {
+          category: "downloads",
+          source: "MOD.12 YouTube",
+          workspaceId: wsId,
+        });
+        throw err;
+      }
     };
 
     const handleEmbedYoutube = async (

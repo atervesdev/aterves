@@ -10,6 +10,11 @@ import {
   setFileAiTagState,
   type AutoTagCandidate,
 } from "../../modules/metadata/api";
+import {
+  notifyError,
+  notifySuccess,
+  notifyWarning,
+} from "../notifications";
 
 export const AUTO_TAG_BACKFILL_THRESHOLD = 30;
 const MAX_ATTEMPTS = 3;
@@ -112,6 +117,13 @@ export function useAutoTagQueue({
 
   const onItemUpdatedRef = useRef(onItemUpdated);
   onItemUpdatedRef.current = onItemUpdated;
+
+  const workspaceNameRef = useRef(workspace?.name ?? "");
+  workspaceNameRef.current = workspace?.name ?? "";
+
+  const approveBackfillRef = useRef<() => void>(() => {});
+  const resumeRef = useRef<() => void>(() => {});
+  const retryFailedRef = useRef<() => Promise<void>>(async () => {});
 
   const workspaceId = workspace?.id ?? "";
   const autoTagEnabled = Boolean(workspace?.autoTagEnabled);
@@ -237,11 +249,30 @@ export function useAutoTagQueue({
             failedCount: snapshot.failedCount,
             lastError: null,
           });
+          notifyWarning(`${snapshot.pending.length} untagged files waiting`, {
+            category: "auto-tag",
+            source: "Auto-Tag",
+            workspaceId,
+            message: workspaceNameRef.current
+              ? `Workspace "${workspaceNameRef.current}" has ${snapshot.pending.length} untagged files ready for AI auto-tagging.`
+              : `${snapshot.pending.length} untagged files ready for AI auto-tagging.`,
+            dedupeKey: `auto-tag:awaiting:${workspaceId}`,
+            actions: [
+              {
+                label: "START AUTO-TAG",
+                accent: true,
+                run: () => approveBackfillRef.current(),
+              },
+            ],
+          });
           return;
         }
 
         const total = snapshot.pending.length;
         let completed = 0;
+        let taggedInBatch = 0;
+        let skippedInBatch = 0;
+        let newlyFailedInBatch = 0;
         let failedCount = snapshot.failedCount;
 
         for (let i = 0; i < snapshot.pending.length; i++) {
@@ -293,6 +324,7 @@ export function useAutoTagQueue({
               aiTagStatus: "skipped",
               aiTagError: res.reason ?? "Skipped",
             });
+            skippedInBatch++;
             completed++;
           } else if (res.ok) {
             // applyFileMetadataByPath already marked ai_tag_status = 'done' in SQLite
@@ -302,6 +334,7 @@ export function useAutoTagQueue({
               aiTagStatus: "done",
               aiTagError: "",
             });
+            taggedInBatch++;
             completed++;
           } else {
             const errMsg = res.error ?? "Unknown error";
@@ -318,6 +351,21 @@ export function useAutoTagQueue({
                 currentFile: null,
                 failedCount,
                 lastError: errMsg,
+              });
+              notifyError("Auto-tag paused — AI provider offline", errMsg, {
+                category: "auto-tag",
+                source: "Auto-Tag",
+                workspaceId,
+                message: `${total - completed} untagged file${total - completed === 1 ? "" : "s"} waiting · ${errMsg.slice(0, 120)}`,
+                detail: errMsg,
+                dedupeKey: `auto-tag:offline:${workspaceId}`,
+                actions: [
+                  {
+                    label: "RETRY",
+                    accent: true,
+                    run: () => resumeRef.current(),
+                  },
+                ],
               });
               break;
             } else {
@@ -336,6 +384,19 @@ export function useAutoTagQueue({
                   aiTagAttempts: attempts,
                 });
                 failedCount++;
+                newlyFailedInBatch++;
+                notifyError(`Auto-tag failed: ${candidate.name}`, errMsg, {
+                  category: "auto-tag",
+                  source: "Auto-Tag",
+                  workspaceId,
+                  detail: `File: ${candidate.relPath}\nAttempts: ${attempts}/${MAX_ATTEMPTS}\nError: ${errMsg}`,
+                  actions: [
+                    {
+                      label: "RETRY FAILED",
+                      run: () => retryFailedRef.current(),
+                    },
+                  ],
+                });
               } else {
                 onItemUpdatedRef.current(candidate.id, {
                   aiTagStatus: "none",
@@ -358,9 +419,31 @@ export function useAutoTagQueue({
             failedCount,
             lastError: null,
           });
+          if (!pausedByUserRef.current && (taggedInBatch > 0 || skippedInBatch > 0)) {
+            const parts: string[] = [];
+            if (taggedInBatch > 0) parts.push(`${taggedInBatch} tagged`);
+            if (skippedInBatch > 0) parts.push(`${skippedInBatch} skipped`);
+            if (newlyFailedInBatch > 0) parts.push(`${newlyFailedInBatch} failed`);
+            notifySuccess(
+              `Auto-tagging finished (${taggedInBatch} file${taggedInBatch === 1 ? "" : "s"})`,
+              {
+                category: "auto-tag",
+                source: "Auto-Tag",
+                workspaceId,
+                message: workspaceNameRef.current
+                  ? `${workspaceNameRef.current} · ${parts.join(" · ")}`
+                  : parts.join(" · "),
+              }
+            );
+          }
         }
       } catch (err) {
         console.error("Auto-tag queue error:", err);
+        notifyError("Auto-tag queue error", err, {
+          category: "auto-tag",
+          source: "Auto-Tag",
+          workspaceId,
+        });
       } finally {
         runningRef.current = false;
       }
@@ -412,6 +495,10 @@ export function useAutoTagQueue({
     pausedOfflineRef.current = false;
     setScanNonce((n) => n + 1);
   }, [workspaceId]);
+
+  approveBackfillRef.current = approveBackfill;
+  resumeRef.current = resume;
+  retryFailedRef.current = retryFailed;
 
   return {
     queueState,

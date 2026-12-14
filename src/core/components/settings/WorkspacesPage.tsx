@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "../../i18n";
 import { isTauriRuntime } from "../../ipc";
+import { notifyError, notifyInfo, notifySuccess } from "../../notifications";
 import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../../types";
 import { exportWorkspaceBackup, importWorkspaceBackup } from "../../../modules/workspaces/backupApi";
 import { revealInExplorer } from "../../../modules/explorer/api";
@@ -88,12 +89,21 @@ export function WorkspacesPage({
         if (res.audio > 0) parts.push(`${res.audio} Audio`);
         if (res.videos > 0) parts.push(`${res.videos} Video`);
         const srcTag = label ? ` from ${label}` : "";
-        setIntakeNotice(
-          `Moved ${res.movedCount} file${res.movedCount > 1 ? "s" : ""}${srcTag} → Atelier Library (${parts.join(", ")})`
-        );
+        const msg = `Moved ${res.movedCount} file${res.movedCount > 1 ? "s" : ""}${srcTag} → Atelier Library (${parts.join(", ")})`;
+        setIntakeNotice(msg);
+        notifySuccess("OS Intake sweep completed", {
+          category: "downloads",
+          source: "OS Intake",
+          message: msg,
+        });
       }
     } catch (err) {
-      setIntakeNotice(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setIntakeNotice(msg);
+      notifyError("OS Intake sweep failed", err, {
+        category: "downloads",
+        source: "OS Intake",
+      });
     } finally {
       setIntakeBusyId(null);
     }
@@ -113,12 +123,23 @@ export function WorkspacesPage({
         if (res.pictures > 0) parts.push(`${res.pictures} Pic`);
         if (res.audio > 0) parts.push(`${res.audio} Audio`);
         if (res.videos > 0) parts.push(`${res.videos} Video`);
-        setSortNotice(
-          `Sorted ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} from "${ws.name}" → Library (${parts.join(", ")})`
-        );
+        const msg = `Sorted ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} from "${ws.name}" → Library (${parts.join(", ")})`;
+        setSortNotice(msg);
+        notifySuccess("Workspace sorted to Library", {
+          category: "files",
+          source: "Auto-Sort",
+          workspaceId: ws.id,
+          message: msg,
+        });
       }
     } catch (err) {
-      setSortNotice(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setSortNotice(msg);
+      notifyError(`Failed to sort "${ws.name}"`, err, {
+        category: "files",
+        source: "Auto-Sort",
+        workspaceId: ws.id,
+      });
     } finally {
       setSortingId(null);
     }
@@ -154,11 +175,20 @@ export function WorkspacesPage({
         res.counts.bookmarks +
         res.counts.palettes +
         res.counts.expenses;
-      setBackupMsg(
-        `Exported ${total} metadata records (${(res.sizeBytes / 1024).toFixed(1)} KB) → ${res.path.split(/[\\/]/).pop()}`
-      );
+      const msg = `Exported ${total} metadata records (${(res.sizeBytes / 1024).toFixed(1)} KB) → ${res.path.split(/[\\/]/).pop()}`;
+      setBackupMsg(msg);
+      notifySuccess("Backup exported", {
+        category: "backup",
+        source: "Backup",
+        message: msg,
+      });
     } catch (err) {
-      setBackupMsg(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setBackupMsg(msg);
+      notifyError("Backup export failed", err, {
+        category: "backup",
+        source: "Backup",
+      });
     } finally {
       setBackupBusy(false);
     }
@@ -177,11 +207,20 @@ export function WorkspacesPage({
       const sourcePath = typeof selected === "string" ? selected : null;
       if (!sourcePath) return;
       const counts = await importWorkspaceBackup(sourcePath);
-      setBackupMsg(
-        `Imported: ${counts.workspaces} workspaces, ${counts.files} file tags/notes, ${counts.notes} notes, ${counts.tasks} tasks, ${counts.bookmarks} bookmarks, ${counts.palettes} palettes, ${counts.expenses} expenses.`
-      );
+      const msg = `Imported: ${counts.workspaces} workspaces, ${counts.files} file tags/notes, ${counts.notes} notes, ${counts.tasks} tasks, ${counts.bookmarks} bookmarks, ${counts.palettes} palettes, ${counts.expenses} expenses.`;
+      setBackupMsg(msg);
+      notifyInfo("Backup imported", {
+        category: "backup",
+        source: "Backup",
+        message: msg,
+      });
     } catch (err) {
-      setBackupMsg(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setBackupMsg(msg);
+      notifyError("Backup import failed", err, {
+        category: "backup",
+        source: "Backup",
+      });
     } finally {
       setBackupBusy(false);
     }

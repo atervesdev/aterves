@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauriRuntime } from "../ipc";
 import { MOCK_FOLDERS, MOCK_ITEMS, MOCK_WORKSPACES } from "../mockData";
+import { notifyError, notifySuccess } from "../notifications";
 import type {
   AshtrayItem,
   AtelierRootStatus,
@@ -252,6 +253,11 @@ export function useWorkspace({
       });
     } catch (err) {
       console.error("Failed to refresh workspace files:", err);
+      notifyError("Failed to refresh workspace", err, {
+        category: "files",
+        source: "Explorer",
+        workspaceId: wsId,
+      });
     }
   }, []);
 
@@ -324,6 +330,10 @@ export function useWorkspace({
         }
       } catch (err) {
         console.error("SQLite hydration failed:", err);
+        notifyError("Workspace hydration failed", err, {
+          category: "system",
+          source: "SQLite",
+        });
       } finally {
         if (!cancelled) setHydrated(true);
       }
@@ -352,6 +362,14 @@ export function useWorkspace({
             if (res.movedCount > 0) {
               setLibraryRevision((v) => v + 1);
               void refreshWorkspaceFiles(wsId, activeRelDir);
+              notifySuccess(
+                `Auto-sorted ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} to Library`,
+                {
+                  category: "files",
+                  source: "Auto-Sort",
+                  workspaceId: wsId,
+                }
+              );
             }
             if (res.skippedUnsettled > 0) {
               scheduleAutoSort(wsId, 1500);
@@ -359,6 +377,11 @@ export function useWorkspace({
           })
           .catch((err) => {
             console.error("Auto-sort failed:", err);
+            notifyError("Workspace auto-sort failed", err, {
+              category: "files",
+              source: "Auto-Sort",
+              workspaceId: wsId,
+            });
           })
           .finally(() => {
             autoSortBusyRef.current = false;
@@ -408,6 +431,13 @@ export function useWorkspace({
                   setDownloadItems(snap.items);
                 })
                 .catch(() => {});
+              notifySuccess(
+                `OS Intake swept ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} to Library`,
+                {
+                  category: "downloads",
+                  source: "OS Intake",
+                }
+              );
             }
             void refreshOsIntake();
             if (res.skippedUnsettled > 0) {
@@ -416,6 +446,10 @@ export function useWorkspace({
           })
           .catch((err) => {
             console.error("OS Intake auto-sweep failed:", err);
+            notifyError("OS Intake sweep failed", err, {
+              category: "downloads",
+              source: "OS Intake",
+            });
           })
           .finally(() => {
             osIntakeBusyRef.current = false;
@@ -636,7 +670,14 @@ export function useWorkspace({
     if (!isTauriRuntime()) return;
     const run = () => {
       void saveFileMetadata(item.id, item.tags, item.note, item.media ?? null).catch(
-        console.error
+        (err) => {
+          console.error(err);
+          notifyError("Failed to save file metadata", err, {
+            category: "files",
+            source: "Metadata",
+            message: item.name,
+          });
+        }
       );
     };
     if (metaSaveTimer.current) {
@@ -732,12 +773,32 @@ export function useWorkspace({
       setSelectedIdsState((prev) => prev.filter((id) => !targetIds.has(id)));
 
       if (isTauriRuntime()) {
+        let flickedCount = 0;
         for (const item of targets) {
           try {
             await flickToAshtray(activeWorkspaceId, item.relPath);
+            flickedCount += 1;
           } catch (err) {
             console.error("Failed to flick to ashtray:", err);
+            notifyError(`Failed to flick "${item.name}" to Ashtray`, err, {
+              category: "files",
+              source: "MOD.05 Ashtray",
+              workspaceId: activeWorkspaceId,
+            });
           }
+        }
+        if (flickedCount > 0) {
+          notifySuccess(
+            flickedCount === 1
+              ? `Flicked "${targets[0].name}" to Ashtray`
+              : `Flicked ${flickedCount} items to Ashtray`,
+            {
+              category: "files",
+              source: "MOD.05 Ashtray",
+              workspaceId: activeWorkspaceId,
+              toast: false,
+            }
+          );
         }
         await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
         return;
@@ -802,6 +863,15 @@ export function useWorkspace({
             changed = true;
           } catch (err) {
             console.error(copyMode ? "Copy failed:" : "Move failed:", err);
+            notifyError(
+              `${copyMode ? "Copy" : "Move"} failed: ${item.name}`,
+              err,
+              {
+                category: "files",
+                source: "MOD.01 Explorer",
+                workspaceId: activeWorkspaceId,
+              }
+            );
           }
         }
         if (movedIds.size > 0) {
@@ -863,8 +933,18 @@ export function useWorkspace({
         try {
           await retrieveFromAshtray(ashtrayId);
           await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
+          notifySuccess("Retrieved item from Ashtray", {
+            category: "files",
+            source: "MOD.05 Ashtray",
+            workspaceId: activeWorkspace.id,
+          });
         } catch (err) {
           console.error("Retrieve failed:", err);
+          notifyError("Failed to retrieve item from Ashtray", err, {
+            category: "files",
+            source: "MOD.05 Ashtray",
+            workspaceId: activeWorkspace.id,
+          });
         }
         return;
       }
@@ -987,6 +1067,11 @@ export function useWorkspace({
           await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
         } catch (err) {
           console.error("Burn failed:", err);
+          notifyError("Failed to permanently burn item", err, {
+            category: "files",
+            source: "MOD.05 Ashtray",
+            workspaceId: activeWorkspace.id,
+          });
         }
         return;
       }
@@ -1001,8 +1086,18 @@ export function useWorkspace({
       try {
         await clearAshtray(activeWorkspace.id);
         await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
+        notifySuccess("Ashtray emptied", {
+          category: "files",
+          source: "MOD.05 Ashtray",
+          workspaceId: activeWorkspace.id,
+        });
       } catch (err) {
         console.error("Clear ashtray failed:", err);
+        notifyError("Failed to clear Ashtray", err, {
+          category: "files",
+          source: "MOD.05 Ashtray",
+          workspaceId: activeWorkspace.id,
+        });
       }
       return;
     }
@@ -1417,6 +1512,15 @@ export function useWorkspace({
           changed = true;
         } catch (err) {
           console.error("Failed to move/copy item to Library:", err);
+          notifyError(
+            `Failed to ${copyMode ? "copy" : "move"} "${item.name}" to Library`,
+            err,
+            {
+              category: "files",
+              source: "MOD.30 Library",
+              workspaceId: activeWorkspaceId,
+            }
+          );
         }
       }
       if (movedIds.size > 0) {
@@ -1447,6 +1551,11 @@ export function useWorkspace({
           }
         } catch (err) {
           console.error("Failed to change workspace organization mode:", err);
+          notifyError("Failed to change organization mode", err, {
+            category: "files",
+            source: "Workspaces",
+            workspaceId: wsId,
+          });
         }
       }
     },

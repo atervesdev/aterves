@@ -331,6 +331,14 @@ export interface Dictionary {
   expensesTitle: string;
   expensesQuickTitle: string;
   expensesQuickDesc: string;
+  // Notifications & Error Log
+  notificationsTitle: string;
+  notificationsEmpty: string;
+  notificationsMarkAllRead: string;
+  notificationsClearAll: string;
+  notificationsClearRead: string;
+  notificationsCopyErrors: string;
+  notificationsSearchPlaceholder: string;
 }
 
 export const dictionaries: Record<Locale, Dictionary> = {
@@ -644,6 +652,13 @@ export const dictionaries: Record<Locale, Dictionary> = {
     expensesTitle: "Expense Ledger",
     expensesQuickTitle: "Expense Ledger",
     expensesQuickDesc: "Studio & personal expenses, FX, budgets & receipts",
+    notificationsTitle: "Notifications",
+    notificationsEmpty: "No notifications match this filter.",
+    notificationsMarkAllRead: "Mark all read",
+    notificationsClearAll: "Clear all",
+    notificationsClearRead: "Clear read",
+    notificationsCopyErrors: "Copy error log",
+    notificationsSearchPlaceholder: "Filter title, file, source, or error detail…",
   },
   ja: {
     appName: "ATELIER",
@@ -955,6 +970,13 @@ export const dictionaries: Record<Locale, Dictionary> = {
     expensesTitle: "出納帳",
     expensesQuickTitle: "出納帳",
     expensesQuickDesc: "収支管理・多通貨為替・予算・領収書紐付け",
+    notificationsTitle: "通知ログ",
+    notificationsEmpty: "該当する通知はありません。",
+    notificationsMarkAllRead: "すべて既読",
+    notificationsClearAll: "すべて削除",
+    notificationsClearRead: "既読を削除",
+    notificationsCopyErrors: "エラーログをコピー",
+    notificationsSearchPlaceholder: "タイトル・ファイル・ソース・エラー詳細で絞り込み…",
   },
 };
 

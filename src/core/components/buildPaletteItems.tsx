@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import {
+  AlertCircle,
   ArrowUp,
+  Bell,
   Blocks,
   Bookmark,
   Calculator,
@@ -62,6 +64,7 @@ import { openFloatingCalculator } from "../../modules/calculator";
 import { openFloatingFocus } from "../../modules/focus";
 import { GLOBAL_SEARCH_MODAL_ID } from "../../modules/global-search";
 import { CLIPBOARD_HISTORY_MODAL_ID } from "../../modules/smart-clipboard";
+import { clearNotificationLog, openNotificationCenter } from "../notifications";
 import {
   flattenContextActions,
   flattenFolderTree,
@@ -282,6 +285,40 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       accent: true,
       icon: <StickyNote className={ICON_CLS} />,
       run: () => p.moduleCtx.openModal(QUICK_NOTE_MODAL_ID),
+    });
+
+    result.push({
+      id: "cmd:notifications-open",
+      section: "commands",
+      filterKind: "command",
+      label: `${p.t.notificationsTitle} & Activity Log`,
+      subLabel: "View all operations, AI responses, media jobs & errors",
+      keywords: [otherDict.notificationsTitle, "notification", "log", "activity", "history", "bell", "通知"],
+      shortcut: "alt+shift+n",
+      icon: <Bell className={ICON_CLS} />,
+      run: () => openNotificationCenter("all"),
+    });
+
+    result.push({
+      id: "cmd:notifications-errors",
+      section: "commands",
+      filterKind: "command",
+      label: "View Error Log",
+      subLabel: "Open Notifications filtered to failed operations & errors",
+      keywords: ["error", "failed", "log", "crash", "debug", "diagnostics", "エラー"],
+      icon: <AlertCircle className={ICON_CLS} />,
+      run: () => openNotificationCenter("error"),
+    });
+
+    result.push({
+      id: "cmd:notifications-clear",
+      section: "commands",
+      filterKind: "command",
+      label: p.t.notificationsClearAll,
+      subLabel: "Remove all entries from the Notification Center log",
+      keywords: ["clear", "notifications", "log", "reset"],
+      icon: <Trash2 className={ICON_CLS} />,
+      run: () => clearNotificationLog(),
     });
 
     result.push({

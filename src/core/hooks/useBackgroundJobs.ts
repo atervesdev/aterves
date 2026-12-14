@@ -1,41 +1,56 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauriRuntime } from "../ipc";
 import type { BackgroundJob } from "../types";
 import type { JobProgressPayload } from "../../modules/media/api";
+import {
+  notify,
+  upsertLiveJob,
+  type NotificationCategory,
+  type NotificationLevel,
+} from "../notifications";
+
+interface BackendNotificationPayload {
+  id?: string;
+  level?: NotificationLevel;
+  category?: NotificationCategory;
+  source?: string;
+  title: string;
+  message?: string;
+  detail?: string;
+  workspaceId?: string;
+}
+
+function inferModuleIdFromPayload(p: JobProgressPayload): string {
+  const id = (p.id ?? "").toLowerCase();
+  const target = (p.targetFile ?? "").toLowerCase();
+  if (id.startsWith("yt") || target.includes("yt-dlp")) return "youtube";
+  if (id.startsWith("img-edit") || id.startsWith("split")) return "image-editor";
+  if (id.startsWith("dl-") || id.startsWith("clip")) return "smart-clipboard";
+  return "media-ffmpeg";
+}
 
 export function useBackgroundJobs(onJobDone: () => void) {
-  const [activeJob, setActiveJob] = useState<BackgroundJob | null>(null);
-  const jobClearTimer = useRef<number | null>(null);
   const onJobDoneRef = useRef(onJobDone);
   onJobDoneRef.current = onJobDone;
 
   const reportJob = useCallback((job: BackgroundJob | null) => {
-    if (jobClearTimer.current) {
-      window.clearTimeout(jobClearTimer.current);
-      jobClearTimer.current = null;
-    }
-    setActiveJob(job);
-    if (job?.status === "done") {
-      jobClearTimer.current = window.setTimeout(() => {
-        setActiveJob(null);
-      }, 3500);
-    }
+    if (!job) return;
+    upsertLiveJob(job);
   }, []);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    let unlisten: (() => void) | undefined;
+    let unlistenJob: (() => void) | undefined;
+    let unlistenNotif: (() => void) | undefined;
+
     void listen<JobProgressPayload>("atelier://job-progress", (event) => {
       const p = event.payload;
-      if (jobClearTimer.current) {
-        window.clearTimeout(jobClearTimer.current);
-        jobClearTimer.current = null;
-      }
-      setActiveJob({
+      const moduleId = inferModuleIdFromPayload(p);
+      upsertLiveJob({
         id: p.id,
-        moduleId: "media-ffmpeg",
-        label: p.status,
+        moduleId,
+        label: p.status === "running" ? "Processing" : p.status,
         targetFile: p.targetFile,
         progress: p.progress,
         status: p.status,
@@ -43,17 +58,33 @@ export function useBackgroundJobs(onJobDone: () => void) {
       });
       if (p.status === "done") {
         onJobDoneRef.current();
-        jobClearTimer.current = window.setTimeout(() => {
-          setActiveJob(null);
-        }, 3500);
       }
     }).then((fn) => {
-      unlisten = fn;
+      unlistenJob = fn;
     });
+
+    void listen<BackendNotificationPayload>("atelier://notification", (event) => {
+      const p = event.payload;
+      if (!p?.title) return;
+      notify({
+        id: p.id,
+        level: p.level ?? "info",
+        category: p.category ?? "system",
+        source: p.source,
+        title: p.title,
+        message: p.message,
+        detail: p.detail,
+        workspaceId: p.workspaceId,
+      });
+    }).then((fn) => {
+      unlistenNotif = fn;
+    });
+
     return () => {
-      unlisten?.();
+      unlistenJob?.();
+      unlistenNotif?.();
     };
   }, []);
 
-  return { activeJob, reportJob, dismissJob: () => reportJob(null) };
+  return { reportJob };
 }

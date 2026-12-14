@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import { Button, Input, SegmentedButton, Textarea } from "../../core/ui";
+import { notifyError, notifySuccess } from "../../core/notifications";
 import { openInBrowser } from "../explorer/api";
 import {
   createBookmark,
@@ -115,10 +116,22 @@ export function BookmarksPane({
       setUrlInput("");
       setTagsInput("");
       setSelectedId(created.id);
-      setToast(meta ? `Clipped "${created.title}"` : `Saved bookmark (metadata offline)`);
+      const msg = meta ? `Clipped "${created.title}"` : `Saved bookmark (metadata offline)`;
+      setToast(msg);
+      notifySuccess(msg, {
+        category: "module",
+        source: "MOD.28 Bookmarks",
+        workspaceId,
+      });
       await load();
     } catch (err) {
-      setToast(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setToast(msg);
+      notifyError("Failed to save bookmark", err, {
+        category: "module",
+        source: "MOD.28 Bookmarks",
+        workspaceId,
+      });
     } finally {
       setAdding(false);
     }
@@ -126,18 +139,45 @@ export function BookmarksPane({
 
   const handleSaveNote = async () => {
     if (!active) return;
-    await updateBookmark({ id: active.id, note: noteDraft });
-    setToast("Note saved");
-    await load();
+    try {
+      await updateBookmark({ id: active.id, note: noteDraft });
+      setToast("Note saved");
+      notifySuccess("Bookmark note saved", {
+        category: "module",
+        source: "MOD.28 Bookmarks",
+        workspaceId,
+        toast: false,
+      });
+      await load();
+    } catch (err) {
+      notifyError("Failed to save bookmark note", err, {
+        category: "module",
+        source: "MOD.28 Bookmarks",
+        workspaceId,
+      });
+    }
   };
 
   const handleExportSnapshot = async (bm: BookmarkItem) => {
     try {
       const outPath = await exportBookmarkSnapshot(bm.id, workspaceId);
-      setToast(`Saved Markdown clipping → ${outPath.split(/[\\/]/).pop()}`);
+      const msg = `Saved Markdown clipping → ${outPath.split(/[\\/]/).pop()}`;
+      setToast(msg);
+      notifySuccess("Bookmark snapshot exported", {
+        category: "module",
+        source: "MOD.28 Bookmarks",
+        workspaceId,
+        message: msg,
+      });
       await onRefreshWorkspace?.();
     } catch (err) {
-      setToast(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setToast(msg);
+      notifyError("Bookmark snapshot export failed", err, {
+        category: "module",
+        source: "MOD.28 Bookmarks",
+        workspaceId,
+      });
     }
   };
 

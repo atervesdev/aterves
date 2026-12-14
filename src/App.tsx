@@ -43,6 +43,16 @@ import { Sidebar } from "./core/components/Sidebar";
 import { InspectorPane } from "./core/components/InspectorPane";
 import { ContextMenu } from "./core/components/ContextMenu";
 import { StatusBar } from "./core/components/StatusBar";
+import { NotificationCenter } from "./core/components/NotificationCenter";
+import {
+  hydrateNotifications,
+  installGlobalErrorListeners,
+  notify,
+  notifyError,
+  notifyInfo,
+  setNotificationWorkspaceContext,
+  toggleNotificationCenter,
+} from "./core/notifications";
 import { CommandPalette, type PaletteItem } from "./core/components/CommandPalette";
 import { buildPaletteItems } from "./core/components/buildPaletteItems";
 import { AtelierCursor } from "./core/components/AtelierCursor";
@@ -205,7 +215,17 @@ export function App() {
 
   useEffect(() => {
     setFocusWorkspaceContext(ws.activeWorkspaceId);
+    setNotificationWorkspaceContext(ws.activeWorkspaceId);
   }, [ws.activeWorkspaceId]);
+
+  useEffect(() => {
+    installGlobalErrorListeners();
+  }, []);
+
+  useEffect(() => {
+    if (!ws.hydrated) return;
+    void hydrateNotifications();
+  }, [ws.hydrated, ws.rootStatus.rootDir]);
 
   // Keep Vault status synced (initial boot, root switch, and auto-lock check while unlocked)
   useEffect(() => {
@@ -323,7 +343,7 @@ export function App() {
     [ws.flickManyToAsh, tabState.closeTabsForPaths]
   );
 
-  const { activeJob, reportJob, dismissJob } = useBackgroundJobs(() => {
+  const { reportJob } = useBackgroundJobs(() => {
     void ws.refreshCurrent();
   });
 
@@ -477,7 +497,13 @@ export function App() {
       } else if (resolveEditorModule(item)) {
         openInEditor(item);
       } else {
-        void openWithDefault(item.path).catch(console.error);
+        void openWithDefault(item.path).catch((err) => {
+          console.error(err);
+          notifyError(`Failed to open "${item.name}"`, err, {
+            category: "files",
+            source: "MOD.01 Explorer",
+          });
+        });
       }
     },
     [navigateToDir, openInEditor]
@@ -516,6 +542,11 @@ export function App() {
           openItem(item);
         } catch (err) {
           console.error("Failed to open workspace file:", err);
+          notifyError("Failed to open workspace file", err, {
+            category: "files",
+            source: "MOD.01 Explorer",
+            message: normalized,
+          });
         }
       })();
     },
@@ -538,6 +569,11 @@ export function App() {
           }, 120);
         } catch (err) {
           console.error("Failed to locate workspace file:", err);
+          notifyError("Failed to locate workspace file", err, {
+            category: "files",
+            source: "MOD.01 Explorer",
+            message: normalized,
+          });
         }
       })();
     },
@@ -555,6 +591,11 @@ export function App() {
           await revealInExplorer(preview.path);
         } catch (err) {
           console.error("Failed to reveal workspace file:", err);
+          notifyError("Failed to reveal file in Explorer", err, {
+            category: "files",
+            source: "MOD.01 Explorer",
+            message: normalized,
+          });
         }
       })();
     },
@@ -626,8 +667,20 @@ export function App() {
 
   const lockVault = useCallback(() => {
     void vaultLock()
-      .then((s) => setVaultStatus(s))
-      .catch(() => {});
+      .then((s) => {
+        setVaultStatus(s);
+        notifyInfo("Vault locked", {
+          category: "vault",
+          source: "MOD.31 Vault",
+          message: "Encryption key wiped from memory.",
+        });
+      })
+      .catch((err) => {
+        notifyError("Failed to lock Vault", err, {
+          category: "vault",
+          source: "MOD.31 Vault",
+        });
+      });
   }, []);
 
   const openLibraryBucket = useCallback(
@@ -696,8 +749,20 @@ export function App() {
 
   const disconnectVpn = useCallback(() => {
     void vpnDisconnect(null)
-      .then((next) => setVpnStatus(next))
-      .catch(console.error);
+      .then((next) => {
+        setVpnStatus(next);
+        notifyInfo("VPN disconnected", {
+          category: "vpn",
+          source: "MOD.33 VPN",
+        });
+      })
+      .catch((err) => {
+        console.error(err);
+        notifyError("Failed to disconnect VPN", err, {
+          category: "vpn",
+          source: "MOD.33 VPN",
+        });
+      });
   }, []);
 
   const notifyExpensesChanged = useCallback(() => {
@@ -949,6 +1014,7 @@ export function App() {
     openModal,
     closeModal,
     reportJob,
+    notify,
     addTag: ws.addTag,
     aiAutoTagItems,
     flickToAsh: flickToAshAndSyncTabs,
@@ -1000,6 +1066,14 @@ export function App() {
           lockVault();
           return;
         }
+      }
+
+      // Alt+Shift+N toggles the centralized Notifications & Error Log drawer
+      if (e.altKey && e.shiftKey && !mod && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        setContextMenu(null);
+        toggleNotificationCenter();
+        return;
       }
 
       if (paletteOpen || pendingCloseTabId) return;
@@ -1304,6 +1378,8 @@ export function App() {
             onOpenWorkspaceFile={openWorkspaceRelPath}
             onLocateWorkspaceFile={locateWorkspaceRelPath}
             onRevealWorkspaceFile={revealWorkspaceRelPath}
+            isActive={isActive}
+            onFocusAiTab={(chatId) => openAi(chatId)}
           />
         );
       case "notes":
@@ -1897,8 +1973,6 @@ export function App() {
       />
 
       <StatusBar
-        activeJob={activeJob}
-        onDismiss={dismissJob}
         focusTabActive={focusOpen}
         onOpenFocus={openFocus}
         gitStatus={gitStatus}
@@ -1912,6 +1986,18 @@ export function App() {
         bottomOffset={Boolean(
           audioDeck.track && editingItem?.path !== audioDeck.track.path
         )}
+        autoTagQueue={{
+          state: autoTagQueue.queueState,
+          onApproveBackfill: autoTagQueue.approveBackfill,
+          onPause: autoTagQueue.pause,
+          onResume: autoTagQueue.resume,
+          onRetryFailed: () => void autoTagQueue.retryFailed(),
+        }}
+      />
+
+      <NotificationCenter
+        t={t}
+        bilingual={prefs.bilingual}
         autoTagQueue={{
           state: autoTagQueue.queueState,
           onApproveBackfill: autoTagQueue.approveBackfill,
