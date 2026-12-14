@@ -27,7 +27,7 @@ import {
   getLanguageExtension,
   getLanguageLabel,
 } from "./atelierTheme";
-import { markdownLivePreview } from "./markdownLivePreview";
+import { createMarkdownLivePreview } from "./markdownLivePreview";
 
 interface TextEditorPaneProps {
   t: Dictionary;
@@ -167,7 +167,10 @@ export function TextEditorPane({
     ];
 
     if (liveMd) {
-      extensions.push(EditorView.lineWrapping, markdownLivePreview);
+      const normalizedPath = item.path.replace(/\\/g, "/");
+      const lastSlash = normalizedPath.lastIndexOf("/");
+      const baseDir = lastSlash > 0 ? normalizedPath.slice(0, lastSlash) : undefined;
+      extensions.push(EditorView.lineWrapping, createMarkdownLivePreview({ baseDir }));
     } else {
       extensions.push(
         lineNumbers(),

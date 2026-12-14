@@ -1,4 +1,4 @@
-﻿use std::fs;
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -152,7 +152,7 @@ pub fn normalize_rel_path(rel_dir: &str, name: &str) -> String {
 
 pub fn format_size(bytes: u64, is_dir: bool) -> String {
     if is_dir {
-        return "â€”".to_string();
+        return "—".to_string();
     }
     const KB: f64 = 1024.0;
     const MB: f64 = KB * 1024.0;
@@ -191,7 +191,7 @@ pub fn format_modified(meta: &fs::Metadata) -> String {
             let dt: DateTime<Local> = st.into();
             dt.format("%Y-%m-%d %H:%M").to_string()
         })
-        .unwrap_or_else(|| "â€”".to_string())
+        .unwrap_or_else(|| "—".to_string())
 }
 
 pub fn ensure_file_record(
@@ -1142,8 +1142,8 @@ fn extract_content_snippet(text: &str, token: &str) -> String {
     }
     let raw = text[start..end].replace('\r', " ").replace('\n', " ");
     let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    let prefix = if start > 0 { "â€¦" } else { "" };
-    let suffix = if end < text.len() { "â€¦" } else { "" };
+    let prefix = if start > 0 { "…" } else { "" };
+    let suffix = if end < text.len() { "…" } else { "" };
     format!("{prefix}{collapsed}{suffix}")
 }
 

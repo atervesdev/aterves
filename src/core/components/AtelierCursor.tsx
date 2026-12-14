@@ -222,7 +222,14 @@ function resolveCursorKind(
     }
 
     // 6. CodeMirror & contentEditable specifics
-    if (cl.contains("cm-md-checkbox-widget") || cl.contains("cm-button")) {
+    if (
+      cl.contains("cm-md-checkbox-widget") ||
+      cl.contains("cm-md-code-copy-btn") ||
+      cl.contains("cm-md-link") ||
+      cl.contains("cm-md-frontmatter-widget") ||
+      cl.contains("cm-md-image-widget") ||
+      cl.contains("cm-button")
+    ) {
       return "pointer";
     }
     if (cl.contains("cm-gutters")) {

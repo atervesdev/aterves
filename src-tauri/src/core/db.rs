@@ -284,6 +284,12 @@ impl AppState {
             [],
         );
 
+        // Repair previously persisted mojibake folder size labels in ashtray
+        let _ = conn.execute(
+            "UPDATE ashtray SET size_label = ?1 WHERE size_label = ?2",
+            rusqlite::params!["—", "\u{00e2}\u{20ac}\u{201d}"],
+        );
+
         Ok(Self {
             db: Mutex::new(conn),
             watcher: Mutex::new(None),
