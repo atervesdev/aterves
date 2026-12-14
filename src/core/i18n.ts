@@ -298,6 +298,19 @@ export interface Dictionary {
   homeQuickLaunch: string;
   homeOpenWorkspace: string;
   paletteOpenHome: string;
+  // Batch Rename, Global Search, Focus Timer & Expense Ledger
+  ctxBatchRename: string;
+  batchRenameTitle: string;
+  ctxLogAsExpense: string;
+  globalSearchTitle: string;
+  globalSearchDesc: string;
+  globalSearchPlaceholder: string;
+  focusTitle: string;
+  focusQuickTitle: string;
+  focusQuickDesc: string;
+  expensesTitle: string;
+  expensesQuickTitle: string;
+  expensesQuickDesc: string;
 }
 
 export const dictionaries: Record<Locale, Dictionary> = {
@@ -579,6 +592,18 @@ export const dictionaries: Record<Locale, Dictionary> = {
     homeQuickLaunch: "Quick Launch",
     homeOpenWorkspace: "Open Workspace Folder",
     paletteOpenHome: "Open Home Overview",
+    ctxBatchRename: "Batch Rename...",
+    batchRenameTitle: "Batch Rename",
+    ctxLogAsExpense: "Log as Expense / Receipt...",
+    globalSearchTitle: "Global Search",
+    globalSearchDesc: "Search files, notes, moodboards, YouTube & ledger",
+    globalSearchPlaceholder: "Search files, contents, tags, notes, moodboards, YouTube & ledger…",
+    focusTitle: "Focus Timer",
+    focusQuickTitle: "Quick Focus Timer",
+    focusQuickDesc: "Floating Pomodoro timer & session log",
+    expensesTitle: "Expense Ledger",
+    expensesQuickTitle: "Expense Ledger",
+    expensesQuickDesc: "Studio & personal expenses, FX, budgets & receipts",
   },
   ja: {
     appName: "ATELIER",
@@ -858,6 +883,18 @@ export const dictionaries: Record<Locale, Dictionary> = {
     homeQuickLaunch: "クイック起動",
     homeOpenWorkspace: "ワークスペースを開く",
     paletteOpenHome: "ホーム概観を表示",
+    ctxBatchRename: "一括リネーム...",
+    batchRenameTitle: "一括リネーム",
+    ctxLogAsExpense: "領収書として出納帳へ記録...",
+    globalSearchTitle: "横断検索",
+    globalSearchDesc: "ファイル・ノート・画廊・YouTube・出納帳を一括検索",
+    globalSearchPlaceholder: "ファイル・本文・タグ・ノート・画廊・YouTube・出納帳を検索…",
+    focusTitle: "集中タイマー",
+    focusQuickTitle: "集中タイマー",
+    focusQuickDesc: "フローティング・ポモドーロ＆作業記録",
+    expensesTitle: "出納帳",
+    expensesQuickTitle: "出納帳",
+    expensesQuickDesc: "収支管理・多通貨為替・予算・領収書紐付け",
   },
 };
 

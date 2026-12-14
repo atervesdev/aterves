@@ -163,7 +163,18 @@ export interface QuickAction {
   descriptionKey?: keyof Dictionary;
   description?: string;
   shortcut?: string;
-  icon?: "note" | "file" | "folder" | "paste" | "youtube" | "moodboard" | "sparkles" | "calculator";
+  icon?:
+    | "note"
+    | "file"
+    | "folder"
+    | "paste"
+    | "youtube"
+    | "moodboard"
+    | "sparkles"
+    | "calculator"
+    | "search"
+    | "timer"
+    | "wallet";
   accent?: boolean;
   order?: number;
 }
@@ -230,6 +241,8 @@ export type WorkspaceTabKind =
   | "youtube"
   | "downloads"
   | "calculator"
+  | "focus"
+  | "expenses"
   | "ashtray";
 
 export interface WorkspaceTab {
@@ -249,11 +262,13 @@ export interface WorkspaceTab {
 export interface ModuleRuntimeContext {
   // Active workspace & UI state
   screen: "onboarding" | "workspace" | "settings";
+  workspaces: WorkspaceEntry[];
   activeWorkspace: WorkspaceEntry | undefined;
   activeWorkspaceId: string;
   activeRelDir: string;
   currentFullPath: string;
   items: WorkspaceItem[];
+  notes: NoteItem[];
   selectedId: string | null;
   selectedIds: string[];
   selectionAnchorId: string | null;
@@ -267,12 +282,15 @@ export interface ModuleRuntimeContext {
   aiOpen: boolean;
   downloadsOpen: boolean;
   calculatorOpen: boolean;
+  focusOpen: boolean;
+  expensesOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
   locale: Locale;
   bilingual: boolean;
 
   // Core actions exposed to modules
+  selectWorkspace: (id: string) => void;
   refreshWorkspace: () => Promise<void>;
   setSelectedId: (id: string | null) => void;
   setSelectedIds: (ids: string[], anchorId?: string | null) => void;
@@ -280,9 +298,11 @@ export interface ModuleRuntimeContext {
   openInEditor: (item: WorkspaceItem) => void;
   closeEditor: () => void;
   openItem: (item: WorkspaceItem) => void;
+  openWorkspaceRelPath: (relPath: string) => void;
   navigateToDir: (relDir: string) => void;
   navigateUp: () => void;
   openHome: () => void;
+  openMoodboard: () => void;
   openYoutube: () => void;
   addEmbeddedYoutubeItem: (videoId: string, url: string, title: string) => Promise<void>;
   openNotes: (noteId?: string | null) => void;
@@ -296,6 +316,9 @@ export interface ModuleRuntimeContext {
   ) => Promise<void>;
   openAi: (chatId?: string | null) => void;
   openCalculator: () => void;
+  openFocus: () => void;
+  openExpenses: () => void;
+  notifyExpensesChanged: () => void;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;
   closeModal: () => void;

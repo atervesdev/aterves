@@ -38,6 +38,7 @@ pub fn run() {
             modules::explorer::reveal_in_explorer,
             modules::explorer::open_in_terminal,
             modules::explorer::rename_item,
+            modules::explorer::batch_rename_items,
             modules::explorer::move_item,
             modules::explorer::copy_item,
             modules::explorer::search_workspace_files,
@@ -124,6 +125,27 @@ pub fn run() {
             // Home overview module
             modules::home::fetch_home_weather,
             modules::home::fetch_home_currency,
+            // Global Search module
+            modules::global_search::global_search,
+            // Focus Timer module
+            modules::focus::list_focus_sessions,
+            modules::focus::record_focus_session,
+            modules::focus::delete_focus_session,
+            // Expense Tracker / Studio Ledger module
+            modules::expenses::list_expense_wallets,
+            modules::expenses::create_expense_wallet,
+            modules::expenses::update_expense_wallet,
+            modules::expenses::delete_expense_wallet,
+            modules::expenses::list_expenses,
+            modules::expenses::create_expense,
+            modules::expenses::update_expense,
+            modules::expenses::delete_expense,
+            modules::expenses::bulk_import_expenses,
+            modules::expenses::list_expense_budgets,
+            modules::expenses::upsert_expense_budget,
+            modules::expenses::delete_expense_budget,
+            modules::expenses::export_expenses_csv_file,
+            modules::expenses::read_expenses_csv_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

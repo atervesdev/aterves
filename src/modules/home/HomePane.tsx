@@ -17,6 +17,8 @@ import {
   Sparkles,
   StickyNote,
   Sun,
+  Timer,
+  Wallet,
   Wind,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../../core/i18n";
@@ -57,6 +59,9 @@ interface HomePaneProps {
   onOpenNotesTab: () => void;
   onOpenQuickCalculator: () => void;
   onOpenCalculatorTab: () => void;
+  onOpenQuickFocus: () => void;
+  onOpenFocusTab: () => void;
+  onOpenExpenses: () => void;
   isActive?: boolean;
 }
 
@@ -300,6 +305,9 @@ export function HomePane({
   onOpenNotesTab,
   onOpenQuickCalculator,
   onOpenCalculatorTab,
+  onOpenQuickFocus,
+  onOpenFocusTab,
+  onOpenExpenses,
   isActive = true,
 }: HomePaneProps) {
   const [now, setNow] = useState<Date>(() => new Date());
@@ -1330,6 +1338,119 @@ export function HomePane({
                   style={{ color: "var(--ink-muted)" }}
                 >
                   <ArrowUpRight className="w-3 h-3 stroke-[1.4]" />
+                </button>
+              </div>
+
+              {/* A4 · Focus Timer */}
+              <div className="group relative" style={{ borderColor: "var(--rule)" }}>
+                <button
+                  type="button"
+                  onClick={onOpenQuickFocus}
+                  className="w-full pl-5 pr-11 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer relative"
+                >
+                  <span
+                    className="absolute left-0 top-0 bottom-0 w-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-100"
+                    style={{ backgroundColor: "var(--accent)" }}
+                  />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className="font-mono-tech text-[9.5px] shrink-0"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      A4
+                    </span>
+                    <Timer
+                      className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                      style={{ color: "var(--accent)" }}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-baseline gap-2">
+                        <span
+                          className="atelier-title text-[12px] truncate"
+                          style={{ color: "var(--ink-primary)" }}
+                        >
+                          {t.focusTitle}
+                        </span>
+                        {bilingual && (
+                          <span
+                            className="font-jp-display text-[9.5px] font-extralight shrink-0"
+                            style={{ color: "var(--ink-faint)" }}
+                          >
+                            集中
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className="font-mono-tech text-[9.5px] truncate mt-0.5"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        POMODORO · SESSION LOG
+                      </div>
+                    </div>
+                  </div>
+                  <Kbd>Alt+P</Kbd>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenFocusTab}
+                  title="Open Focus Studio (Alt+Shift+P)"
+                  aria-label="Open Focus Studio"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-[2px] opacity-55 hover:opacity-100 hover:bg-[var(--bg-active)] transition-all cursor-pointer"
+                  style={{ color: "var(--ink-muted)" }}
+                >
+                  <ArrowUpRight className="w-3 h-3 stroke-[1.4]" />
+                </button>
+              </div>
+
+              {/* A5 · Expense Ledger */}
+              <div className="group relative" style={{ borderColor: "var(--rule)" }}>
+                <button
+                  type="button"
+                  onClick={onOpenExpenses}
+                  className="w-full px-5 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer relative"
+                >
+                  <span
+                    className="absolute left-0 top-0 bottom-0 w-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-100"
+                    style={{ backgroundColor: "var(--accent)" }}
+                  />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className="font-mono-tech text-[9.5px] shrink-0"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      A5
+                    </span>
+                    <Wallet
+                      className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                      style={{ color: "var(--accent)" }}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-baseline gap-2">
+                        <span
+                          className="atelier-title text-[12px] truncate"
+                          style={{ color: "var(--ink-primary)" }}
+                        >
+                          {t.expensesTitle}
+                        </span>
+                        {bilingual && (
+                          <span
+                            className="font-jp-display text-[9.5px] font-extralight shrink-0"
+                            style={{ color: "var(--ink-faint)" }}
+                          >
+                            出納帳
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className="font-mono-tech text-[9.5px] truncate mt-0.5"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        LEDGER · FX · BUDGETS
+                      </div>
+                    </div>
+                  </div>
+                  <Kbd>Alt+E</Kbd>
                 </button>
               </div>
             </div>

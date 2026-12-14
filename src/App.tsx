@@ -69,6 +69,16 @@ import {
   subscribeCalculator,
   toggleFloatingCalculator,
 } from "./modules/calculator/store";
+import {
+  FocusPane,
+  getFocusState,
+  openFloatingFocus,
+  setFocusWorkspaceContext,
+  subscribeFocus,
+  toggleFloatingFocus,
+} from "./modules/focus";
+import { ExpensesPane } from "./modules/expenses";
+import { GLOBAL_SEARCH_MODAL_ID } from "./modules/global-search";
 import { autoTagWorkspaceItem, inspectAiModel } from "./modules/ai/api";
 import { downloadYoutubeVideo } from "./modules/youtube/api";
 import { handleSmartPasteEvent } from "./modules/smart-clipboard";
@@ -119,14 +129,25 @@ export function App() {
   const moodboardOpen = activeTab?.kind === "moodboard";
   const downloadsOpen = activeTab?.kind === "downloads";
   const calculatorOpen = activeTab?.kind === "calculator";
+  const focusOpen = activeTab?.kind === "focus";
+  const expensesOpen = activeTab?.kind === "expenses";
   const youtubeOpen = activeTab?.kind === "youtube";
   const ashtrayOpen = activeTab?.kind === "ashtray";
   const floatingCalcOpen = useSyncExternalStore(
     subscribeCalculator,
     getCalculatorState
   ).floatingOpen;
+  const floatingFocusOpen = useSyncExternalStore(
+    subscribeFocus,
+    getFocusState
+  ).floatingOpen;
+  const [expensesRefreshTick, setExpensesRefreshTick] = useState(0);
   const editingItem = activeTab?.kind === "editor" ? activeTab.item ?? null : null;
   const editingItemId = editingItem?.id ?? null;
+
+  useEffect(() => {
+    setFocusWorkspaceContext(ws.activeWorkspaceId);
+  }, [ws.activeWorkspaceId]);
 
   // Keep open editor tabs' metadata in sync with refreshed directory items
   useEffect(() => {
@@ -364,6 +385,42 @@ export function App() {
     tabState.openModuleTab("calculator");
   }, [tabState.openModuleTab]);
 
+  const openFocus = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("focus");
+  }, [tabState.openModuleTab]);
+
+  const openExpenses = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("expenses");
+  }, [tabState.openModuleTab]);
+
+  const notifyExpensesChanged = useCallback(() => {
+    setExpensesRefreshTick((v) => v + 1);
+  }, []);
+
+  const openReceiptPath = useCallback(
+    (receiptPath: string, receiptWorkspaceId?: string) => {
+      if (!receiptPath) return;
+      const targetWs =
+        ws.workspaces.find((w) => w.id === receiptWorkspaceId) ?? ws.activeWorkspace;
+      if (targetWs) {
+        const normRoot = targetWs.path.replace(/\\/g, "/").replace(/\/+$/, "");
+        const normFile = receiptPath.replace(/\\/g, "/");
+        if (normFile.toLowerCase().startsWith(`${normRoot.toLowerCase()}/`)) {
+          const rel = normFile.slice(normRoot.length + 1);
+          if (ws.activeWorkspaceId !== targetWs.id) {
+            ws.selectWorkspace(targetWs.id);
+          }
+          openWorkspaceRelPath(rel);
+          return;
+        }
+      }
+      void openWithDefault(receiptPath).catch(console.error);
+    },
+    [ws.workspaces, ws.activeWorkspace, ws.activeWorkspaceId, ws.selectWorkspace, openWorkspaceRelPath]
+  );
+
   const openHome = useCallback(() => {
     setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
     tabState.openHomeTab();
@@ -510,11 +567,13 @@ export function App() {
 
   const moduleCtx: ModuleRuntimeContext = {
     screen,
+    workspaces: ws.workspaces,
     activeWorkspace: ws.activeWorkspace,
     activeWorkspaceId: ws.activeWorkspaceId,
     activeRelDir: ws.activeRelDir,
     currentFullPath: ws.currentFullPath,
     items: ws.items,
+    notes: ws.notes,
     selectedId: ws.selectedId,
     selectedIds: ws.selectedIds,
     selectionAnchorId: ws.selectionAnchorId,
@@ -528,10 +587,13 @@ export function App() {
     aiOpen,
     downloadsOpen,
     calculatorOpen,
+    focusOpen,
+    expensesOpen,
     activeModal,
     t,
     locale: prefs.locale,
     bilingual: prefs.bilingual,
+    selectWorkspace: ws.selectWorkspace,
     refreshWorkspace: ws.refreshCurrent,
     setSelectedId: ws.setSelectedId,
     setSelectedIds: ws.setSelectedIds,
@@ -539,9 +601,11 @@ export function App() {
     openInEditor,
     closeEditor,
     openItem,
+    openWorkspaceRelPath,
     navigateToDir,
     navigateUp,
     openHome,
+    openMoodboard,
     openYoutube,
     addEmbeddedYoutubeItem: ws.addYoutubeItem,
     openNotes,
@@ -549,6 +613,9 @@ export function App() {
     saveNoteItem: ws.saveNoteItem,
     openAi,
     openCalculator,
+    openFocus,
+    openExpenses,
+    notifyExpensesChanged,
     openInspector: prefs.openInspector,
     openModal,
     closeModal,
@@ -672,6 +739,8 @@ export function App() {
       aiOpen,
       aiCount: ws.aiChats.length,
       calculatorOpen,
+      focusOpen,
+      expensesOpen,
       editingItemId,
       moduleCtx,
       onSelectWorkspace: ws.selectWorkspace,
@@ -685,6 +754,8 @@ export function App() {
       onOpenNotes: () => openNotes(),
       onOpenAi: () => openAi(),
       onOpenCalculator: openCalculator,
+      onOpenFocus: openFocus,
+      onOpenExpenses: openExpenses,
       onOpenSettings: openSettings,
       onEmptyAshtray: () => void ws.emptyAshtray(),
       onRefreshWorkspace: () => void ws.refreshCurrent(),
@@ -709,6 +780,8 @@ export function App() {
     notesOpen,
     aiOpen,
     calculatorOpen,
+    focusOpen,
+    expensesOpen,
     editingItemId,
     moduleCtx,
     navigateToDir,
@@ -720,6 +793,8 @@ export function App() {
     openNotes,
     openAi,
     openCalculator,
+    openFocus,
+    openExpenses,
     openSettings,
     openItem,
   ]);
@@ -753,6 +828,8 @@ export function App() {
     !notesOpen &&
     !aiOpen &&
     !calculatorOpen &&
+    !focusOpen &&
+    !expensesOpen &&
     !activeEditorModule?.hideInspectorWhenEditing;
 
   const pendingCloseTab = pendingCloseTabId
@@ -780,6 +857,9 @@ export function App() {
             onOpenNotesTab={() => openNotes()}
             onOpenQuickCalculator={() => openFloatingCalculator()}
             onOpenCalculatorTab={openCalculator}
+            onOpenQuickFocus={() => openFloatingFocus()}
+            onOpenFocusTab={openFocus}
+            onOpenExpenses={openExpenses}
             isActive={isActive}
           />
         );
@@ -879,6 +959,26 @@ export function App() {
             onSaveToNote={async (title, content) => {
               await ws.addQuickNote(title, content);
             }}
+          />
+        );
+      case "focus":
+        return (
+          <FocusPane
+            t={t}
+            bilingual={prefs.bilingual}
+            workspaces={ws.workspaces}
+            activeWorkspaceId={ws.activeWorkspace.id}
+          />
+        );
+      case "expenses":
+        return (
+          <ExpensesPane
+            t={t}
+            bilingual={prefs.bilingual}
+            workspaces={ws.workspaces}
+            activeWorkspaceId={ws.activeWorkspace.id}
+            onOpenReceiptPath={openReceiptPath}
+            refreshSignal={expensesRefreshTick}
           />
         );
       case "youtube":
@@ -1012,6 +1112,12 @@ export function App() {
         settingsOpen={screen === "settings"}
         calculatorOpen={floatingCalcOpen}
         onToggleCalculator={toggleFloatingCalculator}
+        focusOpen={floatingFocusOpen}
+        onToggleFocus={toggleFloatingFocus}
+        onOpenGlobalSearch={() => {
+          setContextMenu(null);
+          openModal(GLOBAL_SEARCH_MODAL_ID);
+        }}
         onOpenPalette={() => {
           setContextMenu(null);
           setPaletteOpen(true);
@@ -1104,6 +1210,10 @@ export function App() {
             onOpenDownloads={openDownloads}
             calculatorOpen={calculatorOpen}
             onOpenCalculator={openCalculator}
+            focusOpen={focusOpen}
+            onOpenFocus={openFocus}
+            expensesOpen={expensesOpen}
+            onOpenExpenses={openExpenses}
             ashtrayOpen={ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}
@@ -1182,6 +1292,10 @@ export function App() {
       <StatusBar
         activeJob={activeJob}
         onDismiss={dismissJob}
+        activeEditingPath={editingItem?.path ?? null}
+        focusTabActive={focusOpen}
+        onOpenAudioTrack={(track) => openInEditor(track)}
+        onOpenFocus={openFocus}
         autoTagQueue={{
           state: autoTagQueue.queueState,
           onApproveBackfill: autoTagQueue.approveBackfill,

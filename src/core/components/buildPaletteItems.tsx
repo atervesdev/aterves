@@ -20,12 +20,15 @@ import {
   Palette,
   PanelRight,
   RefreshCw,
+  Search,
   Settings,
   Sparkles,
   StickyNote,
   SunMoon,
+  Timer,
   Trash2,
   Type,
+  Wallet,
   Wrench,
   Youtube,
 } from "lucide-react";
@@ -41,6 +44,8 @@ import type {
 } from "../types";
 import { QUICK_NOTE_MODAL_ID } from "../../modules/notes";
 import { openFloatingCalculator } from "../../modules/calculator";
+import { openFloatingFocus } from "../../modules/focus";
+import { GLOBAL_SEARCH_MODAL_ID } from "../../modules/global-search";
 import {
   flattenContextActions,
   flattenFolderTree,
@@ -94,6 +99,8 @@ export interface BuildPaletteParams {
   aiOpen: boolean;
   aiCount: number;
   calculatorOpen: boolean;
+  focusOpen: boolean;
+  expensesOpen: boolean;
   editingItemId: string | null;
   moduleCtx: ModuleRuntimeContext;
   // Actions
@@ -108,6 +115,8 @@ export interface BuildPaletteParams {
   onOpenNotes: () => void;
   onOpenAi: () => void;
   onOpenCalculator: () => void;
+  onOpenFocus: () => void;
+  onOpenExpenses: () => void;
   onOpenSettings: (page?: SettingsPageId) => void;
   onEmptyAshtray: () => void;
   onRefreshWorkspace: () => void;
@@ -259,6 +268,55 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
     });
 
     result.push({
+      id: "cmd:global-search",
+      section: "commands",
+      filterKind: "command",
+      label: p.t.globalSearchTitle,
+      subLabel: p.t.globalSearchDesc,
+      keywords: [otherDict.globalSearchTitle, "search", "find", "grep", "横断検索", "検索"],
+      shortcut: "ctrl+shift+f",
+      accent: true,
+      icon: <Search className={ICON_CLS} />,
+      run: () => p.moduleCtx.openModal(GLOBAL_SEARCH_MODAL_ID),
+    });
+
+    result.push({
+      id: "cmd:quick-focus",
+      section: "commands",
+      filterKind: "command",
+      label: p.t.focusQuickTitle,
+      subLabel: p.t.focusQuickDesc,
+      keywords: [otherDict.focusQuickTitle, "focus", "pomodoro", "timer", "stopwatch", "集中", "タイマー"],
+      shortcut: "alt+p",
+      icon: <Timer className={ICON_CLS} />,
+      run: () => openFloatingFocus(),
+    });
+
+    result.push({
+      id: "nav:focus",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.focusTitle,
+      subLabel: p.bilingual ? otherDict.focusTitle : undefined,
+      keywords: [otherDict.focusTitle, "focus", "pomodoro", "session", "timer", "集中"],
+      shortcut: "alt+shift+p",
+      icon: <Timer className={ICON_CLS} />,
+      run: () => p.onOpenFocus(),
+    });
+
+    result.push({
+      id: "nav:expenses",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.expensesTitle,
+      subLabel: p.bilingual ? otherDict.expensesTitle : undefined,
+      keywords: [otherDict.expensesTitle, "expense", "budget", "ledger", "money", "finance", "receipt", "出納帳", "家計簿"],
+      shortcut: "alt+e",
+      icon: <Wallet className={ICON_CLS} />,
+      run: () => p.onOpenExpenses(),
+    });
+
+    result.push({
       id: "cmd:refresh",
       section: "commands",
       filterKind: "command",
@@ -326,6 +384,8 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
     p.notesOpen ||
     p.aiOpen ||
     p.calculatorOpen ||
+    p.focusOpen ||
+    p.expensesOpen ||
     p.editingItemId
   ) {
     result.push({

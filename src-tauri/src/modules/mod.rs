@@ -1,7 +1,10 @@
 pub mod ai;
 pub mod ashtray;
 pub mod downloads;
+pub mod expenses;
 pub mod explorer;
+pub mod focus;
+pub mod global_search;
 pub mod home;
 pub mod image_editor;
 pub mod media;

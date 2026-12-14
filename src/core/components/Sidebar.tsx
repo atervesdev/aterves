@@ -14,6 +14,8 @@ import {
   Plus,
   Sparkles,
   StickyNote,
+  Timer,
+  Wallet,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { DragState, FolderNode, WorkspaceEntry } from "../types";
@@ -48,6 +50,10 @@ interface SidebarProps {
   onOpenDownloads: () => void;
   calculatorOpen: boolean;
   onOpenCalculator: () => void;
+  focusOpen: boolean;
+  onOpenFocus: () => void;
+  expensesOpen: boolean;
+  onOpenExpenses: () => void;
   ashtrayOpen: boolean;
   ashtrayCount: number;
   onOpenAshtray: () => void;
@@ -187,6 +193,10 @@ export function Sidebar({
   onOpenDownloads,
   calculatorOpen,
   onOpenCalculator,
+  focusOpen,
+  onOpenFocus,
+  expensesOpen,
+  onOpenExpenses,
   ashtrayOpen,
   ashtrayCount,
   onOpenAshtray,
@@ -205,7 +215,9 @@ export function Sidebar({
     !notesOpen &&
     !aiOpen &&
     !downloadsOpen &&
-    !calculatorOpen;
+    !calculatorOpen &&
+    !focusOpen &&
+    !expensesOpen;
 
   useEffect(() => {
     if (collapsed) {
@@ -278,6 +290,26 @@ export function Sidebar({
       label: t.calcTitle,
       onClick: onOpenCalculator,
       icon: Calculator,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "focus",
+      active: focusOpen,
+      count: 0,
+      label: t.focusTitle,
+      onClick: onOpenFocus,
+      icon: Timer,
+      isDrop: false,
+      dropKind: undefined as string | undefined,
+    },
+    {
+      key: "expenses",
+      active: expensesOpen,
+      count: 0,
+      label: t.expensesTitle,
+      onClick: onOpenExpenses,
+      icon: Wallet,
       isDrop: false,
       dropKind: undefined as string | undefined,
     },
@@ -819,6 +851,50 @@ export function Sidebar({
               style={{ fontWeight: calculatorOpen ? 500 : 300 }}
             >
               {t.calcTitle}
+            </span>
+          </span>
+        </button>
+
+        <button
+          onClick={onOpenFocus}
+          className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            backgroundColor: focusOpen ? "var(--bg-active)" : "transparent",
+            color: focusOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Timer
+              className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+              style={{ color: "var(--accent)" }}
+            />
+            <span
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: focusOpen ? 500 : 300 }}
+            >
+              {t.focusTitle}
+            </span>
+          </span>
+        </button>
+
+        <button
+          onClick={onOpenExpenses}
+          className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            backgroundColor: expensesOpen ? "var(--bg-active)" : "transparent",
+            color: expensesOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Wallet
+              className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+              style={{ color: "var(--accent)" }}
+            />
+            <span
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: expensesOpen ? 500 : 300 }}
+            >
+              {t.expensesTitle}
             </span>
           </span>
         </button>

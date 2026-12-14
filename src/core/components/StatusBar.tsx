@@ -1,6 +1,8 @@
 import { Check, AlertCircle, Pause, Play, RotateCw, Sparkles, X } from "lucide-react";
-import type { BackgroundJob } from "../types";
+import type { BackgroundJob, WorkspaceItem } from "../types";
 import type { AutoTagQueueState } from "../hooks/useAutoTagQueue";
+import { MiniAudioDeck } from "../../modules/audio-player";
+import { FocusStatusPill } from "../../modules/focus";
 
 interface AutoTagQueueControls {
   state: AutoTagQueueState;
@@ -14,19 +16,38 @@ interface StatusBarProps {
   activeJob: BackgroundJob | null;
   onDismiss: () => void;
   autoTagQueue?: AutoTagQueueControls;
+  activeEditingPath?: string | null;
+  focusTabActive?: boolean;
+  onOpenAudioTrack?: (item: WorkspaceItem) => void;
+  onOpenFocus?: () => void;
 }
 
-/** Floating status pills for background jobs (FFmpeg / Image) and AI auto-tag queue. */
-export function StatusBar({ activeJob, onDismiss, autoTagQueue }: StatusBarProps) {
+/** Floating status pills for background jobs (FFmpeg / Image), AI auto-tag queue, Focus timer, and persistent Audio mini-deck. */
+export function StatusBar({
+  activeJob,
+  onDismiss,
+  autoTagQueue,
+  activeEditingPath,
+  focusTabActive,
+  onOpenAudioTrack,
+  onOpenFocus,
+}: StatusBarProps) {
   const q = autoTagQueue?.state;
   const showAutoTag = Boolean(
     q && (q.status !== "idle" || q.failedCount > 0)
   );
 
-  if (!activeJob && !showAutoTag) return null;
-
   return (
-    <div className="fixed bottom-4 right-5 z-40 flex flex-col items-end gap-2">
+    <div className="fixed bottom-4 right-5 z-40 flex flex-col items-end gap-2 pointer-events-none [&>*]:pointer-events-auto">
+      {onOpenFocus && (
+        <FocusStatusPill hideWhenActive={focusTabActive} onOpenFocus={onOpenFocus} />
+      )}
+      {onOpenAudioTrack && (
+        <MiniAudioDeck
+          activeEditingPath={activeEditingPath}
+          onOpenTrack={onOpenAudioTrack}
+        />
+      )}
       {showAutoTag && q && autoTagQueue && (
         <div
           className="px-3 py-1.5 border rounded-[3px] backdrop-blur-xl flex items-center gap-2.5 font-mono-tech text-[10px] max-w-[440px]"

@@ -1,15 +1,18 @@
 import { isTauriRuntime } from "../../core/ipc";
 import type { AtelierModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
 import {
+  batchRenameItems,
   openInBrowser,
   openInTerminal,
   openWithDefault,
   renameItem,
   revealInExplorer,
 } from "./api";
+import { BatchRenameModal } from "./BatchRenameModal";
 import { RenameModal } from "./RenameModal";
 
 export const RENAME_MODAL_ID = "explorer:rename";
+export const BATCH_RENAME_MODAL_ID = "explorer:batch-rename";
 
 function getSelectedTargets(
   item: WorkspaceItem | null,
@@ -117,6 +120,14 @@ export const explorerModule: AtelierModule = {
       target: "item",
       group: "core",
     },
+    {
+      id: "batch-rename",
+      moduleId: "explorer",
+      labelKey: "ctxBatchRename",
+      shortcut: "ctrl+shift+r",
+      target: "item",
+      group: "core",
+    },
   ],
   onAction: (action, item, ctx) => {
     if (action.id === "open-in-browser" && item) {
@@ -142,7 +153,18 @@ export const explorerModule: AtelierModule = {
       const targetPath = item ? item.path : ctx.currentFullPath;
       if (targetPath) void openInTerminal(targetPath).catch(console.error);
     } else if (action.id === "rename" && item) {
-      ctx.openModal(RENAME_MODAL_ID, item);
+      const targets = getSelectedTargets(item, ctx);
+      if (targets.length > 1) {
+        ctx.openModal(BATCH_RENAME_MODAL_ID, targets);
+      } else {
+        ctx.openModal(RENAME_MODAL_ID, item);
+      }
+    } else if (action.id === "batch-rename") {
+      const targets = getSelectedTargets(item, ctx);
+      const list = targets.length > 0 ? targets : ctx.items;
+      if (list.length > 0) {
+        ctx.openModal(BATCH_RENAME_MODAL_ID, list);
+      }
     } else if (action.id === "copy-path") {
       const targets = getSelectedTargets(item, ctx);
       const text =
@@ -156,12 +178,16 @@ export const explorerModule: AtelierModule = {
     if (
       inInput ||
       ctx.screen !== "workspace" ||
+      ctx.homeOpen ||
       ctx.ashtrayOpen ||
       ctx.youtubeOpen ||
       ctx.moodboardOpen ||
       ctx.notesOpen ||
       ctx.aiOpen ||
       ctx.downloadsOpen ||
+      ctx.calculatorOpen ||
+      ctx.focusOpen ||
+      ctx.expensesOpen ||
       ctx.editingItemId ||
       ctx.activeModal
     ) {
@@ -170,6 +196,17 @@ export const explorerModule: AtelierModule = {
 
     const mod = e.ctrlKey || e.metaKey;
     const keyLower = e.key.toLowerCase();
+
+    // Ctrl+Shift+R: Batch rename selected items (or all items in current folder)
+    if (mod && e.shiftKey && !e.altKey && keyLower === "r") {
+      e.preventDefault();
+      const targets = getSelectedTargets(null, ctx);
+      const list = targets.length > 0 ? targets : ctx.items;
+      if (list.length > 0) {
+        ctx.openModal(BATCH_RENAME_MODAL_ID, list);
+      }
+      return true;
+    }
 
     // Alt+R: Reveal selected item or current folder in OS Explorer
     if (e.altKey && !mod && !e.shiftKey && keyLower === "r") {
@@ -295,12 +332,51 @@ export const explorerModule: AtelierModule = {
     }
     if (e.key === "F2") {
       e.preventDefault();
-      ctx.openModal(RENAME_MODAL_ID, target);
+      const targets = getSelectedTargets(target, ctx);
+      if (targets.length > 1) {
+        ctx.openModal(BATCH_RENAME_MODAL_ID, targets);
+      } else {
+        ctx.openModal(RENAME_MODAL_ID, target);
+      }
       return true;
     }
     return false;
   },
   renderModal: (ctx) => {
+    if (ctx.activeModal?.id === BATCH_RENAME_MODAL_ID) {
+      const targets = (ctx.activeModal.payload as WorkspaceItem[] | undefined) ?? [];
+      if (targets.length === 0) return null;
+      const parentName =
+        ctx.activeRelDir.split("/").filter(Boolean).pop() ||
+        ctx.activeWorkspace?.name ||
+        "root";
+
+      return (
+        <BatchRenameModal
+          t={ctx.t}
+          items={targets}
+          parentFolderName={parentName}
+          onClose={ctx.closeModal}
+          onConfirm={async (entries) => {
+            if (!ctx.activeWorkspace) return [];
+            if (isTauriRuntime()) {
+              const res = await batchRenameItems(
+                ctx.activeWorkspace.id,
+                entries.map((e) => ({ oldRelPath: e.oldRelPath, newName: e.newName }))
+              );
+              await ctx.refreshWorkspace();
+              return res.errors;
+            }
+            const byId = new Map(entries.map((e) => [e.id, e.newName]));
+            ctx.setItems((prev) =>
+              prev.map((it) => (byId.has(it.id) ? { ...it, name: byId.get(it.id)! } : it))
+            );
+            return [];
+          }}
+        />
+      );
+    }
+
     if (ctx.activeModal?.id !== RENAME_MODAL_ID) return null;
     const target = ctx.activeModal.payload as WorkspaceItem | undefined;
     if (!target) return null;

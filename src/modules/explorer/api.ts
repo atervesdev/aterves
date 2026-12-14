@@ -93,6 +93,26 @@ export async function renameItem(
   });
 }
 
+export interface BatchRenameEntryInput {
+  oldRelPath: string;
+  newName: string;
+}
+
+export interface BatchRenameResult {
+  renamedCount: number;
+  errors: string[];
+}
+
+export async function batchRenameItems(
+  workspaceId: string,
+  entries: BatchRenameEntryInput[]
+): Promise<BatchRenameResult> {
+  return tauriInvoke<BatchRenameResult>("batch_rename_items", {
+    workspaceId,
+    entries,
+  });
+}
+
 export async function moveItem(
   workspaceId: string,
   sourceRelPath: string,

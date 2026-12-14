@@ -8,6 +8,7 @@ import { textEditorModule } from "./text-editor";
 import { csvEditorModule } from "./csv-editor";
 import { imageEditorModule } from "./image-editor";
 import { videoPlayerModule } from "./video-player";
+import { audioPlayerModule } from "./audio-player";
 import { mediaModule } from "./media";
 import { notesModule } from "./notes";
 import { moodboardModule } from "./moodboard";
@@ -15,11 +16,14 @@ import { youtubeModule } from "./youtube";
 import { aiModule } from "./ai";
 import { downloadsModule } from "./downloads";
 import { calculatorModule } from "./calculator";
+import { globalSearchModule } from "./global-search";
+import { focusModule } from "./focus";
+import { expensesModule } from "./expenses";
 
 let initialized = false;
 
 /**
- * Single registration point for all Atelier feature modules (MOD.01 → MOD.13).
+ * Single registration point for all Atelier feature modules (MOD.01 → MOD.20).
  * Display order is controlled by `order`, and editor precedence by `editorPriority`.
  * To add a new feature module:
  *   1. Create `src/modules/<feature>/index.ts(x)` exporting an `AtelierModule`.
@@ -30,24 +34,28 @@ export function registerBuiltinModules(): void {
   initialized = true;
 
   registerModules([
-    // Core Workspace (MOD.01 – MOD.05)
+    // Core Workspace (MOD.01 – MOD.05, MOD.18)
     explorerModule,
     quickCreateModule,
     metadataModule,
     smartClipboardModule,
     ashtrayModule,
-    // Editors & Media (MOD.06 – MOD.09, MOD.14)
+    globalSearchModule,
+    // Editors & Media (MOD.06 – MOD.09, MOD.14, MOD.17)
     textEditorModule,
     csvEditorModule,
     imageEditorModule,
     videoPlayerModule,
+    audioPlayerModule,
     mediaModule,
-    // Studio Tools (MOD.10 – MOD.13, MOD.15 – MOD.16)
+    // Studio Tools (MOD.10 – MOD.13, MOD.15 – MOD.16, MOD.19 – MOD.20)
     notesModule,
     moodboardModule,
     youtubeModule,
     aiModule,
     downloadsModule,
     calculatorModule,
+    focusModule,
+    expensesModule,
   ]);
 }

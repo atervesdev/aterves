@@ -184,6 +184,69 @@ impl AppState {
             );
 
             CREATE INDEX IF NOT EXISTS idx_virtual_folders_workspace ON virtual_folders(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS focus_sessions (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                mode TEXT NOT NULL DEFAULT 'focus',
+                label TEXT NOT NULL DEFAULT '',
+                duration_sec INTEGER NOT NULL DEFAULT 1500,
+                completed_sec INTEGER NOT NULL DEFAULT 0,
+                completed INTEGER NOT NULL DEFAULT 1,
+                started_at INTEGER NOT NULL,
+                ended_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_focus_sessions_ended ON focus_sessions(ended_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_focus_sessions_ws ON focus_sessions(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS expense_wallets (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                wallet_type TEXT NOT NULL DEFAULT 'cash',
+                currency TEXT NOT NULL DEFAULT 'IDR',
+                initial_balance REAL NOT NULL DEFAULT 0.0,
+                note TEXT NOT NULL DEFAULT '',
+                archived INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS expenses (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                wallet_id TEXT NOT NULL DEFAULT '',
+                transfer_to_wallet_id TEXT NOT NULL DEFAULT '',
+                kind TEXT NOT NULL DEFAULT 'expense',
+                amount REAL NOT NULL DEFAULT 0.0,
+                currency TEXT NOT NULL DEFAULT 'USD',
+                category TEXT NOT NULL DEFAULT 'Other',
+                title TEXT NOT NULL DEFAULT '',
+                vendor TEXT NOT NULL DEFAULT '',
+                date TEXT NOT NULL,
+                payment_method TEXT NOT NULL DEFAULT 'Card',
+                recurring TEXT NOT NULL DEFAULT 'none',
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                note TEXT NOT NULL DEFAULT '',
+                receipt_path TEXT NOT NULL DEFAULT '',
+                receipt_workspace_id TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date DESC);
+            CREATE INDEX IF NOT EXISTS idx_expenses_workspace ON expenses(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS expense_budgets (
+                id TEXT PRIMARY KEY,
+                scope TEXT NOT NULL DEFAULT 'all',
+                month TEXT NOT NULL DEFAULT 'default',
+                category TEXT NOT NULL DEFAULT '__total__',
+                amount REAL NOT NULL DEFAULT 0.0,
+                currency TEXT NOT NULL DEFAULT 'USD',
+                updated_at INTEGER NOT NULL,
+                UNIQUE(scope, month, category)
+            );
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;
@@ -230,6 +293,18 @@ impl AppState {
             "notes",
             "color",
             "TEXT NOT NULL DEFAULT 'paper'",
+        )?;
+        ensure_column(
+            &conn,
+            "expenses",
+            "wallet_id",
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(
+            &conn,
+            "expenses",
+            "transfer_to_wallet_id",
+            "TEXT NOT NULL DEFAULT ''",
         )?;
         ensure_column(
             &conn,

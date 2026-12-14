@@ -785,6 +785,194 @@ pub fn rename_item(
     Ok(new_rel_path)
 }
 
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchRenameEntry {
+    pub old_rel_path: String,
+    pub new_name: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchRenameResultDto {
+    pub renamed_count: usize,
+    pub errors: Vec<String>,
+}
+
+#[tauri::command]
+pub fn batch_rename_items(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    entries: Vec<BatchRenameEntry>,
+) -> Result<BatchRenameResultDto, String> {
+    if entries.is_empty() {
+        return Ok(BatchRenameResultDto {
+            renamed_count: 0,
+            errors: Vec::new(),
+        });
+    }
+
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let root = get_workspace_root(&conn, &workspace_id)?;
+
+    // Validate & collect planned renames (skip unchanged names)
+    let mut planned: Vec<(String, String, std::path::PathBuf, std::path::PathBuf)> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    let mut target_set: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    for entry in entries {
+        let trimmed = entry.new_name.trim();
+        if trimmed.is_empty()
+            || trimmed.contains('/')
+            || trimmed.contains('\\')
+            || trimmed.contains("..")
+            || trimmed.chars().any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
+        {
+            errors.push(format!("Invalid name: {}", entry.new_name));
+            continue;
+        }
+        let old_rel = entry.old_rel_path.trim().trim_matches('/').replace('\\', "/");
+        let parent_rel = Path::new(&old_rel)
+            .parent()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let new_rel = normalize_rel_path(&parent_rel, trimmed);
+        if old_rel == new_rel {
+            continue;
+        }
+        let target_key = new_rel.to_lowercase();
+        if !target_set.insert(target_key) {
+            errors.push(format!("Duplicate target name: {new_rel}"));
+            continue;
+        }
+        let Ok(old_full) = safe_join_rel(&root, &old_rel) else {
+            errors.push(format!("Unsafe source path: {old_rel}"));
+            continue;
+        };
+        let Ok(new_full) = safe_join_rel(&root, &new_rel) else {
+            errors.push(format!("Unsafe target path: {new_rel}"));
+            continue;
+        };
+        if !old_full.exists() {
+            errors.push(format!("Not found: {old_rel}"));
+            continue;
+        }
+        planned.push((old_rel, new_rel, old_full, new_full));
+    }
+
+    if !errors.is_empty() {
+        return Ok(BatchRenameResultDto {
+            renamed_count: 0,
+            errors,
+        });
+    }
+    if planned.is_empty() {
+        return Ok(BatchRenameResultDto {
+            renamed_count: 0,
+            errors: Vec::new(),
+        });
+    }
+
+    // Check collisions with existing files not participating in this batch
+    let source_keys: std::collections::HashSet<String> = planned
+        .iter()
+        .map(|(old_rel, _, _, _)| old_rel.to_lowercase())
+        .collect();
+    for (_, new_rel, _, new_full) in &planned {
+        if new_full.exists() && !source_keys.contains(&new_rel.to_lowercase()) {
+            errors.push(format!("Target already exists: {new_rel}"));
+        }
+    }
+    if !errors.is_empty() {
+        return Ok(BatchRenameResultDto {
+            renamed_count: 0,
+            errors,
+        });
+    }
+
+    // Two-phase rename via unique temporary names so swaps (a->b, b->a) and case-only renames on Windows succeed cleanly
+    let batch_token = new_id();
+    let mut staged: Vec<(String, String, std::path::PathBuf, std::path::PathBuf, std::path::PathBuf)> =
+        Vec::with_capacity(planned.len());
+
+    for (idx, (old_rel, new_rel, old_full, new_full)) in planned.into_iter().enumerate() {
+        let parent_dir = old_full.parent().unwrap_or(&root);
+        let temp_name = format!(".atelier_batch_{}_{}", batch_token, idx);
+        let temp_full = parent_dir.join(temp_name);
+        if let Err(e) = fs::rename(&old_full, &temp_full) {
+            // Roll back already staged items
+            for (_, _, orig, _, tmp) in staged.into_iter().rev() {
+                let _ = fs::rename(&tmp, &orig);
+            }
+            return Err(format!("Batch rename failed during staging ({old_rel}): {e}"));
+        }
+        staged.push((old_rel, new_rel, old_full, new_full, temp_full));
+    }
+
+    let now = now_unix();
+    let mut renamed_count = 0usize;
+    let mut path_updates: Vec<(String, String)> = Vec::new();
+
+    for (old_rel, new_rel, orig_full, new_full, temp_full) in staged {
+        match fs::rename(&temp_full, &new_full) {
+            Ok(()) => {
+                renamed_count += 1;
+                path_updates.push((old_rel, new_rel));
+            }
+            Err(e) => {
+                let _ = fs::rename(&temp_full, &orig_full);
+                errors.push(format!("Failed to finalize {old_rel} -> {new_rel}: {e}"));
+            }
+        }
+    }
+
+    // Update SQLite file records safely in two phases to avoid UNIQUE(workspace_id, rel_path) collisions on swaps
+    for (idx, (old_rel, _)) in path_updates.iter().enumerate() {
+        let temp_rel = format!("__atelier_tmp__{batch_token}__{idx}");
+        let _ = conn.execute(
+            "UPDATE files SET rel_path = ?1, updated_at = ?2 WHERE workspace_id = ?3 AND rel_path = ?4",
+            params![&temp_rel, now, &workspace_id, old_rel],
+        );
+    }
+    for (idx, (old_rel, new_rel)) in path_updates.iter().enumerate() {
+        let temp_rel = format!("__atelier_tmp__{batch_token}__{idx}");
+        let _ = conn.execute(
+            "UPDATE files SET rel_path = ?1, updated_at = ?2 WHERE workspace_id = ?3 AND rel_path = ?4",
+            params![new_rel, now, &workspace_id, &temp_rel],
+        );
+
+        // Update descendants if a folder was renamed
+        let old_prefix = format!("{}/", old_rel.trim_end_matches('/'));
+        let new_prefix = format!("{}/", new_rel.trim_end_matches('/'));
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, rel_path FROM files WHERE workspace_id = ?1 AND rel_path LIKE ?2",
+        ) {
+            let descendants: Vec<(String, String)> = stmt
+                .query_map(params![&workspace_id, format!("{old_prefix}%")], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .ok()
+                .map(|rows| rows.filter_map(Result::ok).collect())
+                .unwrap_or_default();
+            drop(stmt);
+            for (child_id, child_rel) in descendants {
+                if let Some(suffix) = child_rel.strip_prefix(&old_prefix) {
+                    let updated_child = format!("{new_prefix}{suffix}");
+                    let _ = conn.execute(
+                        "UPDATE files SET rel_path = ?1, updated_at = ?2 WHERE id = ?3",
+                        params![updated_child, now, child_id],
+                    );
+                }
+            }
+        }
+    }
+
+    Ok(BatchRenameResultDto {
+        renamed_count,
+        errors,
+    })
+}
+
 #[tauri::command]
 pub fn move_item(
     state: State<'_, AppState>,

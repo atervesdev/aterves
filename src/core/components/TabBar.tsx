@@ -10,6 +10,7 @@ import {
   Home,
   Image as ImageIcon,
   LayoutDashboard,
+  Music,
   Pin,
   PinOff,
   PlaySquare,
@@ -17,6 +18,8 @@ import {
   Sparkles,
   StickyNote,
   Table2,
+  Timer,
+  Wallet,
   X,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
@@ -53,6 +56,10 @@ function getTabIcon(tab: WorkspaceTab) {
       return Download;
     case "calculator":
       return Calculator;
+    case "focus":
+      return Timer;
+    case "expenses":
+      return Wallet;
     case "ashtray":
       return Flame;
     case "editor": {
@@ -60,6 +67,7 @@ function getTabIcon(tab: WorkspaceTab) {
       if (ext === "csv" || ext === "tsv") return Table2;
       if (tab.item?.category === "image") return ImageIcon;
       if (tab.item?.category === "video") return Film;
+      if (tab.item?.category === "audio") return Music;
       if (tab.item?.category === "code") return FileCode;
       return FileText;
     }
@@ -90,6 +98,10 @@ function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): s
       return "Downloads";
     case "calculator":
       return t.calcTitle || "Calculator";
+    case "focus":
+      return t.focusTitle || "Focus Timer";
+    case "expenses":
+      return t.expensesTitle || "Expense Ledger";
     case "ashtray":
       return t.ashtrayTitle || "Ashtray";
   }

@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, X, Settings, Search, Calculator } from "lucide-react";
+import { Minus, Square, X, Settings, Search, Calculator, Timer } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { JpStyleMode } from "../theme";
 import { ZineKanjiStamp } from "./ZineArt";
@@ -12,8 +12,11 @@ interface TitleBarProps {
   settingsOpen: boolean;
   onToggleSettings: () => void;
   onOpenPalette: () => void;
+  onOpenGlobalSearch: () => void;
   calculatorOpen: boolean;
   onToggleCalculator: () => void;
+  focusOpen: boolean;
+  onToggleFocus: () => void;
 }
 
 const JP_STYLE_BADGE: Record<JpStyleMode, { jp: string; en: string }> = {
@@ -40,8 +43,11 @@ export function TitleBar({
   settingsOpen,
   onToggleSettings,
   onOpenPalette,
+  onOpenGlobalSearch,
   calculatorOpen,
   onToggleCalculator,
+  focusOpen,
+  onToggleFocus,
 }: TitleBarProps) {
   const badge = JP_STYLE_BADGE[jpStyle];
 
@@ -95,6 +101,22 @@ export function TitleBar({
         </button>
 
         <button
+          onClick={onOpenGlobalSearch}
+          className="atelier-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            borderColor: "var(--rule)",
+            color: "var(--ink-muted)",
+          }}
+          title={`${t.globalSearchTitle} (Ctrl+Shift+F)`}
+          aria-label={t.globalSearchTitle}
+        >
+          <Search className="w-3 h-3 stroke-[1.35]" />
+          <span className="font-mono-tech text-[9.5px] tracking-[0.06em]">
+            Search
+          </span>
+        </button>
+
+        <button
           onClick={onOpenPalette}
           className="atelier-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
@@ -104,10 +126,21 @@ export function TitleBar({
           title={`${t.paletteTitle} (Ctrl+K)`}
           aria-label={t.paletteTitle}
         >
-          <Search className="w-3 h-3 stroke-[1.35]" />
           <span className="font-mono-tech text-[9.5px] tracking-[0.06em]">
             Ctrl+K
           </span>
+        </button>
+
+        <button
+          onClick={onToggleFocus}
+          className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            color: focusOpen ? "var(--accent)" : "var(--ink-muted)",
+          }}
+          title={`${t.focusQuickTitle} (Alt+P)`}
+          aria-label={t.focusQuickTitle}
+        >
+          <Timer className="w-3.5 h-3.5 stroke-[1.3]" />
         </button>
 
         <button
