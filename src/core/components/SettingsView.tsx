@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Blocks,
+  Compass,
   FolderOpen,
   Keyboard,
   Palette,
@@ -61,6 +63,7 @@ interface SettingsViewProps {
   onToggleWorkspaceAutoTag: (id: string, enabled: boolean) => void;
   onChangeWorkspaceMode: (id: string, mode: WorkspaceOrganizationMode) => void;
   onBack: () => void;
+  onAddWorkspace: () => void;
   onOpenOnboarding: () => void;
 }
 
@@ -147,6 +150,7 @@ export function SettingsView({
   onToggleWorkspaceAutoTag,
   onChangeWorkspaceMode,
   onBack,
+  onAddWorkspace,
   onOpenOnboarding,
 }: SettingsViewProps) {
   const [activePage, setActivePage] = useState<SettingsPageId>(initialPage);
@@ -252,6 +256,46 @@ export function SettingsView({
           })}
         </nav>
 
+        {/* Onboarding Screen Navigation */}
+        <div
+          className="px-2.5 py-2 border-t shrink-0"
+          style={{ borderColor: "var(--rule)" }}
+        >
+          <button
+            type="button"
+            onClick={onOpenOnboarding}
+            className="w-full px-2.5 py-2 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Compass
+                className="w-3.5 h-3.5 stroke-[1.3] shrink-0"
+                style={{ color: "var(--accent)" }}
+              />
+              <span className="min-w-0">
+                <span
+                  className="block text-[12px] font-light truncate"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  {locale === "ja" ? "導入画面" : "Onboarding"}
+                </span>
+                {bilingual && (
+                  <span
+                    className="block font-jp-display text-[9.5px] tracking-[0.12em] font-extralight truncate"
+                    style={{ color: "var(--ink-faint)" }}
+                  >
+                    {locale === "ja" ? "Onboarding" : "導入画面"}
+                  </span>
+                )}
+              </span>
+            </span>
+            <ArrowUpRight
+              className="w-3.5 h-3.5 stroke-[1.3] shrink-0"
+              style={{ color: "var(--ink-faint)" }}
+            />
+          </button>
+        </div>
+
         {/* Bottom Colophon Footnote */}
         <div
           className="px-4 py-3 border-t font-mono-tech text-[9.5px] flex items-center justify-between"
@@ -331,7 +375,7 @@ export function SettingsView({
                 workspaces={workspaces}
                 activeWorkspaceId={activeWorkspaceId}
                 onSelectWorkspace={onSelectWorkspace}
-                onAddWorkspace={onOpenOnboarding}
+                onAddWorkspace={onAddWorkspace}
                 onRemoveWorkspace={onRemoveWorkspace}
                 onToggleAutoTag={onToggleWorkspaceAutoTag}
                 onChangeOrganizationMode={onChangeWorkspaceMode}

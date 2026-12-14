@@ -18,6 +18,17 @@ export interface Dictionary {
   sectionWorkspaces: string;
   sectionViews: string;
   sectionModules: string;
+  sidebarCore: string;
+  sidebarOrganize: string;
+  sidebarTools: string;
+  downloadsTitle: string;
+  tasksTitle: string;
+  bookmarksTitle: string;
+  swatchesTitle: string;
+  compareTitle: string;
+  storageTitle: string;
+  gitTitle: string;
+  devToolsTitle: string;
   viewAllFiles: string;
   viewMedia: string;
   viewTagged: string;
@@ -330,6 +341,17 @@ export const dictionaries: Record<Locale, Dictionary> = {
     sectionWorkspaces: "WORKSPACES",
     sectionViews: "INDEX",
     sectionModules: "MODULES",
+    sidebarCore: "CORE",
+    sidebarOrganize: "ORGANIZE",
+    sidebarTools: "TOOLS",
+    downloadsTitle: "Downloads",
+    tasksTitle: "Tasks",
+    bookmarksTitle: "Bookmarks",
+    swatchesTitle: "Swatches",
+    compareTitle: "Compare",
+    storageTitle: "Storage",
+    gitTitle: "Git",
+    devToolsTitle: "Dev Tools",
     viewAllFiles: "All Files",
     viewMedia: "Media & Reels",
     viewTagged: "Tagged Archive",
@@ -621,6 +643,17 @@ export const dictionaries: Record<Locale, Dictionary> = {
     sectionWorkspaces: "ワークスペース",
     sectionViews: "索引",
     sectionModules: "モジュール",
+    sidebarCore: "コア",
+    sidebarOrganize: "整理",
+    sidebarTools: "道具",
+    downloadsTitle: "ダウンロード",
+    tasksTitle: "タスク",
+    bookmarksTitle: "ブックマーク",
+    swatchesTitle: "スウォッチ",
+    compareTitle: "差分比較",
+    storageTitle: "ストレージ",
+    gitTitle: "Git",
+    devToolsTitle: "開発ツール",
     viewAllFiles: "すべてのファイル",
     viewMedia: "映像・音声",
     viewTagged: "タグ書庫",

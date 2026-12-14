@@ -814,6 +814,8 @@ export function App() {
 
       if (e.key === "Escape" && !inInput) {
         if (screen === "settings") {
+          setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
+        } else if (screen === "onboarding" && ws.workspaces.length > 0) {
           setScreen("workspace");
         } else if (editingItemId) {
           closeEditor();
@@ -1326,15 +1328,6 @@ export function App() {
 
       {!ws.hydrated ? (
         <main className="flex-1" style={{ backgroundColor: "var(--bg-canvas)" }} />
-      ) : screen === "onboarding" || !ws.activeWorkspace ? (
-        <OnboardingView
-          t={t}
-          locale={prefs.locale}
-          bilingual={prefs.bilingual}
-          hasWorkspaces={ws.workspaces.length > 0}
-          onPickFolder={() => void ws.pickWatchedFolder()}
-          onEnterWorkspace={() => setScreen("workspace")}
-        />
       ) : screen === "settings" ? (
         <SettingsView
           t={t}
@@ -1367,8 +1360,18 @@ export function App() {
           onRemoveWorkspace={(id) => void ws.deleteWorkspace(id)}
           onToggleWorkspaceAutoTag={(id, enabled) => void ws.toggleWorkspaceAutoTag(id, enabled)}
           onChangeWorkspaceMode={(id, mode) => void ws.changeWorkspaceOrganizationMode(id, mode)}
-          onBack={() => setScreen("workspace")}
-          onOpenOnboarding={() => void ws.pickWatchedFolder()}
+          onBack={() => setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding")}
+          onAddWorkspace={() => void ws.pickWatchedFolder()}
+          onOpenOnboarding={() => setScreen("onboarding")}
+        />
+      ) : screen === "onboarding" || !ws.activeWorkspace ? (
+        <OnboardingView
+          t={t}
+          locale={prefs.locale}
+          bilingual={prefs.bilingual}
+          hasWorkspaces={ws.workspaces.length > 0}
+          onPickFolder={() => void ws.pickWatchedFolder()}
+          onEnterWorkspace={() => setScreen("workspace")}
         />
       ) : (
         <div className="flex-1 flex min-h-0 overflow-hidden">
