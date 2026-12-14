@@ -752,6 +752,7 @@ export function App() {
             locale={prefs.locale}
             bilingual={prefs.bilingual}
             items={ws.ashtrayItems}
+            workspaces={ws.workspaces}
             onRetrieve={(id) => void ws.retrieveAshtray(id)}
             onRetrieveToMoodboard={(id) => void ws.retrieveAshtrayToBoard(id)}
             onRetrieveToWorkspace={(id) => void ws.retrieveAshtrayToWs(id)}

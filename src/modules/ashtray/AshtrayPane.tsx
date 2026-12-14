@@ -30,6 +30,7 @@ import type {
   AshtrayItem,
   ExplorerViewMode,
   FileCategory,
+  WorkspaceEntry,
 } from "../../core/types";
 import { Dropdown, type DropdownOption } from "../../core/ui";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
@@ -40,6 +41,7 @@ interface AshtrayPaneProps {
   locale: Locale;
   bilingual: boolean;
   items: AshtrayItem[];
+  workspaces?: WorkspaceEntry[];
   onRetrieve: (id: string) => void;
   onRetrieveToMoodboard: (id: string) => void;
   onRetrieveToWorkspace: (id: string) => void;
@@ -129,6 +131,52 @@ function CategoryIcon({
   }
 }
 
+function formatDeletedAt(raw: string, locale: Locale): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "—") return trimmed || "—";
+
+  const match = trimmed.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/
+  );
+  if (!match) return trimmed;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const timePart = match[4] && match[5] ? `${match[4]}:${match[5]}` : "";
+
+  const target = new Date(year, month - 1, day);
+  if (
+    Number.isNaN(target.getTime()) ||
+    target.getFullYear() !== year ||
+    target.getMonth() !== month - 1 ||
+    target.getDate() !== day
+  ) {
+    return trimmed;
+  }
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round(
+    (todayStart.getTime() - target.getTime()) / 86_400_000
+  );
+
+  if (diffDays === 0) {
+    if (locale === "ja") return timePart ? `今日 ${timePart}` : "今日";
+    return timePart ? `Today, ${timePart}` : "Today";
+  }
+  if (diffDays === 1) {
+    if (locale === "ja") return timePart ? `昨日 ${timePart}` : "昨日";
+    return timePart ? `Yesterday, ${timePart}` : "Yesterday";
+  }
+
+  return new Intl.DateTimeFormat(locale === "ja" ? "ja-JP" : "en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(target);
+}
+
 const CENTER_SPARKS = [
   { x: "-38px", y: "-52px", delay: "0.18s", size: 4 },
   { x: "34px", y: "-58px", delay: "0.26s", size: 3 },
@@ -143,6 +191,7 @@ export function AshtrayPane({
   locale,
   bilingual,
   items,
+  workspaces = [],
   onRetrieve,
   onRetrieveToMoodboard,
   onRetrieveToWorkspace,
@@ -164,6 +213,24 @@ export function AshtrayPane({
   const subLabel = getSubLabel("ashtrayTitle", locale, bilingual);
   const selection = useMultiSelect<string>();
 
+  const workspaceNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const ws of workspaces) {
+      map.set(ws.id, ws.name);
+    }
+    return map;
+  }, [workspaces]);
+
+  const getWorkspaceLabel = (item: AshtrayItem): string => {
+    if (item.sourceKind === "moodboard") {
+      return item.moodboardName || t.ashtrayMoodboardBadge;
+    }
+    if (item.sourceKind === "downloads") {
+      return "Downloads";
+    }
+    return workspaceNameMap.get(item.workspaceId) || "—";
+  };
+
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matched = items.filter((item) => {
@@ -171,10 +238,17 @@ export function AshtrayPane({
       if (sourceFilter !== "all" && src !== sourceFilter) return false;
       if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
       if (!q) return true;
+      const wsLabel =
+        item.sourceKind === "moodboard"
+          ? item.moodboardName || t.ashtrayMoodboardBadge
+          : item.sourceKind === "downloads"
+          ? "Downloads"
+          : workspaceNameMap.get(item.workspaceId) || "";
       return (
         item.name.toLowerCase().includes(q) ||
         item.originalRelPath.toLowerCase().includes(q) ||
         item.ext.toLowerCase().includes(q) ||
+        wsLabel.toLowerCase().includes(q) ||
         (item.moodboardName?.toLowerCase().includes(q) ?? false)
       );
     });
@@ -193,7 +267,7 @@ export function AshtrayPane({
       if (dateCmp !== 0) return dateCmp * dir;
       return a.id.localeCompare(b.id, undefined, { numeric: true }) * dir;
     });
-  }, [items, query, sourceFilter, categoryFilter, sortBy, sortDir]);
+  }, [items, query, sourceFilter, categoryFilter, sortBy, sortDir, workspaceNameMap, t.ashtrayMoodboardBadge]);
 
   const orderedIds = useMemo(() => filteredItems.map((it) => it.id), [filteredItems]);
   const selectedItems = useMemo(
@@ -292,12 +366,21 @@ export function AshtrayPane({
       ? { minCol: 154, previewH: 96, iconCls: "w-8 h-8 stroke-[1.15]" }
       : { minCol: 124, previewH: 68, iconCls: "w-6 h-6 stroke-[1.2]" };
 
+  const hasMoodboardInView = useMemo(
+    () => filteredItems.some((item) => item.sourceKind === "moodboard"),
+    [filteredItems]
+  );
+
+  const detailsGridCols = hasMoodboardInView
+    ? "grid-cols-[minmax(180px,1fr)_64px_300px] sm:grid-cols-[minmax(180px,1fr)_140px_64px_300px] md:grid-cols-[minmax(180px,1fr)_140px_64px_124px_300px]"
+    : "grid-cols-[minmax(180px,1fr)_64px_168px] sm:grid-cols-[minmax(180px,1fr)_140px_64px_168px] md:grid-cols-[minmax(180px,1fr)_140px_64px_124px_168px]";
+
   const renderItemActions = (item: AshtrayItem, compact = false) => {
     const burning = confirmBurnId === item.id;
     const isMoodboard = item.sourceKind === "moodboard";
     return (
       <div
-        className="flex items-center gap-1 shrink-0"
+        className="flex items-center gap-1 shrink-0 whitespace-nowrap"
         onClick={(e) => e.stopPropagation()}
       >
         {isMoodboard ? (
@@ -709,7 +792,7 @@ export function AshtrayPane({
             /* DETAILS VIEW */
             <div className="min-w-0">
               <div
-                className="sticky top-0 z-10 grid grid-cols-[minmax(180px,1fr)_64px_118px_auto] items-center gap-3 px-4 h-[28px] border-b font-mono-tech text-[9.5px] tracking-[0.08em]"
+                className={`sticky top-0 z-10 grid ${detailsGridCols} items-center gap-3 px-4 h-[28px] border-b font-mono-tech text-[9.5px] tracking-[0.08em]`}
                 style={{
                   backgroundColor: "var(--bg-canvas)",
                   borderColor: "var(--rule)",
@@ -717,6 +800,7 @@ export function AshtrayPane({
                 }}
               >
                 <span>{t.colName}</span>
+                <span className="hidden sm:inline truncate">WORKSPACE</span>
                 <span className="text-right">{t.colSize}</span>
                 <span className="text-right hidden md:inline">DELETED</span>
                 <span className="text-right pr-2">ACTIONS</span>
@@ -730,7 +814,7 @@ export function AshtrayPane({
                     <div
                       key={item.id}
                       onClick={(e) => selection.handleItemClick(item.id, orderedIds, e)}
-                      className="group grid grid-cols-[minmax(180px,1fr)_64px_118px_auto] items-center gap-3 px-2 h-[42px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                      className={`group grid ${detailsGridCols} items-center gap-3 px-2 h-[42px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer`}
                       style={{
                         backgroundColor: isSelected ? "var(--bg-active)" : undefined,
                       }}
@@ -794,6 +878,16 @@ export function AshtrayPane({
                       </div>
 
                       <span
+                        className="font-mono-tech text-[10.5px] font-light hidden sm:inline truncate"
+                        style={{
+                          color: isMoodboard ? "var(--accent)" : "var(--ink-secondary)",
+                        }}
+                        title={getWorkspaceLabel(item)}
+                      >
+                        {getWorkspaceLabel(item)}
+                      </span>
+
+                      <span
                         className="font-mono-tech text-[10.5px] font-light text-right truncate"
                         style={{ color: "var(--ink-muted)" }}
                       >
@@ -803,8 +897,9 @@ export function AshtrayPane({
                       <span
                         className="font-mono-tech text-[10px] font-light text-right hidden md:inline truncate"
                         style={{ color: "var(--ink-faint)" }}
+                        title={item.deletedAt}
                       >
-                        {item.deletedAt}
+                        {formatDeletedAt(item.deletedAt, locale)}
                       </span>
 
                       <div className="flex justify-end">
@@ -843,6 +938,15 @@ export function AshtrayPane({
                         style={{ color: "var(--ink-primary)" }}
                       >
                         {item.name}
+                      </span>
+                      <span
+                        className="font-mono-tech text-[9.5px] font-light truncate shrink-0 max-w-[140px]"
+                        style={{
+                          color: isMoodboard ? "var(--accent)" : "var(--ink-faint)",
+                        }}
+                        title={getWorkspaceLabel(item)}
+                      >
+                        {getWorkspaceLabel(item)}
                       </span>
                       {isMoodboard && (
                         <span
@@ -983,10 +1087,11 @@ export function AshtrayPane({
                           {item.sizeLabel}
                         </span>
                         <span
-                          className="truncate max-w-[96px]"
+                          className="truncate max-w-[116px]"
                           style={{ color: "var(--ink-faint)" }}
+                          title={item.deletedAt}
                         >
-                          {item.deletedAt}
+                          {formatDeletedAt(item.deletedAt, locale)}
                         </span>
                       </div>
                     </div>
