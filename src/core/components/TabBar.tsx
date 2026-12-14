@@ -68,6 +68,14 @@ function getTabIcon(tab: WorkspaceTab) {
       return PlaySquare;
     case "downloads":
       return Download;
+    case "library-documents":
+      return FileText;
+    case "library-pictures":
+      return ImageIcon;
+    case "library-audio":
+      return Music;
+    case "library-videos":
+      return Film;
     case "calculator":
       return Calculator;
     case "focus":
@@ -125,6 +133,14 @@ function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): s
       return t.youtubeTitle || "YouTube";
     case "downloads":
       return "Downloads";
+    case "library-documents":
+      return t.libraryDocuments || "Documents";
+    case "library-pictures":
+      return t.libraryPictures || "Pictures";
+    case "library-audio":
+      return t.libraryAudio || "Audio";
+    case "library-videos":
+      return t.libraryVideos || "Videos";
     case "calculator":
       return t.calcTitle || "Calculator";
     case "focus":

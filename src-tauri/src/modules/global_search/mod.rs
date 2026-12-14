@@ -181,9 +181,14 @@ pub fn global_search(
             })
             .map_err(|e| e.to_string())?;
         for r in rows.flatten() {
+            let resolved_pb = crate::core::db::resolve_stored_path(&r.2);
+            if !crate::modules::workspaces::is_managed_workspace_path(&resolved_pb) {
+                continue;
+            }
+            let resolved_path = resolved_pb.to_string_lossy().to_string();
             ws_names.insert(r.0.clone(), r.1.clone());
             if scope_all || r.0 == active_ws {
-                workspaces.push(r);
+                workspaces.push((r.0, r.1, resolved_path));
             }
         }
     }

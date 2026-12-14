@@ -1,29 +1,360 @@
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
+use super::fs_ops::copy_path_recursive;
 use super::watcher::WatcherHandle;
+
+static ACTIVE_ROOT_DIR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
+
+fn active_root_lock() -> &'static RwLock<Option<PathBuf>> {
+    ACTIVE_ROOT_DIR.get_or_init(|| RwLock::new(None))
+}
+
+pub fn set_active_root_dir(root: Option<PathBuf>) {
+    if let Ok(mut guard) = active_root_lock().write() {
+        *guard = root;
+    }
+}
+
+pub fn get_active_root_dir() -> Option<PathBuf> {
+    active_root_lock().read().ok().and_then(|g| g.clone())
+}
+
+pub fn require_active_root_dir() -> Result<PathBuf, String> {
+    get_active_root_dir().ok_or_else(|| "Atelier root folder is not configured yet".to_string())
+}
+
+/// Resolves a path stored in SQLite (which may be root-relative like `Workspaces/foo` or `.atelier/...`,
+/// or a legacy absolute path) into a concrete filesystem path.
+pub fn resolve_stored_path(stored: &str) -> PathBuf {
+    let trimmed = stored.trim();
+    if trimmed.is_empty() {
+        return PathBuf::new();
+    }
+    let p = Path::new(trimmed);
+    if p.is_absolute() {
+        return p.to_path_buf();
+    }
+    if let Some(root) = get_active_root_dir() {
+        let mut out = root;
+        for part in trimmed.replace('\\', "/").split('/') {
+            if !part.is_empty() && part != "." && part != ".." {
+                out.push(part);
+            }
+        }
+        return out;
+    }
+    p.to_path_buf()
+}
+
+/// Converts an absolute path inside the active Atelier root into a portable forward-slash relative path.
+pub fn to_stored_relative_path(abs: &Path) -> String {
+    if let Some(root) = get_active_root_dir() {
+        if let Ok(rel) = abs.strip_prefix(&root) {
+            return rel.to_string_lossy().replace('\\', "/");
+        }
+        // Fallback case-insensitive comparison on Windows
+        let root_str = normalize_win_path(&root);
+        let abs_str = normalize_win_path(abs);
+        let root_lower = root_str.to_lowercase();
+        let abs_lower = abs_str.to_lowercase();
+        if abs_lower.starts_with(&root_lower) {
+            let rest = &abs_str[root_str.len()..];
+            let trimmed = rest.trim_start_matches(['\\', '/']);
+            if !trimmed.is_empty() {
+                return trimmed.replace('\\', "/");
+            }
+        }
+    }
+    normalize_win_path(abs)
+}
+
+pub fn normalize_win_path(p: &Path) -> String {
+    let s = p.to_string_lossy().to_string();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+}
+
+pub fn canonicalize_dir(p: &Path) -> PathBuf {
+    p.canonicalize()
+        .ok()
+        .map(|cp| PathBuf::from(normalize_win_path(&cp)))
+        .unwrap_or_else(|| PathBuf::from(normalize_win_path(p)))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapConfig {
+    pub root_dir: String,
+}
+
+pub fn bootstrap_config_path(bootstrap_dir: &Path) -> PathBuf {
+    bootstrap_dir.join("bootstrap.json")
+}
+
+pub fn read_bootstrap_config(bootstrap_dir: &Path) -> Option<BootstrapConfig> {
+    let raw = fs::read_to_string(bootstrap_config_path(bootstrap_dir)).ok()?;
+    let cfg: BootstrapConfig = serde_json::from_str(&raw).ok()?;
+    if cfg.root_dir.trim().is_empty() {
+        None
+    } else {
+        Some(cfg)
+    }
+}
+
+pub fn write_bootstrap_config(bootstrap_dir: &Path, root_dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(bootstrap_dir)
+        .map_err(|e| format!("failed to create bootstrap dir: {e}"))?;
+    let cfg = BootstrapConfig {
+        root_dir: normalize_win_path(root_dir),
+    };
+    let json = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
+    fs::write(bootstrap_config_path(bootstrap_dir), json)
+        .map_err(|e| format!("failed to write bootstrap.json: {e}"))?;
+    Ok(())
+}
+
+pub fn ensure_root_layout(root: &Path) -> Result<(), String> {
+    let dirs = [
+        root.to_path_buf(),
+        root.join(".atelier"),
+        root.join("Library").join("Documents"),
+        root.join("Library").join("Pictures"),
+        root.join("Library").join("Audio"),
+        root.join("Library").join("Videos"),
+        root.join("Workspaces"),
+    ];
+    for d in &dirs {
+        fs::create_dir_all(d)
+            .map_err(|e| format!("failed to create Atelier directory {}: {e}", d.display()))?;
+    }
+    Ok(())
+}
 
 pub struct AppState {
     pub db: Mutex<Connection>,
     pub watcher: Mutex<Option<WatcherHandle>>,
-    pub app_data_dir: PathBuf,
+    pub bootstrap_dir: PathBuf,
+    pub root_dir: Mutex<Option<PathBuf>>,
+    pub app_data_dir: Mutex<PathBuf>,
     pub ai_cancellations: Mutex<HashMap<String, Arc<Notify>>>,
 }
 
 impl AppState {
-    pub fn init(app_data_dir: PathBuf) -> Result<Self, String> {
-        fs::create_dir_all(&app_data_dir)
-            .map_err(|e| format!("failed to create app data dir: {e}"))?;
+    pub fn init(bootstrap_dir: PathBuf) -> Result<Self, String> {
+        fs::create_dir_all(&bootstrap_dir)
+            .map_err(|e| format!("failed to create bootstrap dir: {e}"))?;
 
-        let db_path = app_data_dir.join("atelier.db");
-        let conn = Connection::open(&db_path)
-            .map_err(|e| format!("failed to open SQLite database: {e}"))?;
+        if let Some(cfg) = read_bootstrap_config(&bootstrap_dir) {
+            let candidate = PathBuf::from(&cfg.root_dir);
+            if candidate.is_dir() {
+                let root = canonicalize_dir(&candidate);
+                ensure_root_layout(&root)?;
+                let app_data_dir = root.join(".atelier");
+                let db_path = app_data_dir.join("atelier.db");
+                let conn = Connection::open(&db_path)
+                    .map_err(|e| format!("failed to open SQLite database: {e}"))?;
+                init_connection(&conn)?;
+                set_active_root_dir(Some(root.clone()));
+
+                return Ok(Self {
+                    db: Mutex::new(conn),
+                    watcher: Mutex::new(None),
+                    bootstrap_dir,
+                    root_dir: Mutex::new(Some(root)),
+                    app_data_dir: Mutex::new(app_data_dir),
+                    ai_cancellations: Mutex::new(HashMap::new()),
+                });
+            }
+        }
+
+        // Unbootstrapped (first launch or moved/missing root): keep ephemeral in-memory DB until user picks root
+        let conn = Connection::open_in_memory()
+            .map_err(|e| format!("failed to open ephemeral SQLite database: {e}"))?;
+        init_connection(&conn)?;
+        set_active_root_dir(None);
+
+        Ok(Self {
+            db: Mutex::new(conn),
+            watcher: Mutex::new(None),
+            bootstrap_dir: bootstrap_dir.clone(),
+            root_dir: Mutex::new(None),
+            app_data_dir: Mutex::new(bootstrap_dir),
+            ai_cancellations: Mutex::new(HashMap::new()),
+        })
+    }
+
+    pub fn current_app_data_dir(&self) -> PathBuf {
+        self.app_data_dir
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| self.bootstrap_dir.clone())
+    }
+
+    pub fn current_root_dir(&self) -> Option<PathBuf> {
+        self.root_dir.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub fn has_legacy_appdata(&self) -> bool {
+        self.bootstrap_dir.join("atelier.db").is_file()
+    }
+
+    pub fn configured_root_hint(&self) -> Option<String> {
+        read_bootstrap_config(&self.bootstrap_dir).map(|c| c.root_dir)
+    }
+
+    pub fn configure_root(
+        &self,
+        raw_root: &str,
+        migrate_legacy: bool,
+    ) -> Result<PathBuf, String> {
+        let trimmed = raw_root.trim();
+        if trimmed.is_empty() {
+            return Err("Atelier root path cannot be empty".into());
+        }
+        let target = PathBuf::from(trimmed);
+        fs::create_dir_all(&target)
+            .map_err(|e| format!("failed to create Atelier root folder: {e}"))?;
+        let root = canonicalize_dir(&target);
+        ensure_root_layout(&root)?;
+
+        let app_data_dir = root.join(".atelier");
+        let target_db = app_data_dir.join("atelier.db");
+        let legacy_db = self.bootstrap_dir.join("atelier.db");
+        let mut did_migrate_legacy = false;
+
+        if migrate_legacy && !target_db.exists() && legacy_db.is_file() {
+            // Checkpoint legacy WAL before copying so all committed transactions are inside atelier.db
+            if let Ok(legacy_conn) = Connection::open(&legacy_db) {
+                let _ = legacy_conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+            }
+            fs::copy(&legacy_db, &target_db)
+                .map_err(|e| format!("failed to copy legacy atelier.db: {e}"))?;
+
+            for sub in ["moodboards", "ashtray", "clipboard_cache", "thumbs"] {
+                let src_sub = self.bootstrap_dir.join(sub);
+                let dst_sub = app_data_dir.join(sub);
+                if src_sub.is_dir() && !dst_sub.exists() {
+                    let _ = copy_path_recursive(&src_sub, &dst_sub);
+                }
+            }
+            did_migrate_legacy = true;
+        }
+
+        let new_conn = Connection::open(&target_db)
+            .map_err(|e| format!("failed to open SQLite database in Atelier root: {e}"))?;
+        init_connection(&new_conn)?;
+
+        // Update active root early so relative path conversion works during migration
+        set_active_root_dir(Some(root.clone()));
+
+        if did_migrate_legacy {
+            rewrite_migrated_legacy_paths(&new_conn, &self.bootstrap_dir);
+        }
+
+        // Stop any existing watcher
+        if let Ok(mut w) = self.watcher.lock() {
+            *w = None;
+        }
+        // Swap DB connection and paths atomically
+        {
+            let mut db_guard = self.db.lock().map_err(|e| e.to_string())?;
+            *db_guard = new_conn;
+        }
+        {
+            let mut root_guard = self.root_dir.lock().map_err(|e| e.to_string())?;
+            *root_guard = Some(root.clone());
+        }
+        {
+            let mut data_guard = self.app_data_dir.lock().map_err(|e| e.to_string())?;
+            *data_guard = app_data_dir;
+        }
+
+        write_bootstrap_config(&self.bootstrap_dir, &root)?;
+        Ok(root)
+    }
+}
+
+fn rewrite_migrated_legacy_paths(conn: &Connection, legacy_dir: &Path) {
+    let legacy_norm = normalize_win_path(legacy_dir);
+    let legacy_lower = legacy_norm.to_lowercase();
+
+    let rewrite_str = |raw: &str| -> Option<String> {
+        let norm = raw.strip_prefix(r"\\?\").unwrap_or(raw);
+        let lower = norm.to_lowercase();
+        if lower.starts_with(&legacy_lower) {
+            let rest = norm[legacy_norm.len()..]
+                .trim_start_matches(['\\', '/'])
+                .replace('\\', "/");
+            if !rest.is_empty() {
+                return Some(format!(".atelier/{rest}"));
+            }
+        }
+        None
+    };
+
+    if let Ok(mut stmt) = conn.prepare("SELECT id, asset_path FROM moodboard_items WHERE asset_path != ''") {
+        let rows: Vec<(String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .collect();
+        for (id, ap) in rows {
+            if let Some(rel) = rewrite_str(&ap) {
+                let _ = conn.execute(
+                    "UPDATE moodboard_items SET asset_path = ?1 WHERE id = ?2",
+                    params![rel, id],
+                );
+            }
+        }
+    }
+
+    if let Ok(mut stmt) = conn.prepare("SELECT id, trash_path FROM ashtray WHERE trash_path != ''") {
+        let rows: Vec<(String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .collect();
+        for (id, tp) in rows {
+            if let Some(rel) = rewrite_str(&tp) {
+                let _ = conn.execute(
+                    "UPDATE ashtray SET trash_path = ?1 WHERE id = ?2",
+                    params![rel, id],
+                );
+            }
+        }
+    }
+
+    if let Ok(mut stmt) = conn.prepare("SELECT id, image_path FROM clipboard_history WHERE image_path != ''") {
+        let rows: Vec<(String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .collect();
+        for (id, ip) in rows {
+            if let Some(rel) = rewrite_str(&ip) {
+                let _ = conn.execute(
+                    "UPDATE clipboard_history SET image_path = ?1 WHERE id = ?2",
+                    params![rel, id],
+                );
+            }
+        }
+    }
+}
+
+fn init_connection(conn: &Connection) -> Result<(), String> {
 
         conn.execute_batch(
             "
@@ -414,6 +745,18 @@ impl AppState {
         )?;
         ensure_column(
             &conn,
+            "workspaces",
+            "auto_sort_enabled",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            &conn,
+            "ashtray",
+            "library_bucket",
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(
+            &conn,
             "files",
             "virtual_folder",
             "TEXT NOT NULL DEFAULT ''",
@@ -435,13 +778,7 @@ impl AppState {
             rusqlite::params!["—", "\u{00e2}\u{20ac}\u{201d}"],
         );
 
-        Ok(Self {
-            db: Mutex::new(conn),
-            watcher: Mutex::new(None),
-            app_data_dir,
-            ai_cancellations: Mutex::new(HashMap::new()),
-        })
-    }
+        Ok(())
 }
 
 fn table_references_workspaces(conn: &Connection, table: &str) -> bool {

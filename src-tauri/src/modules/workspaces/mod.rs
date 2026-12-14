@@ -5,8 +5,29 @@ use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::core::db::{new_id, now_unix, AppState};
+use crate::core::db::{
+    canonicalize_dir, new_id, now_unix, require_active_root_dir, resolve_stored_path,
+    to_stored_relative_path, AppState,
+};
 use crate::core::watcher::start_watching;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AtelierRootStatusDto {
+    pub configured: bool,
+    pub root_dir: Option<String>,
+    pub configured_hint: Option<String>,
+    pub missing_on_disk: bool,
+    pub has_legacy_appdata: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootCandidateInfoDto {
+    pub path: String,
+    pub has_existing_db: bool,
+    pub existing_workspace_dirs: usize,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,17 +40,17 @@ pub struct WorkspaceDto {
     pub item_count: usize,
     pub is_project_folder: bool,
     pub auto_tag_enabled: bool,
+    pub auto_sort_enabled: bool,
     pub organization_mode: String,
 }
 
-fn count_root_items(path: &str) -> usize {
+fn count_root_items(path: &Path) -> usize {
     fs::read_dir(path)
         .map(|entries| entries.filter_map(Result::ok).count())
         .unwrap_or(0)
 }
 
-pub fn detect_project_folder(path: &str) -> bool {
-    let root = Path::new(path);
+pub fn detect_project_folder(path: &Path) -> bool {
     const MARKERS: &[&str] = &[
         ".git",
         "package.json",
@@ -43,7 +64,7 @@ pub fn detect_project_folder(path: &str) -> bool {
         "Makefile",
         "CMakeLists.txt",
     ];
-    MARKERS.iter().any(|m| root.join(m).exists())
+    MARKERS.iter().any(|m| path.join(m).exists())
 }
 
 fn resolve_auto_tag_enabled(raw_flag: i64, is_project: bool) -> bool {
@@ -62,28 +83,133 @@ fn normalize_organization_mode(raw: &str) -> String {
     }
 }
 
+/// Only workspaces living strictly inside `<Root>\Workspaces\<name>` are considered managed.
+/// Legacy rows (e.g. migrated from %LOCALAPPDATA% pointing at the root itself or outside it)
+/// are kept in SQLite untouched but hidden from the app.
+pub fn is_managed_workspace_path(resolved: &Path) -> bool {
+    let Some(root) = crate::core::db::get_active_root_dir() else {
+        return false;
+    };
+    let ws_root = canonicalize_dir(&root.join("Workspaces"));
+    let ws_root_lower = ws_root
+        .to_string_lossy()
+        .trim_end_matches(['\\', '/'])
+        .to_lowercase();
+    let cand_lower = canonicalize_dir(resolved)
+        .to_string_lossy()
+        .trim_end_matches(['\\', '/'])
+        .to_lowercase();
+    cand_lower.len() > ws_root_lower.len() + 1
+        && cand_lower.starts_with(&format!("{ws_root_lower}\\"))
+}
+
+fn sanitize_workspace_name(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Workspace name cannot be empty".into());
+    }
+    if trimmed == "." || trimmed == ".." {
+        return Err("Invalid workspace name".into());
+    }
+    if trimmed.chars().any(|c| {
+        matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control()
+    }) {
+        return Err("Workspace name contains invalid filename characters".into());
+    }
+    let clean = trimmed.trim_end_matches(['.', ' ']).to_string();
+    if clean.is_empty() {
+        return Err("Invalid workspace name".into());
+    }
+    Ok(clean)
+}
+
+#[tauri::command]
+pub fn get_atelier_root_status(state: State<'_, AppState>) -> Result<AtelierRootStatusDto, String> {
+    let active = state.current_root_dir();
+    let hint = state.configured_root_hint();
+    let missing_on_disk = active.is_none() && hint.is_some();
+
+    Ok(AtelierRootStatusDto {
+        configured: active.is_some(),
+        root_dir: active.map(|p| p.to_string_lossy().to_string()),
+        configured_hint: hint,
+        missing_on_disk,
+        has_legacy_appdata: state.has_legacy_appdata(),
+    })
+}
+
+#[tauri::command]
+pub fn inspect_atelier_root_candidate(path: String) -> Result<RootCandidateInfoDto, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Path cannot be empty".into());
+    }
+    let p = Path::new(trimmed);
+    let has_existing_db = p.join(".atelier").join("atelier.db").is_file();
+    let ws_dir = p.join("Workspaces");
+    let existing_workspace_dirs = if ws_dir.is_dir() {
+        fs::read_dir(&ws_dir)
+            .map(|rd| {
+                rd.filter_map(Result::ok)
+                    .filter(|e| e.path().is_dir())
+                    .count()
+            })
+            .unwrap_or(0)
+    } else {
+        0
+    };
+
+    Ok(RootCandidateInfoDto {
+        path: trimmed.to_string(),
+        has_existing_db,
+        existing_workspace_dirs,
+    })
+}
+
+#[tauri::command]
+pub fn configure_atelier_root(
+    state: State<'_, AppState>,
+    root_path: String,
+    migrate_legacy: Option<bool>,
+) -> Result<AtelierRootStatusDto, String> {
+    let root = state.configure_root(&root_path, migrate_legacy.unwrap_or(false))?;
+    Ok(AtelierRootStatusDto {
+        configured: true,
+        root_dir: Some(root.to_string_lossy().to_string()),
+        configured_hint: Some(root.to_string_lossy().to_string()),
+        missing_on_disk: false,
+        has_legacy_appdata: state.has_legacy_appdata(),
+    })
+}
+
 #[tauri::command]
 pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
-        .prepare("SELECT id, name, jp_label, path, memo, auto_tag_enabled, organization_mode FROM workspaces ORDER BY created_at ASC")
+        .prepare(
+            "SELECT id, name, jp_label, path, memo, auto_tag_enabled, organization_mode, auto_sort_enabled
+             FROM workspaces ORDER BY created_at ASC",
+        )
         .map_err(|e| format!("failed to query workspaces: {e}"))?;
 
     let rows = stmt
         .query_map([], |row| {
-            let path: String = row.get(3)?;
+            let stored_path: String = row.get(3)?;
+            let resolved = resolve_stored_path(&stored_path);
             let raw_flag: i64 = row.get(5)?;
             let raw_mode: String = row.get(6)?;
-            let is_project = detect_project_folder(&path);
+            let raw_sort: i64 = row.get::<_, Option<i64>>(7)?.unwrap_or(0);
+            let is_project = detect_project_folder(&resolved);
             Ok(WorkspaceDto {
                 id: row.get(0)?,
                 name: row.get(1)?,
                 jp_label: row.get(2)?,
-                item_count: count_root_items(&path),
+                item_count: count_root_items(&resolved),
                 is_project_folder: is_project,
                 auto_tag_enabled: resolve_auto_tag_enabled(raw_flag, is_project),
+                auto_sort_enabled: raw_sort != 0,
                 organization_mode: normalize_organization_mode(&raw_mode),
-                path,
+                path: resolved.to_string_lossy().to_string(),
                 memo: row.get(4)?,
             })
         })
@@ -91,89 +217,97 @@ pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceDto>, 
 
     let mut list = Vec::new();
     for r in rows {
-        list.push(r.map_err(|e| e.to_string())?);
+        let dto = r.map_err(|e| e.to_string())?;
+        if is_managed_workspace_path(Path::new(&dto.path)) {
+            list.push(dto);
+        }
     }
     Ok(list)
 }
 
 #[tauri::command]
-pub fn add_workspace(
+pub fn create_workspace(
     app: AppHandle,
     state: State<'_, AppState>,
-    path: String,
+    name: String,
 ) -> Result<WorkspaceDto, String> {
-    let p = Path::new(&path);
-    if !p.exists() || !p.is_dir() {
-        return Err("Selected path does not exist or is not a folder".into());
-    }
+    let clean_name = sanitize_workspace_name(&name)?;
+    let root = require_active_root_dir()?;
+    let workspaces_dir = root.join("Workspaces");
+    fs::create_dir_all(&workspaces_dir)
+        .map_err(|e| format!("failed to prepare Workspaces directory: {e}"))?;
 
-    // Normalize path string
-    let normalized = p
-        .canonicalize()
-        .ok()
-        .map(|cp| {
-            let s = cp.to_string_lossy().to_string();
-            s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
-        })
-        .unwrap_or(path);
+    let target_dir = workspaces_dir.join(&clean_name);
+    fs::create_dir_all(&target_dir)
+        .map_err(|e| format!("failed to create workspace folder: {e}"))?;
 
-    let folder_name = Path::new(&normalized)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| normalized.clone());
+    let canonical = canonicalize_dir(&target_dir);
+    let stored_rel = to_stored_relative_path(&canonical);
+    let resolved_str = canonical.to_string_lossy().to_string();
 
     let dto = {
         let conn = state.db.lock().map_err(|e| e.to_string())?;
-        let existing: Option<(String, String, String, String, i64, String)> = conn
+        let existing: Option<(String, String, String, String, i64, String, i64)> = conn
             .query_row(
-                "SELECT id, name, jp_label, memo, auto_tag_enabled, organization_mode FROM workspaces WHERE path = ?1",
-                params![&normalized],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
+                "SELECT id, name, jp_label, memo, auto_tag_enabled, organization_mode, auto_sort_enabled
+                 FROM workspaces WHERE path = ?1 OR path = ?2",
+                params![&stored_rel, &resolved_str],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                        row.get::<_, Option<i64>>(6)?.unwrap_or(0),
+                    ))
+                },
             )
             .optional()
             .map_err(|e| e.to_string())?;
 
-        let is_project = detect_project_folder(&normalized);
-        if let Some((id, name, jp_label, memo, raw_flag, raw_mode)) = existing {
+        let is_project = detect_project_folder(&canonical);
+        if let Some((id, ws_name, jp_label, memo, raw_flag, raw_mode, raw_sort)) = existing {
             WorkspaceDto {
                 id,
-                name,
+                name: ws_name,
                 jp_label,
-                item_count: count_root_items(&normalized),
+                item_count: count_root_items(&canonical),
                 is_project_folder: is_project,
                 auto_tag_enabled: resolve_auto_tag_enabled(raw_flag, is_project),
+                auto_sort_enabled: raw_sort != 0,
                 organization_mode: normalize_organization_mode(&raw_mode),
-                path: normalized.clone(),
+                path: resolved_str,
                 memo,
             }
         } else {
             let id = new_id();
-            let jp_label = "監視フォルダ".to_string();
+            let jp_label = "作業空間".to_string();
             let memo = String::new();
             let org_mode = "folder".to_string();
             conn.execute(
-                "INSERT INTO workspaces(id, name, jp_label, path, memo, organization_mode, created_at)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![&id, &folder_name, &jp_label, &normalized, &memo, &org_mode, now_unix()],
+                "INSERT INTO workspaces(id, name, jp_label, path, memo, organization_mode, auto_sort_enabled, created_at)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
+                params![&id, &clean_name, &jp_label, &stored_rel, &memo, &org_mode, now_unix()],
             )
             .map_err(|e| format!("failed to save workspace: {e}"))?;
 
             WorkspaceDto {
                 id,
-                name: folder_name,
+                name: clean_name,
                 jp_label,
-                item_count: count_root_items(&normalized),
+                item_count: count_root_items(&canonical),
                 is_project_folder: is_project,
                 auto_tag_enabled: resolve_auto_tag_enabled(-1, is_project),
+                auto_sort_enabled: false,
                 organization_mode: org_mode,
-                path: normalized.clone(),
+                path: resolved_str,
                 memo,
             }
         }
     };
 
-    // Start live watcher on this workspace
     if let Ok(handle) = start_watching(app, &dto.path) {
         if let Ok(mut guard) = state.watcher.lock() {
             *guard = Some(handle);
@@ -184,12 +318,44 @@ pub fn add_workspace(
 }
 
 #[tauri::command]
+pub fn add_workspace(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<WorkspaceDto, String> {
+    let root = require_active_root_dir()?;
+    let workspaces_root = canonicalize_dir(&root.join("Workspaces"));
+    let p = Path::new(&path);
+    if !p.exists() || !p.is_dir() {
+        return Err("Selected path does not exist or is not a folder".into());
+    }
+
+    let canonical = canonicalize_dir(p);
+    let ws_root_lower = workspaces_root.to_string_lossy().to_lowercase();
+    let cand_lower = canonical.to_string_lossy().to_lowercase();
+    if !cand_lower.starts_with(&ws_root_lower) || cand_lower == ws_root_lower {
+        return Err(format!(
+            "Workspaces must live inside your Atelier Root ({})",
+            workspaces_root.display()
+        ));
+    }
+
+    let folder_name = canonical
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Invalid workspace folder name".to_string())?;
+
+    create_workspace(app, state, folder_name)
+}
+
+#[tauri::command]
 pub fn watch_workspace(
     app: AppHandle,
     state: State<'_, AppState>,
     workspace_id: String,
 ) -> Result<(), String> {
-    let path: String = {
+    let stored_path: String = {
         let conn = state.db.lock().map_err(|e| e.to_string())?;
         conn.query_row(
             "SELECT path FROM workspaces WHERE id = ?1",
@@ -199,11 +365,13 @@ pub fn watch_workspace(
         .map_err(|e| format!("workspace not found: {e}"))?
     };
 
-    if !Path::new(&path).is_dir() {
+    let resolved = resolve_stored_path(&stored_path);
+    if !resolved.is_dir() {
         return Err("Workspace folder no longer exists on disk".into());
     }
 
-    let handle = start_watching(app, &path)?;
+    let resolved_str = resolved.to_string_lossy().to_string();
+    let handle = start_watching(app, &resolved_str)?;
     let mut guard = state.watcher.lock().map_err(|e| e.to_string())?;
     *guard = Some(handle);
     Ok(())
@@ -237,6 +405,22 @@ pub fn set_workspace_auto_tag(
         params![val, workspace_id],
     )
     .map_err(|e| format!("failed to update workspace auto-tag setting: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_workspace_auto_sort(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let val: i64 = if enabled { 1 } else { 0 };
+    conn.execute(
+        "UPDATE workspaces SET auto_sort_enabled = ?1 WHERE id = ?2",
+        params![val, workspace_id],
+    )
+    .map_err(|e| format!("failed to update workspace auto-sort setting: {e}"))?;
     Ok(())
 }
 

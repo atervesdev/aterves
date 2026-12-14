@@ -822,7 +822,7 @@ pub async fn get_video_thumbnail(
         .unwrap_or(0);
 
     let key = fnv1a_64_hex(&format!("{path}|{size}|{mtime}"));
-    let thumbs_dir = state.app_data_dir.join("thumbs");
+    let thumbs_dir = state.current_app_data_dir().join("thumbs");
     let cache_path = thumbs_dir.join(format!("{key}.jpg"));
 
     if fs::metadata(&cache_path)

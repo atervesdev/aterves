@@ -41,6 +41,37 @@ export interface WorkspaceItem {
 
 export type WorkspaceOrganizationMode = "folder" | "virtual";
 
+export type LibraryBucket = "documents" | "pictures" | "audio" | "videos";
+
+export interface LibraryItem {
+  name: string;
+  ext: string;
+  category: FileCategory;
+  path: string;
+  relPath: string;
+  isDir: boolean;
+  sizeBytes: number;
+  sizeLabel: string;
+  modified: string;
+  modifiedUnix: number;
+  bucket: LibraryBucket;
+}
+
+export interface LibraryCounts {
+  documents: number;
+  pictures: number;
+  audio: number;
+  videos: number;
+}
+
+export interface AtelierRootStatus {
+  configured: boolean;
+  rootDir: string | null;
+  configuredHint: string | null;
+  missingOnDisk: boolean;
+  hasLegacyAppdata: boolean;
+}
+
 export interface WorkspaceEntry {
   id: string;
   name: string;
@@ -50,6 +81,7 @@ export interface WorkspaceEntry {
   itemCount: number;
   isProjectFolder?: boolean;
   autoTagEnabled?: boolean;
+  autoSortEnabled?: boolean;
   organizationMode?: WorkspaceOrganizationMode;
 }
 
@@ -73,9 +105,10 @@ export interface AshtrayItem {
   tags: string[];
   note: string;
   deletedAt: string;
-  sourceKind?: "workspace" | "moodboard" | "downloads";
+  sourceKind?: "workspace" | "moodboard" | "downloads" | "library";
   moodboardId?: string | null;
   moodboardName?: string | null;
+  libraryBucket?: LibraryBucket | null;
 }
 
 export interface DownloadItem {
@@ -193,7 +226,7 @@ export interface DragState {
   x: number;
   y: number;
   copyMode: boolean;
-  dropKind: "ashtray" | "folder" | null;
+  dropKind: "ashtray" | "folder" | "library" | null;
   dropRelDir: string | null;
 }
 
@@ -248,6 +281,10 @@ export type WorkspaceTabKind =
   | "moodboard"
   | "youtube"
   | "downloads"
+  | "library-documents"
+  | "library-pictures"
+  | "library-audio"
+  | "library-videos"
   | "calculator"
   | "focus"
   | "expenses"
@@ -296,6 +333,7 @@ export interface ModuleRuntimeContext {
   notesOpen: boolean;
   aiOpen: boolean;
   downloadsOpen: boolean;
+  libraryBucketOpen?: LibraryBucket | null;
   calculatorOpen: boolean;
   focusOpen: boolean;
   expensesOpen: boolean;
@@ -337,6 +375,7 @@ export interface ModuleRuntimeContext {
     color?: string
   ) => Promise<void>;
   openAi: (chatId?: string | null) => void;
+  openLibraryBucket?: (bucket: LibraryBucket) => void;
   openCalculator: () => void;
   openFocus: () => void;
   openExpenses: () => void;

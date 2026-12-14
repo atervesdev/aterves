@@ -5,13 +5,19 @@ function detectDropTarget(
   x: number,
   y: number,
   draggedItems: WorkspaceItem[]
-): { dropKind: "ashtray" | "folder" | null; dropRelDir: string | null } {
+): { dropKind: "ashtray" | "folder" | "library" | null; dropRelDir: string | null } {
   const elements = document.elementsFromPoint(x, y);
   for (const el of elements) {
     const htmlEl = el as HTMLElement;
     const kind = htmlEl.dataset?.dropKind;
     if (kind === "ashtray") {
       return { dropKind: "ashtray", dropRelDir: null };
+    }
+    if (kind === "library") {
+      const bucket = htmlEl.dataset?.dropRel ?? "";
+      if (bucket) {
+        return { dropKind: "library", dropRelDir: bucket };
+      }
     }
     if (kind === "folder") {
       const targetRel = htmlEl.dataset?.dropRel ?? "";
@@ -34,11 +40,13 @@ function detectDropTarget(
 interface UseDragAndDropOptions {
   onDropAshtray: (items: WorkspaceItem[]) => void;
   onDropFolder: (items: WorkspaceItem[], targetRelDir: string, copyMode: boolean) => void;
+  onDropLibrary?: (items: WorkspaceItem[], bucket: string, copyMode: boolean) => void;
 }
 
 export function useDragAndDrop({
   onDropAshtray,
   onDropFolder,
+  onDropLibrary,
 }: UseDragAndDropOptions) {
   const [dragState, setDragState] = useState<DragState | null>(null);
   const pendingDragRef = useRef<{
@@ -107,6 +115,8 @@ export function useDragAndDrop({
       setDragState(null);
       if (active.dropKind === "ashtray") {
         onDropAshtray(active.items);
+      } else if (active.dropKind === "library" && active.dropRelDir && onDropLibrary) {
+        onDropLibrary(active.items, active.dropRelDir, active.copyMode);
       } else if (active.dropKind === "folder" && active.dropRelDir !== null) {
         onDropFolder(active.items, active.dropRelDir, active.copyMode);
       }
@@ -132,7 +142,7 @@ export function useDragAndDrop({
       window.removeEventListener("keydown", onKeyToggleCtrl);
       window.removeEventListener("keyup", onKeyToggleCtrl);
     };
-  }, [onDropAshtray, onDropFolder]);
+  }, [onDropAshtray, onDropFolder, onDropLibrary]);
 
   return { dragState, startDrag };
 }

@@ -1,12 +1,15 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chrono::{DateTime, Local, TimeZone};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use tauri::State;
 
-use crate::core::db::{new_id, now_unix, AppState};
+use crate::core::db::{
+    new_id, now_unix, require_active_root_dir, resolve_stored_path, to_stored_relative_path,
+    AppState,
+};
 use crate::core::fs_ops::{move_path_cross_device, unique_path_in_dir};
 use crate::modules::explorer::{
     classify_file, clean_virtual_path, format_size, get_workspace_root, is_virtual_workspace,
@@ -32,6 +35,7 @@ pub struct AshtrayItemDto {
     pub source_kind: String,
     pub moodboard_id: Option<String>,
     pub moodboard_name: Option<String>,
+    pub library_bucket: Option<String>,
 }
 
 pub(crate) fn format_unix_local(ts: i64) -> String {
@@ -52,7 +56,7 @@ pub fn list_ashtray(
         .prepare(
             "SELECT id, file_id, workspace_id, original_rel_path, name, ext, category,
                     size_bytes, size_label, tags_json, note, deleted_at,
-                    source_kind, moodboard_id, moodboard_name
+                    source_kind, moodboard_id, moodboard_name, library_bucket
              FROM ashtray
              ORDER BY deleted_at DESC",
         )
@@ -68,6 +72,7 @@ pub fn list_ashtray(
                 .unwrap_or_else(|| "workspace".to_string());
             let mb_id: String = row.get::<_, Option<String>>(13)?.unwrap_or_default();
             let mb_name: String = row.get::<_, Option<String>>(14)?.unwrap_or_default();
+            let lib_bucket: String = row.get::<_, Option<String>>(15)?.unwrap_or_default();
             Ok(AshtrayItemDto {
                 id: row.get(0)?,
                 file_id: row.get(1)?,
@@ -84,6 +89,7 @@ pub fn list_ashtray(
                 source_kind,
                 moodboard_id: if mb_id.is_empty() { None } else { Some(mb_id) },
                 moodboard_name: if mb_name.is_empty() { None } else { Some(mb_name) },
+                library_bucket: if lib_bucket.is_empty() { None } else { Some(lib_bucket) },
             })
         })
         .map_err(|e| e.to_string())?;
@@ -160,6 +166,7 @@ pub fn flick_to_ashtray(
                 source_kind: "workspace".to_string(),
                 moodboard_id: None,
                 moodboard_name: None,
+                library_bucket: None,
             });
         }
     }
@@ -212,13 +219,13 @@ pub fn flick_to_ashtray(
     };
 
     let ash_id = new_id();
-    let trash_dir = state.app_data_dir.join("ashtray").join(&ash_id);
+    let trash_dir = state.current_app_data_dir().join("ashtray").join(&ash_id);
     let trash_target = trash_dir.join(&name);
 
     move_path_cross_device(&source_path, &trash_target)?;
 
     let deleted_ts = now_unix();
-    let trash_path_str = trash_target.to_string_lossy().to_string();
+    let trash_path_str = to_stored_relative_path(&trash_target);
 
     conn.execute(
         "INSERT INTO ashtray(
@@ -272,6 +279,7 @@ pub fn flick_to_ashtray(
         source_kind: "workspace".to_string(),
         moodboard_id: None,
         moodboard_name: None,
+        library_bucket: None,
     })
 }
 
@@ -290,10 +298,12 @@ pub fn retrieve_from_ashtray(
         String,
         String,
         Option<String>,
+        String,
+        String,
     ) = conn
         .query_row(
             "SELECT file_id, workspace_id, original_rel_path, name, trash_path,
-                    tags_json, note, media_json
+                    tags_json, note, media_json, source_kind, library_bucket
              FROM ashtray WHERE id = ?1",
             params![&ashtray_id],
             |r| {
@@ -306,18 +316,58 @@ pub fn retrieve_from_ashtray(
                     r.get(5)?,
                     r.get(6)?,
                     r.get(7)?,
+                    r.get::<_, Option<String>>(8)?.unwrap_or_else(|| "workspace".to_string()),
+                    r.get::<_, Option<String>>(9)?.unwrap_or_default(),
                 ))
             },
         )
         .map_err(|e| format!("ashtray item not found: {e}"))?;
 
-    let (file_id, workspace_id, original_rel_path, name, trash_path_str, tags_json, note, media_json) =
-        row;
+    let (
+        file_id,
+        workspace_id,
+        original_rel_path,
+        name,
+        trash_path_str,
+        tags_json,
+        note,
+        media_json,
+        source_kind,
+        library_bucket,
+    ) = row;
 
-    let trash_path = PathBuf::from(&trash_path_str);
+    let trash_path = resolve_stored_path(&trash_path_str);
     if !trash_path.exists() {
         let _ = conn.execute("DELETE FROM ashtray WHERE id = ?1", params![&ashtray_id]);
         return Err("Stored ashtray file is missing from disk".into());
+    }
+
+    if source_kind == "library" && !library_bucket.is_empty() {
+        let bucket_dir_name = match library_bucket.as_str() {
+            "documents" => "Documents",
+            "pictures" => "Pictures",
+            "audio" => "Audio",
+            "videos" => "Videos",
+            _ => return Err("Unknown library bucket".into()),
+        };
+        let lib_root = require_active_root_dir()?.join("Library").join(bucket_dir_name);
+        let parent_rel = Path::new(&original_rel_path)
+            .parent()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let dest_dir = safe_join_rel(&lib_root, &parent_rel)?;
+        fs::create_dir_all(&dest_dir)
+            .map_err(|e| format!("failed to recreate library folder: {e}"))?;
+        let (final_name, final_dest) = unique_path_in_dir(&dest_dir, &name, "restored");
+        let final_rel = normalize_rel_path(&parent_rel, &final_name);
+
+        move_path_cross_device(&trash_path, &final_dest)?;
+        if let Some(ash_dir) = trash_path.parent() {
+            let _ = fs::remove_dir(ash_dir);
+        }
+        conn.execute("DELETE FROM ashtray WHERE id = ?1", params![&ashtray_id])
+            .map_err(|e| format!("failed to remove ashtray row: {e}"))?;
+        return Ok(final_rel);
     }
 
     let root = get_workspace_root(&conn, &workspace_id)?;
@@ -460,9 +510,9 @@ pub fn retrieve_ashtray_to_moodboard(
 
     let mut restored_asset_path = String::new();
     if !trash_path_str.is_empty() {
-        let trash_path = PathBuf::from(&trash_path_str);
+        let trash_path = resolve_stored_path(&trash_path_str);
         if trash_path.exists() {
-            let board_dir = state.app_data_dir.join("moodboards").join(&board_id);
+            let board_dir = state.current_app_data_dir().join("moodboards").join(&board_id);
             fs::create_dir_all(&board_dir)
                 .map_err(|e| format!("failed to create moodboard dir: {e}"))?;
             let clean_base = if !archived.original_asset_name.is_empty() {
@@ -478,7 +528,7 @@ pub fn retrieve_ashtray_to_moodboard(
             if let Some(ash_dir) = trash_path.parent() {
                 let _ = fs::remove_dir(ash_dir);
             }
-            restored_asset_path = dest.to_string_lossy().to_string();
+            restored_asset_path = to_stored_relative_path(&dest);
         }
     }
 
@@ -556,7 +606,7 @@ pub fn retrieve_ashtray_to_workspace(
     fs::create_dir_all(&dest_dir).map_err(|e| format!("failed to prepare destination folder: {e}"))?;
 
     let final_rel = if !trash_path_str.is_empty() {
-        let trash_path = PathBuf::from(&trash_path_str);
+        let trash_path = resolve_stored_path(&trash_path_str);
         if !trash_path.exists() {
             let _ = conn.execute("DELETE FROM ashtray WHERE id = ?1", params![&ashtray_id]);
             return Err("Stored ashtray file is missing from disk".into());
@@ -639,7 +689,7 @@ pub fn burn_ashtray_item(
         .map_err(|e| e.to_string())?;
 
     if let Some(tp) = trash_path_str {
-        delete_trash_on_disk(Path::new(&tp));
+        delete_trash_on_disk(&resolve_stored_path(&tp));
     }
 
     conn.execute("DELETE FROM ashtray WHERE id = ?1", params![&ashtray_id])
@@ -664,7 +714,7 @@ pub fn clear_ashtray(
     drop(stmt);
 
     for tp in paths {
-        delete_trash_on_disk(Path::new(&tp));
+        delete_trash_on_disk(&resolve_stored_path(&tp));
     }
 
     conn.execute("DELETE FROM ashtray", [])

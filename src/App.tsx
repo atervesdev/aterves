@@ -19,6 +19,7 @@ import {
 } from "./core/registry";
 import type {
   ActiveModal,
+  LibraryBucket,
   ModuleRuntimeContext,
   WorkspaceItem,
   WorkspaceTab,
@@ -36,6 +37,7 @@ import { useDragAndDrop } from "./core/hooks/useDragAndDrop";
 import { TitleBar } from "./core/components/TitleBar";
 import { TabBar } from "./core/components/TabBar";
 import { OnboardingView } from "./core/components/OnboardingView";
+import { NewWorkspaceModal } from "./core/components/NewWorkspaceModal";
 import { SettingsView, type SettingsPageId } from "./core/components/SettingsView";
 import { Sidebar } from "./core/components/Sidebar";
 import { InspectorPane } from "./core/components/InspectorPane";
@@ -58,6 +60,7 @@ import {
 import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
 import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
 import { DownloadsPane } from "./modules/downloads/DownloadsPane";
+import { LibraryPane } from "./modules/library/LibraryPane";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { NotesPane } from "./modules/notes/NotesPane";
 import { spawnStickyNote } from "./modules/notes";
@@ -113,6 +116,10 @@ export function App() {
   const [activeModal, setActiveModal] = useState<ActiveModal | null>(null);
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
+  const [newWorkspaceModalOpen, setNewWorkspaceModalOpen] = useState(false);
+  const [onboardingInitialStep, setOnboardingInitialStep] = useState<
+    "root" | "workspace" | undefined
+  >(undefined);
 
   const prefs = usePreferences();
   const applyLoadedTabsRef = useRef<(loaded: Record<string, string>) => void>(() => {});
@@ -138,6 +145,16 @@ export function App() {
   const notesOpen = activeTab?.kind === "notes";
   const moodboardOpen = activeTab?.kind === "moodboard";
   const downloadsOpen = activeTab?.kind === "downloads";
+  const activeLibraryBucket: LibraryBucket | null =
+    activeTab?.kind === "library-documents"
+      ? "documents"
+      : activeTab?.kind === "library-pictures"
+      ? "pictures"
+      : activeTab?.kind === "library-audio"
+      ? "audio"
+      : activeTab?.kind === "library-videos"
+      ? "videos"
+      : null;
   const calculatorOpen = activeTab?.kind === "calculator";
   const focusOpen = activeTab?.kind === "focus";
   const expensesOpen = activeTab?.kind === "expenses";
@@ -247,6 +264,13 @@ export function App() {
     onDropAshtray: (items) => void flickManyToAshAndSyncTabs(items),
     onDropFolder: (items, targetRelDir, copyMode) =>
       void ws.moveOrCopyItems(items, targetRelDir, copyMode),
+    onDropLibrary: (items, bucket, copyMode) => {
+      void ws.sendItemsToLibrary(items, bucket as LibraryBucket, copyMode).then(() => {
+        if (!copyMode) {
+          tabState.closeTabsForPaths(items.map((it) => it.path));
+        }
+      });
+    },
   });
 
   const t = dictionaries[prefs.locale];
@@ -427,6 +451,15 @@ export function App() {
     tabState.openModuleTab("downloads");
     void ws.refreshDownloads();
   }, [tabState.openModuleTab, ws.refreshDownloads]);
+
+  const openLibraryBucket = useCallback(
+    (bucket: LibraryBucket) => {
+      setScreen("workspace");
+      tabState.openModuleTab(`library-${bucket}`);
+      void ws.refreshLibraryCounts();
+    },
+    [tabState.openModuleTab, ws.refreshLibraryCounts]
+  );
 
   const openCalculator = useCallback(() => {
     setScreen("workspace");
@@ -669,6 +702,7 @@ export function App() {
     notesOpen,
     aiOpen,
     downloadsOpen,
+    libraryBucketOpen: activeLibraryBucket,
     calculatorOpen,
     focusOpen,
     expensesOpen,
@@ -702,6 +736,7 @@ export function App() {
     addQuickNote: ws.addQuickNote,
     saveNoteItem: ws.saveNoteItem,
     openAi,
+    openLibraryBucket,
     openCalculator,
     openFocus,
     openExpenses,
@@ -859,13 +894,14 @@ export function App() {
       notesCount: ws.notes.length,
       aiOpen,
       aiCount: ws.aiChats.length,
+      libraryCounts: ws.libraryCounts,
       calculatorOpen,
       focusOpen,
       expensesOpen,
       editingItemId,
       moduleCtx,
       onSelectWorkspace: ws.selectWorkspace,
-      onAddWorkspace: () => void ws.pickWatchedFolder(),
+      onAddWorkspace: () => setNewWorkspaceModalOpen(true),
       onNavigateDir: navigateToDir,
       onNavigateUp: navigateUp,
       onOpenHome: openHome,
@@ -874,6 +910,7 @@ export function App() {
       onOpenYoutube: openYoutube,
       onOpenNotes: () => openNotes(),
       onOpenAi: () => openAi(),
+      onOpenLibraryBucket: openLibraryBucket,
       onOpenCalculator: openCalculator,
       onOpenFocus: openFocus,
       onOpenExpenses: openExpenses,
@@ -922,6 +959,7 @@ export function App() {
     openYoutube,
     openNotes,
     openAi,
+    openLibraryBucket,
     openCalculator,
     openFocus,
     openExpenses,
@@ -957,6 +995,8 @@ export function App() {
     !moodboardOpen &&
     !notesOpen &&
     !aiOpen &&
+    !downloadsOpen &&
+    !activeLibraryBucket &&
     !calculatorOpen &&
     !focusOpen &&
     !expensesOpen &&
@@ -1090,6 +1130,27 @@ export function App() {
             isActive={isActive}
           />
         );
+      case "library-documents":
+      case "library-pictures":
+      case "library-audio":
+      case "library-videos": {
+        const bucket = tab.kind.replace("library-", "") as LibraryBucket;
+        return (
+          <LibraryPane
+            t={t}
+            bilingual={prefs.bilingual}
+            bucket={bucket}
+            revision={ws.libraryRevision}
+            activeWorkspaceId={ws.activeWorkspace.id}
+            activeWorkspaceName={ws.activeWorkspace.name}
+            activeRelDir={ws.activeRelDir}
+            onLibraryMutated={ws.bumpLibrary}
+            onWorkspaceMutated={ws.refreshCurrent}
+            onOpenInAtelier={openItem}
+            isActive={isActive}
+          />
+        );
+      }
       case "calculator":
         return (
           <CalculatorPane
@@ -1272,6 +1333,10 @@ export function App() {
   const dragBadgeLabel = dragState
     ? dragState.dropKind === "ashtray"
       ? t.dragAsh
+      : dragState.dropKind === "library"
+      ? `${dragState.copyMode ? t.dragCopy : t.dragLibrary} · ${(
+          dragState.dropRelDir || ""
+        ).toUpperCase()}`
       : dragState.copyMode
       ? t.dragCopy
       : t.dragMove
@@ -1354,24 +1419,45 @@ export function App() {
           onYtDlpPathChange={prefs.setYtDlpPath}
           aiSettings={prefs.aiSettings}
           onUpdateAiSettings={prefs.updateAiSettingsPersisted}
+          rootDir={ws.rootStatus.rootDir}
           workspaces={ws.workspaces}
           activeWorkspaceId={ws.activeWorkspaceId}
           onSelectWorkspace={ws.selectWorkspace}
           onRemoveWorkspace={(id) => void ws.deleteWorkspace(id)}
           onToggleWorkspaceAutoTag={(id, enabled) => void ws.toggleWorkspaceAutoTag(id, enabled)}
+          onToggleWorkspaceAutoSort={(id, enabled) => void ws.toggleWorkspaceAutoSort(id, enabled)}
+          onSortWorkspaceNow={(id) => ws.sortWorkspaceNow(id)}
           onChangeWorkspaceMode={(id, mode) => void ws.changeWorkspaceOrganizationMode(id, mode)}
-          onBack={() => setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding")}
-          onAddWorkspace={() => void ws.pickWatchedFolder()}
-          onOpenOnboarding={() => setScreen("onboarding")}
+          onBack={() =>
+            setScreen(
+              ws.rootStatus.configured && ws.workspaces.length > 0
+                ? "workspace"
+                : "onboarding"
+            )
+          }
+          onAddWorkspace={() => setNewWorkspaceModalOpen(true)}
+          onOpenOnboarding={() => {
+            setOnboardingInitialStep("root");
+            setScreen("onboarding");
+          }}
         />
-      ) : screen === "onboarding" || !ws.activeWorkspace ? (
+      ) : screen === "onboarding" || !ws.rootStatus.configured || !ws.activeWorkspace ? (
         <OnboardingView
           t={t}
           locale={prefs.locale}
           bilingual={prefs.bilingual}
+          rootStatus={ws.rootStatus}
+          initialStep={onboardingInitialStep}
           hasWorkspaces={ws.workspaces.length > 0}
-          onPickFolder={() => void ws.pickWatchedFolder()}
-          onEnterWorkspace={() => setScreen("workspace")}
+          onConfigureRoot={ws.configureRoot}
+          onCreateWorkspace={async (name) => {
+            await ws.createNewWorkspace(name);
+            setOnboardingInitialStep(undefined);
+          }}
+          onEnterWorkspace={() => {
+            setOnboardingInitialStep(undefined);
+            setScreen("workspace");
+          }}
         />
       ) : (
         <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -1381,7 +1467,7 @@ export function App() {
             workspaces={ws.workspaces}
             activeWorkspaceId={ws.activeWorkspace.id}
             onSelectWorkspace={ws.selectWorkspace}
-            onAddWorkspace={() => void ws.pickWatchedFolder()}
+            onAddWorkspace={() => setNewWorkspaceModalOpen(true)}
             folderTree={ws.folderTree}
             activeRelDir={ws.activeRelDir}
             onNavigateDir={navigateToDir}
@@ -1402,6 +1488,9 @@ export function App() {
             downloadsOpen={downloadsOpen}
             downloadsCount={ws.downloadItems.length}
             onOpenDownloads={openDownloads}
+            activeLibraryBucket={activeLibraryBucket}
+            libraryCounts={ws.libraryCounts}
+            onOpenLibraryBucket={openLibraryBucket}
             calculatorOpen={calculatorOpen}
             onOpenCalculator={openCalculator}
             focusOpen={focusOpen}
@@ -1637,6 +1726,16 @@ export function App() {
         mode={prefs.cursorMode}
         overrideCursor={dragState ? (dragState.copyMode ? "copy" : "grabbing") : null}
       />
+
+      {newWorkspaceModalOpen && (
+        <NewWorkspaceModal
+          rootDir={ws.rootStatus.rootDir}
+          onCreate={async (name) => {
+            await ws.createNewWorkspace(name);
+          }}
+          onClose={() => setNewWorkspaceModalOpen(false)}
+        />
+      )}
 
       {paletteOpen && (
         <CommandPalette

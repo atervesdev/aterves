@@ -6,7 +6,7 @@ use rusqlite::params;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use crate::core::db::{new_id, now_unix, AppState};
+use crate::core::db::{new_id, now_unix, to_stored_relative_path, AppState};
 use crate::core::fs_ops::{copy_path_recursive, move_path_cross_device};
 use crate::modules::ashtray::AshtrayItemDto;
 use crate::modules::explorer::{
@@ -286,13 +286,13 @@ pub fn flick_download_to_ashtray(
 
     let file_id = new_id();
     let ash_id = new_id();
-    let trash_dir = state.app_data_dir.join("ashtray").join(&ash_id);
+    let trash_dir = state.current_app_data_dir().join("ashtray").join(&ash_id);
     let trash_target = trash_dir.join(&name);
 
     move_path_cross_device(src, &trash_target)?;
 
     let deleted_ts = now_unix();
-    let trash_path_str = trash_target.to_string_lossy().to_string();
+    let trash_path_str = to_stored_relative_path(&trash_target);
     let ws_id = active_workspace_id.unwrap_or_default();
 
     let conn = state.db.lock().map_err(|e| e.to_string())?;
@@ -334,5 +334,6 @@ pub fn flick_download_to_ashtray(
         source_kind: "downloads".to_string(),
         moodboard_id: None,
         moodboard_name: None,
+        library_bucket: None,
     })
 }

@@ -7,7 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::core::db::{new_id, now_unix, AppState};
+use crate::core::db::{new_id, now_unix, resolve_stored_path, AppState};
 use crate::core::fs_ops::{copy_path_recursive, move_path_cross_device, unique_path_in_dir};
 
 #[cfg(target_os = "windows")]
@@ -65,7 +65,7 @@ pub fn get_workspace_root(conn: &Connection, workspace_id: &str) -> Result<PathB
             |row| row.get(0),
         )
         .map_err(|e| format!("workspace not found: {e}"))?;
-    Ok(PathBuf::from(path))
+    Ok(resolve_stored_path(&path))
 }
 
 pub fn is_virtual_workspace(conn: &Connection, workspace_id: &str) -> bool {

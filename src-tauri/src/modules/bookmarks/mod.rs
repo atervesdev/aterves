@@ -573,6 +573,9 @@ pub fn export_bookmark_snapshot(
             |r| r.get(0),
         )
         .map_err(|_| "workspace not found".to_string())?;
+    let root = crate::core::db::resolve_stored_path(&root)
+        .to_string_lossy()
+        .to_string();
 
     let safe_slug: String = bm
         .title

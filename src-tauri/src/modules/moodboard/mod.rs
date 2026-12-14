@@ -5,7 +5,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::core::db::{new_id, now_unix, AppState};
+use crate::core::db::{
+    new_id, now_unix, resolve_stored_path, to_stored_relative_path, AppState,
+};
 use crate::core::fs_ops::move_path_cross_device;
 use crate::modules::ashtray::{format_unix_local, AshtrayItemDto};
 use crate::modules::explorer::{classify_file, format_size};
@@ -265,6 +267,14 @@ pub fn list_moodboard_items(
     let rows = stmt
         .query_map(params![&board_id], |row| {
             let size_bytes = row.get::<_, i64>(8)? as u64;
+            let raw_asset_path: String = row.get(6)?;
+            let resolved_asset = if raw_asset_path.is_empty() {
+                String::new()
+            } else {
+                resolve_stored_path(&raw_asset_path)
+                    .to_string_lossy()
+                    .to_string()
+            };
             Ok(MoodboardItemDto {
                 id: row.get(0)?,
                 board_id: row.get(1)?,
@@ -272,7 +282,7 @@ pub fn list_moodboard_items(
                 kind: row.get(3)?,
                 title: row.get(4)?,
                 content: row.get(5)?,
-                asset_path: row.get(6)?,
+                asset_path: resolved_asset,
                 ext: row.get(7)?,
                 size_bytes,
                 size_label: format_size(size_bytes, false),
@@ -428,7 +438,7 @@ pub fn add_moodboard_file_item(
     let z = next_z_index(&conn, &board_id)?;
     let ts = now_unix();
 
-    let board_dir = state.app_data_dir.join("moodboards").join(&board_id);
+    let board_dir = state.current_app_data_dir().join("moodboards").join(&board_id);
     fs::create_dir_all(&board_dir)
         .map_err(|e| format!("failed to create moodboard storage dir: {e}"))?;
 
@@ -437,6 +447,7 @@ pub fn add_moodboard_file_item(
     fs::copy(&src, &dest_path).map_err(|e| format!("failed to copy asset into storage: {e}"))?;
 
     let size_bytes = fs::metadata(&dest_path).map(|m| m.len()).unwrap_or(0);
+    let stored_asset_path = to_stored_relative_path(&dest_path);
     let asset_path_str = dest_path.to_string_lossy().to_string();
     let ext_upper = ext_lower.to_uppercase();
 
@@ -451,7 +462,7 @@ pub fn add_moodboard_file_item(
             &workspace_id,
             item_kind,
             &orig_name,
-            &asset_path_str,
+            &stored_asset_path,
             &ext_upper,
             size_bytes as i64,
             x,
@@ -513,7 +524,7 @@ pub fn add_moodboard_bytes_item(
     let z = next_z_index(&conn, &board_id)?;
     let ts = now_unix();
 
-    let board_dir = state.app_data_dir.join("moodboards").join(&board_id);
+    let board_dir = state.current_app_data_dir().join("moodboards").join(&board_id);
     fs::create_dir_all(&board_dir)
         .map_err(|e| format!("failed to create moodboard storage dir: {e}"))?;
 
@@ -522,6 +533,7 @@ pub fn add_moodboard_bytes_item(
     fs::write(&dest_path, &bytes).map_err(|e| format!("failed to write asset bytes: {e}"))?;
 
     let size_bytes = bytes.len() as u64;
+    let stored_asset_path = to_stored_relative_path(&dest_path);
     let asset_path_str = dest_path.to_string_lossy().to_string();
     let ext_upper = ext_lower.to_uppercase();
 
@@ -536,7 +548,7 @@ pub fn add_moodboard_bytes_item(
             &workspace_id,
             item_kind,
             &safe_name,
-            &asset_path_str,
+            &stored_asset_path,
             &ext_upper,
             size_bytes as i64,
             x,
@@ -770,7 +782,7 @@ fn flick_moodboard_item_conn(
     let mut original_asset_name = String::new();
     let mut trash_path_str = String::new();
     if !asset_path_str.is_empty() {
-        let src = PathBuf::from(&asset_path_str);
+        let src = resolve_stored_path(&asset_path_str);
         if src.exists() {
             let file_name = src
                 .file_name()
@@ -779,7 +791,7 @@ fn flick_moodboard_item_conn(
             original_asset_name = file_name.clone();
             let trash_target = app_data_dir.join("ashtray").join(&ash_id).join(&file_name);
             move_path_cross_device(&src, &trash_target)?;
-            trash_path_str = trash_target.to_string_lossy().to_string();
+            trash_path_str = to_stored_relative_path(&trash_target);
         }
     }
 
@@ -860,6 +872,7 @@ fn flick_moodboard_item_conn(
         source_kind: "moodboard".to_string(),
         moodboard_id: Some(board_id),
         moodboard_name: Some(board_name),
+        library_bucket: None,
     })
 }
 
@@ -869,7 +882,8 @@ pub fn flick_moodboard_item_to_ashtray(
     item_id: String,
 ) -> Result<AshtrayItemDto, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    flick_moodboard_item_conn(&conn, &state.app_data_dir, &item_id)
+    let app_data_dir = state.current_app_data_dir();
+    flick_moodboard_item_conn(&conn, &app_data_dir, &item_id)
 }
 
 #[tauri::command]
@@ -889,7 +903,7 @@ pub fn delete_moodboard_item_permanent(
 
     if let Some((board_id, asset_path)) = row {
         if !asset_path.is_empty() {
-            let p = PathBuf::from(&asset_path);
+            let p = resolve_stored_path(&asset_path);
             if p.exists() && p.is_file() {
                 let _ = fs::remove_file(&p);
             }
@@ -971,11 +985,12 @@ pub fn duplicate_moodboard_item(
     let next_x = x + dx;
     let next_y = y + dy;
 
-    let mut new_asset_path = String::new();
+    let mut stored_new_asset_path = String::new();
+    let mut resolved_new_asset_path = String::new();
     if !asset_path_str.is_empty() {
-        let src = PathBuf::from(&asset_path_str);
+        let src = resolve_stored_path(&asset_path_str);
         if src.exists() && src.is_file() {
-            let board_dir = state.app_data_dir.join("moodboards").join(&board_id);
+            let board_dir = state.current_app_data_dir().join("moodboards").join(&board_id);
             fs::create_dir_all(&board_dir)
                 .map_err(|e| format!("failed to create moodboard dir: {e}"))?;
             let orig_name = src
@@ -990,7 +1005,8 @@ pub fn duplicate_moodboard_item(
             let dest = board_dir.join(format!("{new_item_id}_{}", sanitize_filename(clean_tail)));
             fs::copy(&src, &dest)
                 .map_err(|e| format!("failed to copy duplicated asset: {e}"))?;
-            new_asset_path = dest.to_string_lossy().to_string();
+            stored_new_asset_path = to_stored_relative_path(&dest);
+            resolved_new_asset_path = dest.to_string_lossy().to_string();
         }
     }
 
@@ -1008,7 +1024,7 @@ pub fn duplicate_moodboard_item(
             &kind,
             &title,
             &content,
-            &new_asset_path,
+            &stored_new_asset_path,
             &ext,
             size_bytes as i64,
             next_x,
@@ -1032,7 +1048,7 @@ pub fn duplicate_moodboard_item(
         kind,
         title,
         content,
-        asset_path: new_asset_path,
+        asset_path: resolved_new_asset_path,
         ext,
         size_bytes,
         size_label: format_size(size_bytes, false),
@@ -1063,16 +1079,17 @@ pub fn delete_moodboard(
         .collect();
     drop(stmt);
 
+    let app_data_dir = state.current_app_data_dir();
     let mut flicked = 0u32;
     for id in item_ids {
-        flick_moodboard_item_conn(&conn, &state.app_data_dir, &id)?;
+        flick_moodboard_item_conn(&conn, &app_data_dir, &id)?;
         flicked += 1;
     }
 
     conn.execute("DELETE FROM moodboards WHERE id = ?1", params![&board_id])
         .map_err(|e| format!("failed to delete moodboard: {e}"))?;
 
-    let board_dir = state.app_data_dir.join("moodboards").join(&board_id);
+    let board_dir = app_data_dir.join("moodboards").join(&board_id);
     if board_dir.exists() {
         let _ = fs::remove_dir_all(&board_dir);
     }

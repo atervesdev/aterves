@@ -12,6 +12,7 @@ pub mod git;
 pub mod global_search;
 pub mod home;
 pub mod image_editor;
+pub mod library;
 pub mod media;
 pub mod metadata;
 pub mod moodboard;

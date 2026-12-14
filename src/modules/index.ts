@@ -28,6 +28,7 @@ import { gitModule } from "./git";
 import { swatchesModule } from "./swatches";
 import { bookmarksModule } from "./bookmarks";
 import { devToolsModule } from "./devtools";
+import { libraryModule } from "./library";
 
 let initialized = false;
 
@@ -75,5 +76,6 @@ export function registerBuiltinModules(): void {
     swatchesModule,
     bookmarksModule,
     devToolsModule,
+    libraryModule,
   ]);
 }

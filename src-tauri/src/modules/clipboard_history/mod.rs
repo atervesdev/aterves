@@ -32,13 +32,21 @@ pub struct RecordClipboardInput {
 
 fn map_entry(r: &rusqlite::Row<'_>) -> rusqlite::Result<ClipboardHistoryEntryDto> {
     let pinned_i: i64 = r.get(6)?;
+    let raw_image_path: String = r.get(5)?;
+    let resolved_image_path = if raw_image_path.is_empty() {
+        String::new()
+    } else {
+        crate::core::db::resolve_stored_path(&raw_image_path)
+            .to_string_lossy()
+            .to_string()
+    };
     Ok(ClipboardHistoryEntryDto {
         id: r.get(0)?,
         workspace_id: r.get(1)?,
         kind: r.get(2)?,
         content: r.get(3)?,
         preview: r.get(4)?,
-        image_path: r.get(5)?,
+        image_path: resolved_image_path,
         pinned: pinned_i != 0,
         created_at: r.get(7)?,
     })
@@ -146,18 +154,20 @@ pub fn record_clipboard_entry(
             }
         });
 
-    let mut image_path = String::new();
+    let mut stored_image_path = String::new();
+    let mut resolved_image_path = String::new();
     let id = new_id();
     let now = now_unix();
 
     if let Some(b64) = input.image_base64.filter(|s| !s.trim().is_empty()) {
         let raw_b64 = b64.split(',').last().unwrap_or(&b64);
         if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(raw_b64) {
-            let cache_dir = state.app_data_dir.join("clipboard_cache");
+            let cache_dir = state.current_app_data_dir().join("clipboard_cache");
             let _ = fs::create_dir_all(&cache_dir);
             let file_path = cache_dir.join(format!("{id}.png"));
             if fs::write(&file_path, bytes).is_ok() {
-                image_path = file_path.to_string_lossy().to_string();
+                stored_image_path = crate::core::db::to_stored_relative_path(&file_path);
+                resolved_image_path = file_path.to_string_lossy().to_string();
             }
         }
     }
@@ -190,7 +200,7 @@ pub fn record_clipboard_entry(
     conn.execute(
         "INSERT INTO clipboard_history (id, workspace_id, kind, content, preview, image_path, pinned, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
-        params![&id, &workspace_id, &kind, &content, &preview, &image_path, now],
+        params![&id, &workspace_id, &kind, &content, &preview, &stored_image_path, now],
     )
     .map_err(|e| format!("failed to record clipboard entry: {e}"))?;
 
@@ -209,7 +219,7 @@ pub fn record_clipboard_entry(
         kind,
         content,
         preview,
-        image_path,
+        image_path: resolved_image_path,
         pinned: false,
         created_at: now,
     })
@@ -243,7 +253,8 @@ pub fn delete_clipboard_entry(state: State<'_, AppState>, id: String) -> Result<
         |r| r.get::<_, String>(0),
     ) {
         if !img.is_empty() {
-            let _ = fs::remove_file(img);
+            let p = crate::core::db::resolve_stored_path(&img);
+            let _ = fs::remove_file(p);
         }
     }
     conn.execute("DELETE FROM clipboard_history WHERE id = ?1", params![&id])

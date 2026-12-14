@@ -228,6 +228,10 @@ export function AshtrayPane({
     if (item.sourceKind === "downloads") {
       return "Downloads";
     }
+    if (item.sourceKind === "library") {
+      const b = item.libraryBucket;
+      return b ? `Library / ${b[0].toUpperCase()}${b.slice(1)}` : "Library";
+    }
     return workspaceNameMap.get(item.workspaceId) || "—";
   };
 

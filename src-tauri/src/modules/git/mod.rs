@@ -63,7 +63,7 @@ fn get_ws_root(state: &State<'_, AppState>, workspace_id: &str) -> Result<PathBu
             |r| r.get(0),
         )
         .map_err(|_| "workspace not found".to_string())?;
-    let p = PathBuf::from(root);
+    let p = crate::core::db::resolve_stored_path(&root);
     if !p.is_dir() {
         return Err("workspace directory not found".into());
     }

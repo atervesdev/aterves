@@ -8,14 +8,18 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  FileText,
+  Film,
   Flame,
   Folder,
   GitBranch,
   GitCompare,
   HardDrive,
   Home,
+  Image as ImageIcon,
   Layers,
   LayoutDashboard,
+  Music,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
@@ -28,7 +32,13 @@ import {
   Wrench,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
-import type { DragState, FolderNode, WorkspaceEntry } from "../types";
+import type {
+  DragState,
+  FolderNode,
+  LibraryBucket,
+  LibraryCounts,
+  WorkspaceEntry,
+} from "../types";
 import { SidebarStreetMark } from "./ZineArt";
 
 interface SidebarProps {
@@ -58,6 +68,9 @@ interface SidebarProps {
   downloadsOpen: boolean;
   downloadsCount: number;
   onOpenDownloads: () => void;
+  activeLibraryBucket: LibraryBucket | null;
+  libraryCounts: LibraryCounts;
+  onOpenLibraryBucket: (bucket: LibraryBucket) => void;
   calculatorOpen: boolean;
   onOpenCalculator: () => void;
   focusOpen: boolean;
@@ -262,6 +275,9 @@ export function Sidebar({
   downloadsOpen,
   downloadsCount,
   onOpenDownloads,
+  activeLibraryBucket,
+  libraryCounts,
+  onOpenLibraryBucket,
   calculatorOpen,
   onOpenCalculator,
   focusOpen,
@@ -314,6 +330,7 @@ export function Sidebar({
     !notesOpen &&
     !aiOpen &&
     !downloadsOpen &&
+    !activeLibraryBucket &&
     !calculatorOpen &&
     !focusOpen &&
     !expensesOpen &&
@@ -447,6 +464,45 @@ export function Sidebar({
       label: t.downloadsTitle,
       onClick: onOpenDownloads,
       icon: Download,
+    },
+  ];
+
+  const libraryItems: (SidebarNavItem & { bucket: LibraryBucket })[] = [
+    {
+      key: "library-documents",
+      bucket: "documents",
+      active: activeLibraryBucket === "documents",
+      count: libraryCounts.documents,
+      label: t.libraryDocuments,
+      onClick: () => onOpenLibraryBucket("documents"),
+      icon: FileText,
+    },
+    {
+      key: "library-pictures",
+      bucket: "pictures",
+      active: activeLibraryBucket === "pictures",
+      count: libraryCounts.pictures,
+      label: t.libraryPictures,
+      onClick: () => onOpenLibraryBucket("pictures"),
+      icon: ImageIcon,
+    },
+    {
+      key: "library-audio",
+      bucket: "audio",
+      active: activeLibraryBucket === "audio",
+      count: libraryCounts.audio,
+      label: t.libraryAudio,
+      onClick: () => onOpenLibraryBucket("audio"),
+      icon: Music,
+    },
+    {
+      key: "library-videos",
+      bucket: "videos",
+      active: activeLibraryBucket === "videos",
+      count: libraryCounts.videos,
+      label: t.libraryVideos,
+      onClick: () => onOpenLibraryBucket("videos"),
+      icon: Film,
     },
   ];
 
@@ -687,6 +743,55 @@ export function Sidebar({
               style={{ borderColor: "var(--rule)" }}
             />
 
+            {libraryItems.map((item) => {
+              const Icon = item.icon;
+              const isDropTarget =
+                dragState?.dropKind === "library" &&
+                dragState.dropRelDir === item.bucket;
+              const titleText =
+                item.count > 0 ? `${item.label} (${item.count})` : item.label;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  data-drop-kind={collapsed ? "library" : undefined}
+                  data-drop-rel={collapsed ? item.bucket : undefined}
+                  onClick={() => {
+                    setRailFlyout(null);
+                    item.onClick();
+                  }}
+                  className="relative w-8 h-8 shrink-0 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                  style={{
+                    backgroundColor: isDropTarget
+                      ? "var(--accent-soft)"
+                      : item.active
+                      ? "var(--bg-active)"
+                      : "transparent",
+                    color:
+                      isDropTarget || item.active
+                        ? "var(--accent)"
+                        : "var(--ink-muted)",
+                    outline: isDropTarget ? "1px solid var(--accent)" : "none",
+                  }}
+                  title={titleText}
+                  aria-label={item.label}
+                >
+                  {item.active && (
+                    <span
+                      className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r-[1px]"
+                      style={{ backgroundColor: "var(--accent)" }}
+                    />
+                  )}
+                  <Icon className="w-3.5 h-3.5 stroke-[1.3]" />
+                </button>
+              );
+            })}
+
+            <div
+              className="w-5 border-t my-1.5 shrink-0"
+              style={{ borderColor: "var(--rule)" }}
+            />
+
             {categories.map((category) => {
               const Icon = category.icon;
               const hasActive = category.items.some((i) => i.active);
@@ -902,7 +1007,7 @@ export function Sidebar({
                 >
                   <Plus className="w-3 h-3 stroke-[1.4] shrink-0" />
                   <span className="text-[11.5px] font-light truncate">
-                    {t.settingsChangeFolder}
+                    New Workspace
                   </span>
                 </button>
               </div>
@@ -1069,6 +1174,87 @@ export function Sidebar({
                       <span
                         className="font-mono-tech text-[10px] shrink-0"
                         style={{ color: "var(--ink-faint)" }}
+                      >
+                        {String(item.count).padStart(2, "0")}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Shared Library Buckets (Always Visible — Not Collapsible) */}
+            <div
+              className="pt-2.5 border-t space-y-0.5"
+              style={{ borderColor: "var(--rule)" }}
+            >
+              <div className="px-2 pb-1 flex items-center justify-between gap-2">
+                <div className="flex items-baseline gap-1.5 min-w-0">
+                  <span
+                    className="font-mono-tech text-[9.5px] uppercase tracking-[0.16em]"
+                    style={{ color: "var(--ink-faint)" }}
+                  >
+                    {t.sidebarLibrary}
+                  </span>
+                  {bilingual && t.sidebarLibrary !== "書庫" && (
+                    <span
+                      className="font-jp-display text-[9px] font-extralight tracking-[0.12em] truncate"
+                      style={{ color: "var(--ink-faint)", opacity: 0.75 }}
+                    >
+                      書庫
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {libraryItems.map((item) => {
+                const Icon = item.icon;
+                const isDropTarget =
+                  dragState?.dropKind === "library" &&
+                  dragState.dropRelDir === item.bucket;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    data-drop-kind={!collapsed ? "library" : undefined}
+                    data-drop-rel={!collapsed ? item.bucket : undefined}
+                    onClick={item.onClick}
+                    className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                    style={{
+                      backgroundColor: isDropTarget
+                        ? "var(--accent-soft)"
+                        : item.active
+                        ? "var(--bg-active)"
+                        : "transparent",
+                      color: isDropTarget
+                        ? "var(--accent)"
+                        : item.active
+                        ? "var(--ink-primary)"
+                        : "var(--ink-muted)",
+                      outline: isDropTarget ? "1px solid var(--accent)" : "none",
+                    }}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Icon
+                        className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+                        style={{ color: "var(--accent)" }}
+                      />
+                      <span
+                        className="atelier-control text-[11.5px] truncate"
+                        style={{
+                          fontWeight: item.active || isDropTarget ? 500 : 300,
+                        }}
+                      >
+                        {item.label}
+                      </span>
+                    </span>
+
+                    {item.count > 0 && (
+                      <span
+                        className="font-mono-tech text-[10px] shrink-0"
+                        style={{
+                          color: isDropTarget ? "var(--accent)" : "var(--ink-faint)",
+                        }}
                       >
                         {String(item.count).padStart(2, "0")}
                       </span>

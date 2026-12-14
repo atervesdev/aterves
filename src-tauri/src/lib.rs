@@ -22,14 +22,28 @@ pub fn run() {
             // Preferences module
             modules::preferences::get_preferences,
             modules::preferences::set_preference,
-            // Workspaces module
+            // Workspaces & Managed Root module
+            modules::workspaces::get_atelier_root_status,
+            modules::workspaces::inspect_atelier_root_candidate,
+            modules::workspaces::configure_atelier_root,
             modules::workspaces::list_workspaces,
+            modules::workspaces::create_workspace,
             modules::workspaces::add_workspace,
             modules::workspaces::watch_workspace,
             modules::workspaces::update_workspace_memo,
             modules::workspaces::set_workspace_auto_tag,
+            modules::workspaces::set_workspace_auto_sort,
             modules::workspaces::set_workspace_organization_mode,
             modules::workspaces::remove_workspace,
+            // Shared Library module (Documents / Pictures / Audio / Videos)
+            modules::library::list_library_counts,
+            modules::library::list_library_bucket,
+            modules::library::create_library_folder,
+            modules::library::rename_library_item,
+            modules::library::transfer_library_to_workspace,
+            modules::library::move_workspace_item_to_library,
+            modules::library::flick_library_to_ashtray,
+            modules::library::sort_workspace_to_library,
             // Explorer module
             modules::explorer::list_directory,
             modules::explorer::list_folder_tree,

@@ -4,10 +4,13 @@ import { isTauriRuntime } from "../ipc";
 import { MOCK_FOLDERS, MOCK_ITEMS, MOCK_WORKSPACES } from "../mockData";
 import type {
   AshtrayItem,
+  AtelierRootStatus,
   DownloadItem,
   EmbeddedYoutubeItem,
   FileClipboardState,
   FolderNode,
+  LibraryBucket,
+  LibraryCounts,
   MediaSpecs,
   MoodboardEntry,
   NoteItem,
@@ -17,15 +20,23 @@ import type {
 } from "../types";
 import { loadPreferences, savePreference } from "../../modules/preferences/api";
 import {
-  addWorkspace,
+  configureAtelierRoot,
+  createWorkspace,
+  getAtelierRootStatus,
   listWorkspaces,
-  pickFolderDialog,
   removeWorkspace,
+  setWorkspaceAutoSort,
   setWorkspaceAutoTag,
   setWorkspaceOrganizationMode,
   updateWorkspaceMemo,
   watchWorkspace,
 } from "../../modules/workspaces/api";
+import {
+  listLibraryCounts,
+  moveWorkspaceItemToLibrary,
+  sortWorkspaceToLibrary,
+  type SortWorkspaceResult,
+} from "../../modules/library/api";
 import {
   copyItem,
   listDirectory,
@@ -92,6 +103,20 @@ export function useWorkspace({
   setScreen,
 }: UseWorkspaceOptions) {
   const [hydrated, setHydrated] = useState(false);
+  const [rootStatus, setRootStatus] = useState<AtelierRootStatus>({
+    configured: false,
+    rootDir: null,
+    configuredHint: null,
+    missingOnDisk: false,
+    hasLegacyAppdata: false,
+  });
+  const [libraryCounts, setLibraryCounts] = useState<LibraryCounts>({
+    documents: 0,
+    pictures: 0,
+    audio: 0,
+    videos: 0,
+  });
+  const [libraryRevision, setLibraryRevision] = useState<number>(0);
   const [workspaces, setWorkspaces] = useState<WorkspaceEntry[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
   const [activeRelDir, setActiveRelDir] = useState<string>("");
@@ -137,21 +162,45 @@ export function useWorkspace({
 
   const metaSaveTimer = useRef<number | null>(null);
   const memoSaveTimer = useRef<number | null>(null);
+  const autoSortTimerRef = useRef<number | null>(null);
+  const autoSortBusyRef = useRef<boolean>(false);
   const probedIdsRef = useRef<Set<string>>(new Set());
+
+  const refreshLibraryCounts = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    try {
+      const counts = await listLibraryCounts();
+      setLibraryCounts(counts);
+    } catch {
+      // Ignore before root is configured
+    }
+  }, []);
+
+  const bumpLibrary = useCallback(() => {
+    setLibraryRevision((v) => v + 1);
+    void refreshLibraryCounts();
+  }, [refreshLibraryCounts]);
 
   const refreshWorkspaceFiles = useCallback(async (wsId: string, relDir: string) => {
     if (!isTauriRuntime() || !wsId) return;
     try {
-      const [dirItems, tree, ash, yt, boards, wsNotes, wsAiChats, dlSnap] = await Promise.all([
-        listDirectory(wsId, relDir),
-        listFolderTree(wsId),
-        listAshtray(wsId),
-        listEmbeddedYoutube(wsId),
-        listMoodboards(wsId),
-        listNotes(wsId),
-        listAiChats(wsId),
-        listDownloads().catch(() => ({ downloadsDir: "", items: [] })),
-      ]);
+      const [dirItems, tree, ash, yt, boards, wsNotes, wsAiChats, dlSnap, libCounts] =
+        await Promise.all([
+          listDirectory(wsId, relDir),
+          listFolderTree(wsId),
+          listAshtray(wsId),
+          listEmbeddedYoutube(wsId),
+          listMoodboards(wsId),
+          listNotes(wsId),
+          listAiChats(wsId),
+          listDownloads().catch(() => ({ downloadsDir: "", items: [] })),
+          listLibraryCounts().catch(() => ({
+            documents: 0,
+            pictures: 0,
+            audio: 0,
+            videos: 0,
+          })),
+        ]);
       setItems(dirItems);
       setFolderTree(tree);
       setAshtrayItems(ash);
@@ -161,6 +210,7 @@ export function useWorkspace({
       setAiChats(wsAiChats);
       setDownloadsDir(dlSnap.downloadsDir);
       setDownloadItems(dlSnap.items);
+      setLibraryCounts(libCounts);
       setActiveNoteId((prev) =>
         prev && wsNotes.some((n) => n.id === prev) ? prev : null
       );
@@ -186,11 +236,48 @@ export function useWorkspace({
     }
   }, [activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]);
 
-  // Initial Hydration from SQLite
+  // Initial Hydration from Bootstrap + SQLite
+  const hydrateFromConfiguredRoot = useCallback(async () => {
+    const [prefs, wsList, libCounts] = await Promise.all([
+      loadPreferences(),
+      listWorkspaces(),
+      listLibraryCounts().catch(() => ({
+        documents: 0,
+        pictures: 0,
+        audio: 0,
+        videos: 0,
+      })),
+    ]);
+
+    applyLoadedPreferences(prefs);
+    setWorkspaces(wsList);
+    setLibraryCounts(libCounts);
+
+    if (wsList.length === 0) {
+      setActiveWorkspaceId("");
+      setScreen("onboarding");
+    } else {
+      const preferredId =
+        prefs.activeWorkspaceId &&
+        wsList.some((w) => w.id === prefs.activeWorkspaceId)
+          ? prefs.activeWorkspaceId
+          : wsList[0].id;
+      setActiveWorkspaceId(preferredId);
+      setScreen("workspace");
+    }
+  }, [applyLoadedPreferences, setScreen]);
+
   useEffect(() => {
     let cancelled = false;
     async function hydrate() {
       if (!isTauriRuntime()) {
+        setRootStatus({
+          configured: true,
+          rootDir: "D:\\Atelier",
+          configuredHint: "D:\\Atelier",
+          missingOnDisk: false,
+          hasLegacyAppdata: false,
+        });
         setWorkspaces(MOCK_WORKSPACES);
         setActiveWorkspaceId(MOCK_WORKSPACES[0].id);
         setFolderTree(MOCK_FOLDERS);
@@ -201,25 +288,14 @@ export function useWorkspace({
       }
 
       try {
-        const [prefs, wsList] = await Promise.all([
-          loadPreferences(),
-          listWorkspaces(),
-        ]);
+        const status = await getAtelierRootStatus();
         if (cancelled) return;
+        setRootStatus(status);
 
-        applyLoadedPreferences(prefs);
-        setWorkspaces(wsList);
-
-        if (wsList.length === 0) {
+        if (!status.configured) {
           setScreen("onboarding");
         } else {
-          const preferredId =
-            prefs.activeWorkspaceId &&
-            wsList.some((w) => w.id === prefs.activeWorkspaceId)
-              ? prefs.activeWorkspaceId
-              : wsList[0].id;
-          setActiveWorkspaceId(preferredId);
-          setScreen("workspace");
+          await hydrateFromConfiguredRoot();
         }
       } catch (err) {
         console.error("SQLite hydration failed:", err);
@@ -231,14 +307,59 @@ export function useWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [applyLoadedPreferences, setScreen]);
+  }, [hydrateFromConfiguredRoot, setScreen, setSelectedId]);
+
+  const activeWorkspace =
+    workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
+
+  const scheduleAutoSort = useCallback(
+    (wsId: string, delayMs = 750) => {
+      if (!isTauriRuntime() || !wsId) return;
+      if (autoSortTimerRef.current) {
+        window.clearTimeout(autoSortTimerRef.current);
+      }
+      autoSortTimerRef.current = window.setTimeout(() => {
+        autoSortTimerRef.current = null;
+        if (autoSortBusyRef.current) return;
+        autoSortBusyRef.current = true;
+        void sortWorkspaceToLibrary(wsId, true)
+          .then((res) => {
+            if (res.movedCount > 0) {
+              setLibraryRevision((v) => v + 1);
+              void refreshWorkspaceFiles(wsId, activeRelDir);
+            }
+            if (res.skippedUnsettled > 0) {
+              scheduleAutoSort(wsId, 1500);
+            }
+          })
+          .catch((err) => {
+            console.error("Auto-sort failed:", err);
+          })
+          .finally(() => {
+            autoSortBusyRef.current = false;
+          });
+      }, delayMs);
+    },
+    [activeRelDir, refreshWorkspaceFiles]
+  );
 
   // Watch & load directory whenever active workspace or relDir changes
   useEffect(() => {
-    if (!hydrated || !activeWorkspaceId || !isTauriRuntime()) return;
+    if (!hydrated || !rootStatus.configured || !activeWorkspaceId || !isTauriRuntime()) return;
     void watchWorkspace(activeWorkspaceId).catch(console.error);
     void refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
-  }, [hydrated, activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]);
+    if (activeWorkspace?.autoSortEnabled) {
+      scheduleAutoSort(activeWorkspaceId, 900);
+    }
+  }, [
+    hydrated,
+    rootStatus.configured,
+    activeWorkspaceId,
+    activeRelDir,
+    activeWorkspace?.autoSortEnabled,
+    refreshWorkspaceFiles,
+    scheduleAutoSort,
+  ]);
 
   // Listen to live Rust filesystem watcher events
   useEffect(() => {
@@ -246,13 +367,22 @@ export function useWorkspace({
     let unlisten: (() => void) | undefined;
     void listen("atelier://workspace-changed", () => {
       void refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+      if (activeWorkspace?.autoSortEnabled) {
+        scheduleAutoSort(activeWorkspaceId, 750);
+      }
     }).then((fn) => {
       unlisten = fn;
     });
     return () => {
       unlisten?.();
     };
-  }, [activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]);
+  }, [
+    activeWorkspaceId,
+    activeRelDir,
+    activeWorkspace?.autoSortEnabled,
+    refreshWorkspaceFiles,
+    scheduleAutoSort,
+  ]);
 
   // Auto-probe media telemetry via ffprobe when selecting a media file with empty codec
   useEffect(() => {
@@ -279,8 +409,6 @@ export function useWorkspace({
       .catch(console.error);
   }, [selectedId, items]);
 
-  const activeWorkspace =
-    workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
   const selectedItem = items.find((i) => i.id === selectedId) ?? null;
   const editingItem = items.find((i) => i.id === editingItemId) ?? null;
   const activeMoodboard = activeMoodboardId
@@ -323,15 +451,43 @@ export function useWorkspace({
     setEditingItemId(null);
   }, [activeRelDir]);
 
-  const pickWatchedFolder = useCallback(async () => {
-    if (!isTauriRuntime()) {
-      setScreen("workspace");
-      return;
-    }
-    const chosen = await pickFolderDialog();
-    if (!chosen) return;
-    try {
-      const ws = await addWorkspace(chosen);
+  const configureRoot = useCallback(
+    async (rootPath: string, migrateLegacy = true): Promise<AtelierRootStatus> => {
+      const status = await configureAtelierRoot(rootPath, migrateLegacy);
+      setRootStatus(status);
+      setActiveRelDir("");
+      setSelectedId(null);
+      setEditingItemId(null);
+      if (isTauriRuntime()) {
+        await hydrateFromConfiguredRoot();
+      }
+      setLibraryRevision((v) => v + 1);
+      return status;
+    },
+    [hydrateFromConfiguredRoot, setSelectedId]
+  );
+
+  const createNewWorkspace = useCallback(
+    async (name: string): Promise<WorkspaceEntry | null> => {
+      const clean = name.trim();
+      if (!clean) return null;
+      if (!isTauriRuntime()) {
+        const mockWs: WorkspaceEntry = {
+          id: `ws-${Date.now()}`,
+          name: clean,
+          jpLabel: "作業空間",
+          path: `D:\\Atelier\\Workspaces\\${clean}`,
+          memo: "",
+          itemCount: 0,
+          autoSortEnabled: false,
+          organizationMode: "folder",
+        };
+        setWorkspaces((prev) => [...prev, mockWs]);
+        setActiveWorkspaceId(mockWs.id);
+        setScreen("workspace");
+        return mockWs;
+      }
+      const ws = await createWorkspace(clean);
       const updated = await listWorkspaces();
       setWorkspaces(updated);
       setActiveWorkspaceId(ws.id);
@@ -340,10 +496,10 @@ export function useWorkspace({
       setAshtrayOpen(false);
       setScreen("workspace");
       void savePreference("activeWorkspaceId", ws.id);
-    } catch (err) {
-      console.error("Failed to add workspace:", err);
-    }
-  }, [setScreen]);
+      return ws;
+    },
+    [setScreen, setSelectedId]
+  );
 
   const persistFileMeta = useCallback((item: WorkspaceItem, immediate = false) => {
     if (!isTauriRuntime()) return;
@@ -1078,6 +1234,72 @@ export function useWorkspace({
     []
   );
 
+  const toggleWorkspaceAutoSort = useCallback(
+    async (wsId: string, enabled: boolean) => {
+      setWorkspaces((prev) =>
+        prev.map((w) => (w.id === wsId ? { ...w, autoSortEnabled: enabled } : w))
+      );
+      if (isTauriRuntime()) {
+        await setWorkspaceAutoSort(wsId, enabled).catch(console.error);
+        if (enabled) {
+          scheduleAutoSort(wsId, 300);
+        }
+      }
+    },
+    [scheduleAutoSort]
+  );
+
+  const sortWorkspaceNow = useCallback(
+    async (wsId: string): Promise<SortWorkspaceResult> => {
+      const res = await sortWorkspaceToLibrary(wsId, false);
+      if (res.movedCount > 0) {
+        setLibraryRevision((v) => v + 1);
+        if (wsId === activeWorkspaceId) {
+          await refreshWorkspaceFiles(wsId, activeRelDir);
+        } else {
+          await refreshLibraryCounts();
+        }
+      }
+      return res;
+    },
+    [activeWorkspaceId, activeRelDir, refreshWorkspaceFiles, refreshLibraryCounts]
+  );
+
+  const sendItemsToLibrary = useCallback(
+    async (
+      targets: WorkspaceItem[],
+      bucket?: LibraryBucket | null,
+      copyMode = false
+    ) => {
+      if (!activeWorkspaceId || targets.length === 0 || !isTauriRuntime()) return;
+      const movedIds = new Set<string>();
+      let changed = false;
+      for (const item of targets) {
+        try {
+          await moveWorkspaceItemToLibrary(
+            activeWorkspaceId,
+            item.relPath,
+            bucket ?? null,
+            copyMode
+          );
+          if (!copyMode) movedIds.add(item.id);
+          changed = true;
+        } catch (err) {
+          console.error("Failed to move/copy item to Library:", err);
+        }
+      }
+      if (movedIds.size > 0) {
+        setSelectedIdsState((prev) => prev.filter((id) => !movedIds.has(id)));
+        if (editingItemId && movedIds.has(editingItemId)) setEditingItemId(null);
+      }
+      if (changed) {
+        setLibraryRevision((v) => v + 1);
+        await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+      }
+    },
+    [activeWorkspaceId, activeRelDir, editingItemId, refreshWorkspaceFiles]
+  );
+
   const changeWorkspaceOrganizationMode = useCallback(
     async (wsId: string, mode: WorkspaceOrganizationMode) => {
       setWorkspaces((prev) =>
@@ -1126,6 +1348,14 @@ export function useWorkspace({
 
   return {
     hydrated,
+    rootStatus,
+    configureRoot,
+    createNewWorkspace,
+    libraryCounts,
+    libraryRevision,
+    refreshLibraryCounts,
+    bumpLibrary,
+    sendItemsToLibrary,
     workspaces,
     activeWorkspace,
     activeWorkspaceId,
@@ -1192,7 +1422,6 @@ export function useWorkspace({
     selectWorkspace,
     navigateToDir,
     navigateUp,
-    pickWatchedFolder,
     updateMedia,
     updateNote,
     addTag,
@@ -1211,6 +1440,8 @@ export function useWorkspace({
     updateYoutubeItem,
     removeYoutubeItem,
     toggleWorkspaceAutoTag,
+    toggleWorkspaceAutoSort,
+    sortWorkspaceNow,
     changeWorkspaceOrganizationMode,
     deleteWorkspace,
   };

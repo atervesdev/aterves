@@ -283,7 +283,7 @@ fn workspace_todo_path(conn: &rusqlite::Connection, workspace_id: &str) -> Resul
             |r| r.get(0),
         )
         .map_err(|_| "workspace not found".to_string())?;
-    Ok(PathBuf::from(root).join("TODO.md"))
+    Ok(crate::core::db::resolve_stored_path(&root).join("TODO.md"))
 }
 
 #[tauri::command]

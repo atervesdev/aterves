@@ -20,6 +20,7 @@ import type {
 import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
 import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../types";
+import type { SortWorkspaceResult } from "../../modules/library/api";
 import { ZineKanjiStamp } from "./ZineArt";
 import { AppearancePage } from "./settings/AppearancePage";
 import { WorkspacesPage } from "./settings/WorkspacesPage";
@@ -56,11 +57,14 @@ interface SettingsViewProps {
   onYtDlpPathChange: (val: string) => void;
   aiSettings: AiSettingsConfig;
   onUpdateAiSettings: (patch: Partial<AiSettingsConfig>) => void;
+  rootDir: string | null;
   workspaces: WorkspaceEntry[];
   activeWorkspaceId: string;
   onSelectWorkspace: (id: string) => void;
   onRemoveWorkspace: (id: string) => void;
   onToggleWorkspaceAutoTag: (id: string, enabled: boolean) => void;
+  onToggleWorkspaceAutoSort: (id: string, enabled: boolean) => void;
+  onSortWorkspaceNow: (id: string) => Promise<SortWorkspaceResult>;
   onChangeWorkspaceMode: (id: string, mode: WorkspaceOrganizationMode) => void;
   onBack: () => void;
   onAddWorkspace: () => void;
@@ -143,11 +147,14 @@ export function SettingsView({
   onYtDlpPathChange,
   aiSettings,
   onUpdateAiSettings,
+  rootDir,
   workspaces,
   activeWorkspaceId,
   onSelectWorkspace,
   onRemoveWorkspace,
   onToggleWorkspaceAutoTag,
+  onToggleWorkspaceAutoSort,
+  onSortWorkspaceNow,
   onChangeWorkspaceMode,
   onBack,
   onAddWorkspace,
@@ -372,12 +379,16 @@ export function SettingsView({
             {activePage === "workspaces" && (
               <WorkspacesPage
                 t={t}
+                rootDir={rootDir}
                 workspaces={workspaces}
                 activeWorkspaceId={activeWorkspaceId}
                 onSelectWorkspace={onSelectWorkspace}
                 onAddWorkspace={onAddWorkspace}
+                onChangeRoot={onOpenOnboarding}
                 onRemoveWorkspace={onRemoveWorkspace}
                 onToggleAutoTag={onToggleWorkspaceAutoTag}
+                onToggleAutoSort={onToggleWorkspaceAutoSort}
+                onSortWorkspaceNow={onSortWorkspaceNow}
                 onChangeOrganizationMode={onChangeWorkspaceMode}
               />
             )}

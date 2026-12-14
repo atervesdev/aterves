@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ArrowUp,
   Blocks,
@@ -45,6 +46,8 @@ import type { AccentMode, CursorMode, FontSizeMode, ThemeMode } from "../theme";
 import type {
   FileCategory,
   FolderNode,
+  LibraryBucket,
+  LibraryCounts,
   ModuleRuntimeContext,
   WorkspaceEntry,
   WorkspaceItem,
@@ -106,6 +109,7 @@ export interface BuildPaletteParams {
   notesCount: number;
   aiOpen: boolean;
   aiCount: number;
+  libraryCounts?: LibraryCounts;
   calculatorOpen: boolean;
   focusOpen: boolean;
   expensesOpen: boolean;
@@ -122,6 +126,7 @@ export interface BuildPaletteParams {
   onOpenYoutube: () => void;
   onOpenNotes: () => void;
   onOpenAi: () => void;
+  onOpenLibraryBucket?: (bucket: LibraryBucket) => void;
   onOpenCalculator: () => void;
   onOpenFocus: () => void;
   onOpenExpenses: () => void;
@@ -550,6 +555,64 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       icon: <StickyNote className={ICON_CLS} />,
       run: () => p.onOpenNotes(),
     });
+
+    if (p.onOpenLibraryBucket) {
+      const openLib = p.onOpenLibraryBucket;
+      const libEntries: {
+        bucket: LibraryBucket;
+        label: string;
+        sub: string;
+        count: number;
+        keywords: string[];
+        icon: ReactNode;
+      }[] = [
+        {
+          bucket: "documents",
+          label: p.t.libraryDocuments,
+          sub: otherDict.libraryDocuments,
+          count: p.libraryCounts?.documents ?? 0,
+          keywords: ["library", "documents", "pdf", "docs", "markdown", "文書", "書庫"],
+          icon: <FileText className={ICON_CLS} />,
+        },
+        {
+          bucket: "pictures",
+          label: p.t.libraryPictures,
+          sub: otherDict.libraryPictures,
+          count: p.libraryCounts?.pictures ?? 0,
+          keywords: ["library", "pictures", "images", "photos", "画像", "書庫"],
+          icon: <ImageIcon className={ICON_CLS} />,
+        },
+        {
+          bucket: "audio",
+          label: p.t.libraryAudio,
+          sub: otherDict.libraryAudio,
+          count: p.libraryCounts?.audio ?? 0,
+          keywords: ["library", "audio", "music", "sound", "音声", "書庫"],
+          icon: <Music className={ICON_CLS} />,
+        },
+        {
+          bucket: "videos",
+          label: p.t.libraryVideos,
+          sub: otherDict.libraryVideos,
+          count: p.libraryCounts?.videos ?? 0,
+          keywords: ["library", "videos", "movies", "clips", "映像", "書庫"],
+          icon: <Film className={ICON_CLS} />,
+        },
+      ];
+      for (const entry of libEntries) {
+        result.push({
+          id: `nav:library-${entry.bucket}`,
+          section: "navigation",
+          filterKind: "place",
+          label: `${p.t.sidebarLibrary}: ${entry.label}`,
+          subLabel: p.bilingual ? entry.sub : undefined,
+          keywords: [entry.sub, ...entry.keywords],
+          badge: entry.count > 0 ? String(entry.count) : undefined,
+          icon: entry.icon,
+          run: () => openLib(entry.bucket),
+        });
+      }
+    }
 
     result.push({
       id: "nav:ashtray",

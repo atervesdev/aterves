@@ -19,6 +19,11 @@ export interface Dictionary {
   sectionViews: string;
   sectionModules: string;
   sidebarCore: string;
+  sidebarLibrary: string;
+  libraryDocuments: string;
+  libraryPictures: string;
+  libraryAudio: string;
+  libraryVideos: string;
   sidebarOrganize: string;
   sidebarTools: string;
   downloadsTitle: string;
@@ -106,6 +111,7 @@ export interface Dictionary {
   dragMove: string;
   dragCopy: string;
   dragAsh: string;
+  dragLibrary: string;
   // Status Bar
   statusWatching: string;
   statusDbReady: string;
@@ -342,6 +348,11 @@ export const dictionaries: Record<Locale, Dictionary> = {
     sectionViews: "INDEX",
     sectionModules: "MODULES",
     sidebarCore: "CORE",
+    sidebarLibrary: "LIBRARY",
+    libraryDocuments: "Documents",
+    libraryPictures: "Pictures",
+    libraryAudio: "Audio",
+    libraryVideos: "Videos",
     sidebarOrganize: "ORGANIZE",
     sidebarTools: "TOOLS",
     downloadsTitle: "Downloads",
@@ -425,6 +436,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     dragMove: "MOVE",
     dragCopy: "COPY",
     dragAsh: "ASH",
+    dragLibrary: "LIBRARY",
     statusWatching: "WATCHING",
     statusDbReady: "SQLITE // READY",
     statusQueueActive: "FFMPEG // COMPRESSING",
@@ -644,6 +656,11 @@ export const dictionaries: Record<Locale, Dictionary> = {
     sectionViews: "索引",
     sectionModules: "モジュール",
     sidebarCore: "コア",
+    sidebarLibrary: "書庫",
+    libraryDocuments: "文書",
+    libraryPictures: "画像",
+    libraryAudio: "音声",
+    libraryVideos: "映像",
     sidebarOrganize: "整理",
     sidebarTools: "道具",
     downloadsTitle: "ダウンロード",
@@ -727,6 +744,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     dragMove: "移動",
     dragCopy: "複製",
     dragAsh: "灰皿",
+    dragLibrary: "書庫",
     statusWatching: "監視中",
     statusDbReady: "SQLITE // 接続済",
     statusQueueActive: "FFMPEG // 圧縮実行中",

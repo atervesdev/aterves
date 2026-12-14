@@ -1,35 +1,83 @@
 import { useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Check, Download, Folder, FolderOpen, Layers, Sparkles, Trash2, Upload } from "lucide-react";
+import {
+  ArrowRightLeft,
+  Check,
+  Download,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  HardDrive,
+  Layers,
+  Sparkles,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import type { Dictionary } from "../../i18n";
 import { isTauriRuntime } from "../../ipc";
 import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../../types";
 import { exportWorkspaceBackup, importWorkspaceBackup } from "../../../modules/workspaces/backupApi";
+import { revealInExplorer } from "../../../modules/explorer/api";
+import type { SortWorkspaceResult } from "../../../modules/library/api";
 
 interface WorkspacesPageProps {
   t: Dictionary;
+  rootDir: string | null;
   workspaces: WorkspaceEntry[];
   activeWorkspaceId: string;
   onSelectWorkspace: (id: string) => void;
   onAddWorkspace: () => void;
+  onChangeRoot: () => void;
   onRemoveWorkspace: (id: string) => void;
   onToggleAutoTag: (id: string, enabled: boolean) => void;
+  onToggleAutoSort: (id: string, enabled: boolean) => void;
+  onSortWorkspaceNow: (id: string) => Promise<SortWorkspaceResult>;
   onChangeOrganizationMode: (id: string, mode: WorkspaceOrganizationMode) => void;
 }
 
 export function WorkspacesPage({
-  t,
+  rootDir,
   workspaces,
   activeWorkspaceId,
   onSelectWorkspace,
   onAddWorkspace,
+  onChangeRoot,
   onRemoveWorkspace,
   onToggleAutoTag,
+  onToggleAutoSort,
+  onSortWorkspaceNow,
   onChangeOrganizationMode,
 }: WorkspacesPageProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [sortingId, setSortingId] = useState<string | null>(null);
+  const [sortNotice, setSortNotice] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+
+  const handleSortNow = async (ws: WorkspaceEntry) => {
+    if (sortingId) return;
+    setSortingId(ws.id);
+    setSortNotice(null);
+    try {
+      const res = await onSortWorkspaceNow(ws.id);
+      if (res.movedCount === 0) {
+        setSortNotice(`"${ws.name}": No sortable media/documents in workspace root.`);
+      } else {
+        const parts: string[] = [];
+        if (res.documents > 0) parts.push(`${res.documents} Doc`);
+        if (res.pictures > 0) parts.push(`${res.pictures} Pic`);
+        if (res.audio > 0) parts.push(`${res.audio} Audio`);
+        if (res.videos > 0) parts.push(`${res.videos} Video`);
+        setSortNotice(
+          `Sorted ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} from "${ws.name}" → Library (${parts.join(", ")})`
+        );
+      }
+    } catch (err) {
+      setSortNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSortingId(null);
+    }
+  };
 
   const handleExportBackup = async (scope: "active" | "all", format: "json" | "zip") => {
     if (!isTauriRuntime() || backupBusy) return;
@@ -96,9 +144,73 @@ export function WorkspacesPage({
 
   return (
     <div className="space-y-6">
+      {/* Managed Atelier Root Card */}
+      <div
+        className="border rounded-[2px] p-4 flex flex-wrap items-center justify-between gap-4"
+        style={{
+          borderColor: "var(--rule)",
+          backgroundColor: "var(--bg-surface)",
+        }}
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <HardDrive
+              className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+              style={{ color: "var(--accent)" }}
+            />
+            <span
+              className="text-[12.5px] font-normal"
+              style={{ color: "var(--ink-primary)" }}
+            >
+              Atelier Root
+            </span>
+          </div>
+          <div
+            className="font-mono-tech text-[10.5px] truncate mt-1"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            {rootDir || "Not configured"}
+          </div>
+          <div
+            className="text-[11px] font-light mt-1"
+            style={{ color: "var(--ink-faint)" }}
+          >
+            Holds .atelier\ (DB &amp; assets), Library\ (Documents / Pictures / Audio / Videos), and Workspaces\.
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {rootDir && (
+            <button
+              type="button"
+              onClick={() => void revealInExplorer(rootDir)}
+              className="h-8 px-3 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{
+                borderColor: "var(--rule-strong)",
+                color: "var(--ink-secondary)",
+              }}
+            >
+              <FolderOpen className="w-3.5 h-3.5 stroke-[1.3]" />
+              <span>Open Root</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onChangeRoot}
+            className="h-8 px-3 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule-strong)",
+              color: "var(--ink-primary)",
+            }}
+          >
+            <span>Switch / Re-link Root</span>
+          </button>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between gap-4">
         <p className="text-[12px] font-light" style={{ color: "var(--ink-muted)" }}>
-          {t.onboardingNote}
+          Workspaces are created inside your Atelier Root. Enable AUTO-SORT on any workspace to automatically move dumped files into your shared Library by format.
         </p>
 
         <button
@@ -110,10 +222,23 @@ export function WorkspacesPage({
             color: "var(--ink-primary)",
           }}
         >
-          <FolderOpen className="w-3.5 h-3.5 stroke-[1.3]" />
-          <span>{t.settingsChangeFolder}</span>
+          <FolderPlus className="w-3.5 h-3.5 stroke-[1.3]" />
+          <span>New Workspace</span>
         </button>
       </div>
+
+      {sortNotice && (
+        <div
+          className="px-3.5 py-2 border rounded-[2px] font-mono-tech text-[10.5px]"
+          style={{
+            borderColor: "var(--accent)",
+            backgroundColor: "var(--accent-soft)",
+            color: "var(--accent)",
+          }}
+        >
+          {sortNotice}
+        </div>
+      )}
 
       {/* Workspace List */}
       <div
@@ -231,6 +356,39 @@ export function WorkspacesPage({
                       </div>
                     );
                   })()}
+
+                  <button
+                    type="button"
+                    onClick={() => onToggleAutoSort(ws.id, !ws.autoSortEnabled)}
+                    className="h-7 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] tracking-[0.06em] hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                    style={{
+                      borderColor: ws.autoSortEnabled ? "var(--accent)" : "var(--rule-strong)",
+                      backgroundColor: ws.autoSortEnabled ? "var(--accent-soft)" : "transparent",
+                      color: ws.autoSortEnabled ? "var(--accent)" : "var(--ink-muted)",
+                    }}
+                    title={
+                      ws.autoSortEnabled
+                        ? "Auto-sort ON: files dropped in this workspace root automatically move into Library (Documents / Pictures / Audio / Videos)"
+                        : "Auto-sort OFF: files remain in this workspace"
+                    }
+                  >
+                    <ArrowRightLeft className="w-2.5 h-2.5 stroke-[1.4]" />
+                    <span>AUTO-SORT {ws.autoSortEnabled ? "ON" : "OFF"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={sortingId !== null}
+                    onClick={() => void handleSortNow(ws)}
+                    className="h-7 px-2 rounded-[2px] border font-mono-tech text-[9.5px] tracking-[0.06em] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-45"
+                    style={{
+                      borderColor: "var(--rule-strong)",
+                      color: "var(--ink-secondary)",
+                    }}
+                    title="Immediately sort eligible files from this workspace root into Library"
+                  >
+                    {sortingId === ws.id ? "SORTING..." : "SORT NOW"}
+                  </button>
 
                   <button
                     type="button"
