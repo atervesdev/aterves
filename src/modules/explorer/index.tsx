@@ -158,6 +158,10 @@ export const explorerModule: AtelierModule = {
       ctx.screen !== "workspace" ||
       ctx.ashtrayOpen ||
       ctx.youtubeOpen ||
+      ctx.moodboardOpen ||
+      ctx.notesOpen ||
+      ctx.aiOpen ||
+      ctx.downloadsOpen ||
       ctx.editingItemId ||
       ctx.activeModal
     ) {
@@ -166,6 +170,32 @@ export const explorerModule: AtelierModule = {
 
     const mod = e.ctrlKey || e.metaKey;
     const keyLower = e.key.toLowerCase();
+
+    // Alt+R: Reveal selected item or current folder in OS Explorer
+    if (e.altKey && !mod && !e.shiftKey && keyLower === "r") {
+      e.preventDefault();
+      const target = ctx.selectedId
+        ? ctx.items.find((i) => i.id === ctx.selectedId)
+        : null;
+      const targetPath = target?.path || ctx.currentFullPath;
+      if (targetPath) {
+        void revealInExplorer(targetPath).catch(console.error);
+      }
+      return true;
+    }
+
+    // Alt+T: Open selected item or current folder in Terminal
+    if (e.altKey && !mod && !e.shiftKey && keyLower === "t") {
+      e.preventDefault();
+      const target = ctx.selectedId
+        ? ctx.items.find((i) => i.id === ctx.selectedId)
+        : null;
+      const targetPath = target?.path || ctx.currentFullPath;
+      if (targetPath) {
+        void openInTerminal(targetPath).catch(console.error);
+      }
+      return true;
+    }
 
     // Ctrl+A: Select all items in current directory
     if (mod && !e.shiftKey && keyLower === "a") {

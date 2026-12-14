@@ -408,6 +408,7 @@ export function App() {
     moodboardOpen,
     notesOpen,
     aiOpen,
+    downloadsOpen,
     activeModal,
     t,
     locale: prefs.locale,
@@ -668,6 +669,7 @@ export function App() {
             onUpdateNote={ws.saveNoteItem}
             onDeleteNote={ws.removeNoteItem}
             onExportNoteToWorkspace={ws.exportNoteToWorkspace}
+            isActive={isActive}
           />
         );
       case "moodboard":

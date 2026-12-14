@@ -48,9 +48,11 @@ export const notesModule: AtelierModule = {
     if (
       !inInput &&
       e.altKey &&
+      !e.ctrlKey &&
       !e.shiftKey &&
       !e.metaKey &&
-      e.key.toLowerCase() === "n"
+      !ctx.activeModal &&
+      (e.code === "KeyN" || e.key.toLowerCase() === "n")
     ) {
       if (ctx.screen === "workspace" && ctx.activeWorkspaceId) {
         e.preventDefault();

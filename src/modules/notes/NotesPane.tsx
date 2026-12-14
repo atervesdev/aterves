@@ -56,6 +56,7 @@ interface NotesPaneProps {
   ) => Promise<void>;
   onDeleteNote: (id: string) => Promise<void>;
   onExportNoteToWorkspace: (note: NoteItem) => Promise<void>;
+  isActive?: boolean;
 }
 
 function formatNoteTime(unixSec: number): string {
@@ -94,6 +95,7 @@ export function NotesPane({
   onUpdateNote,
   onDeleteNote,
   onExportNoteToWorkspace,
+  isActive = true,
 }: NotesPaneProps) {
   const [query, setQuery] = useState("");
   const [mdMode, setMdMode] = useState<"live" | "source">("live");
@@ -279,6 +281,19 @@ export function NotesPane({
     };
   }, [activeNote?.id, mdMode, scheduleAutoSave, t.notesBodyPlaceholder]);
 
+  // Global Ctrl+S fallback when focus is in note title input or note list
+  useEffect(() => {
+    if (!isActive) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void flushSaveRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isActive]);
+
   const handleCreateBlank = async () => {
     await flushSave();
     const created = await onCreateNote("Untitled Note", "");
@@ -404,13 +419,25 @@ export function NotesPane({
 
       {/* Body */}
       {notes.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center px-8 text-center select-none">
+        <div className="flex-1 flex flex-col items-center justify-center px-8 gap-5 text-center select-none">
           <ZineEmptyArt
             variant="notes"
             title={t.notesEmpty}
             hint={t.notesPasteHint}
             bilingual={bilingual}
           />
+          <button
+            type="button"
+            onClick={() => void handleCreateBlank()}
+            className="atelier-btn atelier-btn-accent h-8 px-4 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer"
+            style={{
+              backgroundColor: "var(--accent)",
+              color: "var(--accent-ink)",
+            }}
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[1.5]" />
+            <span>{t.notesNew}</span>
+          </button>
         </div>
       ) : (
         <div className="flex-1 min-h-0 flex overflow-hidden">

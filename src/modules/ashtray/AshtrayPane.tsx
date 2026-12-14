@@ -219,7 +219,7 @@ export function AshtrayPane({
           target.isContentEditable);
       if (inInput) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
         if (orderedIds.length > 0) {
           e.preventDefault();
           selection.selectAll(orderedIds);

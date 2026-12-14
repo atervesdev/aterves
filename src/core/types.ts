@@ -252,6 +252,7 @@ export interface ModuleRuntimeContext {
   moodboardOpen: boolean;
   notesOpen: boolean;
   aiOpen: boolean;
+  downloadsOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
   locale: Locale;

@@ -77,9 +77,14 @@ export const quickCreateModule: AtelierModule = {
     }
   },
   onKeyDown: (e, _inInput, ctx) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "n") {
       e.preventDefault();
-      if (ctx.screen === "workspace" && ctx.activeWorkspaceId && !ctx.ashtrayOpen) {
+      if (
+        ctx.screen === "workspace" &&
+        ctx.activeWorkspaceId &&
+        !ctx.ashtrayOpen &&
+        !ctx.activeModal
+      ) {
         ctx.openModal(e.shiftKey ? NEW_FOLDER_MODAL_ID : NEW_FILE_MODAL_ID);
       }
       return true;

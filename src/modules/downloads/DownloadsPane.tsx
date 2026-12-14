@@ -144,7 +144,7 @@ export function DownloadsPane({
           target.isContentEditable);
       if (inInput) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
         if (orderedPaths.length > 0) {
           e.preventDefault();
           selection.selectAll(orderedPaths);

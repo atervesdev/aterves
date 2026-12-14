@@ -43,10 +43,14 @@ export const ashtrayModule: AtelierModule = {
     if (
       e.key === "Delete" &&
       !inInput &&
+      ctx.screen === "workspace" &&
       !ctx.editingItemId &&
       !ctx.ashtrayOpen &&
       !ctx.youtubeOpen &&
       !ctx.moodboardOpen &&
+      !ctx.notesOpen &&
+      !ctx.aiOpen &&
+      !ctx.downloadsOpen &&
       !ctx.activeModal &&
       ctx.selectedIds.length > 0
     ) {
