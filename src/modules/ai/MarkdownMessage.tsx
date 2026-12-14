@@ -39,40 +39,40 @@ function CodeBlock({
 
   return (
     <div
-      className="my-3 border rounded-[2px] overflow-hidden"
+      className="my-3.5 border rounded-lg overflow-hidden"
       style={{
-        borderColor: "var(--rule-strong)",
-        backgroundColor: "var(--bg-surface)",
+        borderColor: "var(--chat-border, var(--rule-strong))",
+        backgroundColor: "var(--chat-code-bg, var(--bg-surface))",
       }}
     >
       <div
-        className="h-7 px-3 border-b flex items-center justify-between select-none"
+        className="h-8 px-3.5 border-b flex items-center justify-between select-none"
         style={{
-          borderColor: "var(--rule)",
-          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--chat-border, var(--rule))",
+          backgroundColor: "var(--chat-code-header, var(--bg-elevated))",
         }}
       >
         <span
-          className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
-          style={{ color: "var(--ink-muted)" }}
+          className="font-mono-tech text-[11px] font-medium"
+          style={{ color: "var(--chat-ink-muted, var(--ink-muted))" }}
         >
           {lang}
         </span>
         <button
           type="button"
           onClick={handleCopy}
-          className="h-5 px-1.5 rounded-[2px] flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-          style={{ color: copied ? "var(--accent)" : "var(--ink-muted)" }}
+          className="h-6 px-2 rounded-md flex items-center gap-1.5 text-[11px] font-medium hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+          style={{ color: copied ? "var(--accent)" : "var(--chat-ink-secondary, var(--ink-secondary))" }}
         >
           {copied ? (
-            <Check className="w-2.5 h-2.5 stroke-[1.5]" />
+            <Check className="w-3 h-3 stroke-[2]" />
           ) : (
-            <Copy className="w-2.5 h-2.5 stroke-[1.3]" />
+            <Copy className="w-3 h-3 stroke-[1.75]" />
           )}
-          <span>{copied ? "COPIED" : "COPY"}</span>
+          <span>{copied ? "Copied" : "Copy"}</span>
         </button>
       </div>
-      <pre className="p-3.5 overflow-x-auto m-0 font-mono-tech text-[12px] leading-[1.6] select-text">
+      <pre className="p-4 overflow-x-auto m-0 font-mono-tech text-[12.5px] leading-[1.65] select-text">
         <code className={className}>{children}</code>
       </pre>
     </div>
@@ -114,11 +114,11 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>["components"] = 
     }
     return (
       <code
-        className="font-mono-tech text-[0.88em] px-1.5 py-[1px] rounded-[2px] border"
+        className="font-mono-tech text-[0.87em] px-1.5 py-[1.5px] rounded-md border"
         style={{
-          backgroundColor: "var(--bg-surface)",
-          borderColor: "var(--rule)",
-          color: "var(--ink-primary)",
+          backgroundColor: "var(--chat-code-bg, var(--bg-surface))",
+          borderColor: "var(--chat-border, var(--rule))",
+          color: "var(--chat-ink, var(--ink-primary))",
         }}
         {...rest}
       >
@@ -139,7 +139,7 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>["components"] = 
         }}
         target="_blank"
         rel="noreferrer"
-        className="underline underline-offset-[3px] decoration-1 hover:opacity-80"
+        className="underline underline-offset-[3px] decoration-1 font-medium hover:opacity-80"
         style={{ color: "var(--accent)" }}
         {...rest}
       >
@@ -149,14 +149,17 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>["components"] = 
   },
   table({ children }) {
     return (
-      <div className="my-3 overflow-x-auto border rounded-[2px]" style={{ borderColor: "var(--rule-strong)" }}>
-        <table className="w-full border-collapse text-[12px]">{children}</table>
+      <div
+        className="my-4 overflow-x-auto border rounded-lg"
+        style={{ borderColor: "var(--chat-border, var(--rule-strong))" }}
+      >
+        <table className="w-full border-collapse text-[12.5px] leading-[1.55]">{children}</table>
       </div>
     );
   },
   thead({ children }) {
     return (
-      <thead style={{ backgroundColor: "var(--bg-surface)" }}>
+      <thead style={{ backgroundColor: "var(--chat-code-header, var(--bg-surface))" }}>
         {children}
       </thead>
     );
@@ -164,10 +167,10 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>["components"] = 
   th({ children }) {
     return (
       <th
-        className="px-3 py-1.5 text-left font-normal border-b font-mono-tech text-[10.5px] uppercase tracking-[0.08em]"
+        className="px-3.5 py-2.5 text-left font-semibold border-b text-[12px]"
         style={{
-          borderColor: "var(--rule-strong)",
-          color: "var(--ink-secondary)",
+          borderColor: "var(--chat-border-strong, var(--rule-strong))",
+          color: "var(--chat-ink, var(--ink-primary))",
         }}
       >
         {children}
@@ -177,10 +180,10 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>["components"] = 
   td({ children }) {
     return (
       <td
-        className="px-3 py-1.5 border-b font-light align-top"
+        className="px-3.5 py-2.5 border-b font-normal align-top"
         style={{
-          borderColor: "var(--rule)",
-          color: "var(--ink-primary)",
+          borderColor: "var(--chat-border, var(--rule))",
+          color: "var(--chat-ink, var(--ink-primary))",
         }}
       >
         {children}
@@ -190,10 +193,11 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>["components"] = 
   blockquote({ children }) {
     return (
       <blockquote
-        className="my-3 pl-3.5 py-0.5 border-l-2 italic"
+        className="my-3.5 pl-4 pr-3.5 py-2.5 border-l-[3px] rounded-r-lg"
         style={{
           borderColor: "var(--accent)",
-          color: "var(--ink-secondary)",
+          backgroundColor: "var(--chat-blockquote-bg, var(--bg-surface))",
+          color: "var(--chat-ink-secondary, var(--ink-secondary))",
         }}
       >
         {children}
@@ -203,8 +207,8 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>["components"] = 
   hr() {
     return (
       <hr
-        className="my-4 border-0 border-t"
-        style={{ borderColor: "var(--rule-strong)" }}
+        className="my-5 border-0 border-t"
+        style={{ borderColor: "var(--chat-border, var(--rule-strong))" }}
       />
     );
   },
@@ -225,7 +229,7 @@ export const MarkdownMessage = memo(function MarkdownMessage({
       </ReactMarkdown>
       {streaming && (
         <span
-          className="inline-block w-1.5 h-3.5 ml-0.5 align-middle animate-pulse"
+          className="inline-block w-[3px] h-[1.1em] ml-1 rounded-full align-middle animate-pulse"
           style={{ backgroundColor: "var(--accent)" }}
         />
       )}

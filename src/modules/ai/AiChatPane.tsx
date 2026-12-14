@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import {
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
   Brain,
   Check,
   ChevronDown,
@@ -14,13 +17,13 @@ import {
   FolderSearch,
   Image as ImageIcon,
   MessageSquarePlus,
+  PanelLeft,
   Paperclip,
   Pencil,
   Pin,
   RefreshCw,
   RotateCw,
   Search,
-  Send,
   Settings2,
   Sparkles,
   Square,
@@ -30,10 +33,8 @@ import {
   X,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../../core/i18n";
-import { getSubLabel } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceItem } from "../../core/types";
-import { ZineKanjiStamp } from "../../core/components/ZineArt";
 import { readWorkspaceFilePreview } from "../explorer/api";
 import {
   cancelAiStream,
@@ -111,6 +112,7 @@ interface AiChatPaneProps {
 }
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function formatTime(unixSec: number): string {
   if (!unixSec) return "";
@@ -122,7 +124,36 @@ function formatTime(unixSec: number): string {
     d.getDate() === now.getDate();
   const pad = (n: number) => String(n).padStart(2, "0");
   if (sameDay) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  return `${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+  return `${SHORT_MONTHS[d.getMonth()]} ${d.getDate()}`;
+}
+
+function formatToolLabel(name?: string): string {
+  if (!name) return "Tool";
+  const map: Record<string, string> = {
+    search_files: "Search files",
+    read_file: "Read file",
+    tag_file: "Tag file",
+    list_tags: "List tags",
+  };
+  if (map[name]) return map[name];
+  return name.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatProviderLabel(mode: string): string {
+  if (mode === "ollama") return "Ollama";
+  if (mode === "openai") return "OpenAI";
+  if (mode === "openai-extended") return "OpenAI Compatible";
+  return mode;
+}
+
+function formatCtxShort(n: number): string {
+  return n >= 1024 ? `${Math.round(n / 1024)}K` : String(n);
+}
+
+function formatWordCount(text: string): string {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  if (words <= 1) return `${text.trim().length} chars`;
+  return `${words} words`;
 }
 
 function ReasoningBlock({
@@ -149,49 +180,49 @@ function ReasoningBlock({
 
   return (
     <div
-      className="mb-3 border rounded-[2px] overflow-hidden"
+      className="mb-3.5 border rounded-xl overflow-hidden"
       style={{
-        borderColor: "var(--rule)",
-        backgroundColor: "var(--bg-surface)",
+        borderColor: "var(--chat-border)",
+        backgroundColor: "var(--chat-card-bg)",
       }}
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full h-7 px-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer select-none"
+        className="w-full h-9 px-3.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer select-none transition-colors"
       >
-        <span className="flex items-center gap-1.5 min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
           {open ? (
-            <ChevronDown className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+            <ChevronDown className="w-3.5 h-3.5 stroke-[1.8] shrink-0" style={{ color: "var(--chat-ink-muted)" }} />
           ) : (
-            <ChevronRight className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+            <ChevronRight className="w-3.5 h-3.5 stroke-[1.8] shrink-0" style={{ color: "var(--chat-ink-muted)" }} />
           )}
           <Brain
-            className={`w-3 h-3 stroke-[1.3] shrink-0 ${streaming ? "animate-pulse" : ""}`}
+            className={`w-3.5 h-3.5 stroke-[1.7] shrink-0 ${streaming ? "animate-pulse" : ""}`}
             style={{ color: "var(--accent)" }}
           />
           <span
-            className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
-            style={{ color: "var(--ink-muted)" }}
+            className="text-[12px] font-medium"
+            style={{ color: "var(--chat-ink-secondary)" }}
           >
-            {streaming ? "THINKING..." : "THINKING PROCESS"}
+            {streaming ? "Thinking…" : "Thought process"}
           </span>
         </span>
         <span
-          className="font-mono-tech text-[9px] shrink-0"
-          style={{ color: "var(--ink-faint)" }}
+          className="text-[11px] shrink-0"
+          style={{ color: "var(--chat-ink-muted)" }}
         >
-          {reasoning.length} CH
+          {formatWordCount(reasoning)}
         </span>
       </button>
 
       {open && (
         <div
           ref={bodyRef}
-          className="px-3 py-2.5 border-t font-mono-tech text-[11px] leading-[1.6] whitespace-pre-wrap break-words max-h-[260px] overflow-y-auto select-text"
+          className="px-4 py-3 border-t text-[12.5px] font-normal leading-[1.68] whitespace-pre-wrap break-words max-h-[300px] overflow-y-auto select-text"
           style={{
-            borderColor: "var(--rule)",
-            color: "var(--ink-muted)",
+            borderColor: "var(--chat-border)",
+            color: "var(--chat-ink-secondary)",
           }}
         >
           {reasoning}
@@ -207,45 +238,45 @@ function ToolCallsBlock({ toolCalls }: { toolCalls: AiToolCall[] }) {
 
   return (
     <div
-      className="mb-2.5 border rounded-[2px] overflow-hidden"
+      className="mb-3 border rounded-xl overflow-hidden"
       style={{
-        borderColor: "var(--rule)",
-        backgroundColor: "var(--bg-surface)",
+        borderColor: "var(--chat-border)",
+        backgroundColor: "var(--chat-card-bg)",
       }}
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full h-7 px-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer select-none"
+        className="w-full h-9 px-3.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer select-none transition-colors"
       >
-        <span className="flex items-center gap-1.5 min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
           {open ? (
-            <ChevronDown className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+            <ChevronDown className="w-3.5 h-3.5 stroke-[1.8] shrink-0" style={{ color: "var(--chat-ink-muted)" }} />
           ) : (
-            <ChevronRight className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+            <ChevronRight className="w-3.5 h-3.5 stroke-[1.8] shrink-0" style={{ color: "var(--chat-ink-muted)" }} />
           )}
-          <Wrench className="w-3 h-3 stroke-[1.3] shrink-0" style={{ color: "var(--accent)" }} />
+          <Wrench className="w-3.5 h-3.5 stroke-[1.7] shrink-0" style={{ color: "var(--accent)" }} />
           <span
-            className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] truncate"
-            style={{ color: "var(--ink-muted)" }}
+            className="text-[12px] font-medium truncate"
+            style={{ color: "var(--chat-ink-secondary)" }}
           >
-            {toolCalls.map((tc) => tc.name).join(", ")}
+            Used {toolCalls.map((tc) => formatToolLabel(tc.name)).join(", ")}
           </span>
         </span>
-        <span className="font-mono-tech text-[9px] shrink-0" style={{ color: "var(--ink-faint)" }}>
-          {toolCalls.length} CALL{toolCalls.length > 1 ? "S" : ""}
+        <span className="text-[11px] shrink-0" style={{ color: "var(--chat-ink-muted)" }}>
+          {toolCalls.length} {toolCalls.length === 1 ? "call" : "calls"}
         </span>
       </button>
 
       {open && (
         <div
-          className="px-3 py-2 border-t space-y-1.5 font-mono-tech text-[10.5px] leading-[1.5] max-h-[220px] overflow-y-auto select-text"
-          style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+          className="px-4 py-2.5 border-t space-y-2 font-mono-tech text-[11.5px] leading-[1.55] max-h-[240px] overflow-y-auto select-text"
+          style={{ borderColor: "var(--chat-border)", color: "var(--chat-ink-secondary)" }}
         >
           {toolCalls.map((tc) => (
             <div key={tc.id} className="break-all">
-              <span style={{ color: "var(--accent)" }}>{tc.name}</span>
-              <span style={{ color: "var(--ink-faint)" }}>({tc.arguments})</span>
+              <span className="font-medium" style={{ color: "var(--accent)" }}>{tc.name}</span>
+              <span style={{ color: "var(--chat-ink-muted)" }}>({tc.arguments})</span>
             </div>
           ))}
         </div>
@@ -368,33 +399,33 @@ function ToolResultRow({
 
   return (
     <div
-      className="border rounded-[2px] overflow-hidden"
+      className="border rounded-xl overflow-hidden"
       style={{
-        borderColor: "var(--rule)",
-        backgroundColor: "var(--bg-surface)",
+        borderColor: "var(--chat-border)",
+        backgroundColor: "var(--chat-card-bg)",
       }}
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full h-7 px-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer select-none"
+        className="w-full h-9 px-3.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer select-none transition-colors"
       >
-        <span className="flex items-center gap-1.5 min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
           {open ? (
-            <ChevronDown className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+            <ChevronDown className="w-3.5 h-3.5 stroke-[1.8] shrink-0" style={{ color: "var(--chat-ink-muted)" }} />
           ) : (
-            <ChevronRight className="w-3 h-3 stroke-[1.35] shrink-0" style={{ color: "var(--ink-muted)" }} />
+            <ChevronRight className="w-3.5 h-3.5 stroke-[1.8] shrink-0" style={{ color: "var(--chat-ink-muted)" }} />
           )}
-          <Wrench className="w-3 h-3 stroke-[1.3] shrink-0" style={{ color: "var(--ink-faint)" }} />
+          <Wrench className="w-3.5 h-3.5 stroke-[1.6] shrink-0" style={{ color: "var(--chat-ink-muted)" }} />
           <span
-            className="font-mono-tech text-[9.5px] uppercase tracking-[0.1em] shrink-0"
-            style={{ color: "var(--ink-secondary)" }}
+            className="text-[12px] font-medium shrink-0"
+            style={{ color: "var(--chat-ink)" }}
           >
-            {msg.toolName || "TOOL"}
+            {formatToolLabel(msg.toolName)}
           </span>
           <span
-            className="font-mono-tech text-[9.5px] truncate"
-            style={{ color: "var(--ink-muted)" }}
+            className="text-[12px] truncate"
+            style={{ color: "var(--chat-ink-muted)" }}
           >
             · {summary}
           </span>
@@ -404,51 +435,51 @@ function ToolResultRow({
       {fileItems.length > 0 && (
         <div
           className="border-t divide-y"
-          style={{ borderColor: "var(--rule)", backgroundColor: "var(--bg-canvas)" }}
+          style={{ borderColor: "var(--chat-border)", backgroundColor: "var(--bg-elevated)" }}
         >
           {fileItems.slice(0, 8).map((item) => {
             const desc = item.note || item.snippet;
             return (
               <div
                 key={item.relPath}
-                className="px-2.5 py-2 flex items-start justify-between gap-2.5 hover:bg-[var(--bg-hover)] transition-colors"
-                style={{ borderColor: "var(--rule)" }}
+                className="px-3.5 py-2.5 flex items-start justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors"
+                style={{ borderColor: "var(--chat-border)" }}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
                     {item.category === "image" ? (
-                      <ImageIcon className="w-3 h-3 shrink-0" style={{ color: "var(--accent)" }} />
+                      <ImageIcon className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent)" }} />
                     ) : (
-                      <FileText className="w-3 h-3 shrink-0" style={{ color: "var(--accent)" }} />
+                      <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent)" }} />
                     )}
                     <button
                       type="button"
                       onClick={() => onOpenFile?.(item.relPath)}
-                      className="font-mono-tech text-[11px] font-medium truncate text-left hover:underline cursor-pointer"
-                      style={{ color: "var(--ink-primary)" }}
+                      className="text-[13px] font-medium truncate text-left hover:underline cursor-pointer"
+                      style={{ color: "var(--chat-ink)" }}
                       title={`Open ${item.relPath}`}
                     >
                       {item.name}
                     </button>
                     {item.ext && (
                       <span
-                        className="font-mono-tech text-[8.5px] uppercase px-1 py-0.5 border rounded-[2px] shrink-0"
+                        className="font-mono-tech text-[10.5px] uppercase px-1.5 py-0.5 border rounded-md shrink-0"
                         style={{
-                          borderColor: "var(--rule)",
-                          color: "var(--ink-muted)",
-                          backgroundColor: "var(--bg-surface)",
+                          borderColor: "var(--chat-border)",
+                          color: "var(--chat-ink-muted)",
+                          backgroundColor: "var(--chat-card-bg)",
                         }}
                       >
                         {item.ext}
                       </span>
                     )}
                     {item.size && (
-                      <span className="font-mono-tech text-[9px] shrink-0" style={{ color: "var(--ink-faint)" }}>
+                      <span className="text-[11px] shrink-0" style={{ color: "var(--chat-ink-muted)" }}>
                         {item.size}
                       </span>
                     )}
                     {item.modified && (
-                      <span className="font-mono-tech text-[9px] shrink-0" style={{ color: "var(--ink-faint)" }}>
+                      <span className="text-[11px] shrink-0" style={{ color: "var(--chat-ink-muted)" }}>
                         · {item.modified}
                       </span>
                     )}
@@ -456,8 +487,8 @@ function ToolResultRow({
 
                   {item.relPath !== item.name && (
                     <div
-                      className="font-mono-tech text-[9.5px] truncate mt-0.5"
-                      style={{ color: "var(--ink-faint)" }}
+                      className="font-mono-tech text-[11px] truncate mt-0.5"
+                      style={{ color: "var(--chat-ink-muted)" }}
                     >
                       {item.relPath}
                     </div>
@@ -465,23 +496,23 @@ function ToolResultRow({
 
                   {desc && (
                     <div
-                      className="text-[11px] leading-[1.45] line-clamp-2 mt-1"
-                      style={{ color: "var(--ink-muted)" }}
+                      className="text-[12px] leading-[1.5] line-clamp-2 mt-1"
+                      style={{ color: "var(--chat-ink-secondary)" }}
                     >
                       {desc}
                     </div>
                   )}
 
                   {item.tags && item.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-1.5">
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
                       {item.tags.slice(0, 6).map((tag) => (
                         <span
                           key={tag}
-                          className="font-mono-tech text-[8.5px] uppercase tracking-[0.06em] px-1.5 py-0.5 rounded-[2px]"
+                          className="text-[11px] px-2 py-0.5 rounded-full"
                           style={{
-                            backgroundColor: "var(--bg-surface)",
-                            color: "var(--ink-secondary)",
-                            border: "1px solid var(--rule)",
+                            backgroundColor: "var(--chat-card-bg)",
+                            color: "var(--chat-ink-secondary)",
+                            border: "1px solid var(--chat-border)",
                           }}
                         >
                           #{tag}
@@ -497,14 +528,14 @@ function ToolResultRow({
                       type="button"
                       onClick={() => onOpenFile(item.relPath)}
                       title="Open in Atelier"
-                      className="h-6 px-2 flex items-center gap-1 border rounded-[2px] font-mono-tech text-[9.5px] uppercase tracking-[0.08em] hover:bg-[var(--bg-surface)] cursor-pointer"
+                      className="h-7 px-2.5 flex items-center gap-1.5 border rounded-md text-[11.5px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                       style={{
-                        borderColor: "var(--rule-strong)",
-                        color: "var(--ink-primary)",
+                        borderColor: "var(--chat-border-strong)",
+                        color: "var(--chat-ink)",
                       }}
                     >
-                      <ExternalLink className="w-2.5 h-2.5 stroke-[1.5]" />
-                      OPEN
+                      <ExternalLink className="w-3 h-3 stroke-[1.7]" />
+                      <span>Open</span>
                     </button>
                   )}
                   {onLocateFile && (
@@ -512,13 +543,13 @@ function ToolResultRow({
                       type="button"
                       onClick={() => onLocateFile(item.relPath)}
                       title="Locate in Atelier Explorer"
-                      className="h-6 w-6 flex items-center justify-center border rounded-[2px] hover:bg-[var(--bg-surface)] cursor-pointer"
+                      className="h-7 w-7 flex items-center justify-center border rounded-md hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                       style={{
-                        borderColor: "var(--rule)",
-                        color: "var(--ink-secondary)",
+                        borderColor: "var(--chat-border)",
+                        color: "var(--chat-ink-secondary)",
                       }}
                     >
-                      <FolderSearch className="w-3 h-3 stroke-[1.4]" />
+                      <FolderSearch className="w-3.5 h-3.5 stroke-[1.6]" />
                     </button>
                   )}
                   {onRevealFile && (
@@ -526,13 +557,13 @@ function ToolResultRow({
                       type="button"
                       onClick={() => onRevealFile(item.relPath)}
                       title="Reveal in File Explorer"
-                      className="h-6 w-6 flex items-center justify-center border rounded-[2px] hover:bg-[var(--bg-surface)] cursor-pointer"
+                      className="h-7 w-7 flex items-center justify-center border rounded-md hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                       style={{
-                        borderColor: "var(--rule)",
-                        color: "var(--ink-secondary)",
+                        borderColor: "var(--chat-border)",
+                        color: "var(--chat-ink-secondary)",
                       }}
                     >
-                      <FolderOpen className="w-3 h-3 stroke-[1.4]" />
+                      <FolderOpen className="w-3.5 h-3.5 stroke-[1.6]" />
                     </button>
                   )}
                   {onAttachFile && (
@@ -540,13 +571,13 @@ function ToolResultRow({
                       type="button"
                       onClick={() => onAttachFile(item.relPath)}
                       title="Attach to chat"
-                      className="h-6 w-6 flex items-center justify-center border rounded-[2px] hover:bg-[var(--bg-surface)] cursor-pointer"
+                      className="h-7 w-7 flex items-center justify-center border rounded-md hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                       style={{
-                        borderColor: "var(--rule)",
-                        color: "var(--ink-secondary)",
+                        borderColor: "var(--chat-border)",
+                        color: "var(--chat-ink-secondary)",
                       }}
                     >
-                      <Paperclip className="w-3 h-3 stroke-[1.4]" />
+                      <Paperclip className="w-3.5 h-3.5 stroke-[1.6]" />
                     </button>
                   )}
                 </div>
@@ -555,10 +586,10 @@ function ToolResultRow({
           })}
           {fileItems.length > 8 && (
             <div
-              className="px-2.5 py-1.5 font-mono-tech text-[9.5px]"
-              style={{ color: "var(--ink-faint)" }}
+              className="px-3.5 py-2 text-[11.5px]"
+              style={{ color: "var(--chat-ink-muted)" }}
             >
-              +{fileItems.length - 8} more files (expand JSON above to view all)
+              +{fileItems.length - 8} more files (click header above to inspect raw JSON)
             </div>
           )}
         </div>
@@ -566,8 +597,8 @@ function ToolResultRow({
 
       {open && (
         <pre
-          className="px-3 py-2 border-t font-mono-tech text-[10px] leading-[1.5] whitespace-pre-wrap break-words max-h-[220px] overflow-y-auto select-text"
-          style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+          className="px-4 py-3 border-t font-mono-tech text-[11.5px] leading-[1.55] whitespace-pre-wrap break-words max-h-[240px] overflow-y-auto select-text"
+          style={{ borderColor: "var(--chat-border)", color: "var(--chat-ink-secondary)" }}
         >
           {msg.content}
         </pre>
@@ -584,8 +615,6 @@ const STARTER_PROMPTS = [
 
 export function AiChatPane({
   t,
-  locale,
-  bilingual,
   aiSettings,
   workspaceId,
   workspaceName,
@@ -608,6 +637,8 @@ export function AiChatPane({
   onLocateWorkspaceFile,
   onRevealWorkspaceFile,
 }: AiChatPaneProps) {
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [messages, setMessages] = useState<AiMessageDto[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -662,8 +693,14 @@ export function AiChatPane({
   const scrollRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const saveConfigTimerRef = useRef<number | null>(null);
+  const stickToBottomRef = useRef(true);
 
-  const subTitle = getSubLabel("aiTitle", locale, bilingual);
+  const lastAssistantMsgId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "assistant") return messages[i].id;
+    }
+    return null;
+  }, [messages]);
 
   const filteredChats = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -742,6 +779,8 @@ export function AiChatPane({
   useEffect(() => {
     setStreamError(null);
     setEditingMsgId(null);
+    stickToBottomRef.current = true;
+    setShowScrollToBottom(false);
     if (!activeChat) {
       setMessages([]);
       setChatModel(aiSettings.defaultModel);
@@ -807,13 +846,30 @@ export function AiChatPane({
     };
   }, []);
 
-  // Auto-scroll smoothly when near bottom
+  const handleMessagesScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickToBottomRef.current = distanceFromBottom < 120;
+    setShowScrollToBottom(distanceFromBottom > 180);
+  }, []);
+
+  const scrollToBottom = useCallback((smooth = true) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    stickToBottomRef.current = true;
+    setShowScrollToBottom(false);
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  }, []);
+
+  // Auto-scroll smoothly when near bottom (never fights user reading earlier messages)
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    if (distanceFromBottom < 180 || streaming) {
+    if (stickToBottomRef.current || distanceFromBottom < 140) {
       el.scrollTop = el.scrollHeight;
+      setShowScrollToBottom(false);
     }
   }, [messages.length, streamingContent, streamingReasoning, streaming]);
 
@@ -1004,7 +1060,7 @@ export function AiChatPane({
             const pendingImageAttachments: AiAttachment[] = [];
 
             for (const tc of toolCalls) {
-              setActiveToolStatus(`Running ${tc.name}…`);
+              setActiveToolStatus(`Running ${formatToolLabel(tc.name)}…`);
               const res = await executeAiToolCall(tc, {
                 workspaceId,
                 supportsVision,
@@ -1158,6 +1214,7 @@ export function AiChatPane({
     if (streaming) return;
     const text = (explicitText ?? draft).trim();
     if (!text && attachments.length === 0) return;
+    stickToBottomRef.current = true;
 
     let chat = activeChat;
     let currentMsgs = messages;
@@ -1389,308 +1446,331 @@ export function AiChatPane({
 
   return (
     <section
-      className="flex-1 min-w-0 flex overflow-hidden"
+      className="ai-chat-readable flex-1 min-w-0 flex overflow-hidden"
       style={{ backgroundColor: "var(--bg-canvas)" }}
     >
-      {/* Left Thread Rail */}
-      <div
-        className="w-[236px] shrink-0 border-r flex flex-col overflow-hidden select-none"
-        style={{
-          backgroundColor: "var(--bg-surface)",
-          borderColor: "var(--rule)",
-        }}
+      {/* Collapsible Left Thread Rail */}
+      <aside
+        aria-hidden={!sidebarOpen}
+        inert={!sidebarOpen || undefined}
+        className="atelier-sidebar-shell shrink-0 overflow-hidden"
+        style={{ width: sidebarOpen ? 264 : 0 }}
       >
-        {/* 46px Header */}
         <div
-          className="h-[46px] shrink-0 px-3.5 border-b flex items-center justify-between gap-2"
-          style={{ borderColor: "var(--rule)" }}
+          className={`w-[264px] h-full border-r flex flex-col overflow-hidden select-none ${
+            sidebarOpen
+              ? "atelier-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
+              : "atelier-sidebar-layer opacity-0 -translate-x-3 pointer-events-none"
+          }`}
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--chat-border)",
+          }}
         >
-          <div className="flex items-center gap-2 min-w-0">
+          {/* Sidebar Header */}
+          <div
+            className="h-[52px] shrink-0 px-3.5 border-b flex items-center justify-between gap-2"
+            style={{ borderColor: "var(--chat-border)" }}
+          >
             <span
-              className="atelier-title text-[10.5px] truncate"
-              style={{ color: "var(--ink-primary)" }}
+              className="text-[14px] font-semibold tracking-[-0.01em] truncate"
+              style={{ color: "var(--chat-ink)" }}
             >
               {t.aiTitle}
             </span>
-            {bilingual && <ZineKanjiStamp kanji="対" label={subTitle} />}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void handleNewChat()}
-            className="h-6 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-normal hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
-            style={{
-              borderColor: "var(--accent)",
-              backgroundColor: "var(--accent-soft)",
-              color: "var(--accent)",
-            }}
-            title={t.aiNewChat}
-          >
-            <MessageSquarePlus className="w-3 h-3 stroke-[1.5]" />
-            <span className="font-mono-tech text-[9.5px]">NEW</span>
-          </button>
-        </div>
-
-        {/* Search Threads */}
-        <div className="p-2.5 border-b" style={{ borderColor: "var(--rule)" }}>
-          <div
-            className="h-7 px-2 rounded-[2px] border flex items-center gap-1.5"
-            style={{
-              borderColor: "var(--rule-strong)",
-              backgroundColor: "var(--bg-elevated)",
-            }}
-          >
-            <Search
-              className="w-3 h-3 stroke-[1.3] shrink-0"
-              style={{ color: "var(--ink-faint)" }}
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.aiSearchPlaceholder}
-              className="flex-1 min-w-0 bg-transparent text-[11px] font-light outline-none placeholder:text-[var(--ink-faint)]"
-              style={{ color: "var(--ink-primary)" }}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="cursor-pointer"
-                style={{ color: "var(--ink-faint)" }}
-              >
-                <X className="w-3 h-3 stroke-[1.3]" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Thread List */}
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
-          {filteredChats.length === 0 ? (
-            <div className="px-3 py-8 text-center">
-              <div
-                className="text-[11px] font-light"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                {chats.length === 0 ? t.aiEmptyThreads : "No matching chats"}
-              </div>
-            </div>
-          ) : (
-            filteredChats.map((chat) => {
-              const active = activeChat?.id === chat.id;
-              const isRenaming = renamingChatId === chat.id;
-              return (
-                <div
-                  key={chat.id}
-                  onClick={() => {
-                    if (!isRenaming && !streaming) onSelectChat(chat.id);
-                  }}
-                  className="group px-2.5 py-2 rounded-[2px] border transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: active ? "var(--bg-elevated)" : "transparent",
-                    borderColor: active ? "var(--rule-strong)" : "transparent",
-                  }}
-                >
-                  <div className="flex items-start justify-between gap-1.5">
-                    {isRenaming ? (
-                      <input
-                        autoFocus
-                        value={renameDraft}
-                        onChange={(e) => setRenameDraft(e.target.value)}
-                        onBlur={() => void handleCommitRename(chat)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") void handleCommitRename(chat);
-                          if (e.key === "Escape") setRenamingChatId(null);
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                        className="flex-1 min-w-0 h-5 px-1 rounded-[2px] border text-[11.5px] font-normal outline-none"
-                        style={{
-                          borderColor: "var(--accent)",
-                          backgroundColor: "var(--bg-canvas)",
-                          color: "var(--ink-primary)",
-                        }}
-                      />
-                    ) : (
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {chat.pinned && (
-                          <Pin
-                            className="w-2.5 h-2.5 stroke-[1.5] shrink-0"
-                            style={{ color: "var(--accent)" }}
-                          />
-                        )}
-                        <span
-                          className="text-[11.5px] truncate"
-                          style={{
-                            color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                            fontWeight: active ? 500 : 300,
-                          }}
-                        >
-                          {chat.title}
-                        </span>
-                      </div>
-                    )}
-
-                    {!isRenaming && (
-                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void onUpdateChat(
-                              chat.id,
-                              chat.title,
-                              chat.model,
-                              chat.systemPrompt,
-                              parseAiParams(chat.paramsJson, aiSettings.defaultParams),
-                              !chat.pinned
-                            );
-                          }}
-                          className="w-5 h-5 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                          style={{
-                            color: chat.pinned ? "var(--accent)" : "var(--ink-muted)",
-                          }}
-                          title="Pin chat"
-                        >
-                          <Pin className="w-2.5 h-2.5 stroke-[1.4]" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setRenamingChatId(chat.id);
-                            setRenameDraft(chat.title);
-                          }}
-                          className="w-5 h-5 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                          style={{ color: "var(--ink-muted)" }}
-                          title="Rename chat"
-                        >
-                          <Pencil className="w-2.5 h-2.5 stroke-[1.4]" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (streaming && activeChat?.id === chat.id) handleStopStream();
-                            void onDeleteChat(chat.id);
-                          }}
-                          className="w-5 h-5 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                          style={{ color: "var(--ink-muted)" }}
-                          title="Delete chat"
-                        >
-                          <Trash2 className="w-2.5 h-2.5 stroke-[1.4]" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {chat.lastPreview && (
-                    <div
-                      className="text-[10.5px] font-light truncate mt-0.5"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      {chat.lastPreview.replace(/\s+/g, " ").trim()}
-                    </div>
-                  )}
-
-                  <div className="mt-1 flex items-center justify-between gap-2 font-mono-tech text-[9px]">
-                    <span className="truncate" style={{ color: "var(--ink-faint)" }}>
-                      {chat.model || aiSettings.defaultModel}
-                    </span>
-                    <span className="shrink-0" style={{ color: "var(--ink-faint)" }}>
-                      {formatTime(chat.updatedAt)}
-                    </span>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Bottom Connection Strip */}
-        <div
-          className="px-3 py-2 border-t flex items-center justify-between gap-2 font-mono-tech text-[9.5px]"
-          style={{ borderColor: "var(--rule)" }}
-        >
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{
-                backgroundColor:
-                  modelsOk === true
-                    ? "var(--syn-string)"
-                    : modelsOk === false
-                    ? "var(--accent)"
-                    : "var(--ink-faint)",
-              }}
-            />
-            <span className="truncate" style={{ color: "var(--ink-muted)" }}>
-              {modelsOk === true
-                ? `${aiSettings.providerMode.toUpperCase()} · ${models.length}`
-                : modelsOk === false
-                ? "OFFLINE"
-                : "CHECKING"}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenAiSettings}
-            className="hover:underline cursor-pointer shrink-0"
-            style={{ color: "var(--ink-secondary)" }}
-          >
-            CONFIG
-          </button>
-        </div>
-      </div>
-
-      {/* Center Conversation Stage */}
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        {/* 46px Top Control Bar */}
-        <div
-          className="h-[46px] shrink-0 px-5 border-b flex items-center justify-between gap-3 select-none"
-          style={{ borderColor: "var(--rule)" }}
-        >
-          {/* Left: Model Picker + Refresh */}
-          <div className="flex items-center gap-2 min-w-0">
-            <Sparkles
-              className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
-              style={{ color: "var(--accent)" }}
-            />
-            <select
-              value={chatModel}
-              onChange={(e) => handleModelChange(e.target.value)}
-              disabled={streaming}
-              className="h-7 max-w-[240px] px-2 rounded-[2px] border font-mono-tech text-[11px] font-light outline-none cursor-pointer disabled:opacity-50"
-              style={{
-                borderColor: "var(--rule-strong)",
-                backgroundColor: "var(--bg-elevated)",
-                color: "var(--ink-primary)",
-              }}
-              title="Active Model"
-            >
-              {modelChoices.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.id}
-                  {m.parameterSize ? ` (${m.parameterSize})` : ""}
-                </option>
-              ))}
-            </select>
 
             <button
               type="button"
-              onClick={() => void refreshModels()}
-              disabled={loadingModels}
-              className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40"
+              onClick={() => void handleNewChat()}
+              className="h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-[12px] font-medium hover:opacity-90 cursor-pointer transition-colors shrink-0"
               style={{
-                borderColor: "var(--rule)",
-                color: "var(--ink-muted)",
+                borderColor: "var(--accent)",
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
               }}
-              title="Refresh available models"
+              title={t.aiNewChat}
             >
-              <RefreshCw
-                className={`w-3 h-3 stroke-[1.35] ${loadingModels ? "animate-spin" : ""}`}
-              />
+              <MessageSquarePlus className="w-3.5 h-3.5 stroke-[1.8]" />
+              <span>{t.aiNewChat}</span>
             </button>
+          </div>
+
+          {/* Search Threads */}
+          <div className="p-3 border-b" style={{ borderColor: "var(--chat-border)" }}>
+            <div
+              className="h-9 px-2.5 rounded-lg border flex items-center gap-2"
+              style={{
+                borderColor: "var(--chat-border-strong)",
+                backgroundColor: "var(--bg-elevated)",
+              }}
+            >
+              <Search
+                className="w-3.5 h-3.5 stroke-[1.7] shrink-0"
+                style={{ color: "var(--chat-ink-muted)" }}
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.aiSearchPlaceholder}
+                className="flex-1 min-w-0 bg-transparent text-[12.5px] font-normal outline-none placeholder:text-[var(--chat-ink-muted)]"
+                style={{ color: "var(--chat-ink)" }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="w-5 h-5 flex items-center justify-center rounded-md hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ color: "var(--chat-ink-muted)" }}
+                  title="Clear search"
+                >
+                  <X className="w-3.5 h-3.5 stroke-[1.7]" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Thread List */}
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {filteredChats.length === 0 ? (
+              <div className="px-3 py-10 text-center">
+                <div
+                  className="text-[12.5px] leading-relaxed"
+                  style={{ color: "var(--chat-ink-muted)" }}
+                >
+                  {chats.length === 0 ? t.aiEmptyThreads : "No matching chats"}
+                </div>
+              </div>
+            ) : (
+              filteredChats.map((chat) => {
+                const active = activeChat?.id === chat.id;
+                const isRenaming = renamingChatId === chat.id;
+                return (
+                  <div
+                    key={chat.id}
+                    onClick={() => {
+                      if (!isRenaming && !streaming) onSelectChat(chat.id);
+                    }}
+                    className="group px-3 py-2.5 rounded-lg border transition-colors cursor-pointer hover:bg-[var(--bg-hover)]"
+                    style={{
+                      backgroundColor: active ? "var(--bg-elevated)" : "transparent",
+                      borderColor: active ? "var(--chat-border-strong)" : "transparent",
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      {isRenaming ? (
+                        <input
+                          autoFocus
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onBlur={() => void handleCommitRename(chat)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") void handleCommitRename(chat);
+                            if (e.key === "Escape") setRenamingChatId(null);
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex-1 min-w-0 h-6 px-2 rounded-md border text-[12.5px] font-medium outline-none"
+                          style={{
+                            borderColor: "var(--accent)",
+                            backgroundColor: "var(--bg-canvas)",
+                            color: "var(--chat-ink)",
+                          }}
+                        />
+                      ) : (
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {chat.pinned && (
+                            <Pin
+                              className="w-3 h-3 stroke-[1.8] shrink-0"
+                              style={{ color: "var(--accent)" }}
+                            />
+                          )}
+                          <span
+                            className="text-[13px] leading-snug truncate"
+                            style={{
+                              color: active ? "var(--chat-ink)" : "var(--chat-ink-secondary)",
+                              fontWeight: active ? 600 : 500,
+                            }}
+                          >
+                            {chat.title}
+                          </span>
+                        </div>
+                      )}
+
+                      {!isRenaming && (
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void onUpdateChat(
+                                chat.id,
+                                chat.title,
+                                chat.model,
+                                chat.systemPrompt,
+                                parseAiParams(chat.paramsJson, aiSettings.defaultParams),
+                                !chat.pinned
+                              );
+                            }}
+                            className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-[var(--bg-active)] cursor-pointer"
+                            style={{
+                              color: chat.pinned ? "var(--accent)" : "var(--chat-ink-muted)",
+                            }}
+                            title={chat.pinned ? "Unpin chat" : "Pin chat"}
+                          >
+                            <Pin className="w-3 h-3 stroke-[1.7]" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRenamingChatId(chat.id);
+                              setRenameDraft(chat.title);
+                            }}
+                            className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-[var(--bg-active)] cursor-pointer"
+                            style={{ color: "var(--chat-ink-muted)" }}
+                            title="Rename chat"
+                          >
+                            <Pencil className="w-3 h-3 stroke-[1.7]" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (streaming && activeChat?.id === chat.id) handleStopStream();
+                              void onDeleteChat(chat.id);
+                            }}
+                            className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-[var(--bg-active)] cursor-pointer"
+                            style={{ color: "var(--chat-ink-muted)" }}
+                            title="Delete chat"
+                          >
+                            <Trash2 className="w-3 h-3 stroke-[1.7]" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {chat.lastPreview && (
+                      <div
+                        className="text-[11.5px] leading-snug truncate mt-1"
+                        style={{ color: "var(--chat-ink-muted)" }}
+                      >
+                        {chat.lastPreview.replace(/\s+/g, " ").trim()}
+                      </div>
+                    )}
+
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate" style={{ color: "var(--chat-ink-muted)" }}>
+                        {chat.model || aiSettings.defaultModel}
+                      </span>
+                      <span className="shrink-0 tabular-nums" style={{ color: "var(--chat-ink-muted)" }}>
+                        {formatTime(chat.updatedAt)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Bottom Connection Strip */}
+          <div
+            className="px-3.5 py-2.5 border-t flex items-center justify-between gap-2 text-[11.5px]"
+            style={{ borderColor: "var(--chat-border)" }}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{
+                  backgroundColor:
+                    modelsOk === true
+                      ? "var(--syn-string)"
+                      : modelsOk === false
+                      ? "var(--accent)"
+                      : "var(--chat-ink-muted)",
+                }}
+              />
+              <span className="truncate" style={{ color: "var(--chat-ink-secondary)" }}>
+                {modelsOk === true
+                  ? `${formatProviderLabel(aiSettings.providerMode)} · ${models.length} ${models.length === 1 ? "model" : "models"}`
+                  : modelsOk === false
+                  ? "Provider offline"
+                  : "Checking…"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenAiSettings}
+              className="text-[11.5px] font-medium hover:underline cursor-pointer shrink-0"
+              style={{ color: "var(--chat-ink)" }}
+            >
+              Configure
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Center Conversation Stage */}
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden relative">
+        {/* Top Control Bar */}
+        <div
+          className="h-[52px] shrink-0 px-4 border-b flex items-center justify-between gap-3 select-none"
+          style={{
+            borderColor: "var(--chat-border)",
+            backgroundColor: "var(--bg-canvas)",
+          }}
+        >
+          {/* Left: Sidebar Toggle + Model Picker + Refresh + Thinking */}
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((v) => !v)}
+              className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer transition-colors shrink-0"
+              style={{
+                borderColor: "var(--chat-border)",
+                color: "var(--chat-ink-secondary)",
+              }}
+              title={sidebarOpen ? "Hide chat list" : "Show chat list"}
+            >
+              <PanelLeft className="w-4 h-4 stroke-[1.7]" />
+            </button>
+
+            <div className="flex items-center gap-1.5 min-w-0">
+              <select
+                value={chatModel}
+                onChange={(e) => handleModelChange(e.target.value)}
+                disabled={streaming}
+                className="h-8 max-w-[270px] px-2.5 rounded-lg border text-[12.5px] font-medium outline-none cursor-pointer disabled:opacity-50"
+                style={{
+                  borderColor: "var(--chat-border-strong)",
+                  backgroundColor: "var(--bg-elevated)",
+                  color: "var(--chat-ink)",
+                }}
+                title="Active Model"
+              >
+                {modelChoices.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.id}
+                    {m.parameterSize ? ` (${m.parameterSize})` : ""}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => void refreshModels()}
+                disabled={loadingModels}
+                className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40 transition-colors shrink-0"
+                style={{
+                  borderColor: "var(--chat-border)",
+                  color: "var(--chat-ink-secondary)",
+                }}
+                title="Refresh available models"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 stroke-[1.7] ${loadingModels ? "animate-spin" : ""}`}
+                />
+              </button>
+            </div>
 
             {/* Quick Thinking Toggle */}
             <button
@@ -1701,29 +1781,35 @@ export function AiChatPane({
                 })
               }
               disabled={streaming}
-              className="h-7 px-2 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[9.5px] tracking-[0.08em] cursor-pointer transition-colors disabled:opacity-40"
+              className="h-8 px-3 rounded-lg border flex items-center gap-1.5 text-[12px] font-medium cursor-pointer transition-colors disabled:opacity-40 shrink-0"
               style={{
-                borderColor: params.think ? "var(--accent)" : "var(--rule)",
+                borderColor: params.think ? "var(--accent)" : "var(--chat-border)",
                 backgroundColor: params.think ? "var(--accent-soft)" : "transparent",
-                color: params.think ? "var(--accent)" : "var(--ink-muted)",
+                color: params.think ? "var(--accent)" : "var(--chat-ink-secondary)",
               }}
               title="Toggle model thinking / reasoning trace"
             >
-              <Brain className="w-3 h-3 stroke-[1.35]" />
-              <span>THINK {params.think ? "ON" : "OFF"}</span>
+              <Brain className="w-3.5 h-3.5 stroke-[1.75]" />
+              <span>Thinking</span>
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{
+                  backgroundColor: params.think ? "var(--accent)" : "var(--chat-border-strong)",
+                }}
+              />
             </button>
           </div>
 
-          {/* Right: Tools Toggle + Export + Provider Settings */}
+          {/* Right: Tools Toggle + Export + Settings */}
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setToolsEnabled((v) => !v)}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[9.5px] tracking-[0.08em] hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+              className="h-8 px-3 rounded-lg border flex items-center gap-1.5 text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
               style={{
-                borderColor: toolsEnabled ? "var(--accent)" : "var(--rule)",
+                borderColor: toolsEnabled ? "var(--accent)" : "var(--chat-border)",
                 backgroundColor: toolsEnabled ? "var(--accent-soft)" : "transparent",
-                color: toolsEnabled ? "var(--accent)" : "var(--ink-muted)",
+                color: toolsEnabled ? "var(--accent)" : "var(--chat-ink-secondary)",
               }}
               title={
                 toolsEnabled
@@ -1731,75 +1817,89 @@ export function AiChatPane({
                   : "Workspace tools OFF — click to enable file search & auto-tagging"
               }
             >
-              <Wrench className="w-3 h-3 stroke-[1.35]" />
-              <span>TOOLS</span>
+              <Wrench className="w-3.5 h-3.5 stroke-[1.75]" />
+              <span>Tools</span>
             </button>
 
             {activeChat && messages.length > 0 && (
               <button
                 type="button"
                 onClick={() => void handleExportChat()}
-                className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[10.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                className="h-8 px-3 rounded-lg border flex items-center gap-1.5 text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                 style={{
-                  borderColor: "var(--rule)",
-                  color: exported ? "var(--accent)" : "var(--ink-secondary)",
+                  borderColor: "var(--chat-border)",
+                  color: exported ? "var(--accent)" : "var(--chat-ink-secondary)",
                 }}
                 title="Export chat transcript as Markdown into workspace"
               >
                 {exported ? (
-                  <Check className="w-3 h-3 stroke-[1.4]" />
+                  <Check className="w-3.5 h-3.5 stroke-[1.9]" />
                 ) : (
-                  <Download className="w-3 h-3 stroke-[1.3]" />
+                  <Download className="w-3.5 h-3.5 stroke-[1.7]" />
                 )}
-                <span className="font-mono-tech text-[9.5px]">
-                  {exported ? "SAVED .MD" : "EXPORT"}
-                </span>
+                <span>{exported ? "Exported" : "Export"}</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={onOpenAiSettings}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[9.5px] tracking-[0.08em] hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+              className="h-8 px-3 rounded-lg border flex items-center gap-1.5 text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
               style={{
-                borderColor: "var(--rule-strong)",
-                color: "var(--ink-secondary)",
+                borderColor: "var(--chat-border-strong)",
+                color: "var(--chat-ink-secondary)",
               }}
               title="Open AI & Models Settings (Parameters, Prompts & Personalization)"
             >
-              <Settings2 className="w-3 h-3 stroke-[1.35]" />
-              <span>AI SETTINGS</span>
+              <Settings2 className="w-3.5 h-3.5 stroke-[1.7]" />
+              <span>Settings</span>
             </button>
           </div>
         </div>
 
         {/* Message Stream */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto">
-          <div className="max-w-[780px] mx-auto px-6 py-6">
+        <div
+          ref={scrollRef}
+          onScroll={handleMessagesScroll}
+          className="flex-1 overflow-y-auto"
+        >
+          <div className="max-w-[760px] mx-auto px-6 sm:px-8 py-8">
             {loadingMessages && !streaming ? (
               <div
-                className="py-16 text-center font-mono-tech text-[11px]"
-                style={{ color: "var(--ink-faint)" }}
+                className="py-20 text-center text-[13px]"
+                style={{ color: "var(--chat-ink-muted)" }}
               >
-                LOADING TRANSCRIPT…
+                Loading conversation…
               </div>
             ) : messages.length === 0 && !streaming ? (
-              <div className="py-14 flex flex-col items-center text-center">
+              <div className="py-12 sm:py-16 flex flex-col items-center text-center">
                 <div
-                  className="font-mono-tech text-[9.5px] tracking-[0.2em] uppercase mb-2"
-                  style={{ color: "var(--accent)" }}
+                  className="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-[11.5px] font-medium mb-4"
+                  style={{
+                    borderColor: "var(--chat-border)",
+                    backgroundColor: "var(--chat-card-bg)",
+                    color: "var(--chat-ink-secondary)",
+                  }}
                 >
-                  {aiSettings.providerMode.toUpperCase()} // {chatModel || "NO MODEL"}
+                  <Sparkles className="w-3.5 h-3.5 stroke-[1.8]" style={{ color: "var(--accent)" }} />
+                  <span>{formatProviderLabel(aiSettings.providerMode)}</span>
+                  <span style={{ color: "var(--chat-ink-muted)" }}>·</span>
+                  <span style={{ color: "var(--chat-ink)" }}>{chatModel || "No model selected"}</span>
                 </div>
+
                 <h2
-                  className="atelier-masthead-title text-[20px] font-light mb-2"
-                  style={{ color: "var(--ink-primary)" }}
+                  className="font-semibold tracking-[-0.02em] mb-2.5"
+                  style={{
+                    color: "var(--chat-ink)",
+                    fontSize: "calc(21px * var(--font-scale))",
+                    lineHeight: 1.3,
+                  }}
                 >
                   {activeChat ? activeChat.title : t.aiWelcomeTitle}
                 </h2>
                 <p
-                  className="text-[12px] font-light max-w-[440px] mb-6"
-                  style={{ color: "var(--ink-muted)" }}
+                  className="text-[13.5px] leading-[1.65] max-w-[490px] mb-7"
+                  style={{ color: "var(--chat-ink-secondary)" }}
                 >
                   {modelsOk === false
                     ? `Cannot reach ${aiSettings.baseUrl}. Start Ollama or check your API endpoint in AI Settings.`
@@ -1810,7 +1910,7 @@ export function AiChatPane({
                   <button
                     type="button"
                     onClick={onOpenAiSettings}
-                    className="atelier-btn atelier-btn-accent h-8 px-4 text-[11.5px] cursor-pointer"
+                    className="h-9 px-4 rounded-lg text-[13px] font-medium hover:opacity-90 cursor-pointer transition-opacity"
                     style={{
                       backgroundColor: "var(--accent)",
                       color: "var(--accent-ink)",
@@ -1819,37 +1919,35 @@ export function AiChatPane({
                     Open AI Settings
                   </button>
                 ) : (
-                  <div className="w-full max-w-[540px] space-y-2 text-left">
+                  <div className="w-full max-w-[560px] space-y-2.5 text-left">
                     {STARTER_PROMPTS.map((prompt, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => void handleSend(prompt)}
-                        className="atelier-card w-full px-3.5 py-2.5 border flex items-baseline gap-3 hover:bg-[var(--bg-hover)] cursor-pointer text-left"
+                        className="w-full px-4 py-3 rounded-xl border flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] cursor-pointer text-left transition-colors"
                         style={{
-                          borderColor: "var(--rule)",
-                          backgroundColor: "var(--bg-surface)",
+                          borderColor: "var(--chat-border)",
+                          backgroundColor: "var(--chat-card-bg)",
                         }}
                       >
                         <span
-                          className="font-mono-tech text-[9.5px] shrink-0"
-                          style={{ color: "var(--accent)" }}
-                        >
-                          0{idx + 1}
-                        </span>
-                        <span
-                          className="text-[12px] font-light"
-                          style={{ color: "var(--ink-secondary)" }}
+                          className="text-[13px] leading-[1.5]"
+                          style={{ color: "var(--chat-ink)" }}
                         >
                           {prompt}
                         </span>
+                        <ArrowUp
+                          className="w-3.5 h-3.5 stroke-[1.8] rotate-45 shrink-0"
+                          style={{ color: "var(--chat-ink-muted)" }}
+                        />
                       </button>
                     ))}
                   </div>
                 )}
               </div>
             ) : (
-              <div className="space-y-6">
+              <div className="space-y-7">
                 {messages.map((msg) => {
                   if (msg.role === "tool") {
                     return (
@@ -1886,106 +1984,257 @@ export function AiChatPane({
                   const msgAttachments = parseAiAttachments(msg.attachmentsJson);
                   const msgToolCalls = parseAiToolCalls(msg.toolCallsJson);
                   const usage = parseAiUsage(msg.usageJson);
+                  const isLatestAssistant = !isUser && msg.id === lastAssistantMsgId;
 
+                  if (isUser) {
+                    return (
+                      <article
+                        key={msg.id}
+                        className="group flex flex-col items-end"
+                      >
+                        {isEditing ? (
+                          <div className="w-full space-y-2.5">
+                            <textarea
+                              autoFocus
+                              value={editMsgDraft}
+                              onChange={(e) => setEditMsgDraft(e.target.value)}
+                              rows={Math.min(12, Math.max(3, editMsgDraft.split("\n").length + 1))}
+                              onKeyDown={(e) => {
+                                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                                  e.preventDefault();
+                                  void handleSaveEditMessage(msg, true);
+                                }
+                                if (e.key === "Escape") setEditingMsgId(null);
+                              }}
+                              className="w-full p-3.5 rounded-xl border text-[13.5px] font-normal leading-[1.65] outline-none resize-y select-text"
+                              style={{
+                                borderColor: "var(--accent)",
+                                backgroundColor: "var(--bg-elevated)",
+                                color: "var(--chat-ink)",
+                              }}
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingMsgId(null)}
+                                className="h-8 px-3 rounded-lg text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                                style={{ color: "var(--chat-ink-secondary)" }}
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleSaveEditMessage(msg, false)}
+                                className="h-8 px-3 rounded-lg border text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                                style={{
+                                  borderColor: "var(--chat-border-strong)",
+                                  color: "var(--chat-ink)",
+                                }}
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleSaveEditMessage(msg, true)}
+                                className="h-8 px-3.5 rounded-lg text-[12px] font-medium hover:opacity-90 cursor-pointer transition-opacity"
+                                style={{
+                                  backgroundColor: "var(--accent)",
+                                  color: "var(--accent-ink)",
+                                }}
+                              >
+                                Save &amp; Resend
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div
+                              className="max-w-[84%] rounded-2xl rounded-br-md px-4 py-3 border"
+                              style={{
+                                backgroundColor: "var(--chat-user-bg)",
+                                borderColor: "var(--chat-user-border)",
+                              }}
+                            >
+                              {msgAttachments.length > 0 && (
+                                <div className="mb-2.5 flex flex-wrap gap-2">
+                                  {msgAttachments.map((att, idx) =>
+                                    att.kind === "image" && isTauriRuntime() ? (
+                                      <div
+                                        key={`${att.path}-${idx}`}
+                                        className="border rounded-lg overflow-hidden max-w-[200px]"
+                                        style={{
+                                          borderColor: "var(--chat-border)",
+                                          backgroundColor: "var(--bg-elevated)",
+                                        }}
+                                      >
+                                        <img
+                                          src={convertFileSrc(att.path)}
+                                          alt={att.name}
+                                          className="max-h-[140px] w-auto object-contain block"
+                                        />
+                                        <div
+                                          className="px-2 py-1 text-[11px] truncate border-t"
+                                          style={{
+                                            borderColor: "var(--chat-border)",
+                                            color: "var(--chat-ink-muted)",
+                                          }}
+                                        >
+                                          {att.name}
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <span
+                                        key={`${att.path}-${idx}`}
+                                        className="px-2.5 py-1 rounded-lg border text-[11.5px] font-medium inline-flex items-center gap-1.5"
+                                        style={{
+                                          borderColor: "var(--chat-border)",
+                                          backgroundColor: "var(--bg-elevated)",
+                                          color: "var(--chat-ink-secondary)",
+                                        }}
+                                      >
+                                        {att.kind === "image" ? (
+                                          <ImageIcon className="w-3.5 h-3.5 stroke-[1.6]" style={{ color: "var(--accent)" }} />
+                                        ) : (
+                                          <FileText className="w-3.5 h-3.5 stroke-[1.6]" />
+                                        )}
+                                        <span className="truncate max-w-[220px]">{att.name}</span>
+                                      </span>
+                                    )
+                                  )}
+                                </div>
+                              )}
+
+                              {msg.content && (
+                                <div
+                                  className="text-[13.5px] font-normal leading-[1.65] whitespace-pre-wrap break-words select-text"
+                                  style={{ color: "var(--chat-ink)" }}
+                                >
+                                  {msg.content}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* User Message Footer (Time + Actions) */}
+                            <div className="mt-1.5 px-1 flex items-center gap-1.5 select-none">
+                              {!streaming && (
+                                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyMessage(msg)}
+                                    className="h-6 px-2 rounded-md flex items-center gap-1 text-[11px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                                    style={{
+                                      color: copiedMsgId === msg.id ? "var(--accent)" : "var(--chat-ink-muted)",
+                                    }}
+                                    title="Copy message"
+                                  >
+                                    {copiedMsgId === msg.id ? (
+                                      <Check className="w-3 h-3 stroke-[1.9]" />
+                                    ) : (
+                                      <Copy className="w-3 h-3 stroke-[1.6]" />
+                                    )}
+                                    <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditMessage(msg)}
+                                    className="h-6 px-2 rounded-md flex items-center gap-1 text-[11px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                                    style={{ color: "var(--chat-ink-muted)" }}
+                                    title="Edit message"
+                                  >
+                                    <Pencil className="w-3 h-3 stroke-[1.6]" />
+                                    <span>Edit</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRegenerate(msg)}
+                                    className="h-6 px-2 rounded-md flex items-center gap-1 text-[11px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                                    style={{ color: "var(--chat-ink-muted)" }}
+                                    title="Re-run from this prompt"
+                                  >
+                                    <RotateCw className="w-3 h-3 stroke-[1.6]" />
+                                    <span>Resend</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteMessage(msg)}
+                                    className="h-6 w-6 rounded-md flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                                    style={{ color: "var(--chat-ink-muted)" }}
+                                    title="Delete message"
+                                  >
+                                    <Trash2 className="w-3 h-3 stroke-[1.6]" />
+                                  </button>
+                                </div>
+                              )}
+                              <span
+                                className="text-[11px] tabular-nums"
+                                style={{ color: "var(--chat-ink-muted)" }}
+                              >
+                                {formatTime(msg.createdAt)}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </article>
+                    );
+                  }
+
+                  // Assistant Message — Full-width Clean Reading Layout
                   return (
-                    <article
-                      key={msg.id}
-                      className="group relative"
-                      style={{
-                        borderLeft: isUser
-                          ? "2px solid var(--rule-strong)"
-                          : "2px solid var(--accent)",
-                        paddingLeft: "16px",
-                      }}
-                    >
-                      {/* Message Metadata Row */}
-                      <div className="flex items-center justify-between gap-2 mb-1.5 select-none">
-                        <div className="flex items-center gap-2 font-mono-tech text-[9.5px] tracking-[0.12em]">
+                    <article key={msg.id} className="group relative">
+                      {/* Assistant Header */}
+                      <div className="flex items-center justify-between gap-2 mb-2.5 select-none">
+                        <div className="flex items-center gap-2 min-w-0">
                           <span
+                            className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
                             style={{
-                              color: isUser ? "var(--ink-secondary)" : "var(--accent)",
-                              fontWeight: 500,
+                              backgroundColor: "var(--accent-soft)",
+                              color: "var(--accent)",
                             }}
                           >
-                            {isUser ? "YOU" : "ASSISTANT"}
+                            <Sparkles className="w-3.5 h-3.5 stroke-[1.8]" />
                           </span>
-                          {!isUser && msg.model && (
-                            <span style={{ color: "var(--ink-faint)" }}>
-                              // {msg.model}
+                          <span
+                            className="text-[13px] font-semibold shrink-0"
+                            style={{ color: "var(--chat-ink)" }}
+                          >
+                            Assistant
+                          </span>
+                          {msg.model && (
+                            <span
+                              className="text-[11.5px] truncate"
+                              style={{ color: "var(--chat-ink-muted)" }}
+                            >
+                              · {msg.model}
                             </span>
                           )}
-                          <span style={{ color: "var(--ink-faint)" }}>
-                            {formatTime(msg.createdAt)}
+                          <span
+                            className="text-[11px] tabular-nums shrink-0"
+                            style={{ color: "var(--chat-ink-muted)" }}
+                          >
+                            · {formatTime(msg.createdAt)}
                           </span>
                         </div>
 
-                        {!isUser && (usage.completionTokens || usage.tokensPerSec) && (
+                        {(usage.completionTokens !== undefined || usage.tokensPerSec !== undefined) && (
                           <div
-                            className="font-mono-tech text-[9.5px] flex items-center gap-2"
-                            style={{ color: "var(--ink-faint)" }}
+                            className="text-[11px] tabular-nums flex items-center gap-2 shrink-0"
+                            style={{ color: "var(--chat-ink-muted)" }}
                           >
                             {usage.completionTokens !== undefined && (
-                              <span>{usage.completionTokens} tok</span>
+                              <span>{usage.completionTokens} tokens</span>
                             )}
                             {usage.tokensPerSec !== undefined && (
-                              <span>{usage.tokensPerSec.toFixed(1)} tok/s</span>
+                              <span>· {usage.tokensPerSec.toFixed(1)} tok/s</span>
                             )}
                           </div>
                         )}
                       </div>
 
-                      {/* Message Attachments */}
-                      {msgAttachments.length > 0 && (
-                        <div className="mb-2.5 flex flex-wrap gap-2">
-                          {msgAttachments.map((att, idx) =>
-                            att.kind === "image" && isTauriRuntime() ? (
-                              <div
-                                key={`${att.path}-${idx}`}
-                                className="border rounded-[2px] overflow-hidden max-w-[180px]"
-                                style={{
-                                  borderColor: "var(--rule-strong)",
-                                  backgroundColor: "var(--bg-surface)",
-                                }}
-                              >
-                                <img
-                                  src={convertFileSrc(att.path)}
-                                  alt={att.name}
-                                  className="max-h-[120px] w-auto object-contain block"
-                                />
-                                <div
-                                  className="px-1.5 py-0.5 font-mono-tech text-[9px] truncate border-t"
-                                  style={{
-                                    borderColor: "var(--rule)",
-                                    color: "var(--ink-muted)",
-                                  }}
-                                >
-                                  {att.name}
-                                </div>
-                              </div>
-                            ) : (
-                              <span
-                                key={`${att.path}-${idx}`}
-                                className="px-2 py-0.5 rounded-[2px] border font-mono-tech text-[10px] inline-flex items-center gap-1.5"
-                                style={{
-                                  borderColor: "var(--rule-strong)",
-                                  backgroundColor: "var(--bg-surface)",
-                                  color: "var(--ink-secondary)",
-                                }}
-                              >
-                                {att.kind === "image" ? (
-                                  <ImageIcon className="w-3 h-3 stroke-[1.3]" />
-                                ) : (
-                                  <FileText className="w-3 h-3 stroke-[1.3]" />
-                                )}
-                                <span className="truncate max-w-[200px]">{att.name}</span>
-                              </span>
-                            )
-                          )}
-                        </div>
-                      )}
-
-                      {/* Reasoning Trace & Tool Calls (Assistant) */}
-                      {!isUser && !isEditing && (
+                      {/* Reasoning Trace & Tool Calls */}
+                      {!isEditing && (
                         <>
                           <ReasoningBlock reasoning={msg.reasoning} />
                           <ToolCallsBlock toolCalls={msgToolCalls} />
@@ -1994,47 +2243,34 @@ export function AiChatPane({
 
                       {/* Body or Inline Editor */}
                       {isEditing ? (
-                        <div className="space-y-2">
+                        <div className="space-y-2.5">
                           <textarea
                             autoFocus
                             value={editMsgDraft}
                             onChange={(e) => setEditMsgDraft(e.target.value)}
-                            rows={Math.min(12, Math.max(3, editMsgDraft.split("\n").length + 1))}
+                            rows={Math.min(14, Math.max(4, editMsgDraft.split("\n").length + 1))}
                             onKeyDown={(e) => {
                               if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                                 e.preventDefault();
-                                void handleSaveEditMessage(msg, isUser);
+                                void handleSaveEditMessage(msg, false);
                               }
                               if (e.key === "Escape") setEditingMsgId(null);
                             }}
-                            className="w-full p-3 rounded-[2px] border text-[12.5px] font-light leading-relaxed outline-none resize-y select-text"
+                            className="w-full p-3.5 rounded-xl border text-[13.5px] font-normal leading-[1.65] outline-none resize-y select-text"
                             style={{
                               borderColor: "var(--accent)",
                               backgroundColor: "var(--bg-elevated)",
-                              color: "var(--ink-primary)",
+                              color: "var(--chat-ink)",
                             }}
                           />
                           <div className="flex items-center gap-2">
-                            {isUser && (
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveEditMessage(msg, true)}
-                                className="h-7 px-3 rounded-[2px] text-[11px] font-normal cursor-pointer"
-                                style={{
-                                  backgroundColor: "var(--accent)",
-                                  color: "var(--accent-ink)",
-                                }}
-                              >
-                                Save &amp; Resend
-                              </button>
-                            )}
                             <button
                               type="button"
                               onClick={() => void handleSaveEditMessage(msg, false)}
-                              className="h-7 px-3 rounded-[2px] border text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                              className="h-8 px-3.5 rounded-lg text-[12px] font-medium hover:opacity-90 cursor-pointer transition-opacity"
                               style={{
-                                borderColor: "var(--rule-strong)",
-                                color: "var(--ink-primary)",
+                                backgroundColor: "var(--accent)",
+                                color: "var(--accent-ink)",
                               }}
                             >
                               Save
@@ -2042,105 +2278,98 @@ export function AiChatPane({
                             <button
                               type="button"
                               onClick={() => setEditingMsgId(null)}
-                              className="h-7 px-2.5 rounded-[2px] text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                              style={{ color: "var(--ink-muted)" }}
+                              className="h-8 px-3 rounded-lg text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                              style={{ color: "var(--chat-ink-secondary)" }}
                             >
                               Cancel
                             </button>
                           </div>
                         </div>
-                      ) : isUser ? (
-                        <div
-                          className="text-[13px] font-light leading-[1.68] whitespace-pre-wrap break-words select-text"
-                          style={{ color: "var(--ink-primary)" }}
-                        >
-                          {msg.content}
-                        </div>
                       ) : (
-                        <MarkdownMessage content={msg.content} />
+                        msg.content && <MarkdownMessage content={msg.content} />
                       )}
 
-                      {/* Message Action Bar */}
+                      {/* Assistant Action Bar */}
                       {!isEditing && !streaming && (
-                        <div className="mt-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity select-none">
+                        <div
+                          className={`mt-2.5 flex items-center gap-1 select-none transition-opacity ${
+                            isLatestAssistant
+                              ? "opacity-75 group-hover:opacity-100"
+                              : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                          }`}
+                        >
                           <button
                             type="button"
                             onClick={() => handleCopyMessage(msg)}
-                            className="h-6 px-1.5 rounded-[2px] flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                            className="h-7 px-2 rounded-md flex items-center gap-1.5 text-[11.5px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                             style={{
                               color:
                                 copiedMsgId === msg.id
                                   ? "var(--accent)"
-                                  : "var(--ink-muted)",
+                                  : "var(--chat-ink-muted)",
                             }}
-                            title="Copy markdown"
+                            title="Copy response"
                           >
                             {copiedMsgId === msg.id ? (
-                              <Check className="w-3 h-3 stroke-[1.4]" />
+                              <Check className="w-3.5 h-3.5 stroke-[1.9]" />
                             ) : (
-                              <Copy className="w-3 h-3 stroke-[1.3]" />
+                              <Copy className="w-3.5 h-3.5 stroke-[1.6]" />
                             )}
-                            <span>{copiedMsgId === msg.id ? "COPIED" : "COPY"}</span>
+                            <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleStartEditMessage(msg)}
-                            className="h-6 px-1.5 rounded-[2px] flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                            style={{ color: "var(--ink-muted)" }}
+                            className="h-7 px-2 rounded-md flex items-center gap-1.5 text-[11.5px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                            style={{ color: "var(--chat-ink-muted)" }}
                             title="Edit message"
                           >
-                            <Pencil className="w-3 h-3 stroke-[1.3]" />
-                            <span>EDIT</span>
+                            <Pencil className="w-3.5 h-3.5 stroke-[1.6]" />
+                            <span>Edit</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => void handleRegenerate(msg)}
-                            className="h-6 px-1.5 rounded-[2px] flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                            style={{ color: "var(--ink-muted)" }}
-                            title={
-                              isUser
-                                ? "Re-run from this prompt"
-                                : "Regenerate this response"
-                            }
+                            className="h-7 px-2 rounded-md flex items-center gap-1.5 text-[11.5px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                            style={{ color: "var(--chat-ink-muted)" }}
+                            title="Regenerate this response"
                           >
-                            <RotateCw className="w-3 h-3 stroke-[1.3]" />
-                            <span>{isUser ? "RERUN" : "REGEN"}</span>
+                            <RotateCw className="w-3.5 h-3.5 stroke-[1.6]" />
+                            <span>Regenerate</span>
                           </button>
 
-                          {!isUser && (
-                            <button
-                              type="button"
-                              onClick={() => void handleSaveMessageToNote(msg)}
-                              className="h-6 px-1.5 rounded-[2px] flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                              style={{
-                                color:
-                                  savedNoteMsgId === msg.id
-                                    ? "var(--accent)"
-                                    : "var(--ink-muted)",
-                              }}
-                              title="Save response to Atelier Notes"
-                            >
-                              {savedNoteMsgId === msg.id ? (
-                                <Check className="w-3 h-3 stroke-[1.4]" />
-                              ) : (
-                                <StickyNote className="w-3 h-3 stroke-[1.3]" />
-                              )}
-                              <span>
-                                {savedNoteMsgId === msg.id ? "NOTED" : "NOTE"}
-                              </span>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveMessageToNote(msg)}
+                            className="h-7 px-2 rounded-md flex items-center gap-1.5 text-[11.5px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                            style={{
+                              color:
+                                savedNoteMsgId === msg.id
+                                  ? "var(--accent)"
+                                  : "var(--chat-ink-muted)",
+                            }}
+                            title="Save response to Atelier Notes"
+                          >
+                            {savedNoteMsgId === msg.id ? (
+                              <Check className="w-3.5 h-3.5 stroke-[1.9]" />
+                            ) : (
+                              <StickyNote className="w-3.5 h-3.5 stroke-[1.6]" />
+                            )}
+                            <span>
+                              {savedNoteMsgId === msg.id ? "Saved" : "Save to Notes"}
+                            </span>
+                          </button>
 
                           <button
                             type="button"
                             onClick={() => void handleDeleteMessage(msg)}
-                            className="h-6 px-1.5 rounded-[2px] flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                            style={{ color: "var(--ink-faint)" }}
+                            className="h-7 w-7 rounded-md flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                            style={{ color: "var(--chat-ink-muted)" }}
                             title="Delete message"
                           >
-                            <Trash2 className="w-3 h-3 stroke-[1.3]" />
+                            <Trash2 className="w-3.5 h-3.5 stroke-[1.6]" />
                           </button>
                         </div>
                       )}
@@ -2148,26 +2377,45 @@ export function AiChatPane({
                   );
                 })}
 
-                {/* Active Streaming Assistant Bubble */}
+                {/* Active Streaming Assistant Message */}
                 {streaming && (
-                  <article
-                    style={{
-                      borderLeft: "2px solid var(--accent)",
-                      paddingLeft: "16px",
-                    }}
-                  >
-                    <div className="flex items-center gap-2 mb-1.5 font-mono-tech text-[9.5px] tracking-[0.12em] select-none">
-                      <span style={{ color: "var(--accent)", fontWeight: 500 }}>
-                        ASSISTANT
-                      </span>
-                      <span style={{ color: "var(--ink-faint)" }}>
-                        // {chatModel}
+                  <article>
+                    <div className="flex items-center gap-2 mb-2.5 select-none">
+                      <span
+                        className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 animate-pulse"
+                        style={{
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        <Sparkles className="w-3.5 h-3.5 stroke-[1.8]" />
                       </span>
                       <span
-                        className="animate-pulse"
-                        style={{ color: "var(--accent)" }}
+                        className="text-[13px] font-semibold"
+                        style={{ color: "var(--chat-ink)" }}
                       >
-                        STREAMING
+                        Assistant
+                      </span>
+                      {chatModel && (
+                        <span
+                          className="text-[11.5px] truncate"
+                          style={{ color: "var(--chat-ink-muted)" }}
+                        >
+                          · {chatModel}
+                        </span>
+                      )}
+                      <span
+                        className="text-[11px] font-medium px-2 py-0.5 rounded-full animate-pulse"
+                        style={{
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        {activeToolStatus
+                          ? "Running tool…"
+                          : streamingReasoning && !streamingContent
+                          ? "Thinking…"
+                          : "Responding…"}
                       </span>
                     </div>
 
@@ -2175,14 +2423,14 @@ export function AiChatPane({
 
                     {activeToolStatus && (
                       <div
-                        className="mb-2.5 px-2.5 h-7 border rounded-[2px] flex items-center gap-2 font-mono-tech text-[10px]"
+                        className="mb-3 px-3.5 py-2 border rounded-xl flex items-center gap-2 text-[12.5px] font-medium"
                         style={{
                           borderColor: "var(--accent)",
                           backgroundColor: "var(--accent-soft)",
                           color: "var(--accent)",
                         }}
                       >
-                        <Wrench className="w-3 h-3 stroke-[1.4] animate-spin" />
+                        <Wrench className="w-3.5 h-3.5 stroke-[1.8] animate-spin shrink-0" />
                         <span>{activeToolStatus}</span>
                       </div>
                     )}
@@ -2191,10 +2439,10 @@ export function AiChatPane({
                       <MarkdownMessage content={streamingContent} streaming />
                     ) : !streamingReasoning && !activeToolStatus ? (
                       <div
-                        className="font-mono-tech text-[11px] animate-pulse"
-                        style={{ color: "var(--ink-faint)" }}
+                        className="text-[13px] animate-pulse py-1"
+                        style={{ color: "var(--chat-ink-muted)" }}
                       >
-                        Generating…
+                        Generating response…
                       </div>
                     ) : null}
                   </article>
@@ -2203,45 +2451,52 @@ export function AiChatPane({
                 {/* Stream Error Banner */}
                 {streamError && (
                   <div
-                    className="p-3 border rounded-[2px] flex items-start justify-between gap-3"
+                    className="p-4 border rounded-xl flex items-start justify-between gap-3"
                     style={{
                       borderColor: "var(--accent)",
                       backgroundColor: "var(--accent-soft)",
                     }}
                   >
-                    <div className="min-w-0">
-                      <div
-                        className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] mb-0.5"
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <AlertCircle
+                        className="w-4 h-4 stroke-[1.8] shrink-0 mt-0.5"
                         style={{ color: "var(--accent)" }}
-                      >
-                        REQUEST ERROR
-                      </div>
-                      <div
-                        className="font-mono-tech text-[11px] break-words select-text"
-                        style={{ color: "var(--ink-primary)" }}
-                      >
-                        {streamError}
+                      />
+                      <div className="min-w-0">
+                        <div
+                          className="text-[12.5px] font-semibold mb-0.5"
+                          style={{ color: "var(--accent)" }}
+                        >
+                          Request failed
+                        </div>
+                        <div
+                          className="text-[12.5px] leading-relaxed break-words select-text"
+                          style={{ color: "var(--chat-ink)" }}
+                        >
+                          {streamError}
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => void handleRetryLast()}
-                        className="h-6 px-2 rounded-[2px] border font-mono-tech text-[9.5px] cursor-pointer"
+                        className="h-8 px-3 rounded-lg border text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                         style={{
                           borderColor: "var(--accent)",
                           color: "var(--accent)",
                         }}
                       >
-                        RETRY
+                        Retry
                       </button>
                       <button
                         type="button"
                         onClick={() => setStreamError(null)}
-                        className="w-6 h-6 flex items-center justify-center cursor-pointer"
-                        style={{ color: "var(--ink-muted)" }}
+                        className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                        style={{ color: "var(--chat-ink-secondary)" }}
+                        title="Dismiss error"
                       >
-                        <X className="w-3 h-3" />
+                        <X className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -2251,57 +2506,84 @@ export function AiChatPane({
           </div>
         </div>
 
-        {/* Bottom Composer */}
-        <div
-          className="shrink-0 border-t px-6 py-3.5 relative"
-          style={{
-            borderColor: "var(--rule)",
-            backgroundColor: "var(--bg-surface)",
-          }}
-        >
-          <div className="max-w-[780px] mx-auto space-y-2">
-            {/* Attached files/images chips */}
-            {attachments.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {attachments.map((att) => (
-                  <span
-                    key={att.path}
-                    className="h-6 pl-2 pr-1 rounded-[2px] border inline-flex items-center gap-1.5 font-mono-tech text-[10px]"
-                    style={{
-                      borderColor: "var(--rule-strong)",
-                      backgroundColor: "var(--bg-elevated)",
-                      color: "var(--ink-secondary)",
-                    }}
-                  >
-                    {att.kind === "image" ? (
-                      <ImageIcon className="w-3 h-3 stroke-[1.3]" style={{ color: "var(--accent)" }} />
-                    ) : (
-                      <FileText className="w-3 h-3 stroke-[1.3]" />
-                    )}
-                    <span className="max-w-[180px] truncate">{att.name}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAttachments((prev) => prev.filter((a) => a.path !== att.path))
-                      }
-                      className="w-4 h-4 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      <X className="w-2.5 h-2.5" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* Input Box */}
-            <div
-              className="border rounded-[2px] overflow-hidden"
+        {/* Scroll-to-bottom floating button */}
+        {showScrollToBottom && (
+          <div className="pointer-events-none absolute left-0 right-0 bottom-[132px] flex justify-center z-20">
+            <button
+              type="button"
+              onClick={() => scrollToBottom(true)}
+              className="pointer-events-auto h-8 px-3 rounded-full border flex items-center gap-1.5 text-[12px] font-medium cursor-pointer transition-opacity hover:opacity-95"
               style={{
-                borderColor: "var(--rule-strong)",
                 backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--chat-border-strong)",
+                color: "var(--chat-ink)",
+                boxShadow: "var(--chat-shadow)",
               }}
             >
+              <ArrowDown className="w-3.5 h-3.5 stroke-[2]" />
+              <span>Latest</span>
+            </button>
+          </div>
+        )}
+
+        {/* Bottom Composer */}
+        <div
+          className="shrink-0 px-6 sm:px-8 pt-2 pb-5 relative"
+          style={{ backgroundColor: "var(--bg-canvas)" }}
+        >
+          <div className="max-w-[760px] mx-auto">
+            {/* Elevated Rounded Input Card */}
+            <div
+              className="ai-chat-composer border rounded-2xl transition-all"
+              style={{
+                borderColor: "var(--chat-border-strong)",
+                backgroundColor: "var(--bg-elevated)",
+                boxShadow: "var(--chat-shadow)",
+              }}
+            >
+              {/* Attached files/images chips inside top of composer */}
+              {attachments.length > 0 && (
+                <div
+                  className="px-3.5 pt-3 pb-1 flex flex-wrap gap-2"
+                >
+                  {attachments.map((att) => (
+                    <span
+                      key={att.path}
+                      className="h-8 pl-2 pr-1.5 rounded-lg border inline-flex items-center gap-2 text-[12px]"
+                      style={{
+                        borderColor: "var(--chat-border)",
+                        backgroundColor: "var(--chat-card-bg)",
+                        color: "var(--chat-ink)",
+                      }}
+                    >
+                      {att.kind === "image" && isTauriRuntime() ? (
+                        <img
+                          src={convertFileSrc(att.path)}
+                          alt={att.name}
+                          className="w-5 h-5 rounded object-cover shrink-0"
+                        />
+                      ) : att.kind === "image" ? (
+                        <ImageIcon className="w-3.5 h-3.5 stroke-[1.6]" style={{ color: "var(--accent)" }} />
+                      ) : (
+                        <FileText className="w-3.5 h-3.5 stroke-[1.6]" style={{ color: "var(--chat-ink-muted)" }} />
+                      )}
+                      <span className="max-w-[180px] truncate">{att.name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAttachments((prev) => prev.filter((a) => a.path !== att.path))
+                        }
+                        className="w-5 h-5 flex items-center justify-center rounded-md hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{ color: "var(--chat-ink-muted)" }}
+                        title="Remove attachment"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <textarea
                 ref={composerRef}
                 value={draft}
@@ -2314,70 +2596,71 @@ export function AiChatPane({
                 }}
                 placeholder={t.aiInputPlaceholder}
                 rows={1}
-                className="w-full px-3.5 pt-3 pb-2 bg-transparent text-[13px] font-light leading-relaxed outline-none resize-none select-text placeholder:text-[var(--ink-faint)]"
-                style={{ color: "var(--ink-primary)" }}
+                className="w-full px-4 pt-3.5 pb-2 bg-transparent text-[13.5px] font-normal leading-[1.6] outline-none resize-none select-text placeholder:text-[var(--chat-ink-muted)]"
+                style={{ color: "var(--chat-ink)" }}
               />
 
               {/* Composer Bottom Strip */}
-              <div
-                className="px-2.5 py-1.5 border-t flex items-center justify-between gap-2 select-none"
-                style={{ borderColor: "var(--rule)" }}
-              >
-                <div className="flex items-center gap-2 relative">
+              <div className="px-3 py-2 flex items-center justify-between gap-2 select-none">
+                <div className="flex items-center gap-2 relative min-w-0">
                   <button
                     type="button"
                     onClick={() => setAttachMenuOpen((v) => !v)}
                     disabled={streaming}
-                    className="h-6 px-2 rounded-[2px] flex items-center gap-1.5 text-[10.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40"
-                    style={{ color: "var(--ink-secondary)" }}
-                    title="Attach workspace file or image (Vision)"
+                    className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40 transition-colors shrink-0"
+                    style={{ color: "var(--chat-ink-secondary)" }}
+                    title="Attach workspace file or image"
                   >
-                    <Paperclip className="w-3 h-3 stroke-[1.35]" />
-                    <span className="font-mono-tech text-[9.5px]">ATTACH</span>
+                    <Paperclip className="w-3.5 h-3.5 stroke-[1.7]" />
+                    <span>Attach</span>
                   </button>
 
                   {/* Workspace File Picker Popover */}
                   {attachMenuOpen && (
                     <div
-                      className="absolute bottom-8 left-0 z-30 w-[290px] border rounded-[3px] backdrop-blur-xl overflow-hidden"
+                      className="absolute bottom-10 left-0 z-30 w-[310px] border rounded-xl backdrop-blur-xl overflow-hidden"
                       style={{
-                        borderColor: "var(--rule-strong)",
-                        backgroundColor: "var(--bg-glass)",
+                        borderColor: "var(--chat-border-strong)",
+                        backgroundColor: "var(--bg-elevated)",
+                        boxShadow: "0 8px 28px rgba(0, 0, 0, 0.16)",
                       }}
                     >
                       <div
-                        className="p-2 border-b flex items-center justify-between gap-1.5"
-                        style={{ borderColor: "var(--rule)" }}
+                        className="p-2.5 border-b flex items-center justify-between gap-2"
+                        style={{ borderColor: "var(--chat-border)" }}
                       >
                         <input
                           autoFocus
                           value={attachQuery}
                           onChange={(e) => setAttachQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") setAttachMenuOpen(false);
+                          }}
                           placeholder="Filter workspace files…"
-                          className="flex-1 min-w-0 h-6 px-2 rounded-[2px] border text-[11px] font-light outline-none placeholder:text-[var(--ink-faint)]"
+                          className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border text-[12.5px] font-normal outline-none placeholder:text-[var(--chat-ink-muted)]"
                           style={{
-                            borderColor: "var(--rule)",
-                            backgroundColor: "var(--bg-elevated)",
-                            color: "var(--ink-primary)",
+                            borderColor: "var(--chat-border)",
+                            backgroundColor: "var(--bg-canvas)",
+                            color: "var(--chat-ink)",
                           }}
                         />
                         <button
                           type="button"
                           onClick={() => setAttachMenuOpen(false)}
-                          className="w-6 h-6 flex items-center justify-center cursor-pointer"
-                          style={{ color: "var(--ink-muted)" }}
+                          className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                          style={{ color: "var(--chat-ink-muted)" }}
                         >
-                          <X className="w-3 h-3" />
+                          <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
-                      <div className="max-h-[200px] overflow-y-auto p-1 space-y-0.5">
+                      <div className="max-h-[220px] overflow-y-auto p-1.5 space-y-0.5">
                         {attachableWorkspaceFiles.length === 0 ? (
                           <div
-                            className="px-2.5 py-3 text-[11px] font-light text-center"
-                            style={{ color: "var(--ink-faint)" }}
+                            className="px-3 py-4 text-[12px] text-center"
+                            style={{ color: "var(--chat-ink-muted)" }}
                           >
-                            No text/code/image files in current folder
+                            No text, code, or image files in current folder
                           </div>
                         ) : (
                           attachableWorkspaceFiles.map((it) => (
@@ -2397,22 +2680,22 @@ export function AiChatPane({
                                 );
                                 setAttachMenuOpen(false);
                               }}
-                              className="w-full px-2 py-1.5 rounded-[2px] flex items-center gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
+                              className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                             >
                               {it.category === "image" ? (
                                 <ImageIcon
-                                  className="w-3 h-3 stroke-[1.3] shrink-0"
+                                  className="w-3.5 h-3.5 stroke-[1.6] shrink-0"
                                   style={{ color: "var(--accent)" }}
                                 />
                               ) : (
                                 <FileText
-                                  className="w-3 h-3 stroke-[1.3] shrink-0"
-                                  style={{ color: "var(--ink-muted)" }}
+                                  className="w-3.5 h-3.5 stroke-[1.6] shrink-0"
+                                  style={{ color: "var(--chat-ink-muted)" }}
                                 />
                               )}
                               <span
-                                className="text-[11px] font-light truncate"
-                                style={{ color: "var(--ink-primary)" }}
+                                className="text-[12.5px] truncate"
+                                style={{ color: "var(--chat-ink)" }}
                               >
                                 {it.name}
                               </span>
@@ -2422,13 +2705,13 @@ export function AiChatPane({
                       </div>
 
                       <div
-                        className="p-1.5 border-t"
-                        style={{ borderColor: "var(--rule)" }}
+                        className="p-2 border-t"
+                        style={{ borderColor: "var(--chat-border)" }}
                       >
                         <button
                           type="button"
                           onClick={() => void handlePickDiskFile()}
-                          className="w-full h-7 px-2 rounded-[2px] font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer text-left"
+                          className="w-full h-8 px-2.5 rounded-lg text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer text-left transition-colors"
                           style={{ color: "var(--accent)" }}
                         >
                           + Browse file or image from disk…
@@ -2437,27 +2720,27 @@ export function AiChatPane({
                     </div>
                   )}
 
-                  {/* Active Parameter Telemetry */}
+                  {/* Active Parameter Summary */}
                   <button
                     type="button"
                     onClick={onOpenAiSettings}
-                    className="hidden sm:inline-flex items-center gap-1.5 font-mono-tech text-[9.5px] hover:underline cursor-pointer"
-                    style={{ color: "var(--ink-faint)" }}
+                    className="hidden sm:inline-flex items-center gap-1.5 text-[11px] hover:underline cursor-pointer truncate"
+                    style={{ color: "var(--chat-ink-muted)" }}
                     title="Open AI & Models Settings to adjust generation parameters"
                   >
-                    <span>T {params.temperature.toFixed(2)}</span>
+                    <span>Temp {params.temperature.toFixed(2)}</span>
                     <span>·</span>
-                    <span>P {params.topP.toFixed(2)}</span>
+                    <span>Top-P {params.topP.toFixed(2)}</span>
                     {aiSettings.providerMode !== "openai" && (
                       <>
                         <span>·</span>
-                        <span>K {params.topK}</span>
+                        <span>Top-K {params.topK}</span>
                       </>
                     )}
                     {aiSettings.providerMode === "ollama" && (
                       <>
                         <span>·</span>
-                        <span>CTX {params.numCtx}</span>
+                        <span>{formatCtxShort(params.numCtx)} ctx</span>
                       </>
                     )}
                   </button>
@@ -2468,28 +2751,28 @@ export function AiChatPane({
                   <button
                     type="button"
                     onClick={handleStopStream}
-                    className="atelier-btn h-7 px-3 flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
+                    className="h-8 px-3.5 rounded-lg flex items-center gap-1.5 text-[12.5px] font-medium hover:opacity-90 cursor-pointer transition-opacity shrink-0"
                     style={{
                       backgroundColor: "var(--accent)",
                       color: "var(--accent-ink)",
                     }}
                   >
-                    <Square className="w-2.5 h-2.5 fill-current" />
-                    <span className="font-mono-tech text-[10px]">STOP</span>
+                    <Square className="w-3 h-3 fill-current" />
+                    <span>Stop</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => void handleSend()}
                     disabled={!draft.trim() && attachments.length === 0}
-                    className="atelier-btn atelier-btn-primary h-7 px-3 flex items-center gap-1.5 text-[11px] font-normal cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="h-8 px-3.5 rounded-lg flex items-center gap-1.5 text-[12.5px] font-medium hover:opacity-90 cursor-pointer transition-opacity disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
                     style={{
-                      backgroundColor: "var(--ink-primary)",
+                      backgroundColor: "var(--chat-ink)",
                       color: "var(--bg-canvas)",
                     }}
                   >
-                    <Send className="w-3 h-3 stroke-[1.4]" />
-                    <span className="font-mono-tech text-[10px]">SEND</span>
+                    <ArrowUp className="w-3.5 h-3.5 stroke-[2.2]" />
+                    <span>Send</span>
                   </button>
                 )}
               </div>
