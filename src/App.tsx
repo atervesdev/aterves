@@ -39,7 +39,12 @@ import { Button, Modal } from "./core/ui";
 
 // Feature Module Panes & Helpers
 import { ExplorerPane } from "./modules/explorer/ExplorerPane";
-import { openInBrowser, openWithDefault } from "./modules/explorer/api";
+import {
+  openInBrowser,
+  openWithDefault,
+  readWorkspaceFilePreview,
+  revealInExplorer,
+} from "./modules/explorer/api";
 import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
 import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
 import { DownloadsPane } from "./modules/downloads/DownloadsPane";
@@ -197,6 +202,84 @@ export function App() {
       }
     },
     [navigateToDir, openInEditor]
+  );
+
+  const openWorkspaceRelPath = useCallback(
+    (relPath: string) => {
+      const wsId = ws.activeWorkspace?.id;
+      if (!wsId) return;
+      const normalized = relPath.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+      const existing = ws.items.find(
+        (it) => it.relPath.replace(/\\/g, "/") === normalized
+      );
+      if (existing) {
+        openItem(existing);
+        return;
+      }
+      void (async () => {
+        try {
+          const preview = await readWorkspaceFilePreview(wsId, normalized, 512);
+          const item: WorkspaceItem = {
+            id: preview.id,
+            index: "01",
+            name: preview.name,
+            ext: preview.ext,
+            category: preview.category,
+            path: preview.path,
+            relPath: preview.relPath,
+            sizeBytes: preview.sizeBytes,
+            sizeLabel: "",
+            modified: preview.modified,
+            tags: preview.tags,
+            note: preview.note,
+            media: preview.media ?? undefined,
+          };
+          openItem(item);
+        } catch (err) {
+          console.error("Failed to open workspace file:", err);
+        }
+      })();
+    },
+    [ws.activeWorkspace?.id, ws.items, openItem]
+  );
+
+  const locateWorkspaceRelPath = useCallback(
+    (relPath: string) => {
+      const wsId = ws.activeWorkspace?.id;
+      if (!wsId) return;
+      const normalized = relPath.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+      const lastSlash = normalized.lastIndexOf("/");
+      const parentDir = lastSlash >= 0 ? normalized.slice(0, lastSlash) : "";
+      navigateToDir(parentDir);
+      void (async () => {
+        try {
+          const preview = await readWorkspaceFilePreview(wsId, normalized, 512);
+          window.setTimeout(() => {
+            ws.setSelectedId(preview.id);
+          }, 120);
+        } catch (err) {
+          console.error("Failed to locate workspace file:", err);
+        }
+      })();
+    },
+    [ws.activeWorkspace?.id, ws.setSelectedId, navigateToDir]
+  );
+
+  const revealWorkspaceRelPath = useCallback(
+    (relPath: string) => {
+      const wsId = ws.activeWorkspace?.id;
+      if (!wsId) return;
+      const normalized = relPath.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+      void (async () => {
+        try {
+          const preview = await readWorkspaceFilePreview(wsId, normalized, 512);
+          await revealInExplorer(preview.path);
+        } catch (err) {
+          console.error("Failed to reveal workspace file:", err);
+        }
+      })();
+    },
+    [ws.activeWorkspace?.id]
   );
 
   const openModal = useCallback((id: string, payload?: unknown) => {
@@ -655,6 +738,9 @@ export function App() {
             onExportChatToWorkspace={ws.exportAiChatToWorkspace}
             onSaveDefaults={prefs.updateAiSettingsPersisted}
             onOpenAiSettings={() => openSettings("ai")}
+            onOpenWorkspaceFile={openWorkspaceRelPath}
+            onLocateWorkspaceFile={locateWorkspaceRelPath}
+            onRevealWorkspaceFile={revealWorkspaceRelPath}
           />
         );
       case "notes":

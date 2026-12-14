@@ -21,7 +21,8 @@ export const ATELIER_AI_TOOLS: AiToolDefinition[] = [
           category: {
             type: "string",
             enum: ["image", "video", "audio", "code", "text", "folder"],
-            description: "Optional file category filter.",
+            description:
+              "Optional file category filter. Omit this parameter to search across all file types.",
           },
           extensions: {
             type: "array",
@@ -134,6 +135,7 @@ export function buildAiToolsSystemAddendum(opts: {
     `Model multimodal/vision support: ${opts.supportsVision ? "YES" : "NO (do not attempt to inspect image/video pixels; skipping image/video tagging is fine)"}.`,
     "You can call `search_files`, `read_file`, `list_workspace_tags`, and `tag_file` to search and organize files in the active workspace.",
     "For natural-language file searches (e.g. 'invoice from a week ago on Cloudflare'), convert relative dates using the current date above and broaden/retry search if an exact query returns nothing.",
+    "When `search_files` finds matching files, summarize the useful details returned (path, modified date, tags, note/snippet) and briefly offer relevant next steps (such as reading/summarizing the contents or updating tags).",
     "When tagging files, reuse existing workspace tags when appropriate and write a concise, informative `note` alongside the tags.",
   ].join("\n");
 }
@@ -162,6 +164,67 @@ function safeParseArgs(raw: string): Record<string, unknown> {
   }
 }
 
+const VALID_CATEGORIES = new Set<FileCategory>([
+  "image",
+  "video",
+  "audio",
+  "code",
+  "text",
+  "folder",
+]);
+
+function normalizeCategoryArg(raw: unknown): FileCategory | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw.trim().toLowerCase();
+  if (VALID_CATEGORIES.has(cleaned as FileCategory)) {
+    return cleaned as FileCategory;
+  }
+  return undefined;
+}
+
+function normalizeStringListArg(raw: unknown): string[] | undefined {
+  if (Array.isArray(raw)) {
+    const items = raw
+      .filter((x): x is string => typeof x === "string")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && s !== "*" && s.toLowerCase() !== "all" && s.toLowerCase() !== "any");
+    return items.length > 0 ? items : undefined;
+  }
+  if (typeof raw === "string") {
+    const items = raw
+      .split(/[,\s;]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && s !== "*" && s.toLowerCase() !== "all" && s.toLowerCase() !== "any");
+    return items.length > 0 ? items : undefined;
+  }
+  return undefined;
+}
+
+function normalizeDateArg(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(trimmed) ? trimmed.slice(0, 10) : undefined;
+}
+
+function normalizeLimitArg(raw: unknown, fallback: number): number {
+  if (typeof raw === "number" && Number.isFinite(raw)) return Math.floor(raw);
+  if (typeof raw === "string") {
+    const parsed = Number(raw.trim());
+    if (Number.isFinite(parsed)) return Math.floor(parsed);
+  }
+  return fallback;
+}
+
+function normalizeBoolArg(raw: unknown, fallback: boolean): boolean {
+  if (typeof raw === "boolean") return raw;
+  if (typeof raw === "string") {
+    const lower = raw.trim().toLowerCase();
+    if (lower === "true") return true;
+    if (lower === "false") return false;
+  }
+  return fallback;
+}
+
 export async function executeAiToolCall(
   call: AiToolCall,
   ctx: ToolExecutionContext
@@ -171,21 +234,13 @@ export async function executeAiToolCall(
   try {
     if (call.name === "search_files") {
       const query = typeof args.query === "string" ? args.query : undefined;
-      const category =
-        typeof args.category === "string" ? (args.category as FileCategory) : undefined;
-      const extensions = Array.isArray(args.extensions)
-        ? args.extensions.filter((x): x is string => typeof x === "string")
-        : undefined;
-      const tags = Array.isArray(args.tags)
-        ? args.tags.filter((x): x is string => typeof x === "string")
-        : undefined;
-      const modifiedAfter =
-        typeof args.modified_after === "string" ? args.modified_after : undefined;
-      const modifiedBefore =
-        typeof args.modified_before === "string" ? args.modified_before : undefined;
-      const includeContent =
-        typeof args.include_content === "boolean" ? args.include_content : true;
-      const limit = typeof args.limit === "number" ? args.limit : 20;
+      const category = normalizeCategoryArg(args.category);
+      const extensions = normalizeStringListArg(args.extensions);
+      const tags = normalizeStringListArg(args.tags);
+      const modifiedAfter = normalizeDateArg(args.modified_after);
+      const modifiedBefore = normalizeDateArg(args.modified_before);
+      const includeContent = normalizeBoolArg(args.include_content, true);
+      const limit = normalizeLimitArg(args.limit, 20);
 
       const hits = await searchWorkspaceFiles({
         workspaceId: ctx.workspaceId,

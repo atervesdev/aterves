@@ -8,7 +8,10 @@ import {
   ChevronRight,
   Copy,
   Download,
+  ExternalLink,
   FileText,
+  FolderOpen,
+  FolderSearch,
   Image as ImageIcon,
   MessageSquarePlus,
   Paperclip,
@@ -31,6 +34,7 @@ import { getSubLabel } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceItem } from "../../core/types";
 import { ZineKanjiStamp } from "../../core/components/ZineArt";
+import { readWorkspaceFilePreview } from "../explorer/api";
 import {
   cancelAiStream,
   deriveChatTitle,
@@ -101,6 +105,9 @@ interface AiChatPaneProps {
   onExportChatToWorkspace: (title: string, markdown: string) => Promise<void>;
   onSaveDefaults: (patch: Partial<AiSettingsConfig>) => void;
   onOpenAiSettings: () => void;
+  onOpenWorkspaceFile?: (relPath: string) => void;
+  onLocateWorkspaceFile?: (relPath: string) => void;
+  onRevealWorkspaceFile?: (relPath: string) => void;
 }
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
@@ -247,33 +254,116 @@ function ToolCallsBlock({ toolCalls }: { toolCalls: AiToolCall[] }) {
   );
 }
 
-function ToolResultRow({ msg }: { msg: AiMessageDto }) {
+interface ToolFileCardItem {
+  relPath: string;
+  name: string;
+  ext?: string;
+  category?: string;
+  size?: string;
+  modified?: string;
+  tags?: string[];
+  note?: string;
+  snippet?: string;
+}
+
+function ToolResultRow({
+  msg,
+  onOpenFile,
+  onLocateFile,
+  onRevealFile,
+  onAttachFile,
+}: {
+  msg: AiMessageDto;
+  onOpenFile?: (relPath: string) => void;
+  onLocateFile?: (relPath: string) => void;
+  onRevealFile?: (relPath: string) => void;
+  onAttachFile?: (relPath: string) => void;
+}) {
   const [open, setOpen] = useState(false);
 
-  const summary = useMemo(() => {
+  const { summary, fileItems } = useMemo(() => {
     try {
       const parsed = JSON.parse(msg.content) as Record<string, unknown>;
-      if (typeof parsed.error === "string") return `Error: ${parsed.error}`;
+      if (typeof parsed.error === "string") {
+        return { summary: `Error: ${parsed.error}`, fileItems: [] as ToolFileCardItem[] };
+      }
       if (parsed.applied === true && typeof parsed.relPath === "string") {
-        const count = Array.isArray(parsed.tags) ? parsed.tags.length : 0;
-        return `Tagged ${parsed.relPath} (${count} tags)`;
+        const tags = Array.isArray(parsed.tags)
+          ? parsed.tags.filter((t): t is string => typeof t === "string")
+          : [];
+        const name = parsed.relPath.split("/").pop() || parsed.relPath;
+        return {
+          summary: `Tagged ${parsed.relPath} (${tags.length} tags)`,
+          fileItems: [
+            {
+              relPath: parsed.relPath,
+              name,
+              tags,
+              note: typeof parsed.note === "string" ? parsed.note : undefined,
+            },
+          ],
+        };
       }
       if (parsed.skipped === true && typeof parsed.relPath === "string") {
-        return `Skipped ${parsed.relPath}`;
+        return { summary: `Skipped ${parsed.relPath}`, fileItems: [] as ToolFileCardItem[] };
       }
       if (typeof parsed.count === "number") {
-        return `Found ${parsed.count} file${parsed.count === 1 ? "" : "s"}`;
+        const rawFiles = Array.isArray(parsed.files) ? parsed.files : [];
+        const mapped: ToolFileCardItem[] = rawFiles
+          .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+          .filter((f) => typeof f.relPath === "string")
+          .map((f) => ({
+            relPath: f.relPath as string,
+            name:
+              typeof f.name === "string"
+                ? f.name
+                : (f.relPath as string).split("/").pop() || (f.relPath as string),
+            ext: typeof f.ext === "string" ? f.ext : undefined,
+            category: typeof f.category === "string" ? f.category : undefined,
+            size: typeof f.size === "string" ? f.size : undefined,
+            modified: typeof f.modified === "string" ? f.modified : undefined,
+            tags: Array.isArray(f.tags)
+              ? f.tags.filter((t): t is string => typeof t === "string")
+              : undefined,
+            note: typeof f.note === "string" ? f.note : undefined,
+            snippet: typeof f.snippet === "string" ? f.snippet : undefined,
+          }));
+        return {
+          summary: `Found ${parsed.count} file${parsed.count === 1 ? "" : "s"}`,
+          fileItems: mapped,
+        };
       }
       if (typeof parsed.relPath === "string") {
-        return `Read ${parsed.relPath}`;
+        const name =
+          typeof parsed.name === "string"
+            ? parsed.name
+            : parsed.relPath.split("/").pop() || parsed.relPath;
+        return {
+          summary: `Read ${parsed.relPath}`,
+          fileItems: [
+            {
+              relPath: parsed.relPath,
+              name,
+              category: typeof parsed.category === "string" ? parsed.category : undefined,
+              modified: typeof parsed.modified === "string" ? parsed.modified : undefined,
+              tags: Array.isArray(parsed.tags)
+                ? parsed.tags.filter((t): t is string => typeof t === "string")
+                : undefined,
+              note: typeof parsed.note === "string" ? parsed.note : undefined,
+            },
+          ],
+        };
       }
       if (Array.isArray(parsed.tags)) {
-        return `${parsed.tags.length} workspace tags`;
+        return {
+          summary: `${parsed.tags.length} workspace tags`,
+          fileItems: [] as ToolFileCardItem[],
+        };
       }
     } catch {
       // fallback
     }
-    return `${msg.content.length} chars`;
+    return { summary: `${msg.content.length} chars`, fileItems: [] as ToolFileCardItem[] };
   }, [msg.content]);
 
   return (
@@ -310,6 +400,169 @@ function ToolResultRow({ msg }: { msg: AiMessageDto }) {
           </span>
         </span>
       </button>
+
+      {fileItems.length > 0 && (
+        <div
+          className="border-t divide-y"
+          style={{ borderColor: "var(--rule)", backgroundColor: "var(--bg-canvas)" }}
+        >
+          {fileItems.slice(0, 8).map((item) => {
+            const desc = item.note || item.snippet;
+            return (
+              <div
+                key={item.relPath}
+                className="px-2.5 py-2 flex items-start justify-between gap-2.5 hover:bg-[var(--bg-hover)] transition-colors"
+                style={{ borderColor: "var(--rule)" }}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {item.category === "image" ? (
+                      <ImageIcon className="w-3 h-3 shrink-0" style={{ color: "var(--accent)" }} />
+                    ) : (
+                      <FileText className="w-3 h-3 shrink-0" style={{ color: "var(--accent)" }} />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenFile?.(item.relPath)}
+                      className="font-mono-tech text-[11px] font-medium truncate text-left hover:underline cursor-pointer"
+                      style={{ color: "var(--ink-primary)" }}
+                      title={`Open ${item.relPath}`}
+                    >
+                      {item.name}
+                    </button>
+                    {item.ext && (
+                      <span
+                        className="font-mono-tech text-[8.5px] uppercase px-1 py-0.5 border rounded-[2px] shrink-0"
+                        style={{
+                          borderColor: "var(--rule)",
+                          color: "var(--ink-muted)",
+                          backgroundColor: "var(--bg-surface)",
+                        }}
+                      >
+                        {item.ext}
+                      </span>
+                    )}
+                    {item.size && (
+                      <span className="font-mono-tech text-[9px] shrink-0" style={{ color: "var(--ink-faint)" }}>
+                        {item.size}
+                      </span>
+                    )}
+                    {item.modified && (
+                      <span className="font-mono-tech text-[9px] shrink-0" style={{ color: "var(--ink-faint)" }}>
+                        · {item.modified}
+                      </span>
+                    )}
+                  </div>
+
+                  {item.relPath !== item.name && (
+                    <div
+                      className="font-mono-tech text-[9.5px] truncate mt-0.5"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {item.relPath}
+                    </div>
+                  )}
+
+                  {desc && (
+                    <div
+                      className="text-[11px] leading-[1.45] line-clamp-2 mt-1"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      {desc}
+                    </div>
+                  )}
+
+                  {item.tags && item.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {item.tags.slice(0, 6).map((tag) => (
+                        <span
+                          key={tag}
+                          className="font-mono-tech text-[8.5px] uppercase tracking-[0.06em] px-1.5 py-0.5 rounded-[2px]"
+                          style={{
+                            backgroundColor: "var(--bg-surface)",
+                            color: "var(--ink-secondary)",
+                            border: "1px solid var(--rule)",
+                          }}
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                  {onOpenFile && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenFile(item.relPath)}
+                      title="Open in Atelier"
+                      className="h-6 px-2 flex items-center gap-1 border rounded-[2px] font-mono-tech text-[9.5px] uppercase tracking-[0.08em] hover:bg-[var(--bg-surface)] cursor-pointer"
+                      style={{
+                        borderColor: "var(--rule-strong)",
+                        color: "var(--ink-primary)",
+                      }}
+                    >
+                      <ExternalLink className="w-2.5 h-2.5 stroke-[1.5]" />
+                      OPEN
+                    </button>
+                  )}
+                  {onLocateFile && (
+                    <button
+                      type="button"
+                      onClick={() => onLocateFile(item.relPath)}
+                      title="Locate in Atelier Explorer"
+                      className="h-6 w-6 flex items-center justify-center border rounded-[2px] hover:bg-[var(--bg-surface)] cursor-pointer"
+                      style={{
+                        borderColor: "var(--rule)",
+                        color: "var(--ink-secondary)",
+                      }}
+                    >
+                      <FolderSearch className="w-3 h-3 stroke-[1.4]" />
+                    </button>
+                  )}
+                  {onRevealFile && (
+                    <button
+                      type="button"
+                      onClick={() => onRevealFile(item.relPath)}
+                      title="Reveal in File Explorer"
+                      className="h-6 w-6 flex items-center justify-center border rounded-[2px] hover:bg-[var(--bg-surface)] cursor-pointer"
+                      style={{
+                        borderColor: "var(--rule)",
+                        color: "var(--ink-secondary)",
+                      }}
+                    >
+                      <FolderOpen className="w-3 h-3 stroke-[1.4]" />
+                    </button>
+                  )}
+                  {onAttachFile && (
+                    <button
+                      type="button"
+                      onClick={() => onAttachFile(item.relPath)}
+                      title="Attach to chat"
+                      className="h-6 w-6 flex items-center justify-center border rounded-[2px] hover:bg-[var(--bg-surface)] cursor-pointer"
+                      style={{
+                        borderColor: "var(--rule)",
+                        color: "var(--ink-secondary)",
+                      }}
+                    >
+                      <Paperclip className="w-3 h-3 stroke-[1.4]" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {fileItems.length > 8 && (
+            <div
+              className="px-2.5 py-1.5 font-mono-tech text-[9.5px]"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              +{fileItems.length - 8} more files (expand JSON above to view all)
+            </div>
+          )}
+        </div>
+      )}
 
       {open && (
         <pre
@@ -351,6 +604,9 @@ export function AiChatPane({
   onExportChatToWorkspace,
   onSaveDefaults,
   onOpenAiSettings,
+  onOpenWorkspaceFile,
+  onLocateWorkspaceFile,
+  onRevealWorkspaceFile,
 }: AiChatPaneProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [messages, setMessages] = useState<AiMessageDto[]>([]);
@@ -1596,7 +1852,33 @@ export function AiChatPane({
               <div className="space-y-6">
                 {messages.map((msg) => {
                   if (msg.role === "tool") {
-                    return <ToolResultRow key={msg.id} msg={msg} />;
+                    return (
+                      <ToolResultRow
+                        key={msg.id}
+                        msg={msg}
+                        onOpenFile={onOpenWorkspaceFile}
+                        onLocateFile={onLocateWorkspaceFile}
+                        onRevealFile={onRevealWorkspaceFile}
+                        onAttachFile={(relPath) => {
+                          void (async () => {
+                            try {
+                              const preview = await readWorkspaceFilePreview(workspaceId, relPath, 512);
+                              const ext = preview.ext.toLowerCase();
+                              const kind: "image" | "file" =
+                                preview.category === "image" || IMAGE_EXTS.has(ext) ? "image" : "file";
+                              setAttachments((prev) =>
+                                prev.some((a) => a.path === preview.path)
+                                  ? prev
+                                  : [...prev, { kind, name: preview.name, path: preview.path }]
+                              );
+                              composerRef.current?.focus();
+                            } catch (err) {
+                              console.error("Failed to attach workspace file:", err);
+                            }
+                          })();
+                        }}
+                      />
+                    );
                   }
 
                   const isUser = msg.role === "user";

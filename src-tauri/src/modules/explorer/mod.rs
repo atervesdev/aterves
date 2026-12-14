@@ -1229,7 +1229,12 @@ pub fn search_workspace_files(
         .category
         .as_deref()
         .map(|s| s.trim().to_lowercase())
-        .filter(|s| !s.is_empty());
+        .filter(|s| {
+            matches!(
+                s.as_str(),
+                "image" | "video" | "audio" | "code" | "text" | "folder"
+            )
+        });
 
     let want_exts: Vec<String> = request
         .extensions
@@ -1237,7 +1242,7 @@ pub fn search_workspace_files(
         .unwrap_or_default()
         .into_iter()
         .map(|e| e.trim().trim_start_matches('.').to_lowercase())
-        .filter(|e| !e.is_empty())
+        .filter(|e| !e.is_empty() && e != "*" && e != "all" && e != "any")
         .collect();
 
     let want_tags: Vec<String> = request
@@ -1246,19 +1251,29 @@ pub fn search_workspace_files(
         .unwrap_or_default()
         .into_iter()
         .map(|t| t.trim().trim_start_matches('#').to_uppercase())
-        .filter(|t| !t.is_empty())
+        .filter(|t| !t.is_empty() && t != "*" && t != "ALL" && t != "ANY")
         .collect();
+
+    let is_iso_date = |s: &str| -> bool {
+        let bytes = s.as_bytes();
+        bytes.len() >= 10
+            && bytes[0..4].iter().all(|b| b.is_ascii_digit())
+            && bytes[4] == b'-'
+            && bytes[5..7].iter().all(|b| b.is_ascii_digit())
+            && bytes[7] == b'-'
+            && bytes[8..10].iter().all(|b| b.is_ascii_digit())
+    };
 
     let after_date = request
         .modified_after
         .as_deref()
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+        .filter(|s| is_iso_date(s));
     let before_date = request
         .modified_before
         .as_deref()
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+        .filter(|s| is_iso_date(s));
 
     let include_content = request.include_content.unwrap_or(true);
     let limit = request.limit.unwrap_or(25).clamp(1, 60);
