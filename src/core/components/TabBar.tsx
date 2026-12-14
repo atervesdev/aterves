@@ -34,6 +34,7 @@ interface TabBarProps {
   onClose: (tabId: string) => void;
   onCloseOthers: (tabId: string) => void;
   onCloseToRight: (tabId: string) => void;
+  onCloseAll: () => void;
   onTogglePin: (tabId: string) => void;
   onNewExplorerTab: () => void;
 }
@@ -126,6 +127,7 @@ export function TabBar({
   onClose,
   onCloseOthers,
   onCloseToRight,
+  onCloseAll,
   onTogglePin,
   onNewExplorerTab,
 }: TabBarProps) {
@@ -286,7 +288,7 @@ export function TabBar({
           className="fixed z-50 min-w-[168px] py-1 border rounded-[3px] shadow-lg backdrop-blur-xl"
           style={{
             left: Math.min(menu.x, window.innerWidth - 180),
-            top: Math.min(menu.y, window.innerHeight - 160),
+            top: Math.min(menu.y, window.innerHeight - 196),
             backgroundColor: "var(--bg-glass)",
             borderColor: "var(--rule-strong)",
           }}
@@ -358,6 +360,26 @@ export function TabBar({
             style={{ color: "var(--ink-primary)" }}
           >
             Close Tabs to the Right
+          </button>
+
+          <button
+            type="button"
+            disabled={
+              !tabs.some(
+                (tab) =>
+                  !tab.pinned &&
+                  !tab.dirty &&
+                  (tabs.length > 1 || tab.kind !== "home")
+              )
+            }
+            onClick={() => {
+              onCloseAll();
+              setMenu(null);
+            }}
+            className="w-full px-3 py-1.5 text-left text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+            style={{ color: "var(--ink-primary)" }}
+          >
+            Close All Tabs
           </button>
         </div>
       )}

@@ -453,6 +453,37 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
     [mutateActiveBucket]
   );
 
+  const closeAllTabs = useCallback(() => {
+    mutateActiveBucket((bucket, wsId) => {
+      const remaining = bucket.tabs.filter((t) => t.pinned || t.dirty);
+      if (remaining.length === bucket.tabs.length) return bucket;
+      if (remaining.length === 0) {
+        if (bucket.tabs.length === 1 && bucket.tabs[0].kind === "home") {
+          return bucket;
+        }
+        const existingHome = bucket.tabs.find((t) => t.kind === "home");
+        if (existingHome) {
+          return {
+            tabs: [existingHome],
+            activeTabId: existingHome.id,
+            history: [existingHome.id],
+          };
+        }
+        return createInitialBucket(wsId);
+      }
+      const remainingIds = new Set(remaining.map((t) => t.id));
+      const nextHistory = bucket.history.filter((id) => remainingIds.has(id));
+      const nextActiveId = remainingIds.has(bucket.activeTabId)
+        ? bucket.activeTabId
+        : nextHistory[0] ?? remaining[0].id;
+      return {
+        tabs: remaining,
+        activeTabId: nextActiveId,
+        history: pushHistory(nextHistory, nextActiveId),
+      };
+    });
+  }, [mutateActiveBucket]);
+
   const togglePinTab = useCallback(
     (tabId: string) => {
       mutateActiveBucket((bucket) => {
@@ -590,6 +621,7 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
     closeTab,
     closeOtherTabs,
     closeTabsToRight,
+    closeAllTabs,
     togglePinTab,
     setTabDirty,
     cycleTab,

@@ -1235,6 +1235,7 @@ export function App() {
               onClose={requestCloseTab}
               onCloseOthers={tabState.closeOtherTabs}
               onCloseToRight={tabState.closeTabsToRight}
+              onCloseAll={tabState.closeAllTabs}
               onTogglePin={tabState.togglePinTab}
               onNewExplorerTab={() => tabState.openExplorerTab("", { newTab: true })}
             />
