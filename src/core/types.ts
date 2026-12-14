@@ -226,7 +226,7 @@ export interface DragState {
   x: number;
   y: number;
   copyMode: boolean;
-  dropKind: "ashtray" | "folder" | "library" | null;
+  dropKind: "ashtray" | "folder" | "library" | "vault" | null;
   dropRelDir: string | null;
 }
 
@@ -281,6 +281,7 @@ export type WorkspaceTabKind =
   | "moodboard"
   | "youtube"
   | "downloads"
+  | "vault"
   | "library-documents"
   | "library-pictures"
   | "library-audio"
@@ -333,6 +334,7 @@ export interface ModuleRuntimeContext {
   notesOpen: boolean;
   aiOpen: boolean;
   downloadsOpen: boolean;
+  vaultOpen: boolean;
   libraryBucketOpen?: LibraryBucket | null;
   calculatorOpen: boolean;
   focusOpen: boolean;
@@ -375,6 +377,9 @@ export interface ModuleRuntimeContext {
     color?: string
   ) => Promise<void>;
   openAi: (chatId?: string | null) => void;
+  openVault: () => void;
+  moveItemsToVault: (items: WorkspaceItem[], copyMode?: boolean) => Promise<void>;
+  notifyVaultChanged: () => void;
   openLibraryBucket?: (bucket: LibraryBucket) => void;
   openCalculator: () => void;
   openFocus: () => void;

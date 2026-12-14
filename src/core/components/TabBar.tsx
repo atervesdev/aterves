@@ -17,6 +17,7 @@ import {
   Home,
   Image as ImageIcon,
   LayoutDashboard,
+  Lock,
   Music,
   Palette,
   Pin,
@@ -68,6 +69,8 @@ function getTabIcon(tab: WorkspaceTab) {
       return PlaySquare;
     case "downloads":
       return Download;
+    case "vault":
+      return Lock;
     case "library-documents":
       return FileText;
     case "library-pictures":
@@ -133,6 +136,8 @@ function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): s
       return t.youtubeTitle || "YouTube";
     case "downloads":
       return "Downloads";
+    case "vault":
+      return t.vaultTitle || "Vault";
     case "library-documents":
       return t.libraryDocuments || "Documents";
     case "library-pictures":

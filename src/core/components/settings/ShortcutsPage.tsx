@@ -18,6 +18,7 @@ const SHORTCUTS = [
   { keys: "Alt + Shift + P", action: "Open full Focus Studio & Session Log tab" },
   { keys: "Alt + E", action: "Open Expense Ledger (Multi-Currency Studio & Personal Tracker)" },
   { keys: "Ctrl + Shift + A", action: "Open AI Chat tab" },
+  { keys: "Ctrl + Shift + L", action: "Lock E2EE Vault immediately (wipes in-memory key)" },
   { keys: "Alt + R", action: "Reveal selected item or current folder in Explorer" },
   { keys: "Alt + T", action: "Open selected item or current folder in Terminal" },
   { keys: "Enter", action: "Open selected folder or inline editor" },

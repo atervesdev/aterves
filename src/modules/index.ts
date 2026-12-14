@@ -29,6 +29,7 @@ import { swatchesModule } from "./swatches";
 import { bookmarksModule } from "./bookmarks";
 import { devToolsModule } from "./devtools";
 import { libraryModule } from "./library";
+import { vaultModule } from "./vault";
 
 let initialized = false;
 
@@ -54,6 +55,7 @@ export function registerBuiltinModules(): void {
     archiveModule,
     storageModule,
     gitModule,
+    vaultModule,
     // Editors & Media (MOD.06 – MOD.09, MOD.14, MOD.17, MOD.21 – MOD.22)
     textEditorModule,
     csvEditorModule,

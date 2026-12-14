@@ -2,11 +2,13 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::time::Instant;
 
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use super::fs_ops::copy_path_recursive;
 use super::watcher::WatcherHandle;
@@ -137,6 +139,29 @@ pub fn ensure_root_layout(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Default)]
+pub struct VaultRuntimeState {
+    pub dek: Option<Zeroizing<[u8; 32]>>,
+    pub unlocked_at: Option<Instant>,
+    pub last_activity: Option<Instant>,
+    pub failed_attempts: u32,
+    pub lockout_until: Option<Instant>,
+}
+
+impl VaultRuntimeState {
+    pub fn lock(&mut self) {
+        self.dek = None;
+        self.unlocked_at = None;
+        self.last_activity = None;
+    }
+
+    pub fn reset_all(&mut self) {
+        self.lock();
+        self.failed_attempts = 0;
+        self.lockout_until = None;
+    }
+}
+
 pub struct AppState {
     pub db: Mutex<Connection>,
     pub watcher: Mutex<Option<WatcherHandle>>,
@@ -144,6 +169,7 @@ pub struct AppState {
     pub root_dir: Mutex<Option<PathBuf>>,
     pub app_data_dir: Mutex<PathBuf>,
     pub ai_cancellations: Mutex<HashMap<String, Arc<Notify>>>,
+    pub vault: Mutex<VaultRuntimeState>,
 }
 
 impl AppState {
@@ -170,6 +196,7 @@ impl AppState {
                     root_dir: Mutex::new(Some(root)),
                     app_data_dir: Mutex::new(app_data_dir),
                     ai_cancellations: Mutex::new(HashMap::new()),
+                    vault: Mutex::new(VaultRuntimeState::default()),
                 });
             }
         }
@@ -187,6 +214,7 @@ impl AppState {
             root_dir: Mutex::new(None),
             app_data_dir: Mutex::new(bootstrap_dir),
             ai_cancellations: Mutex::new(HashMap::new()),
+            vault: Mutex::new(VaultRuntimeState::default()),
         })
     }
 
@@ -258,6 +286,10 @@ impl AppState {
             rewrite_migrated_legacy_paths(&new_conn, &self.bootstrap_dir);
         }
 
+        // Lock & wipe any in-memory vault key when switching roots
+        if let Ok(mut v) = self.vault.lock() {
+            v.reset_all();
+        }
         // Stop any existing watcher
         if let Ok(mut w) = self.watcher.lock() {
             *w = None;
@@ -648,6 +680,46 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
                 text_content TEXT NOT NULL DEFAULT '',
                 updated_at INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS vault_meta (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                vault_id TEXT NOT NULL,
+                kdf_alg TEXT NOT NULL DEFAULT 'argon2id',
+                kdf_mem_kib INTEGER NOT NULL DEFAULT 65536,
+                kdf_iterations INTEGER NOT NULL DEFAULT 3,
+                kdf_parallelism INTEGER NOT NULL DEFAULT 4,
+                master_salt TEXT NOT NULL,
+                wrapped_dek_nonce TEXT NOT NULL,
+                wrapped_dek_ciphertext TEXT NOT NULL,
+                auto_lock_minutes INTEGER NOT NULL DEFAULT 15,
+                clipboard_clear_seconds INTEGER NOT NULL DEFAULT 25,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS vault_recovery_keys (
+                id TEXT PRIMARY KEY,
+                salt TEXT NOT NULL,
+                nonce TEXT NOT NULL,
+                wrapped_dek TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS vault_items (
+                id TEXT PRIMARY KEY,
+                item_type TEXT NOT NULL,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                pinned INTEGER NOT NULL DEFAULT 0,
+                blob_rel_path TEXT NOT NULL DEFAULT '',
+                blob_size_bytes INTEGER NOT NULL DEFAULT 0,
+                nonce TEXT NOT NULL,
+                ciphertext TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_vault_items_type ON vault_items(item_type, pinned DESC, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_vault_items_ws ON vault_items(workspace_id, pinned DESC, updated_at DESC);
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;

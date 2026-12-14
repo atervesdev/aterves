@@ -19,6 +19,8 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
+  Lock,
+  LockOpen,
   Music,
   Palette,
   PanelLeftClose,
@@ -68,6 +70,10 @@ interface SidebarProps {
   downloadsOpen: boolean;
   downloadsCount: number;
   onOpenDownloads: () => void;
+  vaultOpen: boolean;
+  vaultUnlocked: boolean;
+  vaultCount: number;
+  onOpenVault: () => void;
   activeLibraryBucket: LibraryBucket | null;
   libraryCounts: LibraryCounts;
   onOpenLibraryBucket: (bucket: LibraryBucket) => void;
@@ -275,6 +281,10 @@ export function Sidebar({
   downloadsOpen,
   downloadsCount,
   onOpenDownloads,
+  vaultOpen,
+  vaultUnlocked,
+  vaultCount,
+  onOpenVault,
   activeLibraryBucket,
   libraryCounts,
   onOpenLibraryBucket,
@@ -330,6 +340,7 @@ export function Sidebar({
     !notesOpen &&
     !aiOpen &&
     !downloadsOpen &&
+    !vaultOpen &&
     !activeLibraryBucket &&
     !calculatorOpen &&
     !focusOpen &&
@@ -422,6 +433,7 @@ export function Sidebar({
   const isRootDrop =
     dragState?.dropKind === "folder" && dragState.dropRelDir === "";
   const isAshtrayDrop = dragState?.dropKind === "ashtray";
+  const isVaultDrop = dragState?.dropKind === "vault";
 
   // Core studio pillars — always directly accessible
   const coreItems: SidebarNavItem[] = [
@@ -464,6 +476,14 @@ export function Sidebar({
       label: t.downloadsTitle,
       onClick: onOpenDownloads,
       icon: Download,
+    },
+    {
+      key: "vault",
+      active: vaultOpen,
+      count: vaultUnlocked ? vaultCount : 0,
+      label: t.vaultTitle,
+      onClick: onOpenVault,
+      icon: vaultUnlocked ? LockOpen : Lock,
     },
   ];
 
@@ -707,22 +727,32 @@ export function Sidebar({
           <div className="flex-1 min-h-0 overflow-y-auto w-full flex flex-col items-center gap-1">
             {coreItems.map((item) => {
               const Icon = item.icon;
+              const isVaultTarget = item.key === "vault" && isVaultDrop;
               const titleText =
                 item.count > 0 ? `${item.label} (${item.count})` : item.label;
               return (
                 <button
                   key={item.key}
                   type="button"
+                  data-drop-kind={
+                    collapsed && item.key === "vault" ? "vault" : undefined
+                  }
                   onClick={() => {
                     setRailFlyout(null);
                     item.onClick();
                   }}
                   className="relative w-8 h-8 shrink-0 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                   style={{
-                    backgroundColor: item.active
+                    backgroundColor: isVaultTarget
+                      ? "var(--accent-soft)"
+                      : item.active
                       ? "var(--bg-active)"
                       : "transparent",
-                    color: item.active ? "var(--accent)" : "var(--ink-muted)",
+                    color:
+                      isVaultTarget || item.active
+                        ? "var(--accent)"
+                        : "var(--ink-muted)",
+                    outline: isVaultTarget ? "1px solid var(--accent)" : "none",
                   }}
                   title={titleText}
                   aria-label={item.label}
@@ -1142,19 +1172,28 @@ export function Sidebar({
 
               {coreItems.map((item) => {
                 const Icon = item.icon;
+                const isVaultTarget = item.key === "vault" && isVaultDrop;
                 return (
                   <button
                     key={item.key}
                     type="button"
+                    data-drop-kind={
+                      !collapsed && item.key === "vault" ? "vault" : undefined
+                    }
                     onClick={item.onClick}
                     className="w-full px-2.5 h-8 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                     style={{
-                      backgroundColor: item.active
+                      backgroundColor: isVaultTarget
+                        ? "var(--accent-soft)"
+                        : item.active
                         ? "var(--bg-active)"
                         : "transparent",
-                      color: item.active
+                      color: isVaultTarget
+                        ? "var(--accent)"
+                        : item.active
                         ? "var(--ink-primary)"
                         : "var(--ink-muted)",
+                      outline: isVaultTarget ? "1px solid var(--accent)" : "none",
                     }}
                   >
                     <span className="flex items-center gap-2 min-w-0">

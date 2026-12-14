@@ -206,6 +206,30 @@ pub fn run() {
             // Workspace Metadata Export / Backup
             modules::backup::export_workspace_backup,
             modules::backup::import_workspace_backup,
+            // E2EE Vault module (MOD.30)
+            modules::vault::vault_get_status,
+            modules::vault::vault_setup,
+            modules::vault::vault_unlock,
+            modules::vault::vault_lock,
+            modules::vault::vault_touch,
+            modules::vault::vault_recover_with_code,
+            modules::vault::vault_regenerate_recovery_keys,
+            modules::vault::vault_change_master_password,
+            modules::vault::vault_update_settings,
+            modules::vault::vault_save_recovery_kit_file,
+            modules::vault::vault_wipe,
+            modules::vault::vault_list_items,
+            modules::vault::vault_create_item,
+            modules::vault::vault_update_item,
+            modules::vault::vault_delete_item,
+            modules::vault::vault_import_file,
+            modules::vault::vault_create_text_file,
+            modules::vault::vault_read_file_preview,
+            modules::vault::vault_update_text_file_content,
+            modules::vault::vault_export_file,
+            modules::vault::vault_copy_secret,
+            modules::vault::vault_generate_totp,
+            modules::vault::vault_generate_password,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

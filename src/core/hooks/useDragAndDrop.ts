@@ -5,13 +5,20 @@ function detectDropTarget(
   x: number,
   y: number,
   draggedItems: WorkspaceItem[]
-): { dropKind: "ashtray" | "folder" | "library" | null; dropRelDir: string | null } {
+): { dropKind: "ashtray" | "folder" | "library" | "vault" | null; dropRelDir: string | null } {
   const elements = document.elementsFromPoint(x, y);
   for (const el of elements) {
     const htmlEl = el as HTMLElement;
     const kind = htmlEl.dataset?.dropKind;
     if (kind === "ashtray") {
       return { dropKind: "ashtray", dropRelDir: null };
+    }
+    if (kind === "vault") {
+      const hasFile = draggedItems.some((item) => item.category !== "folder");
+      if (hasFile) {
+        return { dropKind: "vault", dropRelDir: null };
+      }
+      return { dropKind: null, dropRelDir: null };
     }
     if (kind === "library") {
       const bucket = htmlEl.dataset?.dropRel ?? "";
@@ -41,12 +48,14 @@ interface UseDragAndDropOptions {
   onDropAshtray: (items: WorkspaceItem[]) => void;
   onDropFolder: (items: WorkspaceItem[], targetRelDir: string, copyMode: boolean) => void;
   onDropLibrary?: (items: WorkspaceItem[], bucket: string, copyMode: boolean) => void;
+  onDropVault?: (items: WorkspaceItem[], copyMode: boolean) => void;
 }
 
 export function useDragAndDrop({
   onDropAshtray,
   onDropFolder,
   onDropLibrary,
+  onDropVault,
 }: UseDragAndDropOptions) {
   const [dragState, setDragState] = useState<DragState | null>(null);
   const pendingDragRef = useRef<{
@@ -115,6 +124,8 @@ export function useDragAndDrop({
       setDragState(null);
       if (active.dropKind === "ashtray") {
         onDropAshtray(active.items);
+      } else if (active.dropKind === "vault" && onDropVault) {
+        onDropVault(active.items, active.copyMode);
       } else if (active.dropKind === "library" && active.dropRelDir && onDropLibrary) {
         onDropLibrary(active.items, active.dropRelDir, active.copyMode);
       } else if (active.dropKind === "folder" && active.dropRelDir !== null) {

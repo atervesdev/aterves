@@ -1,4 +1,4 @@
-import { Check, AlertCircle, GitBranch, Pause, Play, RotateCw, Sparkles, X } from "lucide-react";
+import { Check, AlertCircle, GitBranch, Lock, LockOpen, Pause, Play, RotateCw, Sparkles, X } from "lucide-react";
 import type { BackgroundJob } from "../types";
 import type { AutoTagQueueState } from "../hooks/useAutoTagQueue";
 import { FocusStatusPill } from "../../modules/focus";
@@ -20,6 +20,9 @@ interface StatusBarProps {
   onOpenFocus?: () => void;
   gitStatus?: GitStatusDto | null;
   onOpenGit?: () => void;
+  vaultUnlocked?: boolean;
+  onOpenVault?: () => void;
+  onLockVault?: () => void;
   bottomOffset?: boolean;
 }
 
@@ -32,6 +35,9 @@ export function StatusBar({
   onOpenFocus,
   gitStatus,
   onOpenGit,
+  vaultUnlocked,
+  onOpenVault,
+  onLockVault,
   bottomOffset = false,
 }: StatusBarProps) {
   const gitDirtyCount =
@@ -47,6 +53,36 @@ export function StatusBar({
     <div
       className={`fixed ${bottomOffset ? "bottom-10" : "bottom-4"} right-5 z-40 flex flex-col items-end gap-2 pointer-events-none [&>*]:pointer-events-auto`}
     >
+      {vaultUnlocked && onLockVault && (
+        <div
+          className="px-2.5 py-1 border rounded-[3px] backdrop-blur-xl flex items-center gap-2 font-mono-tech text-[10px]"
+          style={{
+            backgroundColor: "var(--bg-glass)",
+            borderColor: "var(--accent)",
+            color: "var(--ink-secondary)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={onOpenVault}
+            className="flex items-center gap-1.5 hover:opacity-80 cursor-pointer"
+            title="Open Vault"
+          >
+            <LockOpen className="w-3 h-3 stroke-[1.5]" style={{ color: "var(--accent)" }} />
+            <span style={{ color: "var(--ink-primary)" }}>VAULT UNLOCKED</span>
+          </button>
+          <button
+            type="button"
+            onClick={onLockVault}
+            className="h-4 px-1.5 rounded-[2px] flex items-center gap-1 hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{ color: "var(--accent)" }}
+            title="Lock Vault (Ctrl+Shift+L)"
+          >
+            <Lock className="w-2.5 h-2.5 stroke-[1.6]" />
+            <span>LOCK</span>
+          </button>
+        </div>
+      )}
       {gitStatus?.isRepo && onOpenGit && (
         <button
           type="button"

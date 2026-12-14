@@ -1,0 +1,79 @@
+import type { AtelierModule, WorkspaceItem } from "../../core/types";
+import { VaultMoveUnlockModal } from "./VaultModals";
+import { VaultPane } from "./VaultPane";
+
+export const VAULT_MOVE_MODAL_ID = "vault:move-unlock";
+
+export interface VaultMoveModalPayload {
+  items: WorkspaceItem[];
+  copyMode: boolean;
+}
+
+export const vaultModule: AtelierModule = {
+  id: "vault",
+  code: "MOD.31",
+  name: "Vault",
+  jpName: "金庫",
+  category: "workspace",
+  order: 6,
+  enabled: true,
+  docs: {
+    summary:
+      "Zero-knowledge E2EE Vault (Argon2id + XChaCha20-Poly1305) for logins, TOTP 2FA, API/.env secrets, secure notes, licenses, and encrypted files.",
+    capabilities: [
+      "Bitwarden-style Master Password envelope encryption with 6 downloadable single-use Recovery Keys",
+      "Regenerate recovery keys anytime while unlocked (invalidates previous keys)",
+      "Move or drag-and-drop workspace files straight into encrypted Vault storage with in-memory preview/edit",
+      "Windows Win+V / Cloud Clipboard exclusion with auto-clear timer and strict isolation from AI & Global Search",
+    ],
+    shortcuts: ["Ctrl+Shift+L — Lock Vault immediately"],
+    aiContext:
+      "MOD.31 Vault is an end-to-end encrypted local secret & file safe. AI tools and Global Search have zero access to Vault contents.",
+  },
+  contextActions: [
+    {
+      id: "vault:move-to-vault",
+      moduleId: "vault",
+      label: "Move to Vault (Encrypt)",
+      target: "item",
+      categories: ["code", "video", "audio", "image", "text"],
+      group: "core",
+    },
+  ],
+  onAction: (action, item, ctx) => {
+    if (action.id === "vault:move-to-vault" && item) {
+      let targets: WorkspaceItem[];
+      if (ctx.selectedIds.includes(item.id) && ctx.selectedIds.length > 1) {
+        const set = new Set(ctx.selectedIds);
+        targets = ctx.items.filter(
+          (i) => set.has(i.id) && i.category !== "folder"
+        );
+      } else {
+        targets = item.category !== "folder" ? [item] : [];
+      }
+      if (targets.length > 0) {
+        void ctx.moveItemsToVault(targets, false);
+      }
+    }
+  },
+  renderModal: (ctx) => {
+    if (ctx.activeModal?.id !== VAULT_MOVE_MODAL_ID) return null;
+    const payload = ctx.activeModal.payload as VaultMoveModalPayload | undefined;
+    if (!payload || payload.items.length === 0) return null;
+    return (
+      <VaultMoveUnlockModal
+        items={payload.items}
+        initialCopyMode={payload.copyMode}
+        onClose={ctx.closeModal}
+        onOpenVault={ctx.openVault}
+        onUnlockedAndMove={async (items, copyMode) => {
+          await ctx.moveItemsToVault(items, copyMode);
+        }}
+      />
+    );
+  },
+};
+
+export { VaultPane };
+export { vaultGetStatus, vaultImportFile, vaultLock, vaultTouch } from "./api";
+export type { VaultStatus } from "./types";

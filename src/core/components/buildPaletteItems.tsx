@@ -23,6 +23,7 @@ import {
   Image as ImageIcon,
   Keyboard,
   Languages,
+  Lock,
   MousePointer2,
   Music,
   Palette,
@@ -109,6 +110,10 @@ export interface BuildPaletteParams {
   notesCount: number;
   aiOpen: boolean;
   aiCount: number;
+  vaultOpen: boolean;
+  vaultUnlocked: boolean;
+  onOpenVault: () => void;
+  onLockVault: () => void;
   libraryCounts?: LibraryCounts;
   calculatorOpen: boolean;
   focusOpen: boolean;
@@ -555,6 +560,32 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       icon: <StickyNote className={ICON_CLS} />,
       run: () => p.onOpenNotes(),
     });
+
+    result.push({
+      id: "nav:vault",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.vaultTitle,
+      subLabel: p.bilingual ? otherDict.vaultTitle : undefined,
+      keywords: [otherDict.vaultTitle, "vault", "password", "secret", "e2ee", "totp", "env", "keys", "files", "bitwarden"],
+      badge: p.vaultUnlocked ? "UNLOCKED" : "LOCKED",
+      icon: <Lock className={ICON_CLS} />,
+      run: () => p.onOpenVault(),
+    });
+
+    if (p.vaultUnlocked) {
+      result.push({
+        id: "vault:lock",
+        section: "commands",
+        filterKind: "command",
+        label: "Lock Vault",
+        subLabel: p.bilingual ? "金庫を施錠" : undefined,
+        keywords: ["vault", "lock", "security", "password", "施錠"],
+        shortcut: "Ctrl+Shift+L",
+        icon: <Lock className={ICON_CLS} />,
+        run: () => p.onLockVault(),
+      });
+    }
 
     if (p.onOpenLibraryBucket) {
       const openLib = p.onOpenLibraryBucket;

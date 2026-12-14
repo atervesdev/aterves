@@ -90,6 +90,14 @@ import { GitPane, getGitStatus, type GitStatusDto } from "./modules/git";
 import { SwatchesPane } from "./modules/swatches";
 import { BookmarksPane } from "./modules/bookmarks";
 import { DevToolsPane } from "./modules/devtools";
+import {
+  VAULT_MOVE_MODAL_ID,
+  VaultPane,
+  vaultGetStatus,
+  vaultImportFile,
+  vaultLock,
+  type VaultStatus,
+} from "./modules/vault";
 import { GLOBAL_SEARCH_MODAL_ID } from "./modules/global-search";
 import { autoTagWorkspaceItem, inspectAiModel } from "./modules/ai/api";
 import { downloadYoutubeVideo } from "./modules/youtube/api";
@@ -145,6 +153,7 @@ export function App() {
   const notesOpen = activeTab?.kind === "notes";
   const moodboardOpen = activeTab?.kind === "moodboard";
   const downloadsOpen = activeTab?.kind === "downloads";
+  const vaultOpen = activeTab?.kind === "vault";
   const activeLibraryBucket: LibraryBucket | null =
     activeTab?.kind === "library-documents"
       ? "documents"
@@ -179,12 +188,37 @@ export function App() {
   const [expensesRefreshTick, setExpensesRefreshTick] = useState(0);
   const [tasksRefreshTick, setTasksRefreshTick] = useState(0);
   const [gitStatus, setGitStatus] = useState<GitStatusDto | null>(null);
+  const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
+  const [vaultRefreshTick, setVaultRefreshTick] = useState(0);
   const editingItem = activeTab?.kind === "editor" ? activeTab.item ?? null : null;
   const editingItemId = editingItem?.id ?? null;
 
   useEffect(() => {
     setFocusWorkspaceContext(ws.activeWorkspaceId);
   }, [ws.activeWorkspaceId]);
+
+  // Keep Vault status synced (initial boot, root switch, and auto-lock check while unlocked)
+  useEffect(() => {
+    let active = true;
+    void vaultGetStatus()
+      .then((s) => {
+        if (active) setVaultStatus(s);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [ws.rootStatus.rootDir]);
+
+  useEffect(() => {
+    if (!vaultStatus?.unlocked) return;
+    const timer = window.setInterval(() => {
+      void vaultGetStatus()
+        .then((s) => setVaultStatus(s))
+        .catch(() => {});
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [vaultStatus?.unlocked]);
 
   // Refresh lightweight Git status for active workspace (StatusBar pill + Explorer badges)
   useEffect(() => {
@@ -260,6 +294,98 @@ export function App() {
     void ws.refreshCurrent();
   });
 
+  const notifyVaultChanged = useCallback(() => {
+    setVaultRefreshTick((v) => v + 1);
+  }, []);
+
+  const moveItemsToVault = useCallback(
+    async (itemsToVault: WorkspaceItem[], copyMode = false) => {
+      const files = itemsToVault.filter((it) => it.category !== "folder");
+      if (files.length === 0) return;
+
+      const status = await vaultGetStatus();
+      setVaultStatus(status);
+      if (!status.initialized || !status.unlocked) {
+        setContextMenu(null);
+        setActiveModal({
+          id: VAULT_MOVE_MODAL_ID,
+          payload: { items: files, copyMode },
+        });
+        return;
+      }
+
+      const jobId = `vault-move-${Date.now()}`;
+      const verb = copyMode ? "Encrypting copy" : "Moving";
+      reportJob({
+        id: jobId,
+        moduleId: "vault",
+        label: `${verb} to Vault`,
+        targetFile:
+          files.length === 1 ? files[0].name : `${files.length} files`,
+        progress: 15,
+        status: "running",
+      });
+
+      try {
+        for (let i = 0; i < files.length; i += 1) {
+          const f = files[i];
+          await vaultImportFile({
+            sourcePath: f.path,
+            workspaceId: ws.activeWorkspaceId,
+            title: f.name,
+            notes: f.note || undefined,
+            tags: f.tags.length > 0 ? f.tags : undefined,
+            deleteOriginal: !copyMode,
+          });
+          reportJob({
+            id: jobId,
+            moduleId: "vault",
+            label: `${verb} to Vault`,
+            targetFile: f.name,
+            progress: Math.round(((i + 1) / files.length) * 95),
+            status: "running",
+          });
+        }
+
+        if (!copyMode) {
+          tabState.closeTabsForPaths(files.map((f) => f.path));
+          await ws.refreshCurrent();
+        }
+        const fresh = await vaultGetStatus();
+        setVaultStatus(fresh);
+        setVaultRefreshTick((v) => v + 1);
+
+        reportJob({
+          id: jobId,
+          moduleId: "vault",
+          label: copyMode ? "Copied to Vault" : "Moved to Vault",
+          targetFile:
+            files.length === 1 ? files[0].name : `${files.length} files`,
+          progress: 100,
+          status: "done",
+          detail: "Encrypted with XChaCha20-Poly1305",
+        });
+      } catch (err) {
+        reportJob({
+          id: jobId,
+          moduleId: "vault",
+          label: "Vault import failed",
+          targetFile:
+            files.length === 1 ? files[0].name : `${files.length} files`,
+          progress: 100,
+          status: "error",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [
+      reportJob,
+      tabState.closeTabsForPaths,
+      ws.activeWorkspaceId,
+      ws.refreshCurrent,
+    ]
+  );
+
   const { dragState, startDrag } = useDragAndDrop({
     onDropAshtray: (items) => void flickManyToAshAndSyncTabs(items),
     onDropFolder: (items, targetRelDir, copyMode) =>
@@ -270,6 +396,9 @@ export function App() {
           tabState.closeTabsForPaths(items.map((it) => it.path));
         }
       });
+    },
+    onDropVault: (items, copyMode) => {
+      void moveItemsToVault(items, copyMode);
     },
   });
 
@@ -451,6 +580,17 @@ export function App() {
     tabState.openModuleTab("downloads");
     void ws.refreshDownloads();
   }, [tabState.openModuleTab, ws.refreshDownloads]);
+
+  const openVault = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("vault");
+  }, [tabState.openModuleTab]);
+
+  const lockVault = useCallback(() => {
+    void vaultLock()
+      .then((s) => setVaultStatus(s))
+      .catch(() => {});
+  }, []);
 
   const openLibraryBucket = useCallback(
     (bucket: LibraryBucket) => {
@@ -702,6 +842,7 @@ export function App() {
     notesOpen,
     aiOpen,
     downloadsOpen,
+    vaultOpen,
     libraryBucketOpen: activeLibraryBucket,
     calculatorOpen,
     focusOpen,
@@ -736,6 +877,9 @@ export function App() {
     addQuickNote: ws.addQuickNote,
     saveNoteItem: ws.saveNoteItem,
     openAi,
+    openVault,
+    moveItemsToVault,
+    notifyVaultChanged,
     openLibraryBucket,
     openCalculator,
     openFocus,
@@ -767,6 +911,7 @@ export function App() {
       void handleSmartPasteEvent(e, moduleCtx);
     };
     const onCopy = () => {
+      if (vaultOpen) return;
       const sel = window.getSelection()?.toString() ?? "";
       if (sel.trim().length > 0) {
         void recordClipboardEntry({
@@ -793,6 +938,15 @@ export function App() {
         setContextMenu(null);
         setPaletteOpen((prev) => !prev);
         return;
+      }
+
+      // Ctrl+Shift+L locks the Vault immediately from anywhere when unlocked
+      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+        if (vaultStatus?.unlocked) {
+          e.preventDefault();
+          lockVault();
+          return;
+        }
       }
 
       if (paletteOpen || pendingCloseTabId) return;
@@ -894,6 +1048,10 @@ export function App() {
       notesCount: ws.notes.length,
       aiOpen,
       aiCount: ws.aiChats.length,
+      vaultOpen,
+      vaultUnlocked: Boolean(vaultStatus?.unlocked),
+      onOpenVault: openVault,
+      onLockVault: lockVault,
       libraryCounts: ws.libraryCounts,
       calculatorOpen,
       focusOpen,
@@ -946,6 +1104,9 @@ export function App() {
     youtubeOpen,
     notesOpen,
     aiOpen,
+    vaultOpen,
+    vaultStatus?.unlocked,
+    lockVault,
     calculatorOpen,
     focusOpen,
     expensesOpen,
@@ -959,6 +1120,9 @@ export function App() {
     openYoutube,
     openNotes,
     openAi,
+    openVault,
+    moveItemsToVault,
+    notifyVaultChanged,
     openLibraryBucket,
     openCalculator,
     openFocus,
@@ -979,7 +1143,7 @@ export function App() {
   const activeEditorModule = resolveEditorModule(editingItem);
   const quickActions = getQuickActions();
   const hasLeftSubPanel =
-    aiOpen || calculatorOpen || (notesOpen && ws.notes.length > 0);
+    aiOpen || calculatorOpen || vaultOpen || (notesOpen && ws.notes.length > 0);
 
   useEffect(() => {
     setSidebarOverride(null);
@@ -996,6 +1160,7 @@ export function App() {
     !notesOpen &&
     !aiOpen &&
     !downloadsOpen &&
+    !vaultOpen &&
     !activeLibraryBucket &&
     !calculatorOpen &&
     !focusOpen &&
@@ -1128,6 +1293,18 @@ export function App() {
             }
             onFlickToAshtray={(item) => ws.flickDownloadToAsh(item)}
             isActive={isActive}
+          />
+        );
+      case "vault":
+        return (
+          <VaultPane
+            t={t}
+            bilingual={prefs.bilingual}
+            workspaces={ws.workspaces}
+            activeWorkspaceId={ws.activeWorkspaceId}
+            vaultStatus={vaultStatus}
+            refreshSignal={vaultRefreshTick}
+            onStatusChange={setVaultStatus}
           />
         );
       case "library-documents":
@@ -1333,6 +1510,10 @@ export function App() {
   const dragBadgeLabel = dragState
     ? dragState.dropKind === "ashtray"
       ? t.dragAsh
+      : dragState.dropKind === "vault"
+      ? dragState.copyMode
+        ? "COPY TO VAULT"
+        : "MOVE TO VAULT"
       : dragState.dropKind === "library"
       ? `${dragState.copyMode ? t.dragCopy : t.dragLibrary} · ${(
           dragState.dropRelDir || ""
@@ -1488,6 +1669,10 @@ export function App() {
             downloadsOpen={downloadsOpen}
             downloadsCount={ws.downloadItems.length}
             onOpenDownloads={openDownloads}
+            vaultOpen={vaultOpen}
+            vaultUnlocked={Boolean(vaultStatus?.unlocked)}
+            vaultCount={vaultStatus?.itemCount ?? 0}
+            onOpenVault={openVault}
             activeLibraryBucket={activeLibraryBucket}
             libraryCounts={ws.libraryCounts}
             onOpenLibraryBucket={openLibraryBucket}
@@ -1615,6 +1800,9 @@ export function App() {
         onOpenFocus={openFocus}
         gitStatus={gitStatus}
         onOpenGit={openGit}
+        vaultUnlocked={Boolean(vaultStatus?.unlocked)}
+        onOpenVault={openVault}
+        onLockVault={lockVault}
         bottomOffset={Boolean(
           audioDeck.track && editingItem?.path !== audioDeck.track.path
         )}
