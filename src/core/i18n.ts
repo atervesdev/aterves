@@ -215,13 +215,38 @@ export interface Dictionary {
   moodboardEmptyBoards: string;
   moodboardEmptyCanvas: string;
   moodboardAddNote: string;
+  moodboardAddText: string;
   moodboardUpload: string;
   moodboardResetView: string;
   moodboardRename: string;
   moodboardDeleteBoard: string;
   moodboardDeleteConfirm: string;
   moodboardNotePlaceholder: string;
+  moodboardNoteTitlePlaceholder: string;
+  moodboardTextPlaceholder: string;
   moodboardDropHint: string;
+  moodboardToolSelect: string;
+  moodboardToolHand: string;
+  moodboardToolText: string;
+  moodboardToolNote: string;
+  moodboardToolPen: string;
+  moodboardToolMarker: string;
+  moodboardToolEraser: string;
+  moodboardToolShape: string;
+  moodboardUndo: string;
+  moodboardRedo: string;
+  moodboardSnapGrid: string;
+  moodboardDuplicate: string;
+  moodboardBringFront: string;
+  moodboardSendBack: string;
+  moodboardLock: string;
+  moodboardUnlock: string;
+  moodboardDeleteItems: string;
+  moodboardSelectAll: string;
+  moodboardSelectedCount: string;
+  moodboardTextHint: string;
+  moodboardNoteHint: string;
+  moodboardEraserHint: string;
   // Quick Actions & Notes
   quickActionsTitle: string;
   quickActionsEmptyHint: string;
@@ -472,15 +497,40 @@ export const dictionaries: Record<Locale, Dictionary> = {
     moodboardTitle: "Moodboard",
     moodboardNew: "New Moodboard",
     moodboardEmptyBoards: "No moodboards yet.",
-    moodboardEmptyCanvas: "Drop files, paste (Ctrl+V), upload, or double-click anywhere to add a note.",
-    moodboardAddNote: "Add Note",
+    moodboardEmptyCanvas: "Drop files, paste (Ctrl+V), double-click for text, or pick a tool below.",
+    moodboardAddNote: "Add Sticky Note",
+    moodboardAddText: "Add Text",
     moodboardUpload: "Upload",
-    moodboardResetView: "Reset View",
+    moodboardResetView: "Fit View",
     moodboardRename: "Rename board",
     moodboardDeleteBoard: "Delete board",
     moodboardDeleteConfirm: "Move all items to Ashtray?",
-    moodboardNotePlaceholder: "Write anything...",
+    moodboardNotePlaceholder: "Write a note...",
+    moodboardNoteTitlePlaceholder: "Note title",
+    moodboardTextPlaceholder: "Type text...",
     moodboardDropHint: "DROP TO PIN ON CANVAS",
+    moodboardToolSelect: "Select",
+    moodboardToolHand: "Pan",
+    moodboardToolText: "Text",
+    moodboardToolNote: "Sticky Note",
+    moodboardToolPen: "Pen",
+    moodboardToolMarker: "Marker",
+    moodboardToolEraser: "Eraser",
+    moodboardToolShape: "Shape",
+    moodboardUndo: "Undo",
+    moodboardRedo: "Redo",
+    moodboardSnapGrid: "Snap to Grid",
+    moodboardDuplicate: "Duplicate",
+    moodboardBringFront: "Bring to Front",
+    moodboardSendBack: "Send to Back",
+    moodboardLock: "Lock",
+    moodboardUnlock: "Unlock",
+    moodboardDeleteItems: "Move to Ashtray",
+    moodboardSelectAll: "Select All",
+    moodboardSelectedCount: "SELECTED",
+    moodboardTextHint: "CLICK CANVAS TO PLACE TEXT",
+    moodboardNoteHint: "CLICK CANVAS TO PLACE NOTE",
+    moodboardEraserHint: "SWEEP ACROSS STROKES TO ERASE",
     quickActionsTitle: "QUICK ACTIONS",
     quickActionsEmptyHint: "Select a file to inspect its details, or run a workspace action.",
     notesTitle: "Notes",
@@ -726,15 +776,40 @@ export const dictionaries: Record<Locale, Dictionary> = {
     moodboardTitle: "ムードボード",
     moodboardNew: "新規ムードボード",
     moodboardEmptyBoards: "ムードボードはまだありません。",
-    moodboardEmptyCanvas: "ファイルをドロップ、貼付 (Ctrl+V)、アップロード、またはダブルクリックでメモを追加",
-    moodboardAddNote: "メモ追加",
+    moodboardEmptyCanvas: "ファイルをドロップ、貼付 (Ctrl+V)、ダブルクリックでテキスト追加、または下のツールバーを使用",
+    moodboardAddNote: "付箋メモ追加",
+    moodboardAddText: "テキスト追加",
     moodboardUpload: "アップロード",
-    moodboardResetView: "表示リセット",
+    moodboardResetView: "全体を表示",
     moodboardRename: "ボード名を変更",
     moodboardDeleteBoard: "ボードを削除",
     moodboardDeleteConfirm: "すべての項目を灰皿へ移動？",
-    moodboardNotePlaceholder: "自由にメモを書く...",
+    moodboardNotePlaceholder: "メモを書く...",
+    moodboardNoteTitlePlaceholder: "タイトル",
+    moodboardTextPlaceholder: "テキストを入力...",
     moodboardDropHint: "キャンバスにドロップして配置",
+    moodboardToolSelect: "選択",
+    moodboardToolHand: "移動",
+    moodboardToolText: "テキスト",
+    moodboardToolNote: "付箋メモ",
+    moodboardToolPen: "ペン",
+    moodboardToolMarker: "マーカー",
+    moodboardToolEraser: "消しゴム",
+    moodboardToolShape: "図形",
+    moodboardUndo: "元に戻す",
+    moodboardRedo: "やり直す",
+    moodboardSnapGrid: "グリッド吸着",
+    moodboardDuplicate: "複製",
+    moodboardBringFront: "最前面へ",
+    moodboardSendBack: "最背面へ",
+    moodboardLock: "ロック",
+    moodboardUnlock: "ロック解除",
+    moodboardDeleteItems: "灰皿へ移動",
+    moodboardSelectAll: "すべて選択",
+    moodboardSelectedCount: "件選択中",
+    moodboardTextHint: "クリックしてテキストを配置",
+    moodboardNoteHint: "クリックして付箋メモを配置",
+    moodboardEraserHint: "線をなぞって消去",
     quickActionsTitle: "クイック操作",
     quickActionsEmptyHint: "ファイルを選択すると詳細を表示します。ここから素早く操作できます。",
     notesTitle: "ノート",

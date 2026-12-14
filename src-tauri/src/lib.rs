@@ -100,6 +100,8 @@ pub fn run() {
             modules::moodboard::add_moodboard_bytes_item,
             modules::moodboard::update_moodboard_item,
             modules::moodboard::flick_moodboard_item_to_ashtray,
+            modules::moodboard::delete_moodboard_item_permanent,
+            modules::moodboard::duplicate_moodboard_item,
             // Notes module
             modules::notes::list_notes,
             modules::notes::create_note,

@@ -46,13 +46,18 @@ export async function listMoodboardItems(boardId: string): Promise<MoodboardItem
 
 export async function addMoodboardTextItem(
   boardId: string,
-  kind: "text" | "link",
+  kind: "text" | "note" | "link" | "draw" | "shape",
   title: string,
   content: string,
   x: number,
   y: number,
   width?: number,
-  height?: number
+  height?: number,
+  options?: {
+    metaJson?: string;
+    id?: string;
+    zIndex?: number;
+  }
 ): Promise<MoodboardItem> {
   return tauriInvoke<MoodboardItem>("add_moodboard_text_item", {
     boardId,
@@ -63,6 +68,9 @@ export async function addMoodboardTextItem(
     y,
     width: width ?? null,
     height: height ?? null,
+    metaJson: options?.metaJson ?? null,
+    id: options?.id ?? null,
+    zIndex: options?.zIndex ?? null,
   });
 }
 
@@ -127,6 +135,25 @@ export async function flickMoodboardItemToAshtray(
   itemId: string
 ): Promise<AshtrayItem> {
   return tauriInvoke<AshtrayItem>("flick_moodboard_item_to_ashtray", { itemId });
+}
+
+export async function deleteMoodboardItemPermanent(
+  itemId: string
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await tauriInvoke<void>("delete_moodboard_item_permanent", { itemId });
+}
+
+export async function duplicateMoodboardItem(
+  itemId: string,
+  dx = 28,
+  dy = 28
+): Promise<MoodboardItem> {
+  return tauriInvoke<MoodboardItem>("duplicate_moodboard_item", {
+    itemId,
+    dx,
+    dy,
+  });
 }
 
 export async function pickMoodboardFilesDialog(): Promise<string[]> {

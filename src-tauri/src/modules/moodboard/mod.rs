@@ -101,7 +101,10 @@ fn default_dimensions_for_kind(kind: &str) -> (f64, f64) {
         "video" => (380.0, 240.0),
         "audio" => (310.0, 120.0),
         "link" => (300.0, 112.0),
-        "text" => (260.0, 170.0),
+        "note" => (240.0, 180.0),
+        "text" => (220.0, 44.0),
+        "draw" => (120.0, 120.0),
+        "shape" => (180.0, 120.0),
         _ => (250.0, 112.0),
     }
 }
@@ -303,26 +306,53 @@ pub fn add_moodboard_text_item(
     y: f64,
     width: Option<f64>,
     height: Option<f64>,
+    meta_json: Option<String>,
+    id: Option<String>,
+    z_index: Option<i64>,
 ) -> Result<MoodboardItemDto, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let (workspace_id, _) = get_board_workspace(&conn, &board_id)?;
-    let item_kind = if kind == "link" { "link" } else { "text" };
+    let item_kind = match kind.as_str() {
+        "link" => "link",
+        "note" => "note",
+        "draw" => "draw",
+        "shape" => "shape",
+        _ => "text",
+    };
     let (def_w, def_h) = default_dimensions_for_kind(item_kind);
-    let w = width.unwrap_or(def_w).max(140.0);
-    let h = height.unwrap_or(def_h).max(72.0);
-    let id = new_id();
-    let z = next_z_index(&conn, &board_id)?;
+    let min_dim = match item_kind {
+        "draw" | "shape" | "text" => 16.0,
+        _ => 60.0,
+    };
+    let w = width.unwrap_or(def_w).max(min_dim);
+    let h = height.unwrap_or(def_h).max(min_dim);
+    let item_id = id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(new_id);
+    let z = match z_index {
+        Some(explicit_z) => explicit_z,
+        None => next_z_index(&conn, &board_id)?,
+    };
     let ts = now_unix();
-    let size_bytes = content.len() as u64;
-    let ext = if item_kind == "link" { "URL" } else { "TXT" };
+    let meta = meta_json
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "{}".to_string());
+    let size_bytes = (content.len() + meta.len()) as u64;
+    let ext = match item_kind {
+        "link" => "URL",
+        "note" => "NOTE",
+        "draw" => "INK",
+        "shape" => "SVG",
+        _ => "TXT",
+    };
 
     conn.execute(
-        "INSERT INTO moodboard_items(
+        "INSERT OR REPLACE INTO moodboard_items(
             id, board_id, workspace_id, kind, title, content, asset_path, ext,
             size_bytes, x, y, width, height, z_index, meta_json, created_at, updated_at
-         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, '', ?7, ?8, ?9, ?10, ?11, ?12, ?13, '{}', ?14, ?15)",
+         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, '', ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         params![
-            &id,
+            &item_id,
             &board_id,
             &workspace_id,
             item_kind,
@@ -335,6 +365,7 @@ pub fn add_moodboard_text_item(
             w,
             h,
             z,
+            &meta,
             ts,
             ts
         ],
@@ -344,7 +375,7 @@ pub fn add_moodboard_text_item(
     touch_board(&conn, &board_id, ts);
 
     Ok(MoodboardItemDto {
-        id,
+        id: item_id,
         board_id,
         workspace_id,
         kind: item_kind.to_string(),
@@ -359,7 +390,7 @@ pub fn add_moodboard_text_item(
         width: w,
         height: h,
         z_index: z,
-        meta_json: "{}".to_string(),
+        meta_json: meta,
         created_at: ts,
         updated_at: ts,
     })
@@ -597,8 +628,9 @@ pub fn update_moodboard_item(
 
     let new_title = title.unwrap_or(cur_title);
     let new_content = content.unwrap_or(cur_content);
-    let new_size = if cur_kind == "text" || cur_kind == "link" {
-        new_content.len() as i64
+    let new_meta = meta_json.unwrap_or(cur_meta);
+    let new_size = if matches!(cur_kind.as_str(), "text" | "note" | "link" | "draw" | "shape") {
+        (new_content.len() + new_meta.len()) as i64
     } else {
         cur_size
     };
@@ -614,10 +646,10 @@ pub fn update_moodboard_item(
             new_content,
             x.unwrap_or(cur_x),
             y.unwrap_or(cur_y),
-            width.unwrap_or(cur_w).max(100.0),
-            height.unwrap_or(cur_h).max(60.0),
+            width.unwrap_or(cur_w).max(16.0),
+            height.unwrap_or(cur_h).max(16.0),
             z_index.unwrap_or(cur_z),
-            meta_json.unwrap_or(cur_meta),
+            new_meta,
             new_size,
             ts,
             &item_id,
@@ -707,13 +739,24 @@ fn flick_moodboard_item_conn(
 
     let display_name = if !title.trim().is_empty() {
         title.trim().to_string()
-    } else if kind == "text" {
-        let first_line = content.lines().next().unwrap_or("Note").trim();
+    } else if kind == "note" {
+        let first_line = content.lines().next().unwrap_or("Sticky Note").trim();
         if first_line.is_empty() {
-            "Text Note".to_string()
+            "Sticky Note".to_string()
         } else {
             first_line.chars().take(48).collect()
         }
+    } else if kind == "text" {
+        let first_line = content.lines().next().unwrap_or("Text").trim();
+        if first_line.is_empty() {
+            "Text".to_string()
+        } else {
+            first_line.chars().take(48).collect()
+        }
+    } else if kind == "draw" {
+        "Sketch Stroke".to_string()
+    } else if kind == "shape" {
+        "Shape".to_string()
     } else if kind == "link" {
         if content.trim().is_empty() {
             "Link".to_string()
@@ -827,6 +870,181 @@ pub fn flick_moodboard_item_to_ashtray(
 ) -> Result<AshtrayItemDto, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     flick_moodboard_item_conn(&conn, &state.app_data_dir, &item_id)
+}
+
+#[tauri::command]
+pub fn delete_moodboard_item_permanent(
+    state: State<'_, AppState>,
+    item_id: String,
+) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT board_id, asset_path FROM moodboard_items WHERE id = ?1",
+            params![&item_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    if let Some((board_id, asset_path)) = row {
+        if !asset_path.is_empty() {
+            let p = PathBuf::from(&asset_path);
+            if p.exists() && p.is_file() {
+                let _ = fs::remove_file(&p);
+            }
+        }
+        conn.execute("DELETE FROM moodboard_items WHERE id = ?1", params![&item_id])
+            .map_err(|e| format!("failed to delete moodboard item: {e}"))?;
+        touch_board(&conn, &board_id, now_unix());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn duplicate_moodboard_item(
+    state: State<'_, AppState>,
+    item_id: String,
+    dx: f64,
+    dy: f64,
+) -> Result<MoodboardItemDto, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let row: (
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        i64,
+        f64,
+        f64,
+        f64,
+        f64,
+        String,
+    ) = conn
+        .query_row(
+            "SELECT board_id, workspace_id, kind, title, content, asset_path, ext,
+                    size_bytes, x, y, width, height, meta_json
+             FROM moodboard_items WHERE id = ?1",
+            params![&item_id],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                    r.get(10)?,
+                    r.get(11)?,
+                    r.get(12)?,
+                ))
+            },
+        )
+        .map_err(|e| format!("moodboard item not found: {e}"))?;
+
+    let (
+        board_id,
+        workspace_id,
+        kind,
+        title,
+        content,
+        asset_path_str,
+        ext,
+        size_bytes_i64,
+        x,
+        y,
+        width,
+        height,
+        meta_json,
+    ) = row;
+
+    let new_item_id = new_id();
+    let z = next_z_index(&conn, &board_id)?;
+    let ts = now_unix();
+    let next_x = x + dx;
+    let next_y = y + dy;
+
+    let mut new_asset_path = String::new();
+    if !asset_path_str.is_empty() {
+        let src = PathBuf::from(&asset_path_str);
+        if src.exists() && src.is_file() {
+            let board_dir = state.app_data_dir.join("moodboards").join(&board_id);
+            fs::create_dir_all(&board_dir)
+                .map_err(|e| format!("failed to create moodboard dir: {e}"))?;
+            let orig_name = src
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "asset".to_string());
+            let clean_tail = if let Some((_, tail)) = orig_name.split_once('_') {
+                if !tail.is_empty() { tail } else { &orig_name }
+            } else {
+                &orig_name
+            };
+            let dest = board_dir.join(format!("{new_item_id}_{}", sanitize_filename(clean_tail)));
+            fs::copy(&src, &dest)
+                .map_err(|e| format!("failed to copy duplicated asset: {e}"))?;
+            new_asset_path = dest.to_string_lossy().to_string();
+        }
+    }
+
+    let size_bytes = size_bytes_i64.max(0) as u64;
+
+    conn.execute(
+        "INSERT INTO moodboard_items(
+            id, board_id, workspace_id, kind, title, content, asset_path, ext,
+            size_bytes, x, y, width, height, z_index, meta_json, created_at, updated_at
+         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+        params![
+            &new_item_id,
+            &board_id,
+            &workspace_id,
+            &kind,
+            &title,
+            &content,
+            &new_asset_path,
+            &ext,
+            size_bytes as i64,
+            next_x,
+            next_y,
+            width,
+            height,
+            z,
+            &meta_json,
+            ts,
+            ts,
+        ],
+    )
+    .map_err(|e| format!("failed to duplicate moodboard item: {e}"))?;
+
+    touch_board(&conn, &board_id, ts);
+
+    Ok(MoodboardItemDto {
+        id: new_item_id,
+        board_id,
+        workspace_id,
+        kind,
+        title,
+        content,
+        asset_path: new_asset_path,
+        ext,
+        size_bytes,
+        size_label: format_size(size_bytes, false),
+        x: next_x,
+        y: next_y,
+        width,
+        height,
+        z_index: z,
+        meta_json,
+        created_at: ts,
+        updated_at: ts,
+    })
 }
 
 #[tauri::command]

@@ -90,7 +90,16 @@ export interface DownloadItem {
   modifiedUnix: number;
 }
 
-export type MoodboardItemKind = "text" | "image" | "video" | "audio" | "link" | "file";
+export type MoodboardItemKind =
+  | "text"
+  | "note"
+  | "draw"
+  | "shape"
+  | "image"
+  | "video"
+  | "audio"
+  | "link"
+  | "file";
 
 export interface MoodboardEntry {
   id: string;
