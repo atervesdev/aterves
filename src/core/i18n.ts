@@ -262,6 +262,13 @@ export interface Dictionary {
   calcModeScientific: string;
   calcModeGraph: string;
   calcModeTools: string;
+  // Home Overview
+  homeTitle: string;
+  homeTimeWeather: string;
+  homeCurrency: string;
+  homeQuickLaunch: string;
+  homeOpenWorkspace: string;
+  paletteOpenHome: string;
 }
 
 export const dictionaries: Record<Locale, Dictionary> = {
@@ -508,6 +515,12 @@ export const dictionaries: Record<Locale, Dictionary> = {
     calcModeScientific: "Scientific",
     calcModeGraph: "Graph",
     calcModeTools: "Tools",
+    homeTitle: "Home",
+    homeTimeWeather: "Time & Weather",
+    homeCurrency: "Currency Exchange",
+    homeQuickLaunch: "Quick Launch",
+    homeOpenWorkspace: "Open Workspace Folder",
+    paletteOpenHome: "Open Home Overview",
   },
   ja: {
     appName: "ATELIER",
@@ -752,6 +765,12 @@ export const dictionaries: Record<Locale, Dictionary> = {
     calcModeScientific: "関数電卓",
     calcModeGraph: "グラフ",
     calcModeTools: "変換・進数",
+    homeTitle: "ホーム",
+    homeTimeWeather: "時刻・気象",
+    homeCurrency: "為替相場",
+    homeQuickLaunch: "クイック起動",
+    homeOpenWorkspace: "ワークスペースを開く",
+    paletteOpenHome: "ホーム概観を表示",
   },
 };
 

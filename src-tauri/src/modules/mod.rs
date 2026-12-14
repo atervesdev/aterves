@@ -2,6 +2,7 @@ pub mod ai;
 pub mod ashtray;
 pub mod downloads;
 pub mod explorer;
+pub mod home;
 pub mod image_editor;
 pub mod media;
 pub mod metadata;

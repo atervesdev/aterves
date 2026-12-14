@@ -119,6 +119,9 @@ pub fn run() {
             modules::ai::ai_inspect_model,
             modules::ai::ai_stream_chat,
             modules::ai::ai_cancel_stream,
+            // Home overview module
+            modules::home::fetch_home_weather,
+            modules::home::fetch_home_currency,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

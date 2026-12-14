@@ -6,7 +6,7 @@ import type {
 } from "../types";
 import { savePreference } from "../../modules/preferences/api";
 
-export type ModuleTabKind = Exclude<WorkspaceTabKind, "explorer" | "editor">;
+export type ModuleTabKind = Exclude<WorkspaceTabKind, "home" | "explorer" | "editor">;
 
 interface WorkspaceTabBucket {
   tabs: WorkspaceTab[];
@@ -22,11 +22,20 @@ interface PersistedTabBucket {
 }
 
 const PREF_KEY = "workspaceTabs";
+const HOME_MIGRATED_KEY = "homeTabDefaulted";
 
 let tabCounter = 0;
 function makeTabId(kind: WorkspaceTabKind): string {
   tabCounter += 1;
   return `tab-${kind}-${Date.now().toString(36)}-${tabCounter}`;
+}
+
+function createDefaultHomeTab(workspaceId: string): WorkspaceTab {
+  return {
+    id: makeTabId("home"),
+    kind: "home",
+    workspaceId,
+  };
 }
 
 function createDefaultExplorerTab(workspaceId: string, relDir = ""): WorkspaceTab {
@@ -39,11 +48,11 @@ function createDefaultExplorerTab(workspaceId: string, relDir = ""): WorkspaceTa
 }
 
 function createInitialBucket(workspaceId: string): WorkspaceTabBucket {
-  const explorer = createDefaultExplorerTab(workspaceId, "");
+  const home = createDefaultHomeTab(workspaceId);
   return {
-    tabs: [explorer],
-    activeTabId: explorer.id,
-    history: [explorer.id],
+    tabs: [home],
+    activeTabId: home.id,
+    history: [home.id],
   };
 }
 
@@ -111,14 +120,20 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
   const applyLoadedTabs = useCallback((prefs: Record<string, string>) => {
     loadedFromPrefsRef.current = true;
     const raw = prefs[PREF_KEY];
-    if (!raw) return;
+    const needsHomeDefault = prefs[HOME_MIGRATED_KEY] !== "true";
+    if (!raw) {
+      if (needsHomeDefault) {
+        void savePreference(HOME_MIGRATED_KEY, "true");
+      }
+      return;
+    }
     try {
       const parsed = JSON.parse(raw) as Record<string, PersistedTabBucket>;
       if (!parsed || typeof parsed !== "object") return;
       const next: Record<string, WorkspaceTabBucket> = {};
       for (const [wsId, bucket] of Object.entries(parsed)) {
         if (!wsId || !bucket || !Array.isArray(bucket.tabs)) continue;
-        const validTabs: WorkspaceTab[] = bucket.tabs
+        let validTabs: WorkspaceTab[] = bucket.tabs
           .filter(
             (t): t is PersistedTab =>
               Boolean(t && typeof t.id === "string" && typeof t.kind === "string") &&
@@ -130,14 +145,30 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
             dirty: false,
           }));
         if (validTabs.length === 0) continue;
-        const activeId = validTabs.some((t) => t.id === bucket.activeTabId)
+
+        let activeId = validTabs.some((t) => t.id === bucket.activeTabId)
           ? bucket.activeTabId
           : validTabs[0].id;
+
+        if (needsHomeDefault) {
+          const existingHome = validTabs.find((t) => t.kind === "home");
+          if (existingHome) {
+            activeId = existingHome.id;
+          } else {
+            const homeTab = createDefaultHomeTab(wsId);
+            validTabs = [homeTab, ...validTabs];
+            activeId = homeTab.id;
+          }
+        }
+
         next[wsId] = {
           tabs: sortPinnedFirst(validTabs),
           activeTabId: activeId,
           history: [activeId],
         };
+      }
+      if (needsHomeDefault) {
+        void savePreference(HOME_MIGRATED_KEY, "true");
       }
       if (Object.keys(next).length > 0) {
         setBuckets(next);
@@ -201,6 +232,28 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
     },
     [mutateActiveBucket]
   );
+
+  const openHomeTab = useCallback(() => {
+    mutateActiveBucket((bucket, wsId) => {
+      const existing = bucket.tabs.find((t) => t.kind === "home");
+      if (existing) {
+        if (bucket.activeTabId === existing.id) return bucket;
+        return {
+          ...bucket,
+          activeTabId: existing.id,
+          history: pushHistory(bucket.history, existing.id),
+        };
+      }
+      const homeTab = createDefaultHomeTab(wsId);
+      const pinned = bucket.tabs.filter((t) => t.pinned);
+      const regular = bucket.tabs.filter((t) => !t.pinned);
+      return {
+        tabs: [...pinned, homeTab, ...regular],
+        activeTabId: homeTab.id,
+        history: pushHistory(bucket.history, homeTab.id),
+      };
+    });
+  }, [mutateActiveBucket]);
 
   const openExplorerTab = useCallback(
     (relDir?: string, opts?: { newTab?: boolean }) => {
@@ -530,6 +583,7 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
     activeTab,
     applyLoadedTabs,
     activateTab,
+    openHomeTab,
     openExplorerTab,
     openEditorTab,
     openModuleTab,

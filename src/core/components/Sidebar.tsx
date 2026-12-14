@@ -6,6 +6,7 @@ import {
   Download,
   Flame,
   Folder,
+  Home,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -28,6 +29,8 @@ interface SidebarProps {
   folderTree: FolderNode[];
   activeRelDir: string;
   onNavigateDir: (relDir: string) => void;
+  homeOpen: boolean;
+  onOpenHome: () => void;
   moodboardOpen: boolean;
   moodboardCount: number;
   onOpenMoodboard: () => void;
@@ -165,6 +168,8 @@ export function Sidebar({
   folderTree,
   activeRelDir,
   onNavigateDir,
+  homeOpen,
+  onOpenHome,
   moodboardOpen,
   moodboardCount,
   onOpenMoodboard,
@@ -193,6 +198,7 @@ export function Sidebar({
   const [wsOpen, setWsOpen] = useState(false);
   const [treeExpanded, setTreeExpanded] = useState(true);
   const explorerActive =
+    !homeOpen &&
     !ashtrayOpen &&
     !youtubeOpen &&
     !moodboardOpen &&
@@ -315,6 +321,26 @@ export function Sidebar({
           aria-label="Expand sidebar"
         >
           <PanelLeftOpen className="w-3.5 h-3.5 stroke-[1.3]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenHome}
+          className="relative w-8 h-8 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer mb-1"
+          style={{
+            backgroundColor: homeOpen ? "var(--bg-active)" : "transparent",
+            color: homeOpen ? "var(--accent)" : "var(--ink-muted)",
+          }}
+          title={t.homeTitle}
+          aria-label={t.homeTitle}
+        >
+          {homeOpen && (
+            <span
+              className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r-[1px]"
+              style={{ backgroundColor: "var(--accent)" }}
+            />
+          )}
+          <Home className="w-3.5 h-3.5 stroke-[1.3]" />
         </button>
 
         <button
@@ -526,8 +552,39 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Minimalist Collapsible Folder Tree */}
+      {/* Home Overview Entry + Minimalist Collapsible Folder Tree */}
       <nav className="flex-1 overflow-y-auto space-y-0.5">
+        <button
+          type="button"
+          onClick={onOpenHome}
+          className="w-full px-2.5 h-8 mb-1.5 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          style={{
+            backgroundColor: homeOpen ? "var(--bg-active)" : "transparent",
+            color: homeOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Home
+              className="w-3.5 h-3.5 stroke-[1.25] shrink-0"
+              style={{ color: homeOpen ? "var(--accent)" : "var(--ink-muted)" }}
+            />
+            <span
+              className="atelier-control text-[11.5px] truncate"
+              style={{ fontWeight: homeOpen ? 500 : 300 }}
+            >
+              {t.homeTitle}
+            </span>
+          </span>
+          {bilingual && (
+            <span
+              className="font-jp-display text-[9.5px] font-extralight shrink-0"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              概
+            </span>
+          )}
+        </button>
+
         <div className="flex items-center">
           <button
             onClick={() => setTreeExpanded((v) => !v)}

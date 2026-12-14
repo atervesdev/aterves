@@ -46,6 +46,7 @@ import { buildPaletteItems } from "./core/components/buildPaletteItems";
 import { Button, Modal } from "./core/ui";
 
 // Feature Module Panes & Helpers
+import { HomePane } from "./modules/home/HomePane";
 import { ExplorerPane } from "./modules/explorer/ExplorerPane";
 import {
   openInBrowser,
@@ -58,10 +59,12 @@ import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
 import { DownloadsPane } from "./modules/downloads/DownloadsPane";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { NotesPane } from "./modules/notes/NotesPane";
+import { spawnStickyNote } from "./modules/notes";
 import { AiChatPane } from "./modules/ai/AiChatPane";
 import { CalculatorPane } from "./modules/calculator/CalculatorPane";
 import {
   getCalculatorState,
+  openFloatingCalculator,
   subscribeCalculator,
   toggleFloatingCalculator,
 } from "./modules/calculator/store";
@@ -109,6 +112,7 @@ export function App() {
   applyLoadedTabsRef.current = tabState.applyLoadedTabs;
 
   const activeTab = tabState.activeTab;
+  const homeOpen = activeTab?.kind === "home";
   const aiOpen = activeTab?.kind === "ai";
   const notesOpen = activeTab?.kind === "notes";
   const moodboardOpen = activeTab?.kind === "moodboard";
@@ -359,6 +363,11 @@ export function App() {
     tabState.openModuleTab("calculator");
   }, [tabState.openModuleTab]);
 
+  const openHome = useCallback(() => {
+    setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
+    tabState.openHomeTab();
+  }, [ws.workspaces.length, tabState.openHomeTab]);
+
   const openExplorer = useCallback(() => {
     setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
     tabState.openExplorerTab();
@@ -510,6 +519,7 @@ export function App() {
     selectionAnchorId: ws.selectionAnchorId,
     fileClipboard: ws.fileClipboard,
     editingItemId,
+    homeOpen,
     ashtrayOpen,
     youtubeOpen,
     moodboardOpen,
@@ -530,6 +540,7 @@ export function App() {
     openItem,
     navigateToDir,
     navigateUp,
+    openHome,
     openYoutube,
     addEmbeddedYoutubeItem: ws.addYoutubeItem,
     openNotes,
@@ -584,7 +595,7 @@ export function App() {
           if (
             activeTab &&
             !activeTab.pinned &&
-            (tabState.tabs.length > 1 || activeTab.kind !== "explorer")
+            (tabState.tabs.length > 1 || activeTab.kind !== "home")
           ) {
             e.preventDefault();
             requestCloseTab(activeTab.id);
@@ -649,6 +660,7 @@ export function App() {
       items: ws.items,
       selectedItem: ws.selectedItem,
       selectedCount: ws.selectedIds.length,
+      homeOpen,
       ashtrayOpen,
       ashtrayCount: ws.ashtrayItems.length,
       youtubeOpen,
@@ -664,6 +676,7 @@ export function App() {
       onAddWorkspace: () => void ws.pickWatchedFolder(),
       onNavigateDir: navigateToDir,
       onNavigateUp: navigateUp,
+      onOpenHome: openHome,
       onOpenExplorer: openExplorer,
       onOpenAshtray: openAshtray,
       onOpenYoutube: openYoutube,
@@ -687,6 +700,7 @@ export function App() {
     t,
     prefs,
     ws,
+    homeOpen,
     ashtrayOpen,
     youtubeOpen,
     notesOpen,
@@ -696,6 +710,7 @@ export function App() {
     moduleCtx,
     navigateToDir,
     navigateUp,
+    openHome,
     openExplorer,
     openAshtray,
     openYoutube,
@@ -728,6 +743,7 @@ export function App() {
 
   const showInspector =
     prefs.inspectorOpen &&
+    !homeOpen &&
     !ashtrayOpen &&
     !youtubeOpen &&
     !moodboardOpen &&
@@ -744,6 +760,26 @@ export function App() {
     if (!ws.activeWorkspace) return null;
 
     switch (tab.kind) {
+      case "home":
+        return (
+          <HomePane
+            t={t}
+            locale={prefs.locale}
+            bilingual={prefs.bilingual}
+            workspaceName={ws.activeWorkspace.name}
+            workspaceJpLabel={ws.activeWorkspace.jpLabel}
+            itemCount={ws.items.length}
+            notesCount={ws.notes.length}
+            aiCount={ws.aiChats.length}
+            onOpenExplorer={openExplorer}
+            onOpenAi={() => openAi()}
+            onOpenQuickNote={() => spawnStickyNote()}
+            onOpenNotesTab={() => openNotes()}
+            onOpenQuickCalculator={() => openFloatingCalculator()}
+            onOpenCalculatorTab={openCalculator}
+            isActive={isActive}
+          />
+        );
       case "ai":
         return (
           <AiChatPane
@@ -1044,6 +1080,8 @@ export function App() {
             folderTree={ws.folderTree}
             activeRelDir={ws.activeRelDir}
             onNavigateDir={navigateToDir}
+            homeOpen={homeOpen}
+            onOpenHome={openHome}
             moodboardOpen={moodboardOpen}
             moodboardCount={ws.moodboards.length}
             onOpenMoodboard={openMoodboard}

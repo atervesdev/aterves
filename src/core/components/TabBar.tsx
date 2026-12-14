@@ -7,6 +7,7 @@ import {
   Film,
   Flame,
   Folder,
+  Home,
   Image as ImageIcon,
   LayoutDashboard,
   Pin,
@@ -36,6 +37,8 @@ interface TabBarProps {
 
 function getTabIcon(tab: WorkspaceTab) {
   switch (tab.kind) {
+    case "home":
+      return Home;
     case "explorer":
       return Folder;
     case "ai":
@@ -65,6 +68,8 @@ function getTabIcon(tab: WorkspaceTab) {
 
 function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): string {
   switch (tab.kind) {
+    case "home":
+      return t.homeTitle || "Home";
     case "explorer": {
       const rel = tab.relDir?.trim();
       if (!rel) return workspaceName || "Explorer";
@@ -162,7 +167,7 @@ export function TabBar({
           const Icon = getTabIcon(tab);
           const label = getTabLabel(tab, workspaceName, t);
           const tooltip = getTabTitleTooltip(tab, workspaceName, t);
-          const canClose = !tab.pinned && (tabs.length > 1 || tab.kind !== "explorer");
+          const canClose = !tab.pinned && (tabs.length > 1 || tab.kind !== "home");
 
           return (
             <div
@@ -303,7 +308,7 @@ export function TabBar({
 
           <button
             type="button"
-            disabled={menu.tab.pinned || (tabs.length === 1 && menu.tab.kind === "explorer")}
+            disabled={menu.tab.pinned || (tabs.length === 1 && menu.tab.kind === "home")}
             onClick={() => {
               onClose(menu.tab.id);
               setMenu(null);

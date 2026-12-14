@@ -82,6 +82,7 @@ export interface BuildPaletteParams {
   items: WorkspaceItem[];
   selectedItem: WorkspaceItem | null;
   selectedCount: number;
+  homeOpen: boolean;
   ashtrayOpen: boolean;
   ashtrayCount: number;
   youtubeOpen: boolean;
@@ -98,6 +99,7 @@ export interface BuildPaletteParams {
   onAddWorkspace: () => void;
   onNavigateDir: (relDir: string) => void;
   onNavigateUp: () => void;
+  onOpenHome: () => void;
   onOpenExplorer: () => void;
   onOpenAshtray: () => void;
   onOpenYoutube: () => void;
@@ -128,6 +130,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   const inWorkspace = p.screen === "workspace" && Boolean(p.activeWorkspace);
   const inExplorer =
     inWorkspace &&
+    !p.homeOpen &&
     !p.ashtrayOpen &&
     !p.youtubeOpen &&
     !p.notesOpen &&
@@ -288,8 +291,33 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   });
 
   // 3. Navigation: Views, Settings Pages, Workspaces, Folders
+  if (p.activeWorkspace && (!p.homeOpen || p.screen === "settings")) {
+    result.push({
+      id: "nav:home",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.paletteOpenHome,
+      subLabel: p.bilingual ? otherDict.homeTitle : undefined,
+      keywords: [
+        otherDict.paletteOpenHome,
+        otherDict.homeTitle,
+        "home",
+        "overview",
+        "dashboard",
+        "weather",
+        "currency",
+        "clock",
+        "ホーム",
+        "概観",
+      ],
+      icon: <Home className={ICON_CLS} />,
+      run: () => p.onOpenHome(),
+    });
+  }
+
   if (
     p.screen === "settings" ||
+    p.homeOpen ||
     p.ashtrayOpen ||
     p.youtubeOpen ||
     p.notesOpen ||

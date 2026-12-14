@@ -212,6 +212,7 @@ export interface ModuleEditorProps {
 }
 
 export type WorkspaceTabKind =
+  | "home"
   | "explorer"
   | "editor"
   | "ai"
@@ -249,6 +250,7 @@ export interface ModuleRuntimeContext {
   selectionAnchorId: string | null;
   fileClipboard: FileClipboardState | null;
   editingItemId: string | null;
+  homeOpen: boolean;
   ashtrayOpen: boolean;
   youtubeOpen: boolean;
   moodboardOpen: boolean;
@@ -271,6 +273,7 @@ export interface ModuleRuntimeContext {
   openItem: (item: WorkspaceItem) => void;
   navigateToDir: (relDir: string) => void;
   navigateUp: () => void;
+  openHome: () => void;
   openYoutube: () => void;
   addEmbeddedYoutubeItem: (videoId: string, url: string, title: string) => Promise<void>;
   openNotes: (noteId?: string | null) => void;
