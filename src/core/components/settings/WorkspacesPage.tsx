@@ -8,7 +8,9 @@ import {
   FolderOpen,
   FolderPlus,
   HardDrive,
+  Inbox,
   Layers,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -18,7 +20,12 @@ import { isTauriRuntime } from "../../ipc";
 import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../../types";
 import { exportWorkspaceBackup, importWorkspaceBackup } from "../../../modules/workspaces/backupApi";
 import { revealInExplorer } from "../../../modules/explorer/api";
-import type { SortWorkspaceResult } from "../../../modules/library/api";
+import type {
+  OsIntakeMode,
+  OsIntakeSnapshot,
+  OsIntakeSweepResult,
+  SortWorkspaceResult,
+} from "../../../modules/library/api";
 
 interface WorkspacesPageProps {
   t: Dictionary;
@@ -33,6 +40,9 @@ interface WorkspacesPageProps {
   onToggleAutoSort: (id: string, enabled: boolean) => void;
   onSortWorkspaceNow: (id: string) => Promise<SortWorkspaceResult>;
   onChangeOrganizationMode: (id: string, mode: WorkspaceOrganizationMode) => void;
+  osIntake?: OsIntakeSnapshot;
+  onUpdateOsIntakeMode?: (sourceId: string, mode: OsIntakeMode) => Promise<OsIntakeSnapshot>;
+  onSweepOsIntakeNow?: (sourceId?: string | null) => Promise<OsIntakeSweepResult>;
 }
 
 export function WorkspacesPage({
@@ -47,12 +57,47 @@ export function WorkspacesPage({
   onToggleAutoSort,
   onSortWorkspaceNow,
   onChangeOrganizationMode,
+  osIntake,
+  onUpdateOsIntakeMode,
+  onSweepOsIntakeNow,
 }: WorkspacesPageProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [sortingId, setSortingId] = useState<string | null>(null);
   const [sortNotice, setSortNotice] = useState<string | null>(null);
+  const [intakeBusyId, setIntakeBusyId] = useState<string | null>(null);
+  const [intakeNotice, setIntakeNotice] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+
+  const handleOsIntakeSweep = async (sourceId?: string | null, label?: string) => {
+    if (!onSweepOsIntakeNow || intakeBusyId) return;
+    setIntakeBusyId(sourceId ?? "__all__");
+    setIntakeNotice(null);
+    try {
+      const res = await onSweepOsIntakeNow(sourceId ?? null);
+      if (res.movedCount === 0) {
+        setIntakeNotice(
+          label
+            ? `"${label}": No loose sortable files waiting.`
+            : "No loose sortable files waiting in enabled OS Intake sources."
+        );
+      } else {
+        const parts: string[] = [];
+        if (res.documents > 0) parts.push(`${res.documents} Doc`);
+        if (res.pictures > 0) parts.push(`${res.pictures} Pic`);
+        if (res.audio > 0) parts.push(`${res.audio} Audio`);
+        if (res.videos > 0) parts.push(`${res.videos} Video`);
+        const srcTag = label ? ` from ${label}` : "";
+        setIntakeNotice(
+          `Moved ${res.movedCount} file${res.movedCount > 1 ? "s" : ""}${srcTag} → Atelier Library (${parts.join(", ")})`
+        );
+      }
+    } catch (err) {
+      setIntakeNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIntakeBusyId(null);
+    }
+  };
 
   const handleSortNow = async (ws: WorkspaceEntry) => {
     if (sortingId) return;
@@ -207,6 +252,210 @@ export function WorkspacesPage({
           </button>
         </div>
       </div>
+
+      {/* System Drive -> Library OS Intake */}
+      {osIntake && osIntake.sources.length > 0 && onUpdateOsIntakeMode && onSweepOsIntakeNow && (
+        <div
+          className="border rounded-[2px] overflow-hidden"
+          style={{
+            borderColor: "var(--rule)",
+            backgroundColor: "var(--bg-surface)",
+          }}
+        >
+          <div
+            className="px-4 py-3.5 border-b flex flex-wrap items-center justify-between gap-3"
+            style={{ borderColor: "var(--rule)" }}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Inbox
+                  className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                  style={{ color: "var(--accent)" }}
+                />
+                <span
+                  className="text-[12.5px] font-normal"
+                  style={{ color: "var(--ink-primary)" }}
+                >
+                  System Drive → Library Intake
+                </span>
+                {osIntake.autoActiveCount > 0 && (
+                  <span
+                    className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded-[2px]"
+                    style={{
+                      backgroundColor: "var(--accent-soft)",
+                      color: "var(--accent)",
+                    }}
+                  >
+                    {osIntake.autoActiveCount} AUTO
+                  </span>
+                )}
+              </div>
+              <p
+                className="text-[11px] font-light mt-1"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                Move loose media &amp; docs off your system drive into Atelier Library automatically or on demand. Never touches subfolders, installers, or shortcuts.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={intakeBusyId !== null}
+              onClick={() => void handleOsIntakeSweep(null)}
+              className="h-7 px-3 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-normal hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer shrink-0"
+              style={{
+                borderColor: "var(--rule-strong)",
+                color: "var(--ink-primary)",
+              }}
+            >
+              <ArrowRightLeft className="w-3 h-3 stroke-[1.35]" style={{ color: "var(--accent)" }} />
+              <span>
+                {intakeBusyId === "__all__"
+                  ? "Sweeping..."
+                  : `Sweep Enabled${osIntake.totalPendingEnabled > 0 ? ` (${osIntake.totalPendingEnabled})` : ""}`}
+              </span>
+            </button>
+          </div>
+
+          {intakeNotice && (
+            <div
+              className="px-4 py-2 border-b font-mono-tech text-[10.5px]"
+              style={{
+                borderColor: "var(--rule)",
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+            >
+              {intakeNotice}
+            </div>
+          )}
+
+          <div className="divide-y" style={{ borderColor: "var(--rule)" }}>
+            {osIntake.sources.map((src) => {
+              const disabled = !src.exists || src.insideAtelierRoot;
+              const modes: { id: OsIntakeMode; label: string }[] = [
+                { id: "off", label: "Off" },
+                { id: "manual", label: "Manual" },
+                { id: "auto", label: "Auto" },
+              ];
+              return (
+                <div
+                  key={src.id}
+                  className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
+                  style={{ borderColor: "var(--rule)", opacity: disabled ? 0.55 : 1 }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="text-[12px] font-normal"
+                        style={{ color: "var(--ink-primary)" }}
+                      >
+                        {src.label}
+                      </span>
+                      {src.pendingCount > 0 && (
+                        <span
+                          className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px]"
+                          style={{
+                            backgroundColor: "var(--bg-active)",
+                            color: "var(--ink-secondary)",
+                          }}
+                        >
+                          {src.pendingCount} waiting
+                        </span>
+                      )}
+                      {src.insideAtelierRoot && (
+                        <span
+                          className="font-mono-tech text-[9.5px]"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          ALREADY IN ATELIER ROOT
+                        </span>
+                      )}
+                      {!src.exists && (
+                        <span
+                          className="font-mono-tech text-[9.5px]"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          NOT FOUND
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      className="font-mono-tech text-[10px] truncate mt-0.5"
+                      style={{ color: "var(--ink-faint)" }}
+                      title={src.path}
+                    >
+                      {src.path || "—"} · {src.targetHint}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div
+                      className="flex items-center border rounded-[2px] overflow-hidden"
+                      style={{ borderColor: "var(--rule-strong)" }}
+                    >
+                      {modes.map((m) => {
+                        const active = src.mode === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => void onUpdateOsIntakeMode(src.id, m.id)}
+                            className="h-6 px-2 text-[10px] font-mono-tech uppercase cursor-pointer disabled:cursor-not-allowed transition-colors"
+                            style={{
+                              backgroundColor: active
+                                ? m.id === "auto"
+                                  ? "var(--accent)"
+                                  : "var(--bg-active)"
+                                : "transparent",
+                              color: active
+                                ? m.id === "auto"
+                                  ? "var(--bg-canvas)"
+                                  : "var(--ink-primary)"
+                                : "var(--ink-muted)",
+                            }}
+                          >
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={disabled || intakeBusyId !== null || src.pendingCount === 0}
+                      onClick={() => void handleOsIntakeSweep(src.id, src.label)}
+                      className="h-6 px-2 rounded-[2px] border text-[10px] font-mono-tech uppercase hover:bg-[var(--bg-hover)] disabled:opacity-35 cursor-pointer"
+                      style={{
+                        borderColor: "var(--rule)",
+                        color: "var(--ink-secondary)",
+                      }}
+                      title={`Sweep loose files from ${src.label} into Library now`}
+                    >
+                      {intakeBusyId === src.id ? "..." : "Sweep"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div
+            className="px-4 py-2 border-t flex items-center gap-2 text-[11px] font-light"
+            style={{
+              borderColor: "var(--rule)",
+              backgroundColor: "var(--bg-canvas)",
+              color: "var(--ink-faint)",
+            }}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 stroke-[1.35] shrink-0" style={{ color: "var(--accent)" }} />
+            <span>
+              Windows <strong className="font-normal">Documents</strong> is intentionally excluded from Auto-Intake so app &amp; game folders stay safe — browse it manually in <strong className="font-normal">This PC</strong>.
+            </span>
+          </div>
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-4">
         <p className="text-[12px] font-light" style={{ color: "var(--ink-muted)" }}>

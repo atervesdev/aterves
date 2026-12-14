@@ -20,7 +20,12 @@ import type {
 import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
 import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../types";
-import type { SortWorkspaceResult } from "../../modules/library/api";
+import type {
+  OsIntakeMode,
+  OsIntakeSnapshot,
+  OsIntakeSweepResult,
+  SortWorkspaceResult,
+} from "../../modules/library/api";
 import { ZineKanjiStamp } from "./ZineArt";
 import { AppearancePage } from "./settings/AppearancePage";
 import { WorkspacesPage } from "./settings/WorkspacesPage";
@@ -66,6 +71,9 @@ interface SettingsViewProps {
   onToggleWorkspaceAutoSort: (id: string, enabled: boolean) => void;
   onSortWorkspaceNow: (id: string) => Promise<SortWorkspaceResult>;
   onChangeWorkspaceMode: (id: string, mode: WorkspaceOrganizationMode) => void;
+  osIntake?: OsIntakeSnapshot;
+  onUpdateOsIntakeMode?: (sourceId: string, mode: OsIntakeMode) => Promise<OsIntakeSnapshot>;
+  onSweepOsIntakeNow?: (sourceId?: string | null) => Promise<OsIntakeSweepResult>;
   onBack: () => void;
   onAddWorkspace: () => void;
   onOpenOnboarding: () => void;
@@ -156,6 +164,9 @@ export function SettingsView({
   onToggleWorkspaceAutoSort,
   onSortWorkspaceNow,
   onChangeWorkspaceMode,
+  osIntake,
+  onUpdateOsIntakeMode,
+  onSweepOsIntakeNow,
   onBack,
   onAddWorkspace,
   onOpenOnboarding,
@@ -390,6 +401,9 @@ export function SettingsView({
                 onToggleAutoSort={onToggleWorkspaceAutoSort}
                 onSortWorkspaceNow={onSortWorkspaceNow}
                 onChangeOrganizationMode={onChangeWorkspaceMode}
+                osIntake={osIntake}
+                onUpdateOsIntakeMode={onUpdateOsIntakeMode}
+                onSweepOsIntakeNow={onSweepOsIntakeNow}
               />
             )}
 

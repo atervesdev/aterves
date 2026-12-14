@@ -61,6 +61,7 @@ import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
 import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
 import { DownloadsPane } from "./modules/downloads/DownloadsPane";
 import { LibraryPane } from "./modules/library/LibraryPane";
+import { ThisPcPane } from "./modules/this-pc/ThisPcPane";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { NotesPane } from "./modules/notes/NotesPane";
 import { spawnStickyNote } from "./modules/notes";
@@ -153,6 +154,7 @@ export function App() {
   const notesOpen = activeTab?.kind === "notes";
   const moodboardOpen = activeTab?.kind === "moodboard";
   const downloadsOpen = activeTab?.kind === "downloads";
+  const thisPcOpen = activeTab?.kind === "this-pc";
   const vaultOpen = activeTab?.kind === "vault";
   const activeLibraryBucket: LibraryBucket | null =
     activeTab?.kind === "library-documents"
@@ -581,6 +583,11 @@ export function App() {
     void ws.refreshDownloads();
   }, [tabState.openModuleTab, ws.refreshDownloads]);
 
+  const openThisPc = useCallback(() => {
+    setScreen("workspace");
+    tabState.openModuleTab("this-pc");
+  }, [tabState.openModuleTab]);
+
   const openVault = useCallback(() => {
     setScreen("workspace");
     tabState.openModuleTab("vault");
@@ -842,6 +849,7 @@ export function App() {
     notesOpen,
     aiOpen,
     downloadsOpen,
+    thisPcOpen,
     vaultOpen,
     libraryBucketOpen: activeLibraryBucket,
     calculatorOpen,
@@ -877,6 +885,7 @@ export function App() {
     addQuickNote: ws.addQuickNote,
     saveNoteItem: ws.saveNoteItem,
     openAi,
+    openThisPc,
     openVault,
     moveItemsToVault,
     notifyVaultChanged,
@@ -1052,6 +1061,10 @@ export function App() {
       vaultUnlocked: Boolean(vaultStatus?.unlocked),
       onOpenVault: openVault,
       onLockVault: lockVault,
+      thisPcOpen,
+      onOpenThisPc: openThisPc,
+      onSweepOsIntake: () => void ws.sweepOsIntakeNow(),
+      osIntakePendingCount: ws.osIntake.totalPendingEnabled,
       libraryCounts: ws.libraryCounts,
       calculatorOpen,
       focusOpen,
@@ -1104,6 +1117,7 @@ export function App() {
     youtubeOpen,
     notesOpen,
     aiOpen,
+    thisPcOpen,
     vaultOpen,
     vaultStatus?.unlocked,
     lockVault,
@@ -1120,6 +1134,7 @@ export function App() {
     openYoutube,
     openNotes,
     openAi,
+    openThisPc,
     openVault,
     moveItemsToVault,
     notifyVaultChanged,
@@ -1160,6 +1175,7 @@ export function App() {
     !notesOpen &&
     !aiOpen &&
     !downloadsOpen &&
+    !thisPcOpen &&
     !vaultOpen &&
     !activeLibraryBucket &&
     !calculatorOpen &&
@@ -1295,6 +1311,20 @@ export function App() {
             isActive={isActive}
           />
         );
+      case "this-pc":
+        return (
+          <ThisPcPane
+            t={t}
+            bilingual={prefs.bilingual}
+            activeWorkspaceId={ws.activeWorkspace.id}
+            activeWorkspaceName={ws.activeWorkspace.name}
+            activeRelDir={ws.activeRelDir}
+            onWorkspaceMutated={ws.refreshCurrent}
+            onLibraryMutated={ws.bumpLibrary}
+            onOpenInAtelier={openItem}
+            isActive={isActive}
+          />
+        );
       case "vault":
         return (
           <VaultPane
@@ -1324,6 +1354,9 @@ export function App() {
             onLibraryMutated={ws.bumpLibrary}
             onWorkspaceMutated={ws.refreshCurrent}
             onOpenInAtelier={openItem}
+            osIntake={ws.osIntake}
+            onSweepOsIntake={() => ws.sweepOsIntakeNow()}
+            onOpenIntakeSettings={() => openSettings("workspaces")}
             isActive={isActive}
           />
         );
@@ -1609,6 +1642,9 @@ export function App() {
           onToggleWorkspaceAutoSort={(id, enabled) => void ws.toggleWorkspaceAutoSort(id, enabled)}
           onSortWorkspaceNow={(id) => ws.sortWorkspaceNow(id)}
           onChangeWorkspaceMode={(id, mode) => void ws.changeWorkspaceOrganizationMode(id, mode)}
+          osIntake={ws.osIntake}
+          onUpdateOsIntakeMode={ws.updateOsIntakeMode}
+          onSweepOsIntakeNow={ws.sweepOsIntakeNow}
           onBack={() =>
             setScreen(
               ws.rootStatus.configured && ws.workspaces.length > 0
@@ -1669,6 +1705,8 @@ export function App() {
             downloadsOpen={downloadsOpen}
             downloadsCount={ws.downloadItems.length}
             onOpenDownloads={openDownloads}
+            thisPcOpen={thisPcOpen}
+            onOpenThisPc={openThisPc}
             vaultOpen={vaultOpen}
             vaultUnlocked={Boolean(vaultStatus?.unlocked)}
             vaultCount={vaultStatus?.itemCount ?? 0}

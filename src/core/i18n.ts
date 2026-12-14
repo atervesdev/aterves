@@ -27,6 +27,7 @@ export interface Dictionary {
   sidebarOrganize: string;
   sidebarTools: string;
   downloadsTitle: string;
+  thisPcTitle: string;
   vaultTitle: string;
   tasksTitle: string;
   bookmarksTitle: string;
@@ -357,6 +358,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     sidebarOrganize: "ORGANIZE",
     sidebarTools: "TOOLS",
     downloadsTitle: "Downloads",
+    thisPcTitle: "This PC",
     vaultTitle: "Vault",
     tasksTitle: "Tasks",
     bookmarksTitle: "Bookmarks",
@@ -666,6 +668,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     sidebarOrganize: "整理",
     sidebarTools: "道具",
     downloadsTitle: "ダウンロード",
+    thisPcTitle: "PC・ドライブ",
     vaultTitle: "金庫",
     tasksTitle: "タスク",
     bookmarksTitle: "ブックマーク",

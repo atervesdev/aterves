@@ -14,12 +14,14 @@ import {
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
+  Inbox,
   LayoutGrid,
   List,
   Music,
   Pencil,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
@@ -44,6 +46,8 @@ import {
   renameLibraryItem,
   transferLibraryToWorkspace,
   type LibraryConflictStrategy,
+  type OsIntakeSnapshot,
+  type OsIntakeSweepResult,
 } from "./api";
 
 interface LibraryPaneProps {
@@ -57,6 +61,9 @@ interface LibraryPaneProps {
   onLibraryMutated: () => void;
   onWorkspaceMutated: () => Promise<void>;
   onOpenInAtelier: (item: WorkspaceItem) => void;
+  osIntake?: OsIntakeSnapshot;
+  onSweepOsIntake?: () => Promise<OsIntakeSweepResult>;
+  onOpenIntakeSettings?: () => void;
   isActive?: boolean;
 }
 
@@ -167,6 +174,9 @@ export function LibraryPane({
   onLibraryMutated,
   onWorkspaceMutated,
   onOpenInAtelier,
+  osIntake,
+  onSweepOsIntake,
+  onOpenIntakeSettings,
   isActive = true,
 }: LibraryPaneProps) {
   const meta = BUCKET_META[bucket];
@@ -530,6 +540,66 @@ export function LibraryPane({
             >
               {statusNotice}
             </span>
+          )}
+
+          {onSweepOsIntake && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await onSweepOsIntake();
+                  if (res.movedCount > 0) {
+                    await loadBucket();
+                    flashNotice(
+                      `Pulled ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} from OS Intake`
+                    );
+                  } else {
+                    flashNotice("No pending OS Intake files");
+                  }
+                } catch (err) {
+                  flashNotice(err instanceof Error ? err.message : String(err));
+                }
+              }}
+              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{
+                borderColor:
+                  (osIntake?.totalPendingEnabled ?? 0) > 0
+                    ? "var(--accent)"
+                    : "var(--rule-strong)",
+                color:
+                  (osIntake?.totalPendingEnabled ?? 0) > 0
+                    ? "var(--accent)"
+                    : "var(--ink-secondary)",
+                backgroundColor:
+                  (osIntake?.totalPendingEnabled ?? 0) > 0
+                    ? "var(--accent-soft)"
+                    : "transparent",
+              }}
+              title="Sweep enabled OS folders (Downloads / Screenshots / etc.) into Atelier Library"
+            >
+              <Inbox className="w-3.5 h-3.5 stroke-[1.3]" />
+              <span>
+                OS Intake
+                {(osIntake?.totalPendingEnabled ?? 0) > 0
+                  ? ` (${osIntake!.totalPendingEnabled})`
+                  : ""}
+              </span>
+            </button>
+          )}
+
+          {onOpenIntakeSettings && (
+            <button
+              type="button"
+              onClick={onOpenIntakeSettings}
+              className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{
+                borderColor: "var(--rule-strong)",
+                color: "var(--ink-secondary)",
+              }}
+              title="Configure System Drive → Library Intake rules"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 stroke-[1.3]" />
+            </button>
           )}
 
           <button

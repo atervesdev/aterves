@@ -45,6 +45,37 @@ export interface SortWorkspaceResult {
   items: SortedLibraryItem[];
 }
 
+export type OsIntakeMode = "off" | "manual" | "auto";
+
+export interface OsIntakeSourceStatus {
+  id: string;
+  label: string;
+  jpLabel: string;
+  path: string;
+  exists: boolean;
+  mode: OsIntakeMode;
+  pendingCount: number;
+  targetHint: string;
+  insideAtelierRoot: boolean;
+}
+
+export interface OsIntakeSnapshot {
+  sources: OsIntakeSourceStatus[];
+  totalPendingEnabled: number;
+  autoActiveCount: number;
+}
+
+export interface OsIntakeSweepResult {
+  movedCount: number;
+  skippedUnsettled: number;
+  documents: number;
+  pictures: number;
+  audio: number;
+  videos: number;
+  items: SortedLibraryItem[];
+  errors: string[];
+}
+
 export async function listLibraryCounts(): Promise<LibraryCounts> {
   if (!isTauriRuntime()) {
     return { documents: 0, pictures: 0, audio: 0, videos: 0 };
@@ -145,6 +176,67 @@ export async function sortWorkspaceToLibrary(
   }
   return tauriInvoke<SortWorkspaceResult>("sort_workspace_to_library", {
     workspaceId,
+    onlySettled,
+  });
+}
+
+export async function getOsIntakeStatus(): Promise<OsIntakeSnapshot> {
+  if (!isTauriRuntime()) {
+    return {
+      sources: [],
+      totalPendingEnabled: 0,
+      autoActiveCount: 0,
+    };
+  }
+  return tauriInvoke<OsIntakeSnapshot>("get_os_intake_status");
+}
+
+export async function setOsIntakeMode(
+  sourceId: string,
+  mode: OsIntakeMode
+): Promise<OsIntakeSnapshot> {
+  if (!isTauriRuntime()) {
+    return {
+      sources: [],
+      totalPendingEnabled: 0,
+      autoActiveCount: 0,
+    };
+  }
+  return tauriInvoke<OsIntakeSnapshot>("set_os_intake_mode", {
+    sourceId,
+    mode,
+  });
+}
+
+export async function syncOsIntakeWatcher(): Promise<OsIntakeSnapshot> {
+  if (!isTauriRuntime()) {
+    return {
+      sources: [],
+      totalPendingEnabled: 0,
+      autoActiveCount: 0,
+    };
+  }
+  return tauriInvoke<OsIntakeSnapshot>("sync_os_intake_watcher");
+}
+
+export async function runOsIntakeSweep(
+  sourceId?: string | null,
+  onlySettled = false
+): Promise<OsIntakeSweepResult> {
+  if (!isTauriRuntime()) {
+    return {
+      movedCount: 0,
+      skippedUnsettled: 0,
+      documents: 0,
+      pictures: 0,
+      audio: 0,
+      videos: 0,
+      items: [],
+      errors: [],
+    };
+  }
+  return tauriInvoke<OsIntakeSweepResult>("run_os_intake_sweep", {
+    sourceId: sourceId ?? null,
     onlySettled,
   });
 }

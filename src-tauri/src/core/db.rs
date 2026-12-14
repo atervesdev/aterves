@@ -165,6 +165,7 @@ impl VaultRuntimeState {
 pub struct AppState {
     pub db: Mutex<Connection>,
     pub watcher: Mutex<Option<WatcherHandle>>,
+    pub intake_watcher: Mutex<Option<WatcherHandle>>,
     pub bootstrap_dir: PathBuf,
     pub root_dir: Mutex<Option<PathBuf>>,
     pub app_data_dir: Mutex<PathBuf>,
@@ -192,6 +193,7 @@ impl AppState {
                 return Ok(Self {
                     db: Mutex::new(conn),
                     watcher: Mutex::new(None),
+                    intake_watcher: Mutex::new(None),
                     bootstrap_dir,
                     root_dir: Mutex::new(Some(root)),
                     app_data_dir: Mutex::new(app_data_dir),
@@ -210,6 +212,7 @@ impl AppState {
         Ok(Self {
             db: Mutex::new(conn),
             watcher: Mutex::new(None),
+            intake_watcher: Mutex::new(None),
             bootstrap_dir: bootstrap_dir.clone(),
             root_dir: Mutex::new(None),
             app_data_dir: Mutex::new(bootstrap_dir),
@@ -290,9 +293,12 @@ impl AppState {
         if let Ok(mut v) = self.vault.lock() {
             v.reset_all();
         }
-        // Stop any existing watcher
+        // Stop any existing watchers
         if let Ok(mut w) = self.watcher.lock() {
             *w = None;
+        }
+        if let Ok(mut iw) = self.intake_watcher.lock() {
+            *iw = None;
         }
         // Swap DB connection and paths atomically
         {

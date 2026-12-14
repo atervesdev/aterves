@@ -35,7 +35,7 @@ pub fn run() {
             modules::workspaces::set_workspace_auto_sort,
             modules::workspaces::set_workspace_organization_mode,
             modules::workspaces::remove_workspace,
-            // Shared Library module (Documents / Pictures / Audio / Videos)
+            // Shared Library module (Documents / Pictures / Audio / Videos) + OS Intake
             modules::library::list_library_counts,
             modules::library::list_library_bucket,
             modules::library::create_library_folder,
@@ -44,6 +44,21 @@ pub fn run() {
             modules::library::move_workspace_item_to_library,
             modules::library::flick_library_to_ashtray,
             modules::library::sort_workspace_to_library,
+            modules::library::get_os_intake_status,
+            modules::library::set_os_intake_mode,
+            modules::library::sync_os_intake_watcher,
+            modules::library::run_os_intake_sweep,
+            // This PC / Local Drives browser module (MOD.32)
+            modules::this_pc::list_pc_overview,
+            modules::this_pc::list_pc_directory,
+            modules::this_pc::create_pc_folder,
+            modules::this_pc::rename_pc_item,
+            modules::this_pc::copy_or_move_pc_items,
+            modules::this_pc::trash_pc_items,
+            modules::this_pc::transfer_pc_to_workspace,
+            modules::this_pc::transfer_pc_to_library,
+            modules::this_pc::pin_pc_folder,
+            modules::this_pc::unpin_pc_folder,
             // Explorer module
             modules::explorer::list_directory,
             modules::explorer::list_folder_tree,

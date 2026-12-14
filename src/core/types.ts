@@ -281,6 +281,7 @@ export type WorkspaceTabKind =
   | "moodboard"
   | "youtube"
   | "downloads"
+  | "this-pc"
   | "vault"
   | "library-documents"
   | "library-pictures"
@@ -334,6 +335,7 @@ export interface ModuleRuntimeContext {
   notesOpen: boolean;
   aiOpen: boolean;
   downloadsOpen: boolean;
+  thisPcOpen?: boolean;
   vaultOpen: boolean;
   libraryBucketOpen?: LibraryBucket | null;
   calculatorOpen: boolean;
@@ -378,6 +380,7 @@ export interface ModuleRuntimeContext {
   ) => Promise<void>;
   openAi: (chatId?: string | null) => void;
   openVault: () => void;
+  openThisPc?: () => void;
   moveItemsToVault: (items: WorkspaceItem[], copyMode?: boolean) => Promise<void>;
   notifyVaultChanged: () => void;
   openLibraryBucket?: (bucket: LibraryBucket) => void;

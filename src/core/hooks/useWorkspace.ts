@@ -32,9 +32,16 @@ import {
   watchWorkspace,
 } from "../../modules/workspaces/api";
 import {
+  getOsIntakeStatus,
   listLibraryCounts,
   moveWorkspaceItemToLibrary,
+  runOsIntakeSweep,
+  setOsIntakeMode,
   sortWorkspaceToLibrary,
+  syncOsIntakeWatcher,
+  type OsIntakeMode,
+  type OsIntakeSnapshot,
+  type OsIntakeSweepResult,
   type SortWorkspaceResult,
 } from "../../modules/library/api";
 import {
@@ -117,6 +124,11 @@ export function useWorkspace({
     videos: 0,
   });
   const [libraryRevision, setLibraryRevision] = useState<number>(0);
+  const [osIntake, setOsIntake] = useState<OsIntakeSnapshot>({
+    sources: [],
+    totalPendingEnabled: 0,
+    autoActiveCount: 0,
+  });
   const [workspaces, setWorkspaces] = useState<WorkspaceEntry[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
   const [activeRelDir, setActiveRelDir] = useState<string>("");
@@ -164,6 +176,8 @@ export function useWorkspace({
   const memoSaveTimer = useRef<number | null>(null);
   const autoSortTimerRef = useRef<number | null>(null);
   const autoSortBusyRef = useRef<boolean>(false);
+  const osIntakeTimerRef = useRef<number | null>(null);
+  const osIntakeBusyRef = useRef<boolean>(false);
   const probedIdsRef = useRef<Set<string>>(new Set());
 
   const refreshLibraryCounts = useCallback(async () => {
@@ -176,10 +190,21 @@ export function useWorkspace({
     }
   }, []);
 
+  const refreshOsIntake = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    try {
+      const snap = await getOsIntakeStatus();
+      setOsIntake(snap);
+    } catch {
+      // Ignore before root is configured
+    }
+  }, []);
+
   const bumpLibrary = useCallback(() => {
     setLibraryRevision((v) => v + 1);
     void refreshLibraryCounts();
-  }, [refreshLibraryCounts]);
+    void refreshOsIntake();
+  }, [refreshLibraryCounts, refreshOsIntake]);
 
   const refreshWorkspaceFiles = useCallback(async (wsId: string, relDir: string) => {
     if (!isTauriRuntime() || !wsId) return;
@@ -360,6 +385,112 @@ export function useWorkspace({
     refreshWorkspaceFiles,
     scheduleAutoSort,
   ]);
+
+  // Schedule settled automatic OS Intake sweep (Downloads/Screenshots/Pictures/etc. -> Library)
+  const scheduleOsIntakeAutoSweep = useCallback(
+    (delayMs = 850) => {
+      if (!isTauriRuntime()) return;
+      if (osIntakeTimerRef.current) {
+        window.clearTimeout(osIntakeTimerRef.current);
+      }
+      osIntakeTimerRef.current = window.setTimeout(() => {
+        osIntakeTimerRef.current = null;
+        if (osIntakeBusyRef.current) return;
+        osIntakeBusyRef.current = true;
+        void runOsIntakeSweep(null, true)
+          .then((res) => {
+            if (res.movedCount > 0) {
+              setLibraryRevision((v) => v + 1);
+              void refreshLibraryCounts();
+              void listDownloads()
+                .then((snap) => {
+                  setDownloadsDir(snap.downloadsDir);
+                  setDownloadItems(snap.items);
+                })
+                .catch(() => {});
+            }
+            void refreshOsIntake();
+            if (res.skippedUnsettled > 0) {
+              scheduleOsIntakeAutoSweep(1600);
+            }
+          })
+          .catch((err) => {
+            console.error("OS Intake auto-sweep failed:", err);
+          })
+          .finally(() => {
+            osIntakeBusyRef.current = false;
+          });
+      }, delayMs);
+    },
+    [refreshLibraryCounts, refreshOsIntake]
+  );
+
+  // Sync OS Intake non-recursive watcher on boot / root switch + run initial settled sweep
+  useEffect(() => {
+    if (!hydrated || !rootStatus.configured || !isTauriRuntime()) return;
+    let active = true;
+    void syncOsIntakeWatcher()
+      .then((snap) => {
+        if (!active) return;
+        setOsIntake(snap);
+        if (snap.autoActiveCount > 0) {
+          scheduleOsIntakeAutoSweep(1100);
+        }
+      })
+      .catch(console.error);
+    return () => {
+      active = false;
+    };
+  }, [hydrated, rootStatus.configured, rootStatus.rootDir, scheduleOsIntakeAutoSweep]);
+
+  // Listen to Rust OS Intake non-recursive watcher events
+  useEffect(() => {
+    if (!hydrated || !rootStatus.configured || !isTauriRuntime()) return;
+    let unlisten: (() => void) | undefined;
+    void listen("atelier://os-intake-changed", () => {
+      scheduleOsIntakeAutoSweep(850);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+      if (osIntakeTimerRef.current) {
+        window.clearTimeout(osIntakeTimerRef.current);
+        osIntakeTimerRef.current = null;
+      }
+    };
+  }, [hydrated, rootStatus.configured, scheduleOsIntakeAutoSweep]);
+
+  const updateOsIntakeMode = useCallback(
+    async (sourceId: string, mode: OsIntakeMode): Promise<OsIntakeSnapshot> => {
+      const snap = await setOsIntakeMode(sourceId, mode);
+      setOsIntake(snap);
+      if (mode === "auto") {
+        scheduleOsIntakeAutoSweep(700);
+      }
+      return snap;
+    },
+    [scheduleOsIntakeAutoSweep]
+  );
+
+  const sweepOsIntakeNow = useCallback(
+    async (sourceId?: string | null): Promise<OsIntakeSweepResult> => {
+      const res = await runOsIntakeSweep(sourceId ?? null, false);
+      if (res.movedCount > 0) {
+        setLibraryRevision((v) => v + 1);
+        void refreshLibraryCounts();
+        void listDownloads()
+          .then((snap) => {
+            setDownloadsDir(snap.downloadsDir);
+            setDownloadItems(snap.items);
+          })
+          .catch(() => {});
+      }
+      await refreshOsIntake();
+      return res;
+    },
+    [refreshLibraryCounts, refreshOsIntake]
+  );
 
   // Listen to live Rust filesystem watcher events
   useEffect(() => {
@@ -1356,6 +1487,10 @@ export function useWorkspace({
     refreshLibraryCounts,
     bumpLibrary,
     sendItemsToLibrary,
+    osIntake,
+    refreshOsIntake,
+    updateOsIntakeMode,
+    sweepOsIntakeNow,
     workspaces,
     activeWorkspace,
     activeWorkspaceId,

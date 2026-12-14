@@ -21,9 +21,11 @@ import {
   HardDrive,
   Home,
   Image as ImageIcon,
+  Inbox,
   Keyboard,
   Languages,
   Lock,
+  Monitor,
   MousePointer2,
   Music,
   Palette,
@@ -114,6 +116,10 @@ export interface BuildPaletteParams {
   vaultUnlocked: boolean;
   onOpenVault: () => void;
   onLockVault: () => void;
+  thisPcOpen?: boolean;
+  onOpenThisPc?: () => void;
+  onSweepOsIntake?: () => void;
+  osIntakePendingCount?: number;
   libraryCounts?: LibraryCounts;
   calculatorOpen: boolean;
   focusOpen: boolean;
@@ -454,6 +460,23 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       run: () => p.onRefreshWorkspace(),
     });
 
+    if (p.onSweepOsIntake) {
+      result.push({
+        id: "cmd:sweep-os-intake",
+        section: "commands",
+        filterKind: "command",
+        label: "Sweep OS Intake → Shared Library",
+        subLabel: "Pull loose files from enabled system-drive folders into Atelier Library",
+        keywords: ["intake", "sweep", "library", "downloads", "screenshots", "clean", "sort", "書庫"],
+        badge:
+          p.osIntakePendingCount && p.osIntakePendingCount > 0
+            ? String(p.osIntakePendingCount)
+            : undefined,
+        icon: <Inbox className={ICON_CLS} />,
+        run: () => p.onSweepOsIntake?.(),
+      });
+    }
+
     if (p.ashtrayCount > 0) {
       result.push({
         id: "cmd:empty-ashtray",
@@ -480,6 +503,32 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   });
 
   // 3. Navigation: Views, Settings Pages, Workspaces, Folders
+  if (p.onOpenThisPc && (!p.thisPcOpen || p.screen === "settings")) {
+    result.push({
+      id: "nav:this-pc",
+      section: "navigation",
+      filterKind: "place",
+      label: p.t.thisPcTitle || "This PC",
+      subLabel: p.bilingual ? otherDict.thisPcTitle : "Browse local drives, Documents & pinned folders",
+      keywords: [
+        otherDict.thisPcTitle,
+        "this pc",
+        "computer",
+        "drives",
+        "c:",
+        "d:",
+        "explorer",
+        "usb",
+        "documents",
+        "disk",
+        "PC",
+        "ドライブ",
+      ],
+      icon: <Monitor className={ICON_CLS} />,
+      run: () => p.onOpenThisPc?.(),
+    });
+  }
+
   if (p.activeWorkspace && (!p.homeOpen || p.screen === "settings")) {
     result.push({
       id: "nav:home",

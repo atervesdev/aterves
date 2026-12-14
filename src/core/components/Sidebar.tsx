@@ -21,6 +21,7 @@ import {
   LayoutDashboard,
   Lock,
   LockOpen,
+  Monitor,
   Music,
   Palette,
   PanelLeftClose,
@@ -70,6 +71,8 @@ interface SidebarProps {
   downloadsOpen: boolean;
   downloadsCount: number;
   onOpenDownloads: () => void;
+  thisPcOpen: boolean;
+  onOpenThisPc: () => void;
   vaultOpen: boolean;
   vaultUnlocked: boolean;
   vaultCount: number;
@@ -281,6 +284,8 @@ export function Sidebar({
   downloadsOpen,
   downloadsCount,
   onOpenDownloads,
+  thisPcOpen,
+  onOpenThisPc,
   vaultOpen,
   vaultUnlocked,
   vaultCount,
@@ -340,6 +345,7 @@ export function Sidebar({
     !notesOpen &&
     !aiOpen &&
     !downloadsOpen &&
+    !thisPcOpen &&
     !vaultOpen &&
     !activeLibraryBucket &&
     !calculatorOpen &&
@@ -476,6 +482,14 @@ export function Sidebar({
       label: t.downloadsTitle,
       onClick: onOpenDownloads,
       icon: Download,
+    },
+    {
+      key: "this-pc",
+      active: thisPcOpen,
+      count: 0,
+      label: t.thisPcTitle,
+      onClick: onOpenThisPc,
+      icon: Monitor,
     },
     {
       key: "vault",
@@ -1025,6 +1039,29 @@ export function Sidebar({
                   className="my-1 mx-2 border-t"
                   style={{ borderColor: "var(--rule)" }}
                 />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWsOpen(false);
+                    onOpenThisPc();
+                  }}
+                  className="w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                  style={{ color: thisPcOpen ? "var(--accent)" : "var(--ink-secondary)" }}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Monitor className="w-3 h-3 stroke-[1.4] shrink-0" />
+                    <span className="text-[11.5px] font-light truncate">
+                      {t.thisPcTitle}
+                    </span>
+                  </span>
+                  <span
+                    className="font-mono-tech text-[9px] uppercase"
+                    style={{ color: "var(--ink-faint)" }}
+                  >
+                    OS
+                  </span>
+                </button>
 
                 <button
                   type="button"

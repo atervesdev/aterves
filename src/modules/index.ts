@@ -29,6 +29,7 @@ import { swatchesModule } from "./swatches";
 import { bookmarksModule } from "./bookmarks";
 import { devToolsModule } from "./devtools";
 import { libraryModule } from "./library";
+import { thisPcModule } from "./this-pc";
 import { vaultModule } from "./vault";
 
 let initialized = false;
@@ -79,5 +80,6 @@ export function registerBuiltinModules(): void {
     bookmarksModule,
     devToolsModule,
     libraryModule,
+    thisPcModule,
   ]);
 }

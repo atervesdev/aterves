@@ -25,6 +25,7 @@ pub mod storage;
 pub mod swatches;
 pub mod tasks;
 pub mod text_editor;
+pub mod this_pc;
 pub mod vault;
 pub mod workspaces;
 pub mod youtube;
