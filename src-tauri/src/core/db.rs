@@ -137,6 +137,7 @@ impl AppState {
                 title TEXT NOT NULL DEFAULT '',
                 content TEXT NOT NULL DEFAULT '',
                 pinned INTEGER NOT NULL DEFAULT 0,
+                color TEXT NOT NULL DEFAULT 'paper',
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
@@ -223,6 +224,12 @@ impl AppState {
             "ai_messages",
             "tool_name",
             "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(
+            &conn,
+            "notes",
+            "color",
+            "TEXT NOT NULL DEFAULT 'paper'",
         )?;
         ensure_column(
             &conn,

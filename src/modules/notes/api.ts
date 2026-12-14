@@ -9,12 +9,14 @@ export async function listNotes(workspaceId: string): Promise<NoteItem[]> {
 export async function createNote(
   workspaceId: string,
   title: string,
-  content: string
+  content: string,
+  color?: string
 ): Promise<NoteItem> {
   return tauriInvoke<NoteItem>("create_note", {
     workspaceId,
     title,
     content,
+    color: color ?? "paper",
   });
 }
 
@@ -22,13 +24,15 @@ export async function updateNote(
   id: string,
   title: string,
   content: string,
-  pinned: boolean
+  pinned: boolean,
+  color?: string
 ): Promise<NoteItem> {
   return tauriInvoke<NoteItem>("update_note", {
     id,
     title,
     content,
     pinned,
+    color,
   });
 }
 

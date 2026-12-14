@@ -771,10 +771,11 @@ export function useWorkspace({
   }, []);
 
   const addQuickNote = useCallback(
-    async (title: string, content: string): Promise<NoteItem | null> => {
+    async (title: string, content: string, color?: string): Promise<NoteItem | null> => {
       if (!activeWorkspaceId) return null;
+      const finalColor = color ?? "paper";
       if (isTauriRuntime()) {
-        const created = await createNote(activeWorkspaceId, title, content);
+        const created = await createNote(activeWorkspaceId, title, content, finalColor);
         setNotes((prev) => {
           const next = [created, ...prev.filter((n) => n.id !== created.id)];
           return next.sort(
@@ -790,6 +791,7 @@ export function useWorkspace({
         title: deriveNoteTitle(title, content),
         content,
         pinned: false,
+        color: finalColor,
         createdAt: now,
         updatedAt: now,
       };
@@ -800,14 +802,27 @@ export function useWorkspace({
   );
 
   const saveNoteItem = useCallback(
-    async (id: string, title: string, content: string, pinned: boolean) => {
+    async (
+      id: string,
+      title: string,
+      content: string,
+      pinned: boolean,
+      color?: string
+    ) => {
       const fallbackTitle = deriveNoteTitle(title, content);
       const now = Math.floor(Date.now() / 1000);
       setNotes((prev) =>
         prev
           .map((n) =>
             n.id === id
-              ? { ...n, title: fallbackTitle, content, pinned, updatedAt: now }
+              ? {
+                  ...n,
+                  title: fallbackTitle,
+                  content,
+                  pinned,
+                  color: color ?? n.color ?? "paper",
+                  updatedAt: now,
+                }
               : n
           )
           .sort(
@@ -815,7 +830,7 @@ export function useWorkspace({
           )
       );
       if (isTauriRuntime()) {
-        const updated = await updateNoteApi(id, title, content, pinned).catch(
+        const updated = await updateNoteApi(id, title, content, pinned, color).catch(
           (err) => {
             console.error(err);
             return null;
@@ -844,8 +859,8 @@ export function useWorkspace({
   }, []);
 
   const exportNoteToWorkspace = useCallback(
-    async (note: NoteItem) => {
-      if (!activeWorkspaceId) return;
+    async (note: NoteItem): Promise<WorkspaceItem | null> => {
+      if (!activeWorkspaceId) return null;
       const safeBase =
         note.title
           .replace(/[<>:"/\\|?*]/g, "_")
@@ -858,9 +873,16 @@ export function useWorkspace({
         ? note.content
         : `# ${note.title}\n\n${note.content}`;
       if (isTauriRuntime()) {
-        await createFileWithContent(activeWorkspaceId, activeRelDir, filename, body);
+        const created = await createFileWithContent(
+          activeWorkspaceId,
+          activeRelDir,
+          filename,
+          body
+        );
         await refreshCurrent();
+        return created;
       }
+      return null;
     },
     [activeWorkspaceId, activeRelDir, refreshCurrent]
   );

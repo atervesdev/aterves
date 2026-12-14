@@ -3,7 +3,10 @@ import {
   Check,
   Code2,
   Download,
+  ExternalLink,
   Eye,
+  FolderOpen,
+  Palette,
   Pin,
   Plus,
   Search,
@@ -31,31 +34,42 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import type { Dictionary, Locale } from "../../core/i18n";
 import { getSubLabel } from "../../core/i18n";
-import type { NoteItem } from "../../core/types";
+import type { NoteItem, WorkspaceItem } from "../../core/types";
 import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
+import { revealInExplorer } from "../explorer/api";
 import {
   createAtelierTheme,
   getLanguageExtension,
 } from "../text-editor/atelierTheme";
 import { markdownLivePreview } from "../text-editor/markdownLivePreview";
+import {
+  NOTE_COLORS,
+  getLastNoteColor,
+  getNoteColor,
+  setLastNoteColor,
+} from "./colors";
 
 interface NotesPaneProps {
   t: Dictionary;
   locale: Locale;
   bilingual: boolean;
+  workspaceName: string;
+  activeRelDir: string;
   notes: NoteItem[];
   activeNoteId: string | null;
   onSelectNote: (id: string | null) => void;
-  onCreateNote: (title: string, content: string) => Promise<NoteItem | null>;
+  onCreateNote: (title: string, content: string, color?: string) => Promise<NoteItem | null>;
   onUpdateNote: (
     id: string,
     title: string,
     content: string,
-    pinned: boolean
+    pinned: boolean,
+    color?: string
   ) => Promise<void>;
   onDeleteNote: (id: string) => Promise<void>;
-  onExportNoteToWorkspace: (note: NoteItem) => Promise<void>;
+  onExportNoteToWorkspace: (note: NoteItem) => Promise<WorkspaceItem | null>;
+  onOpenExportedItem?: (item: WorkspaceItem) => void;
   isActive?: boolean;
 }
 
@@ -88,6 +102,8 @@ export function NotesPane({
   t,
   locale,
   bilingual,
+  workspaceName,
+  activeRelDir,
   notes,
   activeNoteId,
   onSelectNote,
@@ -95,6 +111,7 @@ export function NotesPane({
   onUpdateNote,
   onDeleteNote,
   onExportNoteToWorkspace,
+  onOpenExportedItem,
   isActive = true,
 }: NotesPaneProps) {
   const [query, setQuery] = useState("");
@@ -102,6 +119,12 @@ export function NotesPane({
   const [titleDraft, setTitleDraft] = useState("");
   const [justSaved, setJustSaved] = useState(false);
   const [exported, setExported] = useState(false);
+  const [exportNotice, setExportNotice] = useState<{
+    displayPath: string;
+    item: WorkspaceItem | null;
+  } | null>(null);
+  const exportNoticeTimerRef = useRef<number | null>(null);
+  const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
   const selection = useMultiSelect<string>();
 
@@ -139,11 +162,40 @@ export function NotesPane({
     setConfirmBatchDelete(false);
   };
 
+  const exportTargetDir = activeRelDir
+    ? `${workspaceName}/${activeRelDir}`
+    : workspaceName;
+
+  const showExportNotice = useCallback(
+    (displayPath: string, item: WorkspaceItem | null) => {
+      setExportNotice({ displayPath, item });
+      if (exportNoticeTimerRef.current) {
+        window.clearTimeout(exportNoticeTimerRef.current);
+      }
+      exportNoticeTimerRef.current = window.setTimeout(() => {
+        setExportNotice(null);
+      }, 6500);
+    },
+    []
+  );
+
   const handleBatchExportNotes = async () => {
+    let count = 0;
+    let lastItem: WorkspaceItem | null = null;
     for (const n of selectedNotes) {
-      await onExportNoteToWorkspace(n);
+      const created = await onExportNoteToWorkspace(n);
+      count += 1;
+      if (created) lastItem = created;
     }
     selection.clearSelection();
+    if (count > 0) {
+      showExportNotice(
+        count === 1 && lastItem
+          ? `${workspaceName}/${lastItem.relPath}`
+          : `${count} notes → ${exportTargetDir}`,
+        count === 1 ? lastItem : null
+      );
+    }
   };
 
   const activeNote = useMemo(() => {
@@ -189,7 +241,7 @@ export function NotesPane({
         currentContentRef.current;
 
       if (nextTitle === note.title && nextContent === note.content) return;
-      await onUpdateNote(note.id, nextTitle, nextContent, note.pinned);
+      await onUpdateNote(note.id, nextTitle, nextContent, note.pinned, note.color);
       setJustSaved(true);
       window.setTimeout(() => setJustSaved(false), 1200);
     },
@@ -296,7 +348,7 @@ export function NotesPane({
 
   const handleCreateBlank = async () => {
     await flushSave();
-    const created = await onCreateNote("Untitled Note", "");
+    const created = await onCreateNote("Untitled Note", "", getLastNoteColor());
     if (created) {
       onSelectNote(created.id);
     }
@@ -309,7 +361,21 @@ export function NotesPane({
       activeNote.id,
       titleDraftRef.current,
       currentContentRef.current,
-      !activeNote.pinned
+      !activeNote.pinned,
+      activeNote.color
+    );
+  };
+
+  const handleChangeColor = async (nextColorId: string) => {
+    if (!activeNote) return;
+    setLastNoteColor(nextColorId);
+    setColorPickerOpen(false);
+    await onUpdateNote(
+      activeNote.id,
+      titleDraftRef.current || activeNote.title,
+      viewRef.current?.state.doc.toString() ?? currentContentRef.current,
+      activeNote.pinned,
+      nextColorId
     );
   };
 
@@ -328,13 +394,17 @@ export function NotesPane({
   const handleExport = async () => {
     if (!activeNote) return;
     await flushSave();
-    await onExportNoteToWorkspace({
+    const created = await onExportNoteToWorkspace({
       ...activeNote,
       title: titleDraftRef.current || activeNote.title,
       content: currentContentRef.current,
     });
     setExported(true);
     window.setTimeout(() => setExported(false), 1600);
+    const displayPath = created?.relPath
+      ? `${workspaceName}/${created.relPath}`
+      : `${exportTargetDir}/${(titleDraftRef.current || activeNote.title || "note").replace(/\s+/g, "_")}.md`;
+    showExportNotice(displayPath, created);
   };
 
   return (
@@ -525,6 +595,7 @@ export function NotesPane({
                 const selected = activeNote?.id === note.id;
                 const multiSelected =
                   selectedNotes.length > 1 && selection.isSelected(note.id);
+                const noteColor = getNoteColor(note.color);
                 return (
                   <button
                     key={note.id}
@@ -535,6 +606,7 @@ export function NotesPane({
                       }
                       selection.selectOne(note.id);
                       setConfirmBatchDelete(false);
+                      setColorPickerOpen(false);
                       if (activeNote?.id !== note.id) {
                         void flushSave();
                         onSelectNote(note.id);
@@ -544,14 +616,24 @@ export function NotesPane({
                     style={{
                       backgroundColor: multiSelected
                         ? "var(--accent-soft)"
+                        : !noteColor.isDefault
+                        ? selected
+                          ? noteColor.headerBg
+                          : noteColor.cardBg
                         : selected
                         ? "var(--bg-active)"
                         : "transparent",
                       borderColor: multiSelected
                         ? "var(--accent)"
                         : selected
-                        ? "var(--rule-strong)"
+                        ? !noteColor.isDefault
+                          ? noteColor.border
+                          : "var(--rule-strong)"
                         : "transparent",
+                      borderLeftWidth: !noteColor.isDefault ? "3px" : undefined,
+                      borderLeftColor: !noteColor.isDefault
+                        ? noteColor.swatch
+                        : undefined,
                     }}
                   >
                     <div className="flex items-center justify-between gap-2 mb-0.5">
@@ -564,6 +646,12 @@ export function NotesPane({
                           fontWeight: selected ? 400 : 300,
                         }}
                       >
+                        {!noteColor.isDefault && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: noteColor.swatch }}
+                          />
+                        )}
                         {note.pinned && (
                           <Pin
                             className="w-2.5 h-2.5 stroke-[1.5] shrink-0"
@@ -592,12 +680,27 @@ export function NotesPane({
           </div>
 
           {/* Right Note Editor */}
-          {activeNote ? (
-            <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+          {activeNote ? (() => {
+            const activeColor = getNoteColor(activeNote.color);
+            return (
+            <div
+              className="flex-1 min-w-0 flex flex-col overflow-hidden"
+              style={{ backgroundColor: activeColor.bodyBg }}
+            >
+              {!activeColor.isDefault && (
+                <div
+                  className="h-[3px] w-full shrink-0"
+                  style={{ backgroundColor: activeColor.swatch }}
+                />
+              )}
+
               {/* Note Toolbar */}
               <div
-                className="h-[42px] shrink-0 px-5 border-b flex items-center justify-between gap-3"
-                style={{ borderColor: "var(--rule)" }}
+                className="h-[42px] shrink-0 px-5 border-b flex items-center justify-between gap-3 relative"
+                style={{
+                  borderColor: "var(--rule)",
+                  backgroundColor: activeColor.headerBg,
+                }}
               >
                 <input
                   type="text"
@@ -622,6 +725,67 @@ export function NotesPane({
                       {t.notesSaved}
                     </span>
                   )}
+
+                  {/* Sticky Note Color Picker */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setColorPickerOpen((v) => !v)}
+                      className="h-7 px-2 rounded-[2px] border flex items-center gap-1.5 text-[10.5px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                      style={{
+                        borderColor: !activeColor.isDefault
+                          ? activeColor.border
+                          : "var(--rule)",
+                        color: "var(--ink-muted)",
+                      }}
+                      title="Note color"
+                      aria-label="Note color"
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: activeColor.swatch }}
+                      />
+                      <Palette className="w-3 h-3 stroke-[1.35]" />
+                    </button>
+
+                    {colorPickerOpen && (
+                      <div
+                        className="absolute right-0 top-8 z-30 p-1.5 rounded-[3px] border shadow-lg flex items-center gap-1.5 backdrop-blur-xl"
+                        style={{
+                          backgroundColor: "var(--bg-glass)",
+                          borderColor: "var(--rule-strong)",
+                        }}
+                      >
+                        {NOTE_COLORS.map((c) => {
+                          const isCurrent = c.id === activeColor.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => void handleChangeColor(c.id)}
+                              title={c.label}
+                              aria-label={`${c.label} color`}
+                              className="w-5 h-5 rounded-[2px] flex items-center justify-center cursor-pointer transition-transform hover:scale-110"
+                              style={{
+                                backgroundColor: c.swatch,
+                                outline: isCurrent
+                                  ? "1.5px solid var(--ink-primary)"
+                                  : "none",
+                                outlineOffset: "1px",
+                              }}
+                            >
+                              {isCurrent && (
+                                <Check
+                                  className="w-3 h-3 stroke-[2.2]"
+                                  style={{ color: "#1a1a1a" }}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
 
                   <button
                     onClick={() => void handleTogglePin()}
@@ -670,7 +834,7 @@ export function NotesPane({
                       borderColor: "var(--rule)",
                       color: exported ? "var(--accent)" : "var(--ink-muted)",
                     }}
-                    title={t.notesExportMd}
+                    title={`${t.notesExportMd} → ${exportTargetDir}`}
                   >
                     {exported ? (
                       <Check className="w-3 h-3 stroke-[1.4]" />
@@ -694,13 +858,95 @@ export function NotesPane({
                 </div>
               </div>
 
+              {/* Export Destination Confirmation Bar */}
+              {exportNotice && (
+                <div
+                  className="px-5 py-1.5 border-b flex items-center justify-between gap-3 shrink-0"
+                  style={{
+                    borderColor: "var(--rule)",
+                    backgroundColor: "var(--accent-soft)",
+                  }}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Check
+                      className="w-3.5 h-3.5 stroke-[1.8] shrink-0"
+                      style={{ color: "var(--accent)" }}
+                    />
+                    <span
+                      className="text-[11px] font-light truncate"
+                      style={{ color: "var(--ink-primary)" }}
+                    >
+                      Exported to{" "}
+                      <span className="font-mono-tech text-[10.5px]">
+                        {exportNotice.displayPath}
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {exportNotice.item && onOpenExportedItem && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (exportNotice.item) {
+                            onOpenExportedItem(exportNotice.item);
+                          }
+                        }}
+                        className="h-6 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-normal hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{
+                          borderColor: "var(--accent)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        <ExternalLink className="w-3 h-3 stroke-[1.4]" />
+                        <span>Open</span>
+                      </button>
+                    )}
+                    {exportNotice.item?.path && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void revealInExplorer(exportNotice.item!.path).catch(
+                            console.error
+                          )
+                        }
+                        className="h-6 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{
+                          borderColor: "var(--rule-strong)",
+                          color: "var(--ink-secondary)",
+                        }}
+                        title="Reveal in Explorer"
+                      >
+                        <FolderOpen className="w-3 h-3 stroke-[1.35]" />
+                        <span>Reveal</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setExportNotice(null)}
+                      className="w-5 h-5 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                      style={{ color: "var(--ink-muted)" }}
+                      aria-label="Dismiss"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* CodeMirror Markdown Surface */}
               <div
                 ref={containerRef}
                 className="flex-1 min-h-0 overflow-hidden"
+                style={
+                  !activeColor.isDefault
+                    ? ({ ["--bg-canvas" as string]: activeColor.bodyBg } as React.CSSProperties)
+                    : undefined
+                }
               />
             </div>
-          ) : null}
+            );
+          })() : null}
         </div>
       )}
     </main>

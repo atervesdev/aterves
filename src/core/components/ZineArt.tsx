@@ -177,6 +177,7 @@ export type ZineEmptyVariant =
   | "notes"
   | "moodboard"
   | "youtube"
+  | "downloads"
   | "ashtray";
 
 const EMPTY_META: Record<
@@ -187,6 +188,7 @@ const EMPTY_META: Record<
   notes: { kanji: "記", spine: "記録・余白", index: "LOG // 00" },
   moodboard: { kanji: "画", spine: "画廊・白紙", index: "BRD // 00" },
   youtube: { kanji: "映", spine: "映像・静画", index: "VID // 00" },
+  downloads: { kanji: "受", spine: "受信・待機", index: "DL // 00" },
   ashtray: { kanji: "灰", spine: "灰皿・残煙", index: "ASH // 00" },
 };
 
@@ -377,6 +379,38 @@ export function ZineEmptyArt({
                 strokeWidth="2.4"
                 strokeLinecap="square"
                 opacity="0.08"
+              />
+              <path
+                d="M26 108 L112 94 L100 104 L156 92"
+                stroke="var(--accent)"
+                strokeWidth="1.15"
+                strokeLinecap="square"
+                opacity="0.72"
+              />
+            </>
+          )}
+
+          {variant === "downloads" && (
+            <>
+              <path
+                d="M24 84 L148 42"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="square"
+                opacity="0.08"
+              />
+              <path
+                d="M44 68 V88 H132 V68"
+                stroke="currentColor"
+                strokeWidth="0.9"
+                opacity="0.26"
+              />
+              <path
+                d="M88 30 V72 M74 58 L88 72 L102 58"
+                stroke="currentColor"
+                strokeWidth="1.05"
+                strokeLinecap="square"
+                opacity="0.34"
               />
               <path
                 d="M26 108 L112 94 L100 104 L156 92"

@@ -1,32 +1,81 @@
-import type { AtelierModule } from "../../core/types";
+import { useEffect, useState } from "react";
+import type { AtelierModule, ModuleRuntimeContext } from "../../core/types";
 import { QuickNoteModal } from "./QuickNoteModal";
+import {
+  bringStickyNoteToFront,
+  closeStickyNote,
+  getStickyNotes,
+  spawnStickyNote,
+  subscribeStickyNotes,
+  updateStickyNoteBounds,
+  type StickyNoteInstance,
+  type StickyNotePayload,
+} from "./stickyStore";
 
 export const QUICK_NOTE_MODAL_ID = "notes:quick-note";
+export { spawnStickyNote };
 
-interface QuickNotePayload {
-  title?: string;
-  content?: string;
+function StickyNotesLayer({ ctx }: { ctx: ModuleRuntimeContext }) {
+  const [notes, setNotes] = useState<StickyNoteInstance[]>(() => getStickyNotes());
+
+  useEffect(() => {
+    return subscribeStickyNotes(setNotes);
+  }, []);
+
+  // Forward legacy openModal(QUICK_NOTE_MODAL_ID, payload) calls into multi-sticky store
+  useEffect(() => {
+    if (ctx.activeModal?.id === QUICK_NOTE_MODAL_ID) {
+      const payload = (ctx.activeModal.payload ?? {}) as StickyNotePayload;
+      ctx.closeModal();
+      spawnStickyNote(payload);
+    }
+  }, [ctx.activeModal, ctx.closeModal]);
+
+  if (notes.length === 0) return null;
+
+  const maxZ = notes.reduce((m, n) => Math.max(m, n.zIndex), 0);
+
+  return (
+    <>
+      {notes.map((inst) => (
+        <QuickNoteModal
+          key={inst.instanceId}
+          t={ctx.t}
+          instance={inst}
+          isTopmost={inst.zIndex === maxZ}
+          onFocus={() => bringStickyNoteToFront(inst.instanceId)}
+          onMoveResize={(patch) => updateStickyNoteBounds(inst.instanceId, patch)}
+          onClose={() => closeStickyNote(inst.instanceId)}
+          onCreateNote={ctx.addQuickNote}
+          onUpdateNote={ctx.saveNoteItem}
+          onOpenInNotes={(noteId) => ctx.openNotes(noteId)}
+        />
+      ))}
+    </>
+  );
 }
 
 export const notesModule: AtelierModule = {
   id: "notes",
-  code: "MOD.10",
-  order: 10,
-  category: "studio",
+  code: "MOD.11",
+  order: 11,
+  category: "workspace",
   name: "Notes",
-  jpName: "ノート",
+  jpName: "記録",
   enabled: true,
   docs: {
-    summary: "Workspace-scoped Markdown scratchpad and notes library with pinning, quick capture, and .md export.",
+    summary:
+      "Fast workspace-scoped Markdown notes with live preview, pinning, floating sticky notes, and export to .md.",
     capabilities: [
-      "Create, pin, search, and edit Markdown notes per workspace",
-      "Quick Note capture modal from anywhere via Alt+N",
-      "Export any note as a Markdown file into the workspace",
+      "Per-workspace Markdown notes library with search and pinning",
+      "Obsidian-style live preview and raw source toggle",
+      "Multiple floating sticky notes from anywhere via Alt+N",
+      "One-click export from Notes into workspace .md files",
     ],
     shortcuts: ["Alt+N"],
-    aiContext: "Per-workspace Markdown notes library with pinning, Alt+N quick capture, and export to workspace files.",
+    aiContext:
+      "Per-workspace Markdown notes library with pinning, Alt+N floating sticky notes, and export to workspace files.",
   },
-  contextActions: [],
   quickActions: [
     {
       id: "add-quick-note",
@@ -39,14 +88,17 @@ export const notesModule: AtelierModule = {
       order: 10,
     },
   ],
-  onQuickAction: (action, ctx) => {
+  onQuickAction: (action) => {
     if (action.id === "add-quick-note") {
-      ctx.openModal(QUICK_NOTE_MODAL_ID);
+      spawnStickyNote();
     }
   },
   onKeyDown: (e, inInput, ctx) => {
+    const targetEl = e.target as HTMLElement | null;
+    const inStickyNote = Boolean(targetEl?.closest('[data-sticky-note="true"]'));
+
     if (
-      !inInput &&
+      (!inInput || inStickyNote) &&
       e.altKey &&
       !e.ctrlKey &&
       !e.shiftKey &&
@@ -56,29 +108,11 @@ export const notesModule: AtelierModule = {
     ) {
       if (ctx.screen === "workspace" && ctx.activeWorkspaceId) {
         e.preventDefault();
-        ctx.openModal(QUICK_NOTE_MODAL_ID);
+        spawnStickyNote();
         return true;
       }
     }
     return false;
   },
-  renderModal: (ctx) => {
-    if (ctx.activeModal?.id !== QUICK_NOTE_MODAL_ID) return null;
-    const payload = (ctx.activeModal.payload ?? {}) as QuickNotePayload;
-
-    return (
-      <QuickNoteModal
-        t={ctx.t}
-        initialTitle={payload.title}
-        initialContent={payload.content}
-        onClose={ctx.closeModal}
-        onSave={async (title, content, openAfter) => {
-          const created = await ctx.addQuickNote(title, content);
-          if (openAfter) {
-            ctx.openNotes(created?.id ?? null);
-          }
-        }}
-      />
-    );
-  },
+  renderModal: (ctx) => <StickyNotesLayer ctx={ctx} />,
 };

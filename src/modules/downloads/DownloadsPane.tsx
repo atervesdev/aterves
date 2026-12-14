@@ -24,6 +24,7 @@ import {
   FileConflictModal,
   type FileConflictChoice,
 } from "../../core/components/FileConflictModal";
+import { ZineEmptyArt } from "../../core/components/ZineArt";
 import { openWithDefault, revealInExplorer } from "../explorer/api";
 import type {
   DownloadConflictStrategy,
@@ -541,25 +542,78 @@ export function DownloadsPane({
 
       {/* Downloads List */}
       <div
-        className="flex-1 overflow-y-auto px-6 py-4 select-none"
+        className={`flex-1 overflow-y-auto px-6 py-4 select-none ${
+          filtered.length === 0 ? "flex flex-col" : ""
+        }`}
         onClick={(e) => {
           if (e.target === e.currentTarget) selection.clearSelection();
         }}
       >
         {filtered.length === 0 ? (
-          <div
-            className="h-56 flex flex-col items-center justify-center text-center border border-dashed rounded-[2px]"
-            style={{ borderColor: "var(--rule)" }}
-          >
-            <Download
-              className="w-6 h-6 stroke-[1.2] mb-2"
-              style={{ color: "var(--ink-faint)" }}
+          <div className="flex-1 flex flex-col items-center justify-center px-8 gap-5 text-center select-none">
+            <ZineEmptyArt
+              variant="downloads"
+              title={
+                items.length === 0
+                  ? "Your OS Downloads folder is empty."
+                  : "No downloads match the current filter."
+              }
+              hint={
+                items.length === 0
+                  ? "NEW FILES SAVED TO YOUR OS DOWNLOADS FOLDER APPEAR HERE"
+                  : "CLEAR SEARCH OR SWITCH CATEGORY FILTER TO VIEW ALL ITEMS"
+              }
+              bilingual={bilingual}
             />
-            <p className="text-[12.5px] font-light" style={{ color: "var(--ink-muted)" }}>
-              {items.length === 0
-                ? "Your OS Downloads folder is empty."
-                : "No downloads match the current filter."}
-            </p>
+            {items.length === 0 ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleRefresh()}
+                  disabled={refreshing}
+                  className="atelier-btn atelier-btn-accent h-8 px-4 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: "var(--accent)",
+                    color: "var(--accent-ink)",
+                  }}
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 stroke-[1.5] ${refreshing ? "animate-spin" : ""}`}
+                  />
+                  <span>Refresh</span>
+                </button>
+                {downloadsDir && (
+                  <button
+                    type="button"
+                    onClick={() => void revealInExplorer(downloadsDir)}
+                    className="h-8 px-3.5 rounded-[2px] border flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{
+                      borderColor: "var(--rule-strong)",
+                      color: "var(--ink-secondary)",
+                    }}
+                  >
+                    <FolderOpen className="w-3.5 h-3.5 stroke-[1.35]" />
+                    <span>Open Folder</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setCategoryFilter("all");
+                }}
+                className="h-8 px-4 rounded-[2px] border flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                <X className="w-3.5 h-3.5 stroke-[1.4]" />
+                <span>Clear Filters</span>
+              </button>
+            )}
           </div>
         ) : (
           <div

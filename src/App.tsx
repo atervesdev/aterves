@@ -426,6 +426,7 @@ export function App() {
     addEmbeddedYoutubeItem: ws.addYoutubeItem,
     openNotes,
     addQuickNote: ws.addQuickNote,
+    saveNoteItem: ws.saveNoteItem,
     openAi,
     openInspector: prefs.openInspector,
     openModal,
@@ -662,6 +663,8 @@ export function App() {
             t={t}
             locale={prefs.locale}
             bilingual={prefs.bilingual}
+            workspaceName={ws.activeWorkspace.name}
+            activeRelDir={ws.activeRelDir}
             notes={ws.notes}
             activeNoteId={ws.activeNoteId}
             onSelectNote={ws.setActiveNoteId}
@@ -669,6 +672,7 @@ export function App() {
             onUpdateNote={ws.saveNoteItem}
             onDeleteNote={ws.removeNoteItem}
             onExportNoteToWorkspace={ws.exportNoteToWorkspace}
+            onOpenExportedItem={openInEditor}
             isActive={isActive}
           />
         );

@@ -141,6 +141,7 @@ export interface NoteItem {
   title: string;
   content: string;
   pinned: boolean;
+  color?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -271,7 +272,14 @@ export interface ModuleRuntimeContext {
   openYoutube: () => void;
   addEmbeddedYoutubeItem: (videoId: string, url: string, title: string) => Promise<void>;
   openNotes: (noteId?: string | null) => void;
-  addQuickNote: (title: string, content: string) => Promise<NoteItem | null>;
+  addQuickNote: (title: string, content: string, color?: string) => Promise<NoteItem | null>;
+  saveNoteItem: (
+    id: string,
+    title: string,
+    content: string,
+    pinned: boolean,
+    color?: string
+  ) => Promise<void>;
   openAi: (chatId?: string | null) => void;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;
