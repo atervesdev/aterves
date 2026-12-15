@@ -95,19 +95,6 @@ export const WALLET_TYPES: { id: WalletType; label: string; jp: string }[] = [
   { id: "other", label: "Other", jp: "その他" },
 ];
 
-export const WALLET_QUICK_PRESETS: { name: string; walletType: WalletType; currency: ExpenseCurrency }[] = [
-  { name: "Cash", walletType: "cash", currency: "IDR" },
-  { name: "GoPay", walletType: "ewallet", currency: "IDR" },
-  { name: "OVO", walletType: "ewallet", currency: "IDR" },
-  { name: "DANA", walletType: "ewallet", currency: "IDR" },
-  { name: "BCA Bank", walletType: "bank", currency: "IDR" },
-  { name: "Mandiri", walletType: "bank", currency: "IDR" },
-  { name: "Suica / Pasmo", walletType: "ewallet", currency: "JPY" },
-  { name: "PayPay", walletType: "ewallet", currency: "JPY" },
-  { name: "Wise USD", walletType: "bank", currency: "USD" },
-  { name: "Credit Card", walletType: "card", currency: "USD" },
-];
-
 export const EXPENSE_CATEGORIES = [
   "Software & SaaS",
   "Cloud & Hosting",
@@ -133,7 +120,6 @@ export const INCOME_CATEGORIES = [
 ] as const;
 
 const LS_WALLETS = "atelier:expenses:wallets:v1";
-const LS_WALLETS_SEEDED = "atelier:expenses:wallets:seeded:v1";
 const LS_EXPENSES = "atelier:expenses:items:v1";
 const LS_BUDGETS = "atelier:expenses:budgets:v1";
 const LS_DISPLAY_CURRENCY = "atelier:expenses:currency:v1";
@@ -188,7 +174,7 @@ export function subscribeExpenseDisplayCurrency(
 export function hydrateExpensePrefsFromPreferences(
   prefs: Record<string, string>
 ): void {
-  const fromDb = parseExpenseCurrency(prefs[PREF_DISPLAY_CURRENCY]);
+  const fromDb = parseExpenseCurrency(prefs[PREF_DISPLAY_CURRENCY] ?? prefs.currency);
   if (fromDb) {
     cachedDisplayCurrency = fromDb;
     displayCurrencyListeners.forEach((fn) => fn(fromDb));
@@ -214,46 +200,7 @@ function loadLocalWallets(): ExpenseWallet[] {
   try {
     const raw = window.localStorage.getItem(LS_WALLETS);
     if (raw) return JSON.parse(raw) as ExpenseWallet[];
-    if (window.localStorage.getItem(LS_WALLETS_SEEDED) === "true") return [];
-    const now = Math.floor(Date.now() / 1000);
-    const defaults: ExpenseWallet[] = [
-      {
-        id: "wal-cash",
-        name: "Cash",
-        walletType: "cash",
-        currency: "IDR",
-        initialBalance: 0,
-        note: "Physical cash",
-        archived: false,
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        id: "wal-gopay",
-        name: "GoPay",
-        walletType: "ewallet",
-        currency: "IDR",
-        initialBalance: 0,
-        note: "GoPay e-wallet",
-        archived: false,
-        createdAt: now + 1,
-        updatedAt: now + 1,
-      },
-      {
-        id: "wal-bank",
-        name: "Bank",
-        walletType: "bank",
-        currency: "IDR",
-        initialBalance: 0,
-        note: "Primary bank account",
-        archived: false,
-        createdAt: now + 2,
-        updatedAt: now + 2,
-      },
-    ];
-    window.localStorage.setItem(LS_WALLETS, JSON.stringify(defaults));
-    window.localStorage.setItem(LS_WALLETS_SEEDED, "true");
-    return defaults;
+    return [];
   } catch {
     return [];
   }
@@ -262,7 +209,6 @@ function loadLocalWallets(): ExpenseWallet[] {
 function saveLocalWallets(items: ExpenseWallet[]): void {
   try {
     window.localStorage.setItem(LS_WALLETS, JSON.stringify(items));
-    window.localStorage.setItem(LS_WALLETS_SEEDED, "true");
   } catch {
     // ignore
   }

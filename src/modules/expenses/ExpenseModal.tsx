@@ -23,7 +23,6 @@ import {
   EXPENSE_CATEGORIES,
   formatLedgerMoney,
   INCOME_CATEGORIES,
-  WALLET_QUICK_PRESETS,
   WALLET_TYPES,
   type ExpenseBudget,
   type ExpenseCurrency,
@@ -646,7 +645,7 @@ export function WalletManagerModal({
 }: WalletManagerModalProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [walletType, setWalletType] = useState<WalletType>("ewallet");
+  const [walletType, setWalletType] = useState("");
   const [currency, setCurrency] = useState<ExpenseCurrency>(defaultCurrency);
   const [initialBalance, setInitialBalance] = useState("0");
   const [note, setNote] = useState("");
@@ -656,7 +655,7 @@ export function WalletManagerModal({
   const resetForm = () => {
     setEditingId(null);
     setName("");
-    setWalletType("ewallet");
+    setWalletType("");
     setCurrency(defaultCurrency);
     setInitialBalance("0");
     setNote("");
@@ -679,13 +678,17 @@ export function WalletManagerModal({
       setError("Wallet name is required.");
       return;
     }
+    if (!walletType.trim()) {
+      setError("Wallet type is required. Choose a suggestion or enter your own.");
+      return;
+    }
     const initBal = Number(initialBalance) || 0;
     setSaving(true);
     setError(null);
     try {
       const payload: WalletInput = {
         name: name.trim(),
-        walletType,
+        walletType: walletType.trim(),
         currency,
         initialBalance: initBal,
         note: note.trim(),
@@ -719,34 +722,6 @@ export function WalletManagerModal({
   return (
     <Modal title="Wallets & Accounts / 口座・財布" size="xl" onClose={onClose}>
       <div className="p-4 space-y-4">
-        {/* Quick Preset Chips */}
-        {!editingId && (
-          <div className="space-y-1.5">
-            <div className="font-mono-tech text-[9.5px] tracking-[0.14em]" style={{ color: "var(--ink-faint)" }}>
-              QUICK TEMPLATES
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {WALLET_QUICK_PRESETS.map((preset) => (
-                <button
-                  key={preset.name}
-                  type="button"
-                  onClick={() => {
-                    setName(preset.name);
-                    setWalletType(preset.walletType);
-                    setCurrency(preset.currency);
-                  }}
-                  className="px-2 py-1 border rounded-[2px] font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer flex items-center gap-1.5"
-                  style={{ borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
-                >
-                  <WalletTypeIcon type={preset.walletType} className="w-3 h-3" />
-                  <span>{preset.name}</span>
-                  <span style={{ color: "var(--ink-faint)" }}>{preset.currency}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* Add / Edit Wallet Form */}
         <form
           onSubmit={(e) => void handleSubmit(e)}
@@ -791,16 +766,18 @@ export function WalletManagerModal({
               <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>
                 TYPE
               </label>
-              <Dropdown
-                variant="field"
-                size="md"
+              <Input
+                size="sm"
+                list="wallet-type-options"
                 value={walletType}
-                options={WALLET_TYPES.map((wt) => ({
-                  value: wt.id,
-                  label: `${wt.label} (${wt.jp})`,
-                }))}
-                onChange={(v) => setWalletType(v as WalletType)}
+                onChange={(e) => setWalletType(e.target.value)}
+                placeholder="Choose or enter a type"
               />
+              <datalist id="wallet-type-options">
+                {WALLET_TYPES.map((wt) => (
+                  <option key={wt.id} value={wt.id}>{`${wt.label} (${wt.jp})`}</option>
+                ))}
+              </datalist>
             </div>
             <div className="min-w-0">
               <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>

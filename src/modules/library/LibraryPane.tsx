@@ -235,7 +235,11 @@ export function LibraryPane({
   onOpenIntakeSettings,
   isActive = true,
 }: LibraryPaneProps) {
-  const meta = BUCKET_META[bucket];
+  const meta = BUCKET_META[bucket as keyof typeof BUCKET_META] ?? {
+    title: bucket,
+    jpLabel: "",
+    hint: `FILES IN ${bucket.toUpperCase()}`,
+  };
   const [relDir, setRelDir] = useState("");
   const [currentDir, setCurrentDir] = useState("");
   const [items, setItems] = useState<LibraryItem[]>([]);

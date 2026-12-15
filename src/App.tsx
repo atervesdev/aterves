@@ -110,7 +110,8 @@ import {
 } from "./modules/focus";
 import { hydrateFocusFromPreferences } from "./modules/focus/store";
 import { ExpensesPane } from "./modules/expenses";
-import { hydrateExpensePrefsFromPreferences } from "./modules/expenses/api";
+import { createExpenseWallet, hydrateExpensePrefsFromPreferences, saveExpenseDisplayCurrency } from "./modules/expenses/api";
+import { createLibraryRootFolder, listLibraryFolders } from "./modules/library/api";
 import { MiniAudioDeck } from "./modules/audio-player";
 import { getAudioDeckState, subscribeAudioDeck } from "./modules/audio-player/store";
 import { ComparePane, setCompareItems } from "./modules/compare";
@@ -223,7 +224,17 @@ export function App() {
       ? "audio"
       : activeTab?.kind === "library-videos"
       ? "videos"
-      : null;
+      : activeTab?.kind === "library-custom" ? activeTab.libraryFolder ?? null : null;
+  const [libraryFolders, setLibraryFolders] = useState<string[]>(["Documents", "Pictures", "Audio", "Videos"]);
+  useEffect(() => {
+    if (!ws.hydrated || !ws.rootStatus.configured) return;
+    void listLibraryFolders().then(setLibraryFolders).catch(console.error);
+  }, [ws.hydrated, ws.rootStatus.rootDir, ws.rootStatus.configured]);
+  const addLibraryFolder = useCallback(async (name: string) => {
+    const folder = await createLibraryRootFolder(name);
+    setLibraryFolders((current) => current.includes(folder) ? current : [...current, folder].sort());
+    return folder;
+  }, []);
   const calculatorOpen = activeTab?.kind === "calculator";
   const focusOpen = activeTab?.kind === "focus";
   const expensesOpen = activeTab?.kind === "expenses";
@@ -861,7 +872,11 @@ export function App() {
   const openLibraryBucket = useCallback(
     (bucket: LibraryBucket) => {
       setScreen("workspace");
-      tabState.openModuleTab(`library-${bucket}`);
+      if (["documents", "pictures", "audio", "videos"].includes(bucket.toLowerCase())) {
+        tabState.openModuleTab(`library-${bucket.toLowerCase()}` as "library-documents" | "library-pictures" | "library-audio" | "library-videos");
+      } else {
+        tabState.openModuleTab("library-custom", bucket);
+      }
       void ws.refreshLibraryCounts();
     },
     [tabState.openModuleTab, ws.refreshLibraryCounts]
@@ -1749,6 +1764,10 @@ export function App() {
           />
         );
       }
+      case "library-custom": {
+        const bucket = tab.libraryFolder ?? "";
+        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAtelier={openItem} onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} isActive={isActive} />;
+      }
       case "calculator":
         return (
           <CalculatorPane
@@ -1778,6 +1797,9 @@ export function App() {
             activeWorkspaceId={ws.activeWorkspace.id}
             onOpenReceiptPath={openReceiptPath}
             refreshSignal={expensesRefreshTick}
+            locale={prefs.locale}
+            city={prefs.city}
+            dateFormat={prefs.dateFormat}
           />
         );
       case "compare":
@@ -2017,6 +2039,12 @@ export function App() {
           locale={prefs.locale}
           initialPage={settingsPage}
           onLocaleChange={prefs.setLocalePersisted}
+          city={prefs.city}
+          currency={prefs.currency}
+          dateFormat={prefs.dateFormat}
+          onCityChange={prefs.setCityPersisted}
+          onCurrencyChange={(value) => { prefs.setCurrencyPersisted(value); saveExpenseDisplayCurrency(value); }}
+          onDateFormatChange={prefs.setDateFormatPersisted}
           bilingual={prefs.bilingual}
           onBilingualChange={prefs.setBilingualPersisted}
           theme={prefs.theme}
@@ -2077,8 +2105,28 @@ export function App() {
           hasWorkspaces={ws.workspaces.length > 0}
           onConfigureRoot={ws.configureRoot}
           onCreateWorkspace={async (name) => {
-            await ws.createNewWorkspace(name);
+            await ws.createNewWorkspace(name, false);
             setOnboardingInitialStep(undefined);
+          }}
+          city={prefs.city}
+          currency={prefs.currency}
+          dateFormat={prefs.dateFormat}
+          onLocaleChange={prefs.setLocalePersisted}
+          onCityChange={prefs.setCityPersisted}
+          onCurrencyChange={(value) => { prefs.setCurrencyPersisted(value); saveExpenseDisplayCurrency(value); }}
+          onDateFormatChange={prefs.setDateFormatPersisted}
+          theme={prefs.theme}
+          onThemeChange={prefs.setThemePersisted}
+          onFinishSetup={async (options) => {
+            if (options.walletName || options.walletType) {
+              if (!options.walletName || !options.walletType) throw new Error("Enter both wallet name and type, or leave both blank.");
+              await createExpenseWallet({ name: options.walletName, walletType: options.walletType, currency: prefs.currency, initialBalance: 0 });
+            }
+            if (options.libraryFolder) await addLibraryFolder(options.libraryFolder);
+            setOnboardingInitialStep(undefined);
+            setScreen("workspace");
+            if (options.openVault) openVault();
+            else if (options.openAi) openSettings("ai");
           }}
           onEnterWorkspace={() => {
             setOnboardingInitialStep(undefined);
@@ -2122,6 +2170,8 @@ export function App() {
             onOpenVault={openVault}
             activeLibraryBucket={activeLibraryBucket}
             libraryCounts={ws.libraryCounts}
+            libraryFolders={libraryFolders}
+            onAddLibraryFolder={addLibraryFolder}
             onOpenLibraryBucket={openLibraryBucket}
             calculatorOpen={calculatorOpen}
             onOpenCalculator={openCalculator}

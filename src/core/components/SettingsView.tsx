@@ -42,6 +42,12 @@ interface SettingsViewProps {
   locale: Locale;
   initialPage?: SettingsPageId;
   onLocaleChange: (locale: Locale) => void;
+  city: "jakarta" | "tokyo";
+  currency: "IDR" | "USD" | "JPY";
+  dateFormat: "system" | "mdy" | "dmy" | "ymd";
+  onCityChange: (city: "jakarta" | "tokyo") => void;
+  onCurrencyChange: (currency: "IDR" | "USD" | "JPY") => void;
+  onDateFormatChange: (format: "system" | "mdy" | "dmy" | "ymd") => void;
   bilingual: boolean;
   onBilingualChange: (bilingual: boolean) => void;
   theme: ThemeMode;
@@ -140,6 +146,12 @@ export function SettingsView({
   locale,
   initialPage = "appearance",
   onLocaleChange,
+  city,
+  currency,
+  dateFormat,
+  onCityChange,
+  onCurrencyChange,
+  onDateFormatChange,
   bilingual,
   onBilingualChange,
   theme,
@@ -382,6 +394,12 @@ export function SettingsView({
                 t={t}
                 locale={locale}
                 onLocaleChange={onLocaleChange}
+                city={city}
+                currency={currency}
+                dateFormat={dateFormat}
+                onCityChange={onCityChange}
+                onCurrencyChange={onCurrencyChange}
+                onDateFormatChange={onDateFormatChange}
                 bilingual={bilingual}
                 onBilingualChange={onBilingualChange}
                 theme={theme}

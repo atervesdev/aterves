@@ -1043,7 +1043,7 @@ export function useWorkspace({
   }, [hydrateFromConfiguredRoot, setSelectedId]);
 
   const createNewWorkspace = useCallback(
-    async (name: string): Promise<WorkspaceEntry | null> => {
+    async (name: string, enterAfterCreate = true): Promise<WorkspaceEntry | null> => {
       const clean = name.trim();
       if (!clean) return null;
       if (!isTauriRuntime()) {
@@ -1059,7 +1059,7 @@ export function useWorkspace({
         };
         setWorkspaces((prev) => [...prev, mockWs]);
         setActiveWorkspaceId(mockWs.id);
-        setScreen("workspace");
+        if (enterAfterCreate) setScreen("workspace");
         return mockWs;
       }
       const ws = await createWorkspace(clean);
@@ -1069,7 +1069,7 @@ export function useWorkspace({
       setActiveRelDir("");
       setSelectedId(null);
       setAshtrayOpen(false);
-      setScreen("workspace");
+      if (enterAfterCreate) setScreen("workspace");
       void savePreference("activeWorkspaceId", ws.id);
       return ws;
     },

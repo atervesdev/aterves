@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
+import { formatUserDateTime } from "../formatting";
 import type { AutoTagQueueState } from "../hooks/useAutoTagQueue";
 import { Dropdown } from "../ui";
 import {
@@ -85,12 +86,12 @@ function formatRelativeTime(ts: number): string {
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(ts).toLocaleDateString();
+  return formatUserDateTime(ts, false);
 }
 
 function formatFullTime(ts: number): string {
   try {
-    return new Date(ts).toLocaleString();
+    return formatUserDateTime(ts);
   } catch {
     return String(ts);
   }

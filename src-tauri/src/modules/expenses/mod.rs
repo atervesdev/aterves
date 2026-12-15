@@ -112,52 +112,9 @@ fn map_wallet(row: &rusqlite::Row<'_>) -> rusqlite::Result<ExpenseWalletDto> {
     })
 }
 
-fn ensure_default_wallets(conn: &rusqlite::Connection) -> Result<(), String> {
-    let seeded: bool = conn
-        .query_row(
-            "SELECT value FROM preferences WHERE key = 'expenses_wallets_seeded'",
-            [],
-            |r| r.get::<_, String>(0),
-        )
-        .map(|v| v == "true")
-        .unwrap_or(false);
-
-    if seeded {
-        return Ok(());
-    }
-
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM expense_wallets", [], |r| r.get(0))
-        .unwrap_or(0);
-
-    if count == 0 {
-        let now = now_unix();
-        let defaults = [
-            ("Cash", "cash", "IDR", "Physical cash & petty cash"),
-            ("GoPay", "ewallet", "IDR", "GoPay e-wallet"),
-            ("Bank", "bank", "IDR", "Primary bank account"),
-        ];
-        for (name, wtype, cur, note) in defaults {
-            let id = new_id();
-            let _ = conn.execute(
-                "INSERT INTO expense_wallets(id, name, wallet_type, currency, initial_balance, note, archived, created_at, updated_at)
-                 VALUES(?1, ?2, ?3, ?4, 0.0, ?5, 0, ?6, ?6)",
-                params![&id, name, wtype, cur, note, now],
-            );
-        }
-    }
-
-    let _ = conn.execute(
-        "INSERT OR REPLACE INTO preferences(key, value) VALUES('expenses_wallets_seeded', 'true')",
-        [],
-    );
-    Ok(())
-}
-
 #[tauri::command]
 pub fn list_expense_wallets(state: State<'_, AppState>) -> Result<Vec<ExpenseWalletDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    ensure_default_wallets(&conn)?;
     let mut stmt = conn
         .prepare(
             "SELECT id, name, wallet_type, currency, initial_balance, note, archived, created_at, updated_at

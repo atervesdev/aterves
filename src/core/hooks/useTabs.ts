@@ -340,9 +340,9 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
   );
 
   const openModuleTab = useCallback(
-    (kind: ModuleTabKind) => {
+    (kind: ModuleTabKind, libraryFolder?: string) => {
       mutateActiveBucket((bucket, wsId) => {
-        const existing = bucket.tabs.find((t) => t.kind === kind);
+        const existing = bucket.tabs.find((t) => t.kind === kind && t.libraryFolder === libraryFolder);
         if (existing) {
           if (bucket.activeTabId === existing.id) return bucket;
           return {
@@ -355,6 +355,7 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
           id: makeTabId(kind),
           kind,
           workspaceId: wsId,
+          libraryFolder,
         };
         return {
           tabs: [...bucket.tabs, newTab],

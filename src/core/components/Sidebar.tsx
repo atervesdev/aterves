@@ -83,6 +83,8 @@ interface SidebarProps {
   onOpenVault: () => void;
   activeLibraryBucket: LibraryBucket | null;
   libraryCounts: LibraryCounts;
+  libraryFolders: string[];
+  onAddLibraryFolder: (name: string) => Promise<string>;
   onOpenLibraryBucket: (bucket: LibraryBucket) => void;
   calculatorOpen: boolean;
   onOpenCalculator: () => void;
@@ -351,6 +353,8 @@ export function Sidebar({
   onOpenVault,
   activeLibraryBucket,
   libraryCounts,
+  libraryFolders,
+  onAddLibraryFolder,
   onOpenLibraryBucket,
   calculatorOpen,
   onOpenCalculator,
@@ -610,6 +614,7 @@ export function Sidebar({
       onClick: () => onOpenLibraryBucket("videos"),
       icon: Film,
     },
+    ...libraryFolders.filter((name) => !["documents", "pictures", "audio", "videos"].includes(name.toLowerCase())).map((name) => ({ key: `library-${name}`, bucket: name, active: activeLibraryBucket === name, count: 0, label: name, onClick: () => onOpenLibraryBucket(name), icon: Folder })),
   ];
 
   // Categorized secondary modules (collapsible in expanded sidebar, flyout in icon rail)
@@ -1361,6 +1366,7 @@ export function Sidebar({
                     </span>
                   )}
                 </div>
+                <button type="button" title="Add Library folder" onClick={() => { const name = window.prompt("New Library folder name"); if (name?.trim()) void onAddLibraryFolder(name.trim()); }} className="w-5 h-5 rounded hover:bg-[var(--bg-hover)] flex items-center justify-center" style={{ color: "var(--ink-muted)" }}><Plus className="w-3 h-3" /></button>
               </div>
 
               {libraryItems.map((item) => {

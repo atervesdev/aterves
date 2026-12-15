@@ -83,6 +83,16 @@ export async function listLibraryCounts(): Promise<LibraryCounts> {
   return tauriInvoke<LibraryCounts>("list_library_counts");
 }
 
+export async function listLibraryFolders(): Promise<string[]> {
+  if (!isTauriRuntime()) return ["Documents", "Pictures", "Audio", "Videos"];
+  return tauriInvoke<string[]>("list_library_folders");
+}
+
+export async function createLibraryRootFolder(name: string): Promise<string> {
+  if (!isTauriRuntime()) return name.trim();
+  return tauriInvoke<string>("create_library_root_folder", { name });
+}
+
 export async function listLibraryBucket(
   bucket: LibraryBucket,
   relDir = ""

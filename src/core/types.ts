@@ -42,7 +42,7 @@ export interface WorkspaceItem {
 
 export type WorkspaceOrganizationMode = "folder" | "virtual";
 
-export type LibraryBucket = "documents" | "pictures" | "audio" | "videos";
+export type LibraryBucket = string;
 
 export interface LibraryItem {
   name: string;
@@ -306,6 +306,7 @@ export type WorkspaceTabKind =
   | "library-pictures"
   | "library-audio"
   | "library-videos"
+  | "library-custom"
   | "calculator"
   | "focus"
   | "expenses"
@@ -325,6 +326,7 @@ export interface WorkspaceTab {
   workspaceId: string;
   /** Folder path relative to workspace root (for kind === "explorer") */
   relDir?: string;
+  libraryFolder?: string;
   /** Snapshot of the opened item (for kind === "editor") */
   item?: WorkspaceItem;
   /** True when an editor tab has unsaved changes */

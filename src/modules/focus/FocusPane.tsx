@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { formatUserDateTime } from "../../core/formatting";
 import {
   Check,
   Clock,
@@ -522,7 +523,7 @@ export function FocusPane({
                           )}
                         </div>
                         <div className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
-                          {new Date(sess.endedAt * 1000).toLocaleString()}
+                          {formatUserDateTime(sess.endedAt * 1000)}
                         </div>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">

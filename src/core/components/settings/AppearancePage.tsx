@@ -12,6 +12,12 @@ interface AppearancePageProps {
   t: Dictionary;
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
+  city: "jakarta" | "tokyo";
+  currency: "IDR" | "USD" | "JPY";
+  dateFormat: "system" | "mdy" | "dmy" | "ymd";
+  onCityChange: (city: "jakarta" | "tokyo") => void;
+  onCurrencyChange: (currency: "IDR" | "USD" | "JPY") => void;
+  onDateFormatChange: (format: "system" | "mdy" | "dmy" | "ymd") => void;
   bilingual: boolean;
   onBilingualChange: (bilingual: boolean) => void;
   theme: ThemeMode;
@@ -205,6 +211,12 @@ export function AppearancePage({
   t,
   locale,
   onLocaleChange,
+  city,
+  currency,
+  dateFormat,
+  onCityChange,
+  onCurrencyChange,
+  onDateFormatChange,
   bilingual,
   onBilingualChange,
   theme,
@@ -628,6 +640,32 @@ export function AppearancePage({
       </section>
 
       {/* Language & Bilingual Labels */}
+      <section className="pt-8 border-t space-y-5" style={{ borderColor: "var(--rule)" }}>
+        <div className="text-[10px] tracking-[0.18em] uppercase" style={{ color: "var(--ink-muted)" }}>
+          Regional preferences
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
+            City / time zone
+            <select value={city} onChange={(e) => onCityChange(e.target.value as "jakarta" | "tokyo")} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
+              <option value="jakarta">Jakarta · Asia/Jakarta</option><option value="tokyo">Tokyo · Asia/Tokyo</option>
+            </select>
+          </label>
+          <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
+            Currency
+            <select value={currency} onChange={(e) => onCurrencyChange(e.target.value as "IDR" | "USD" | "JPY")} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
+              <option value="IDR">IDR · Indonesian rupiah</option><option value="USD">USD · US dollar</option><option value="JPY">JPY · Japanese yen</option>
+            </select>
+          </label>
+          <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
+            Date format
+            <select value={dateFormat} onChange={(e) => onDateFormatChange(e.target.value as "system" | "mdy" | "dmy" | "ymd")} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
+              <option value="system">Use language default</option><option value="mdy">MM/DD/YYYY</option><option value="dmy">DD/MM/YYYY</option><option value="ymd">YYYY-MM-DD</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
       <section
         className="pt-8 border-t space-y-5"
         style={{ borderColor: "var(--rule)" }}

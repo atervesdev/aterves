@@ -20,6 +20,8 @@ import {
   Wallet,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
+import type { Locale } from "../../core/i18n";
+import type { CityPreference, DateFormatPreference } from "../../core/formatting";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceEntry } from "../../core/types";
 import { Dropdown } from "../../core/ui";
@@ -77,11 +79,16 @@ interface ExpensesPaneProps {
   activeWorkspaceId: string;
   onOpenReceiptPath: (path: string, workspaceId?: string) => void;
   refreshSignal?: number;
+  locale: Locale;
+  city: CityPreference;
+  dateFormat: DateFormatPreference;
 }
 
-function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+function getCurrentMonth(city: CityPreference): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: city === "tokyo" ? "Asia/Tokyo" : "Asia/Jakarta", year: "numeric", month: "2-digit" }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value ?? "1970";
+  const month = parts.find((part) => part.type === "month")?.value ?? "01";
+  return `${year}-${month}`;
 }
 
 function shiftMonth(ym: string, delta: number): string {
@@ -90,11 +97,19 @@ function shiftMonth(ym: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function formatMonthLabel(ym: string): string {
+function formatMonthLabel(ym: string, locale: Locale, city: CityPreference): string {
   if (ym === "all") return "All Time";
   const [y, m] = ym.split("-").map(Number);
   const d = new Date(y, (m || 1) - 1, 1);
-  return d.toLocaleDateString("en-US", { year: "numeric", month: "short" });
+  return d.toLocaleDateString(locale === "ja" ? "ja-JP" : "en-US", { year: "numeric", month: "short", timeZone: city === "tokyo" ? "Asia/Tokyo" : "Asia/Jakarta" });
+}
+
+function formatEntryDate(raw: string, locale: Locale, format: DateFormatPreference): string {
+  const [year, month, day] = raw.split("-").map(Number);
+  if (!year || !month || !day) return raw;
+  if (format === "system") return new Intl.DateTimeFormat(locale === "ja" ? "ja-JP" : "en-US", { year: "numeric", month: "short", day: "numeric" }).format(new Date(year, month - 1, day));
+  if (format === "ymd") return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return format === "mdy" ? `${String(month).padStart(2, "0")}/${String(day).padStart(2, "0")}/${year}` : `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
 }
 
 export function ExpensesPane({
@@ -104,13 +119,16 @@ export function ExpensesPane({
   activeWorkspaceId,
   onOpenReceiptPath,
   refreshSignal = 0,
+  locale,
+  city,
+  dateFormat,
 }: ExpensesPaneProps) {
   // All entries across all workspaces (needed for exact global wallet balances)
   const [allEntries, setAllEntries] = useState<ExpenseEntry[]>([]);
   const [wallets, setWallets] = useState<ExpenseWallet[]>([]);
   const [budgets, setBudgets] = useState<ExpenseBudget[]>([]);
   const [scope, setScope] = useState<"all" | "__personal__" | "workspace">("all");
-  const [month, setMonth] = useState<string>(() => getCurrentMonth());
+  const [month, setMonth] = useState<string>(() => getCurrentMonth(city));
   const [walletFilter, setWalletFilter] = useState<string>("all");
   const [displayCurrency, setDisplayCurrency] = useState<ExpenseCurrency>(() =>
     loadExpenseDisplayCurrency()
@@ -352,7 +370,7 @@ export function ExpensesPane({
       }))
       .sort((a, b) => b.value - a.value);
 
-    const anchor = month === "all" ? getCurrentMonth() : month;
+    const anchor = month === "all" ? getCurrentMonth(city) : month;
     const months6: string[] = [];
     for (let i = 5; i >= 0; i--) {
       months6.push(shiftMonth(anchor, -i));
@@ -376,7 +394,7 @@ export function ExpensesPane({
       categoryStats: cats,
       monthlyTrend: trend,
     };
-  }, [monthEntries, scopedEntries, month, displayCurrency, fxRates, getEffectiveBudget]);
+  }, [monthEntries, scopedEntries, month, city, displayCurrency, fxRates, getEffectiveBudget]);
 
   const totalBudget = getEffectiveBudget("__total__");
   const totalBudgetPct =
@@ -594,7 +612,7 @@ export function ExpensesPane({
           >
             <button
               type="button"
-              onClick={() => setMonth((m) => (m === "all" ? getCurrentMonth() : shiftMonth(m, -1)))}
+              onClick={() => setMonth((m) => (m === "all" ? getCurrentMonth(city) : shiftMonth(m, -1)))}
               className="w-6 h-7 flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
               style={{ color: "var(--ink-muted)" }}
             >
@@ -602,16 +620,16 @@ export function ExpensesPane({
             </button>
             <button
               type="button"
-              onClick={() => setMonth((m) => (m === "all" ? getCurrentMonth() : "all"))}
+              onClick={() => setMonth((m) => (m === "all" ? getCurrentMonth(city) : "all"))}
               className="h-7 px-2 hover:bg-[var(--bg-hover)] cursor-pointer min-w-[78px]"
               style={{ color: "var(--ink-primary)" }}
               title="Click to toggle All Time / Current Month"
             >
-              {formatMonthLabel(month)}
+              {formatMonthLabel(month, locale, city)}
             </button>
             <button
               type="button"
-              onClick={() => setMonth((m) => (m === "all" ? getCurrentMonth() : shiftMonth(m, 1)))}
+              onClick={() => setMonth((m) => (m === "all" ? getCurrentMonth(city) : shiftMonth(m, 1)))}
               className="w-6 h-7 flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
               style={{ color: "var(--ink-muted)" }}
             >
@@ -929,7 +947,7 @@ export function ExpensesPane({
             >
               <div className="flex items-center justify-between font-mono-tech text-[9.5px] tracking-[0.14em]" style={{ color: "var(--ink-faint)" }}>
                 <span>SPENDING BY CATEGORY</span>
-                <span>{formatMonthLabel(month).toUpperCase()}</span>
+                <span>{formatMonthLabel(month, locale, city).toUpperCase()}</span>
               </div>
               {categoryStats.length === 0 ? (
                 <div className="py-6 text-center text-[12px] font-light" style={{ color: "var(--ink-muted)" }}>
@@ -1286,7 +1304,7 @@ export function ExpensesPane({
                         className="font-mono-tech text-[10.5px] tabular-nums w-[82px] shrink-0"
                         style={{ color: "var(--ink-faint)" }}
                       >
-                        {entry.date}
+                        {formatEntryDate(entry.date, locale, dateFormat)}
                       </span>
 
                       <div className="flex-1 min-w-0">

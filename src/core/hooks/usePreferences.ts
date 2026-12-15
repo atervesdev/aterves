@@ -9,6 +9,7 @@ import {
   type ThemeMode,
 } from "../theme";
 import type { Locale } from "../i18n";
+import { setRegionalFormatting } from "../formatting";
 import { savePreference } from "../../modules/preferences/api";
 import {
   DEFAULT_AI_SETTINGS,
@@ -23,6 +24,9 @@ export function usePreferences() {
   const [jpStyle, setJpStyle] = useState<JpStyleMode>("tokyo-editorial");
   const [cursorMode, setCursorMode] = useState<CursorMode>("atelier");
   const [locale, setLocale] = useState<Locale>("en");
+  const [city, setCity] = useState<"jakarta" | "tokyo">("jakarta");
+  const [currency, setCurrency] = useState<"IDR" | "USD" | "JPY">("IDR");
+  const [dateFormat, setDateFormat] = useState<"system" | "mdy" | "dmy" | "ymd">("system");
   const [bilingual, setBilingual] = useState<boolean>(true);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
   const [ffmpegPath, setFfmpegPath] = useState<string>("");
@@ -31,6 +35,10 @@ export function usePreferences() {
   const [waifu2xPath, setWaifu2xPath] = useState<string>("");
   const [wireguardPath, setWireguardPath] = useState<string>("");
   const [aiSettings, setAiSettings] = useState<AiSettingsConfig>(DEFAULT_AI_SETTINGS);
+
+  useEffect(() => {
+    setRegionalFormatting({ locale, city, dateFormat });
+  }, [locale, city, dateFormat]);
 
   const applyLoadedPreferences = useCallback((prefs: Record<string, string>) => {
     if (prefs.theme === "light" || prefs.theme === "dark" || prefs.theme === "system") {
@@ -60,6 +68,9 @@ export function usePreferences() {
     if (prefs.locale === "en" || prefs.locale === "ja") {
       setLocale(prefs.locale);
     }
+    if (prefs.city === "jakarta" || prefs.city === "tokyo") setCity(prefs.city);
+    if (prefs.currency === "IDR" || prefs.currency === "USD" || prefs.currency === "JPY") setCurrency(prefs.currency);
+    if (prefs.dateFormat === "system" || prefs.dateFormat === "mdy" || prefs.dateFormat === "dmy" || prefs.dateFormat === "ymd") setDateFormat(prefs.dateFormat);
     if (prefs.bilingual === "true" || prefs.bilingual === "false") {
       setBilingual(prefs.bilingual === "true");
     }
@@ -123,6 +134,10 @@ export function usePreferences() {
     setLocale(next);
     void savePreference("locale", next);
   }, []);
+
+  const setCityPersisted = useCallback((next: "jakarta" | "tokyo") => { setCity(next); void savePreference("city", next); }, []);
+  const setCurrencyPersisted = useCallback((next: "IDR" | "USD" | "JPY") => { setCurrency(next); void savePreference("currency", next); }, []);
+  const setDateFormatPersisted = useCallback((next: "system" | "mdy" | "dmy" | "ymd") => { setDateFormat(next); void savePreference("dateFormat", next); }, []);
 
   const setBilingualPersisted = useCallback((next: boolean) => {
     setBilingual(next);
@@ -198,6 +213,9 @@ export function usePreferences() {
     jpStyle,
     cursorMode,
     locale,
+    city,
+    currency,
+    dateFormat,
     bilingual,
     inspectorOpen,
     ffmpegPath,
@@ -220,6 +238,9 @@ export function usePreferences() {
     setCursorModePersisted,
     cycleJpStyle,
     setLocalePersisted,
+    setCityPersisted,
+    setCurrencyPersisted,
+    setDateFormatPersisted,
     setBilingualPersisted,
     openInspector,
     toggleInspector,

@@ -107,13 +107,19 @@ pub struct SortWorkspaceResultDto {
     pub items: Vec<SortedItemDto>,
 }
 
-pub fn bucket_dir_name(bucket: &str) -> Result<(&'static str, &'static str), String> {
+pub fn bucket_dir_name(bucket: &str) -> Result<(String, String), String> {
     match bucket.trim().to_lowercase().as_str() {
-        "documents" => Ok(("documents", "Documents")),
-        "pictures" => Ok(("pictures", "Pictures")),
-        "audio" => Ok(("audio", "Audio")),
-        "videos" => Ok(("videos", "Videos")),
-        other => Err(format!("Unknown library bucket: {other}")),
+        "documents" => Ok(("documents".into(), "Documents".into())),
+        "pictures" => Ok(("pictures".into(), "Pictures".into())),
+        "audio" => Ok(("audio".into(), "Audio".into())),
+        "videos" => Ok(("videos".into(), "Videos".into())),
+        _ => {
+            let name = bucket.trim();
+            if name.is_empty() || name == "." || name == ".." || name.chars().any(|c| matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control()) {
+                return Err("Invalid library folder name".into());
+            }
+            Ok((name.to_string(), name.to_string()))
+        }
     }
 }
 
@@ -130,13 +136,32 @@ pub fn classify_library_bucket(ext_lower: &str) -> Option<&'static str> {
     }
 }
 
-pub fn resolve_bucket_root(bucket: &str) -> Result<(&'static str, PathBuf), String> {
+pub fn resolve_bucket_root(bucket: &str) -> Result<(String, PathBuf), String> {
     let (norm, dir_name) = bucket_dir_name(bucket)?;
     let root = require_active_root_dir()?;
-    let dir = root.join("Library").join(dir_name);
+    let dir = root.join("Library").join(&dir_name);
     fs::create_dir_all(&dir)
         .map_err(|e| format!("failed to prepare Library/{dir_name} folder: {e}"))?;
     Ok((norm, dir))
+}
+
+#[tauri::command]
+pub fn list_library_folders() -> Result<Vec<String>, String> {
+    let root = require_active_root_dir()?.join("Library");
+    fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let mut folders = fs::read_dir(root).map_err(|e| e.to_string())?
+        .filter_map(Result::ok).filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().to_string()).collect::<Vec<_>>();
+    folders.sort_by_key(|name| name.to_lowercase());
+    Ok(folders)
+}
+
+#[tauri::command]
+pub fn create_library_root_folder(name: String) -> Result<String, String> {
+    let (_, clean) = bucket_dir_name(&name)?;
+    let path = require_active_root_dir()?.join("Library").join(&clean);
+    fs::create_dir_all(&path).map_err(|e| format!("failed to create Library/{clean}: {e}"))?;
+    Ok(clean)
 }
 
 fn is_ignored_entry(name: &str) -> bool {

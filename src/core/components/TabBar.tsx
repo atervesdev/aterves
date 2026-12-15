@@ -78,6 +78,8 @@ function getTabIcon(tab: WorkspaceTab) {
       return Music;
     case "library-videos":
       return Film;
+    case "library-custom":
+      return Folder;
     case "calculator":
       return Calculator;
     case "focus":
@@ -149,6 +151,8 @@ function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): s
       return t.libraryAudio || "Audio";
     case "library-videos":
       return t.libraryVideos || "Videos";
+    case "library-custom":
+      return tab.libraryFolder || "Library";
     case "calculator":
       return t.calcTitle || "Calculator";
     case "focus":

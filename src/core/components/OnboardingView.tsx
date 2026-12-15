@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { Dictionary, Locale } from "../i18n";
 import type { AtelierRootStatus } from "../types";
+import type { ThemeMode } from "../theme";
 import {
   inspectAtelierRootCandidate,
   pickAtelierRootDialog,
@@ -27,6 +28,30 @@ interface OnboardingViewProps {
   onConfigureRoot: (rootPath: string, migrateLegacy: boolean) => Promise<AtelierRootStatus>;
   onCreateWorkspace: (name: string) => Promise<void>;
   onEnterWorkspace: () => void;
+  onFinishSetup: (options: { walletName: string; walletType: string; libraryFolder: string; openVault: boolean; openAi: boolean }) => Promise<void>;
+  city: "jakarta" | "tokyo";
+  currency: "IDR" | "USD" | "JPY";
+  dateFormat: "system" | "mdy" | "dmy" | "ymd";
+  onLocaleChange: (locale: Locale) => void;
+  onCityChange: (city: "jakarta" | "tokyo") => void;
+  onCurrencyChange: (currency: "IDR" | "USD" | "JPY") => void;
+  onDateFormatChange: (format: "system" | "mdy" | "dmy" | "ymd") => void;
+  theme: ThemeMode;
+  onThemeChange: (theme: ThemeMode) => void;
+}
+
+type OnboardingStep = "root" | "workspace" | "appearance" | "language" | "city" | "currency" | "date-time" | "wallet" | "library" | "vault" | "ai";
+
+function OnboardingChoice({ label, detail, selected, onClick }: { label: string; detail?: string; selected: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="group w-full min-h-[76px] p-4 border rounded-[2px] text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer" style={{ borderColor: selected ? "var(--accent)" : "var(--rule-strong)", backgroundColor: selected ? "var(--accent-soft)" : "var(--bg-surface)" }}>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[14px] font-light" style={{ color: "var(--ink-primary)" }}>{label}</span>
+        <span className="w-4 h-4 rounded-full border flex items-center justify-center" style={{ borderColor: selected ? "var(--accent)" : "var(--rule-strong)" }}>{selected && <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--accent)" }} />}</span>
+      </div>
+      {detail && <div className="mt-1.5 text-[10px] font-mono-tech" style={{ color: "var(--ink-muted)" }}>{detail}</div>}
+    </button>
+  );
 }
 
 export function OnboardingView({
@@ -39,8 +64,18 @@ export function OnboardingView({
   onConfigureRoot,
   onCreateWorkspace,
   onEnterWorkspace,
+  onFinishSetup,
+  city,
+  currency,
+  dateFormat,
+  onLocaleChange,
+  onCityChange,
+  onCurrencyChange,
+  onDateFormatChange,
+  theme,
+  onThemeChange,
 }: OnboardingViewProps) {
-  const [step, setStep] = useState<"root" | "workspace">(
+  const [step, setStep] = useState<OnboardingStep>(
     !rootStatus.configured ? "root" : initialStep ?? "workspace"
   );
   const [rootPath, setRootPath] = useState<string>(
@@ -51,6 +86,10 @@ export function OnboardingView({
   const [wsName, setWsName] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [walletName, setWalletName] = useState("");
+  const [walletType, setWalletType] = useState("");
+  const [libraryFolder, setLibraryFolder] = useState("");
+  const [openVaultAfter, setOpenVaultAfter] = useState(false);
 
   useEffect(() => {
     if (!rootStatus.configured) {
@@ -139,6 +178,7 @@ export function OnboardingView({
     try {
       await onCreateWorkspace(trimmed);
       setWsName("");
+      setStep("appearance");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -150,6 +190,45 @@ export function OnboardingView({
     /[\\/]+$/,
     ""
   );
+  const setupSteps: OnboardingStep[] = ["appearance", "language", "city", "currency", "date-time", "wallet", "library", "vault", "ai"];
+  const setupStepIndex = setupSteps.indexOf(step);
+  const setupCopy: Partial<Record<OnboardingStep, { eyebrow: string; title: string; description: string }>> = {
+    appearance: { eyebrow: "01 / LOOK & FEEL", title: "How should Atelier look?", description: "Choose a starting appearance. You can refine colors and typography later." },
+    language: { eyebrow: "02 / DISPLAY LANGUAGE", title: "Choose your language.", description: "This controls Atelier’s interface language." },
+    city: { eyebrow: "03 / CITY & TIME", title: "Where are you based?", description: "We’ll use this city’s time zone when displaying dates and times." },
+    currency: { eyebrow: "04 / CURRENCY", title: "Choose your default currency.", description: "New wallets and the Expense Ledger will start with this currency." },
+    "date-time": { eyebrow: "05 / DATE & TIME", title: "Choose how dates appear.", description: "Timestamps use your selected city’s time zone." },
+    wallet: { eyebrow: "06 / WALLET · OPTIONAL", title: "Add your first wallet?", description: "Skip this if you’d rather start with an empty ledger." },
+    library: { eyebrow: "07 / LIBRARY · OPTIONAL", title: "Create a Library folder?", description: "Documents, Pictures, Audio, and Videos are already included." },
+    vault: { eyebrow: "08 / VAULT · OPTIONAL", title: "Set up your Vault now?", description: "Vault setup will open after you finish this guide." },
+    ai: { eyebrow: "09 / AI · OPTIONAL", title: "Set up Atelier AI now?", description: "AI settings will open after you finish this guide." },
+  };
+  const finishSetup = (openAi: boolean) => {
+    setBusy(true);
+    void onFinishSetup({ walletName: walletName.trim(), walletType: walletType.trim(), libraryFolder: libraryFolder.trim(), openVault: openVaultAfter, openAi })
+      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setBusy(false));
+  };
+  const continueSetup = () => {
+    setError(null);
+    if (step === "wallet" && Boolean(walletName.trim()) !== Boolean(walletType.trim())) {
+      setError("Enter both a wallet name and type, or skip this step.");
+      return;
+    }
+    if (step === "vault") setOpenVaultAfter(true);
+    if (step === "ai") { finishSetup(true); return; }
+    const nextIndex = setupSteps.indexOf(step) + 1;
+    if (nextIndex < setupSteps.length) setStep(setupSteps[nextIndex]);
+  };
+  const skipSetup = () => {
+    setError(null);
+    if (step === "wallet") { setWalletName(""); setWalletType(""); }
+    if (step === "library") setLibraryFolder("");
+    if (step === "vault") { setOpenVaultAfter(false); setStep("ai"); return; }
+    if (step === "ai") { finishSetup(false); return; }
+    const nextIndex = setupSteps.indexOf(step) + 1;
+    if (nextIndex < setupSteps.length) setStep(setupSteps[nextIndex]);
+  };
 
   return (
     <main
@@ -225,7 +304,7 @@ export function OnboardingView({
             className="font-mono-tech text-[10px] tracking-[0.22em]"
             style={{ color: "var(--ink-muted)" }}
           >
-            {step === "root" ? "STEP 01 // ATELIER ROOT" : "STEP 02 // FIRST WORKSPACE"}
+            {step === "root" ? "STEP 01 // ATELIER ROOT" : step === "workspace" ? "STEP 02 // FIRST WORKSPACE" : `STEP ${String(setupStepIndex + 3).padStart(2, "0")} // ${setupCopy[step]?.eyebrow ?? "WORKSPACE SETTINGS"}`}
           </span>
           {bilingual && (
             <ZineKanjiStamp
@@ -421,7 +500,7 @@ export function OnboardingView({
               )}
             </div>
           </form>
-        ) : (
+        ) : step === "workspace" ? (
           <form onSubmit={(e) => void handleCreateWorkspace(e)}>
             <h1
               className="atelier-display atelier-masthead-title text-[34px] leading-[1.18] mb-3"
@@ -536,6 +615,32 @@ export function OnboardingView({
               )}
             </div>
           </form>
+        ) : (
+          <div className="w-full max-w-[520px]">
+            <div className="flex gap-1 mb-7" aria-label="Setup progress">
+              {setupSteps.map((item, index) => <span key={item} className="h-[2px] flex-1" style={{ backgroundColor: index <= setupStepIndex ? "var(--accent)" : "var(--rule-strong)" }} />)}
+            </div>
+            <div className="font-mono-tech text-[9px] tracking-[0.18em] mb-2" style={{ color: "var(--accent)" }}>{setupCopy[step]?.eyebrow}</div>
+            <h1 className="atelier-display atelier-masthead-title text-[34px] leading-[1.18] mb-3" style={{ color: "var(--ink-primary)" }}>{setupCopy[step]?.title}</h1>
+            <p className="text-[13px] font-light leading-[1.7] mb-7" style={{ color: "var(--ink-secondary)" }}>{setupCopy[step]?.description}</p>
+
+            {step === "appearance" && <div className="grid grid-cols-1 gap-2.5">{([["light", "Paper", "A quiet light canvas"], ["dark", "Night", "A darker studio surface"], ["system", "Follow system", "Match your device setting"]] as const).map(([value, label, detail]) => <OnboardingChoice key={value} label={label} detail={detail} selected={theme === value} onClick={() => onThemeChange(value)} />)}</div>}
+            {step === "language" && <div className="grid grid-cols-2 gap-2.5"><OnboardingChoice label="English" detail="EN" selected={locale === "en"} onClick={() => onLocaleChange("en")} /><OnboardingChoice label="日本語" detail="JA" selected={locale === "ja"} onClick={() => onLocaleChange("ja")} /></div>}
+            {step === "city" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="Jakarta" detail="UTC+07:00 · Asia/Jakarta" selected={city === "jakarta"} onClick={() => onCityChange("jakarta")} /><OnboardingChoice label="Tokyo" detail="UTC+09:00 · Asia/Tokyo" selected={city === "tokyo"} onClick={() => onCityChange("tokyo")} /></div>}
+            {step === "currency" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="Indonesian rupiah" detail="IDR · Rp" selected={currency === "IDR"} onClick={() => onCurrencyChange("IDR")} /><OnboardingChoice label="US dollar" detail="USD · $" selected={currency === "USD"} onClick={() => onCurrencyChange("USD")} /><OnboardingChoice label="Japanese yen" detail="JPY · ¥" selected={currency === "JPY"} onClick={() => onCurrencyChange("JPY")} /></div>}
+            {step === "date-time" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="Language default" detail="Use the selected display language" selected={dateFormat === "system"} onClick={() => onDateFormatChange("system")} /><OnboardingChoice label="Month / day / year" detail="12/31/2026" selected={dateFormat === "mdy"} onClick={() => onDateFormatChange("mdy")} /><OnboardingChoice label="Day / month / year" detail="31/12/2026" selected={dateFormat === "dmy"} onClick={() => onDateFormatChange("dmy")} /><OnboardingChoice label="Year-month-day" detail="2026-12-31" selected={dateFormat === "ymd"} onClick={() => onDateFormatChange("ymd")} /></div>}
+            {step === "wallet" && <div className="grid grid-cols-1 gap-2.5"><input autoFocus value={walletName} onChange={(e) => setWalletName(e.target.value)} placeholder="Wallet name" className="h-10 border rounded-[2px] px-3 bg-[var(--bg-surface)] text-[13px]" style={{ borderColor: "var(--rule-strong)" }} /><input value={walletType} onChange={(e) => setWalletType(e.target.value)} placeholder="Type (for example, cash or bank)" className="h-10 border rounded-[2px] px-3 bg-[var(--bg-surface)] text-[13px]" style={{ borderColor: "var(--rule-strong)" }} /></div>}
+            {step === "library" && <input autoFocus value={libraryFolder} onChange={(e) => setLibraryFolder(e.target.value)} placeholder="New Library folder name" className="w-full h-10 border rounded-[2px] px-3 bg-[var(--bg-surface)] text-[13px]" style={{ borderColor: "var(--rule-strong)" }} />}
+            {(step === "vault" || step === "ai") && <div className="border rounded-[2px] p-4 text-[12px] leading-[1.7]" style={{ borderColor: "var(--rule)", color: "var(--ink-muted)", backgroundColor: "var(--bg-surface)" }}>{step === "vault" ? "Initialize an encrypted Vault after this guide. You’ll choose its unlock method in the Vault." : "Open AI settings after this guide to choose a provider and configure a model."}</div>}
+            {error && <div className="mt-4 font-mono-tech text-[11px]" style={{ color: "var(--accent)" }}>{error}</div>}
+            <div className="flex items-center justify-between gap-3 mt-8 pt-4 border-t" style={{ borderColor: "var(--rule)" }}>
+              <button type="button" onClick={() => { setError(null); setStep(setupSteps[Math.max(0, setupStepIndex - 1)]); }} className="h-9 px-3 flex items-center gap-1.5 text-[11px] hover:bg-[var(--bg-hover)]" style={{ color: "var(--ink-muted)" }}><ArrowLeft className="w-3.5 h-3.5" />Back</button>
+              <div className="flex items-center gap-2">
+                {setupStepIndex >= 5 && <button type="button" disabled={busy} onClick={skipSetup} className="h-9 px-4 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-50" style={{ color: "var(--ink-muted)" }}>Skip</button>}
+                <button type="button" disabled={busy} onClick={continueSetup} className="h-9 px-5 border rounded-[2px] text-[11px] disabled:opacity-50" style={{ borderColor: "var(--ink-primary)", backgroundColor: "var(--ink-primary)", color: "var(--bg-canvas)" }}>{step === "ai" ? "Finish" : "Continue"}</button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Hairline Minimal Footer Specs */}
