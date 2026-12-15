@@ -8,133 +8,29 @@ import {
   Image as ImageIcon,
   FileText,
   Search,
-  List,
-  LayoutGrid,
-  Grid2x2,
-  Grid3x3,
-  TableProperties,
-  Square,
   PanelRight,
   Copy,
   Check,
   ArrowUp,
-  ArrowUpDown,
-  ArrowUpNarrowWide,
-  ArrowDownWideNarrow,
-  Filter,
-  Play,
   X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type {
   DragState,
-  ExplorerViewMode,
   FileCategory,
   FileClipboardState,
   WorkspaceItem,
 } from "../../core/types";
-import { useVideoThumbnail } from "../video-player/thumbnails";
-
-function VideoThumbnailTile({
-  item,
-  iconCls,
-}: {
-  item: WorkspaceItem;
-  iconCls: string;
-}) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const el = hostRef.current;
-    if (!el || visible) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "120px" }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [visible]);
-
-  const thumbUrl = useVideoThumbnail(item, visible);
-
-  return (
-    <div
-      ref={hostRef}
-      className="relative w-full h-full flex items-center justify-center overflow-hidden"
-    >
-      {thumbUrl ? (
-        <img
-          src={thumbUrl}
-          alt={item.name}
-          loading="lazy"
-          draggable={false}
-          className="w-full h-full object-cover pointer-events-none"
-        />
-      ) : (
-        <Film
-          style={{ color: "var(--ink-muted)" }}
-          className={`${iconCls} stroke-[1.25] shrink-0`}
-        />
-      )}
-
-      {/* Top-left extension pill */}
-      <span
-        className="absolute top-1.5 left-1.5 font-mono-tech text-[8.5px] uppercase px-1.5 py-[1px] rounded-[2px] pointer-events-none"
-        style={
-          thumbUrl
-            ? {
-                backgroundColor: "rgba(10, 10, 12, 0.72)",
-                color: "rgba(255, 255, 255, 0.88)",
-              }
-            : { color: "var(--ink-faint)" }
-        }
-      >
-        {item.ext}
-      </span>
-
-      {/* Subtle play badge when thumbnail is loaded */}
-      {thumbUrl && (
-        <span
-          className="absolute bottom-1.5 left-1.5 w-5 h-5 rounded-full flex items-center justify-center pointer-events-none"
-          style={{
-            backgroundColor: "rgba(10, 10, 12, 0.72)",
-            color: "#ffffff",
-          }}
-        >
-          <Play className="w-2.5 h-2.5 ml-[1px] fill-current stroke-[1.4]" />
-        </span>
-      )}
-
-      {/* Duration pill */}
-      {item.media?.duration && (
-        <span
-          className="absolute bottom-1.5 right-1.5 font-mono-tech text-[8.5px] px-1.5 py-[1px] rounded-[2px] pointer-events-none"
-          style={
-            thumbUrl
-              ? {
-                  backgroundColor: "rgba(10, 10, 12, 0.76)",
-                  color: "rgba(255, 255, 255, 0.92)",
-                }
-              : {
-                  backgroundColor: "var(--bg-elevated)",
-                  color: "var(--ink-muted)",
-                }
-          }
-        >
-          {item.media.duration}
-        </span>
-      )}
-    </div>
-  );
-}
-import { Dropdown, type DropdownOption } from "../../core/ui";
+import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
+import {
+  compareExplorerItems,
+  EXPLORER_FILTER_OPTIONS,
+  ExplorerCommandStrip,
+  getIconGridConfig,
+  isIconGridView,
+  VideoThumbnailTile,
+} from "../../core/components/ExplorerCommandStrip";
 import {
   ZineAmbientWatermark,
   ZineEmptyArt,
@@ -174,9 +70,6 @@ interface MarqueeRect {
   height: number;
 }
 
-type FilterValue = "all" | FileCategory | "tagged";
-type SortValue = "name" | "modified" | "size" | "type";
-
 function CategoryIcon({
   category,
   className = "w-3.5 h-3.5 stroke-[1.25] shrink-0",
@@ -200,57 +93,6 @@ function CategoryIcon({
   }
 }
 
-const FILTER_OPTIONS: DropdownOption<FilterValue>[] = [
-  { value: "all", label: "All Items" },
-  { value: "folder", label: "Folders" },
-  { value: "image", label: "Images" },
-  { value: "video", label: "Videos" },
-  { value: "audio", label: "Audio" },
-  { value: "code", label: "Code" },
-  { value: "text", label: "Text" },
-  { value: "tagged", label: "Tagged" },
-];
-
-const SORT_OPTIONS: DropdownOption<SortValue>[] = [
-  { value: "name", label: "Name" },
-  { value: "modified", label: "Modified" },
-  { value: "size", label: "Size" },
-  { value: "type", label: "Type" },
-];
-
-const VIEW_OPTIONS: DropdownOption<ExplorerViewMode>[] = [
-  {
-    value: "extra-large",
-    label: "Extra Large",
-    icon: <Square className="w-3 h-3 stroke-[1.35]" />,
-  },
-  {
-    value: "large",
-    label: "Large",
-    icon: <Grid2x2 className="w-3 h-3 stroke-[1.35]" />,
-  },
-  {
-    value: "medium",
-    label: "Medium Icons",
-    icon: <LayoutGrid className="w-3 h-3 stroke-[1.35]" />,
-  },
-  {
-    value: "small",
-    label: "Small Icons",
-    icon: <Grid3x3 className="w-3 h-3 stroke-[1.35]" />,
-  },
-  {
-    value: "list",
-    label: "List",
-    icon: <List className="w-3 h-3 stroke-[1.35]" />,
-  },
-  {
-    value: "details",
-    label: "Details",
-    icon: <TableProperties className="w-3 h-3 stroke-[1.35]" />,
-  },
-];
-
 export function ExplorerPane({
   t,
   bilingual,
@@ -273,10 +115,17 @@ export function ExplorerPane({
   gitFileBadges,
 }: ExplorerPaneProps) {
   const [query, setQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<FilterValue>("all");
-  const [sortBy, setSortBy] = useState<SortValue>("name");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const [viewMode, setViewMode] = useState<ExplorerViewMode>("details");
+  const {
+    categoryFilter,
+    setCategoryFilter,
+    sortBy,
+    setSortBy,
+    sortDir,
+    toggleSortDir,
+    toggleColumnSort,
+    viewMode,
+    setViewMode,
+  } = useExplorerDisplayPrefs("explorer");
   const [copiedPath, setCopiedPath] = useState(false);
   const [marqueeRect, setMarqueeRect] = useState<MarqueeRect | null>(null);
 
@@ -317,37 +166,7 @@ export function ExplorerPane({
       );
     });
 
-    const dir = sortDir === "asc" ? 1 : -1;
-    return [...matched].sort((a, b) => {
-      const aFolder = a.category === "folder" ? 0 : 1;
-      const bFolder = b.category === "folder" ? 0 : 1;
-      if (aFolder !== bFolder) return aFolder - bFolder;
-
-      let cmp = 0;
-      switch (sortBy) {
-        case "size":
-          cmp = a.sizeBytes - b.sizeBytes;
-          break;
-        case "modified":
-          cmp = a.modified.localeCompare(b.modified);
-          break;
-        case "type":
-          cmp = a.ext.localeCompare(b.ext, undefined, { sensitivity: "base" });
-          break;
-        case "name":
-        default:
-          cmp = a.name.localeCompare(b.name, undefined, {
-            numeric: true,
-            sensitivity: "base",
-          });
-          break;
-      }
-      if (cmp !== 0) return cmp * dir;
-      return a.name.localeCompare(b.name, undefined, {
-        numeric: true,
-        sensitivity: "base",
-      });
-    });
+    return [...matched].sort((a, b) => compareExplorerItems(a, b, sortBy, sortDir));
   }, [items, query, categoryFilter, sortBy, sortDir]);
 
   useEffect(() => {
@@ -500,24 +319,8 @@ export function ExplorerPane({
     window.setTimeout(() => setCopiedPath(false), 1400);
   };
 
-  const toggleColumnSort = (col: SortValue) => {
-    if (sortBy === col) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortBy(col);
-      setSortDir("asc");
-    }
-  };
-
-  const isIconGrid =
-    viewMode === "extra-large" || viewMode === "large" || viewMode === "medium";
-
-  const gridConfig =
-    viewMode === "extra-large"
-      ? { minCol: 204, previewH: 152, iconCls: "w-11 h-11 stroke-[1.1]" }
-      : viewMode === "large"
-      ? { minCol: 148, previewH: 104, iconCls: "w-8 h-8 stroke-[1.15]" }
-      : { minCol: 112, previewH: 72, iconCls: "w-6 h-6 stroke-[1.2]" };
+  const isIconGrid = isIconGridView(viewMode);
+  const gridConfig = getIconGridConfig(viewMode);
 
   return (
     <section
@@ -618,73 +421,20 @@ export function ExplorerPane({
       </div>
 
       {/* File Explorer Command Strip: Filter Dropdown | Sort Dropdown + Dir | View Dropdown */}
-      <div
-        className="h-[38px] shrink-0 border-b px-4 flex items-center justify-between gap-3"
-        style={{ borderColor: "var(--rule)" }}
-      >
-        <div className="flex items-center gap-2">
-          <Dropdown
-            value={categoryFilter}
-            options={FILTER_OPTIONS}
-            onChange={setCategoryFilter}
-            icon={<Filter className="w-3 h-3 stroke-[1.35]" />}
-            prefix="FILTER"
-            activeHighlight={categoryFilter !== "all"}
-            ariaLabel="Filter items"
-          />
-
-          {(categoryFilter !== "all" || query.trim() !== "") && (
-            <span
-              className="font-mono-tech text-[10px]"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              {filtered.length} / {items.length}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <Dropdown
-            value={sortBy}
-            options={SORT_OPTIONS}
-            onChange={setSortBy}
-            icon={<ArrowUpDown className="w-3 h-3 stroke-[1.35]" />}
-            prefix="SORT"
-            align="right"
-            ariaLabel="Sort items"
-          />
-          <button
-            onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
-            className="w-[26px] h-[26px] rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor: "var(--rule)",
-              color: "var(--ink-secondary)",
-            }}
-            title={sortDir === "asc" ? "Ascending" : "Descending"}
-          >
-            {sortDir === "asc" ? (
-              <ArrowUpNarrowWide className="w-3 h-3 stroke-[1.35]" />
-            ) : (
-              <ArrowDownWideNarrow className="w-3 h-3 stroke-[1.35]" />
-            )}
-          </button>
-
-          <div
-            className="h-4 w-[1px] mx-1"
-            style={{ backgroundColor: "var(--rule)" }}
-          />
-
-          <Dropdown
-            value={viewMode}
-            options={VIEW_OPTIONS}
-            onChange={setViewMode}
-            prefix="VIEW"
-            align="right"
-            ariaLabel="View mode"
-          />
-        </div>
-      </div>
+      <ExplorerCommandStrip
+        filterValue={categoryFilter}
+        onFilterChange={setCategoryFilter}
+        filterOptions={EXPLORER_FILTER_OPTIONS}
+        sortBy={sortBy}
+        onSortByChange={setSortBy}
+        sortDir={sortDir}
+        onToggleSortDir={toggleSortDir}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        filteredCount={filtered.length}
+        totalCount={items.length}
+        isFiltered={categoryFilter !== "all" || query.trim() !== ""}
+      />
 
       {/* Editorial Workspace / Folder Masthead (always visible — showcases active UI typography variant) */}
       <div
@@ -756,8 +506,25 @@ export function ExplorerPane({
           />
         )}
         {filtered.length === 0 ? (
-          <div className="h-full flex items-center justify-center p-10">
+          <div className="h-full flex flex-col items-center justify-center p-10 gap-4">
             <ZineEmptyArt variant="explorer" compact />
+            {items.length > 0 && (categoryFilter !== "all" || query.trim() !== "") && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setQuery("");
+                  setCategoryFilter("all");
+                }}
+                className="h-7 px-3 rounded-[2px] border text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                Reset filters
+              </button>
+            )}
           </div>
         ) : viewMode === "details" ? (
           /* DETAILS VIEW */

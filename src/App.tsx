@@ -32,6 +32,7 @@ import { useTabs } from "./core/hooks/useTabs";
 import { useBackgroundJobs } from "./core/hooks/useBackgroundJobs";
 import { useAutoTagQueue } from "./core/hooks/useAutoTagQueue";
 import { useDragAndDrop } from "./core/hooks/useDragAndDrop";
+import { hydrateExplorerDisplayPrefs } from "./core/hooks/useExplorerDisplayPrefs";
 
 // Core Shell Components
 import { TitleBar } from "./core/components/TitleBar";
@@ -163,6 +164,7 @@ export function App() {
       hydrateHomeFromPreferences(loaded);
       hydrateNoteColorFromPreferences(loaded);
       hydrateSidebarFromPreferences(loaded);
+      hydrateExplorerDisplayPrefs(loaded);
     },
     [prefs.applyLoadedPreferences]
   );

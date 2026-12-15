@@ -20,6 +20,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import type { DownloadItem, FileCategory } from "../../core/types";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
+import { FloatingSelectionDock } from "../../core/components/ExplorerCommandStrip";
 import {
   FileConflictModal,
   type FileConflictChoice,
@@ -298,7 +299,7 @@ export function DownloadsPane({
 
   return (
     <main
-      className="flex-1 min-w-0 flex flex-col overflow-hidden"
+      className="relative flex-1 min-w-0 flex flex-col overflow-hidden"
       style={{ backgroundColor: "var(--bg-canvas)" }}
     >
       {/* Header */}
@@ -455,95 +456,10 @@ export function DownloadsPane({
         </div>
       </div>
 
-      {/* Multi-select Batch Action Bar */}
-      {selectedItems.length > 0 && (
-        <div
-          className="px-6 py-2 border-b flex items-center justify-between gap-3 shrink-0"
-          style={{
-            borderColor: "var(--rule)",
-            backgroundColor: "var(--accent-soft)",
-          }}
-        >
-          <div className="flex items-center gap-2.5">
-            <span
-              className="font-mono-tech text-[10.5px] font-medium"
-              style={{ color: "var(--accent)" }}
-            >
-              {selectedItems.length} SELECTED
-            </span>
-            {selectedItems.length < filtered.length && (
-              <button
-                type="button"
-                onClick={() => selection.selectAll(orderedPaths)}
-                className="font-mono-tech text-[10px] underline cursor-pointer"
-                style={{ color: "var(--ink-secondary)" }}
-              >
-                Select all ({filtered.length})
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={selection.clearSelection}
-              className="font-mono-tech text-[10px] cursor-pointer"
-              style={{ color: "var(--ink-muted)" }}
-            >
-              Clear
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={busyPaths.size > 0}
-              onClick={() => void transferBatch(selectedItems, false)}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-normal cursor-pointer disabled:opacity-50"
-              style={{
-                borderColor: "var(--accent)",
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-ink)",
-              }}
-            >
-              <FolderInput className="w-3 h-3 stroke-[1.4]" />
-              <span>Move ({selectedItems.length})</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={busyPaths.size > 0}
-              onClick={() => void transferBatch(selectedItems, true)}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
-              style={{
-                borderColor: "var(--rule-strong)",
-                backgroundColor: "var(--bg-surface)",
-                color: "var(--ink-primary)",
-              }}
-            >
-              <Copy className="w-3 h-3 stroke-[1.35]" />
-              <span>Copy ({selectedItems.length})</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={busyPaths.size > 0}
-              onClick={() => void flickBatchToAshtray(selectedItems)}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
-              style={{
-                borderColor: "var(--rule-strong)",
-                backgroundColor: "var(--bg-surface)",
-                color: "var(--ink-secondary)",
-              }}
-            >
-              <Flame className="w-3 h-3 stroke-[1.35]" />
-              <span>Ashtray ({selectedItems.length})</span>
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Downloads List */}
       <div
         className={`flex-1 overflow-y-auto px-6 py-4 select-none ${
-          filtered.length === 0 ? "flex flex-col" : ""
+          filtered.length === 0 ? "flex flex-col" : "pb-20"
         }`}
         onClick={(e) => {
           if (e.target === e.currentTarget) selection.clearSelection();
@@ -761,6 +677,59 @@ export function DownloadsPane({
           </div>
         )}
       </div>
+
+      {/* Floating Multi-select Batch Action Dock (zero layout shift) */}
+      <FloatingSelectionDock
+        count={selectedItems.length}
+        totalCount={filtered.length}
+        onSelectAll={() => selection.selectAll(orderedPaths)}
+        onClear={selection.clearSelection}
+      >
+        <button
+          type="button"
+          disabled={busyPaths.size > 0}
+          onClick={() => void transferBatch(selectedItems, false)}
+          className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-normal cursor-pointer disabled:opacity-50"
+          style={{
+            borderColor: "var(--accent)",
+            backgroundColor: "var(--accent)",
+            color: "var(--accent-ink)",
+          }}
+        >
+          <FolderInput className="w-3 h-3 stroke-[1.4]" />
+          <span>Move</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={busyPaths.size > 0}
+          onClick={() => void transferBatch(selectedItems, true)}
+          className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+          style={{
+            borderColor: "var(--rule-strong)",
+            backgroundColor: "var(--bg-surface)",
+            color: "var(--ink-primary)",
+          }}
+        >
+          <Copy className="w-3 h-3 stroke-[1.35]" />
+          <span>Copy</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={busyPaths.size > 0}
+          onClick={() => void flickBatchToAshtray(selectedItems)}
+          className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+          style={{
+            borderColor: "var(--rule-strong)",
+            backgroundColor: "var(--bg-surface)",
+            color: "var(--ink-secondary)",
+          }}
+        >
+          <Flame className="w-3 h-3 stroke-[1.35]" />
+          <span>Ashtray</span>
+        </button>
+      </FloatingSelectionDock>
 
       {conflictPrompt && (
         <FileConflictModal

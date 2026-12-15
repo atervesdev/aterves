@@ -34,6 +34,13 @@ import type {
 } from "../../core/types";
 import { Dropdown, type DropdownOption } from "../../core/ui";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
+import {
+  useAshtrayDisplayPrefs,
+  type AshtraySortValue,
+  type AshtraySourceFilter,
+  type AshtrayTypeFilter,
+} from "../../core/hooks/useExplorerDisplayPrefs";
+import { FloatingSelectionDock } from "../../core/components/ExplorerCommandStrip";
 import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 
 interface AshtrayPaneProps {
@@ -50,9 +57,9 @@ interface AshtrayPaneProps {
   isActive?: boolean;
 }
 
-type SourceFilter = "all" | "workspace" | "moodboard";
-type TypeFilter = "all" | FileCategory;
-type AshtraySort = "deleted" | "name";
+type SourceFilter = AshtraySourceFilter;
+type TypeFilter = AshtrayTypeFilter;
+type AshtraySort = AshtraySortValue;
 
 const SOURCE_OPTIONS: DropdownOption<SourceFilter>[] = [
   { value: "all", label: "All Sources" },
@@ -205,11 +212,18 @@ export function AshtrayPane({
   const [burningAll, setBurningAll] = useState(false);
   const burnTimersRef = useRef<number[]>([]);
   const [query, setQuery] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
-  const [categoryFilter, setCategoryFilter] = useState<TypeFilter>("all");
-  const [sortBy, setSortBy] = useState<AshtraySort>("deleted");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [viewMode, setViewMode] = useState<ExplorerViewMode>("details");
+  const {
+    sourceFilter,
+    setSourceFilter,
+    categoryFilter,
+    setCategoryFilter,
+    sortBy,
+    setSortBy,
+    sortDir,
+    toggleSortDir,
+    viewMode,
+    setViewMode,
+  } = useAshtrayDisplayPrefs();
   const subLabel = getSubLabel("ashtrayTitle", locale, bilingual);
   const selection = useMultiSelect<string>();
 
@@ -623,7 +637,7 @@ export function AshtrayPane({
               ariaLabel="Sort ashtray items"
             />
             <button
-              onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+              onClick={toggleSortDir}
               className="w-[26px] h-[26px] rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
               style={{
                 backgroundColor: "var(--bg-surface)",
@@ -690,7 +704,7 @@ export function AshtrayPane({
         </div>
       ) : (
         <div
-          className={`flex-1 overflow-y-auto select-none flex flex-col ${
+          className={`flex-1 overflow-y-auto select-none flex flex-col pb-20 ${
             burningAll ? "ashtray-incinerate" : ""
           }`}
           onClick={(e) => {
@@ -700,98 +714,6 @@ export function AshtrayPane({
             }
           }}
         >
-          {selectedItems.length > 0 && (
-            <div
-              className="px-4 py-2 border-b flex items-center justify-between gap-3 shrink-0"
-              style={{
-                borderColor: "var(--rule)",
-                backgroundColor: "var(--accent-soft)",
-              }}
-            >
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="font-mono-tech text-[10.5px] font-medium"
-                  style={{ color: "var(--accent)" }}
-                >
-                  {selectedItems.length} SELECTED
-                </span>
-                {selectedItems.length < filteredItems.length && (
-                  <button
-                    type="button"
-                    onClick={() => selection.selectAll(orderedIds)}
-                    className="font-mono-tech text-[10px] underline cursor-pointer"
-                    style={{ color: "var(--ink-secondary)" }}
-                  >
-                    Select all ({filteredItems.length})
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    selection.clearSelection();
-                    setConfirmBatchBurn(false);
-                  }}
-                  className="font-mono-tech text-[10px] cursor-pointer"
-                  style={{ color: "var(--ink-muted)" }}
-                >
-                  Clear
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleBatchRetrieve}
-                  className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                  style={{
-                    borderColor: "var(--rule-strong)",
-                    backgroundColor: "var(--bg-surface)",
-                    color: "var(--ink-primary)",
-                  }}
-                >
-                  <RotateCcw className="w-3 h-3 stroke-[1.35]" />
-                  <span>
-                    {t.ashtrayRetrieve} ({selectedItems.length})
-                  </span>
-                </button>
-
-                {confirmBatchBurn ? (
-                  <button
-                    type="button"
-                    onClick={handleBatchBurn}
-                    onBlur={() => setConfirmBatchBurn(false)}
-                    className="h-7 px-2.5 rounded-[2px] flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
-                    style={{
-                      backgroundColor: "var(--accent)",
-                      color: "var(--accent-ink)",
-                    }}
-                  >
-                    <Flame className="w-3 h-3 stroke-[1.4]" />
-                    <span>
-                      Confirm {t.ashtrayBurn} ({selectedItems.length})
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmBatchBurn(true)}
-                    className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                    style={{
-                      borderColor: "var(--rule-strong)",
-                      backgroundColor: "var(--bg-surface)",
-                      color: "var(--ink-secondary)",
-                    }}
-                  >
-                    <Flame className="w-3 h-3 stroke-[1.35]" />
-                    <span>
-                      {t.ashtrayBurn} ({selectedItems.length})
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
           {viewMode === "details" ? (
             /* DETAILS VIEW */
             <div className="min-w-0">
@@ -1106,6 +1028,63 @@ export function AshtrayPane({
           ) : null}
         </div>
       )}
+
+      {/* Floating Multi-select Batch Action Dock (zero layout shift) */}
+      <FloatingSelectionDock
+        count={selectedItems.length}
+        totalCount={filteredItems.length}
+        onSelectAll={() => selection.selectAll(orderedIds)}
+        onClear={() => {
+          selection.clearSelection();
+          setConfirmBatchBurn(false);
+        }}
+      >
+        <button
+          type="button"
+          onClick={handleBatchRetrieve}
+          className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+          style={{
+            borderColor: "var(--rule-strong)",
+            backgroundColor: "var(--bg-surface)",
+            color: "var(--ink-primary)",
+          }}
+        >
+          <RotateCcw className="w-3 h-3 stroke-[1.35]" />
+          <span>{t.ashtrayRetrieve}</span>
+        </button>
+
+        {confirmBatchBurn ? (
+          <button
+            type="button"
+            onClick={handleBatchBurn}
+            onBlur={() => setConfirmBatchBurn(false)}
+            className="h-7 px-2.5 rounded-[2px] flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
+            style={{
+              backgroundColor: "var(--accent)",
+              color: "var(--accent-ink)",
+            }}
+          >
+            <Flame className="w-3 h-3 stroke-[1.4]" />
+            <span>
+              Confirm {t.ashtrayBurn} ({selectedItems.length})
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmBatchBurn(true)}
+            className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule-strong)",
+              backgroundColor: "var(--bg-surface)",
+              color: "var(--ink-secondary)",
+            }}
+          >
+            <Flame className="w-3 h-3 stroke-[1.35]" />
+            <span>{t.ashtrayBurn}</span>
+          </button>
+        )}
+      </FloatingSelectionDock>
       {burningAll && (
         <div
           className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"

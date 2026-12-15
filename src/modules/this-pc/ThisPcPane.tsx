@@ -24,8 +24,6 @@ import {
   HardDrive,
   Home,
   Image as ImageIcon,
-  LayoutGrid,
-  List,
   Monitor,
   Music,
   Network,
@@ -41,6 +39,7 @@ import {
   X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
+import { isTauriRuntime } from "../../core/ipc";
 import { resolveEditorModule } from "../../core/registry";
 import type {
   FileCategory,
@@ -48,6 +47,16 @@ import type {
   WorkspaceItem,
 } from "../../core/types";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
+import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
+import {
+  BASE_FILTER_OPTIONS,
+  compareExplorerItems,
+  ExplorerCommandStrip,
+  FloatingSelectionDock,
+  getIconGridConfig,
+  isIconGridView,
+  VideoThumbnailTile,
+} from "../../core/components/ExplorerCommandStrip";
 import {
   FileConflictModal,
   type FileConflictChoice,
@@ -197,6 +206,7 @@ function driveTypeTag(type: DriveInfo["driveType"]): string {
 }
 
 export function ThisPcPane({
+  t,
   bilingual,
   activeWorkspaceId,
   activeWorkspaceName,
@@ -217,7 +227,17 @@ export function ThisPcPane({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const {
+    categoryFilter,
+    setCategoryFilter,
+    sortBy,
+    setSortBy,
+    sortDir,
+    toggleSortDir,
+    toggleColumnSort,
+    viewMode,
+    setViewMode,
+  } = useExplorerDisplayPrefs("this-pc");
   const [showHidden, setShowHidden] = useState(false);
 
   const [editingAddress, setEditingAddress] = useState(false);
@@ -356,12 +376,21 @@ export function ThisPcPane({
   const items = snapshot?.items ?? [];
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (it) =>
+    const matched = items.filter((it) => {
+      if (categoryFilter !== "all" && categoryFilter !== "tagged") {
+        if (it.category !== categoryFilter) return false;
+      }
+      if (!q) return true;
+      return (
         it.name.toLowerCase().includes(q) || it.ext.toLowerCase().includes(q)
-    );
-  }, [items, query]);
+      );
+    });
+    return [...matched].sort((a, b) => compareExplorerItems(a, b, sortBy, sortDir));
+  }, [items, query, categoryFilter, sortBy, sortDir]);
+
+  const isIconGrid = isIconGridView(viewMode);
+  const gridConfig = getIconGridConfig(viewMode);
+  const isFiltered = categoryFilter !== "all" || query.trim() !== "";
 
   const orderedPaths = useMemo(() => filteredItems.map((it) => it.path), [filteredItems]);
   const selectedItems = useMemo(
@@ -766,7 +795,7 @@ export function ThisPcPane({
 
   return (
     <div
-      className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      className="relative flex-1 min-h-0 flex flex-col overflow-hidden"
       style={{ backgroundColor: "var(--bg-canvas)" }}
     >
       {/* Top Header & Navigation Bar */}
@@ -963,20 +992,6 @@ export function ThisPcPane({
 
               <button
                 type="button"
-                onClick={() => setViewMode((v) => (v === "list" ? "grid" : "list"))}
-                className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{ borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
-                title={viewMode === "list" ? "Switch to Grid" : "Switch to List"}
-              >
-                {viewMode === "list" ? (
-                  <LayoutGrid className="w-3.5 h-3.5 stroke-[1.35]" />
-                ) : (
-                  <List className="w-3.5 h-3.5 stroke-[1.35]" />
-                )}
-              </button>
-
-              <button
-                type="button"
                 onClick={() => void handleTogglePinCurrent()}
                 className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
                 style={{
@@ -1058,6 +1073,24 @@ export function ThisPcPane({
         </div>
       </div>
 
+      {/* File Explorer Command Strip: Filter | Sort + Dir | View (when inside a directory) */}
+      {currentPath && (
+        <ExplorerCommandStrip
+          filterValue={categoryFilter}
+          onFilterChange={setCategoryFilter}
+          filterOptions={BASE_FILTER_OPTIONS}
+          sortBy={sortBy}
+          onSortByChange={setSortBy}
+          sortDir={sortDir}
+          onToggleSortDir={toggleSortDir}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          filteredCount={filteredItems.length}
+          totalCount={items.length}
+          isFiltered={isFiltered}
+        />
+      )}
+
       {/* New Folder Inline Row */}
       {creatingFolder && currentPath && (
         <form
@@ -1100,211 +1133,6 @@ export function ThisPcPane({
         </form>
       )}
 
-      {/* Selection Action Bar (when browsing a directory with items selected) */}
-      {currentPath && selectedItems.length > 0 && (
-        <div
-          className="shrink-0 px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2"
-          style={{
-            borderColor: "var(--rule)",
-            backgroundColor: "var(--bg-elevated)",
-          }}
-        >
-          <div className="flex items-center gap-2 font-mono-tech text-[10.5px]">
-            <span style={{ color: "var(--accent)" }}>
-              {selectedItems.length} SELECTED
-            </span>
-            <button
-              type="button"
-              onClick={() => selection.clearSelection()}
-              className="text-[10px] hover:underline cursor-pointer"
-              style={{ color: "var(--ink-muted)" }}
-            >
-              Clear
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {selectedItems.length === 1 && !selectedItems[0].isDir && (
-              <button
-                type="button"
-                onClick={() => openEntry(selectedItems[0])}
-                className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
-              >
-                <ExternalLink className="w-3 h-3 stroke-[1.35]" />
-                <span>Open</span>
-              </button>
-            )}
-
-            {activeWorkspaceId && (
-              <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleTransferToWorkspace(selectedItems, false)}
-                  className="h-7 px-2.5 rounded-[2px] flex items-center gap-1.5 text-[11px] font-normal disabled:opacity-40 cursor-pointer"
-                  style={{ backgroundColor: "var(--accent)", color: "var(--bg-canvas)" }}
-                  title={`Move into workspace "${activeWorkspaceName}"`}
-                >
-                  <FolderInput className="w-3 h-3 stroke-[1.4]" />
-                  <span>Move → {activeWorkspaceName}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleTransferToWorkspace(selectedItems, true)}
-                  className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
-                  style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
-                  title={`Copy into workspace "${activeWorkspaceName}"`}
-                >
-                  <Copy className="w-3 h-3 stroke-[1.35]" />
-                  <span>Copy → WS</span>
-                </button>
-              </>
-            )}
-
-            {/* Move to Library (auto or explicit bucket) */}
-            <div ref={libMenuRef} className="relative">
-              <div className="flex items-center">
-                {anySortableToLibrary && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleTransferToLibrary(selectedItems, null, false)}
-                    className="h-7 px-2.5 rounded-l-[2px] border border-r-0 flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
-                    style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
-                    title="Auto-route files into Atelier Library (Documents / Pictures / Audio / Videos)"
-                  >
-                    <BookOpen className="w-3 h-3 stroke-[1.35]" style={{ color: "var(--accent)" }} />
-                    <span>Move → Library</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setLibMenuOpen((v) => !v)}
-                  className={`h-7 px-2 border flex items-center gap-1 text-[10.5px] font-mono-tech hover:bg-[var(--bg-hover)] cursor-pointer ${
-                    anySortableToLibrary ? "rounded-r-[2px]" : "rounded-[2px]"
-                  }`}
-                  style={{ borderColor: "var(--rule-strong)", color: "var(--ink-secondary)" }}
-                  title="Choose a specific Library bucket"
-                >
-                  {!anySortableToLibrary && (
-                    <>
-                      <BookOpen className="w-3 h-3 stroke-[1.35]" style={{ color: "var(--accent)" }} />
-                      <span>Library</span>
-                    </>
-                  )}
-                  <span>▾</span>
-                </button>
-              </div>
-
-              {libMenuOpen && (
-                <div
-                  className="absolute right-0 top-[calc(100%+4px)] w-44 border rounded-[2px] py-1 z-30 backdrop-blur-xl"
-                  style={{
-                    backgroundColor: "var(--bg-glass)",
-                    borderColor: "var(--rule-strong)",
-                  }}
-                >
-                  <div
-                    className="px-2.5 py-1 font-mono-tech text-[9.5px] uppercase tracking-[0.12em]"
-                    style={{ color: "var(--ink-faint)" }}
-                  >
-                    Move to bucket
-                  </div>
-                  {LIBRARY_BUCKETS.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => void handleTransferToLibrary(selectedItems, b.id, false)}
-                      className="w-full px-2.5 py-1.5 text-left text-[11.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                      style={{ color: "var(--ink-primary)" }}
-                    >
-                      Library / {b.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setClipboard({ mode: "copy", paths: selectedItems.map((i) => i.path) });
-                flashNotice(`Copied ${selectedItems.length} item${selectedItems.length > 1 ? "s" : ""}`);
-              }}
-              className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-              style={{ borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
-              title="Copy (Ctrl+C)"
-            >
-              <Copy className="w-3 h-3 stroke-[1.35]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setClipboard({ mode: "cut", paths: selectedItems.map((i) => i.path) });
-                flashNotice(`Cut ${selectedItems.length} item${selectedItems.length > 1 ? "s" : ""}`);
-              }}
-              className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-              style={{ borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
-              title="Cut (Ctrl+X)"
-            >
-              <Scissors className="w-3 h-3 stroke-[1.35]" />
-            </button>
-
-            {selectedItems.length === 1 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setRenamingPath(selectedItems[0].path);
-                  setRenameDraft(selectedItems[0].name);
-                }}
-                className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{ borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
-                title="Rename (F2)"
-              >
-                <Pencil className="w-3 h-3 stroke-[1.35]" />
-              </button>
-            )}
-
-            {confirmTrash ? (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleTrashSelected()}
-                  className="h-7 px-2.5 rounded-[2px] flex items-center gap-1 text-[10.5px] font-mono-tech cursor-pointer"
-                  style={{ backgroundColor: "var(--accent)", color: "var(--bg-canvas)" }}
-                >
-                  <Check className="w-3 h-3" />
-                  <span>RECYCLE BIN ({selectedItems.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmTrash(false)}
-                  className="h-7 px-2 rounded-[2px] border text-[10.5px] cursor-pointer"
-                  style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmTrash(true)}
-                className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{ borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
-                title="Send to Windows Recycle Bin (Delete)"
-              >
-                <Trash2 className="w-3 h-3 stroke-[1.35]" />
-                <span>Recycle Bin</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Status / Error Banner */}
       {(statusNotice || errorMsg) && (
         <div
@@ -1330,7 +1158,16 @@ export function ThisPcPane({
       )}
 
       {/* Main Content Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
+      <div
+        className={`flex-1 min-h-0 overflow-y-auto select-none ${
+          !currentPath ? "px-5 py-4" : "pb-20"
+        }`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget && currentPath) {
+            selection.clearSelection();
+          }
+        }}
+      >
         {!currentPath ? (
           /* ---------------- THIS PC OVERVIEW ---------------- */
           <div className="max-w-[980px] mx-auto space-y-6 pb-8">
@@ -1571,62 +1408,188 @@ export function ThisPcPane({
           </div>
         ) : filteredItems.length === 0 ? (
           <div
-            className="h-48 flex flex-col items-center justify-center gap-2 text-center"
+            className="h-48 flex flex-col items-center justify-center gap-2.5 text-center"
             style={{ color: "var(--ink-faint)" }}
           >
             <Folder className="w-7 h-7 stroke-[1.1]" />
             <div className="font-mono-tech text-[11px]">
-              {query ? "NO MATCHING ITEMS" : "FOLDER IS EMPTY"}
+              {isFiltered ? "NO MATCHING ITEMS" : "FOLDER IS EMPTY"}
+            </div>
+            {items.length > 0 && isFiltered && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setCategoryFilter("all");
+                }}
+                className="h-7 px-3 rounded-[2px] border text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
+        ) : viewMode === "details" ? (
+          /* ---------------- DETAILS VIEW ---------------- */
+          <div className="min-w-0">
+            {/* Sticky Sortable Header Row */}
+            <div
+              className="sticky top-0 z-10 grid grid-cols-[minmax(180px,1fr)_72px_92px_132px] items-center gap-3 px-4 h-[28px] border-b font-mono-tech text-[9.5px] tracking-[0.08em]"
+              style={{
+                backgroundColor: "var(--bg-canvas)",
+                borderColor: "var(--rule)",
+                color: "var(--ink-faint)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("name");
+                }}
+                className="text-left hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colName} {sortBy === "name" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("type");
+                }}
+                className="text-left hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colKind} {sortBy === "type" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("size");
+                }}
+                className="text-right hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colSize} {sortBy === "size" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("modified");
+                }}
+                className="text-right hidden sm:inline hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colModified}{" "}
+                {sortBy === "modified" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+            </div>
+
+            <div className="px-2 py-1.5 space-y-[1px]">
+              {filteredItems.map((entry) => {
+                const selected = selection.selectedSet.has(entry.path);
+                const isRenaming = renamingPath === entry.path;
+                return (
+                  <div
+                    key={entry.path}
+                    onClick={(e) => selection.handleItemClick(entry.path, orderedPaths, e)}
+                    onDoubleClick={() => openEntry(entry)}
+                    className="grid grid-cols-[minmax(180px,1fr)_72px_92px_132px] gap-3 px-2 h-[34px] rounded-[2px] items-center cursor-pointer select-none hover:bg-[var(--bg-hover)] transition-colors duration-100"
+                    style={{
+                      backgroundColor: selected ? "var(--bg-active)" : "transparent",
+                      opacity: entry.isHidden ? 0.65 : 1,
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <EntryIcon category={entry.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
+                      {isRenaming ? (
+                        <form
+                          className="flex-1 min-w-0"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void handleCommitRename();
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="text"
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onBlur={() => void handleCommitRename()}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") {
+                                e.stopPropagation();
+                                setRenamingPath(null);
+                              }
+                            }}
+                            className="w-full h-6 px-1.5 border rounded-[2px] text-[12px] bg-transparent outline-none"
+                            style={{
+                              borderColor: "var(--accent)",
+                              color: "var(--ink-primary)",
+                            }}
+                            autoFocus
+                          />
+                        </form>
+                      ) : (
+                        <span
+                          className="text-[12.5px] truncate"
+                          style={{
+                            color: "var(--ink-primary)",
+                            fontWeight: selected || entry.isDir ? 400 : 300,
+                          }}
+                          title={entry.name}
+                        >
+                          {entry.name}
+                        </span>
+                      )}
+                    </div>
+
+                    <span
+                      className="font-mono-tech text-[10px] uppercase truncate"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {entry.ext}
+                    </span>
+                    <span
+                      className="font-mono-tech text-[10.5px] font-light text-right tabular-nums truncate"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      {entry.sizeLabel}
+                    </span>
+                    <span
+                      className="font-mono-tech text-[10px] font-light text-right hidden sm:inline tabular-nums truncate"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {entry.modified}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
-        ) : viewMode === "grid" ? (
-          /* ---------------- GRID VIEW ---------------- */
-          <div
-            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 pb-8"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) selection.clearSelection();
-            }}
-          >
+        ) : viewMode === "list" ? (
+          /* ---------------- LIST VIEW (compact dense rows) ---------------- */
+          <div className="px-3 py-2.5 space-y-[1px]">
             {filteredItems.map((entry) => {
               const selected = selection.selectedSet.has(entry.path);
               const isRenaming = renamingPath === entry.path;
-              const isImage = !entry.isDir && entry.category === "image";
               return (
                 <div
                   key={entry.path}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    selection.handleItemClick(entry.path, orderedPaths, e);
-                  }}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    openEntry(entry);
-                  }}
-                  className="p-2.5 border rounded-[2px] flex flex-col gap-2 cursor-pointer select-none transition-colors"
+                  onClick={(e) => selection.handleItemClick(entry.path, orderedPaths, e)}
+                  onDoubleClick={() => openEntry(entry)}
+                  className="flex items-center gap-2.5 px-2.5 h-[28px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                   style={{
-                    borderColor: selected ? "var(--accent)" : "var(--rule)",
-                    backgroundColor: selected ? "var(--accent-soft)" : "var(--bg-surface)",
+                    backgroundColor: selected ? "var(--bg-active)" : "transparent",
                     opacity: entry.isHidden ? 0.65 : 1,
                   }}
                 >
-                  <div
-                    className="h-24 rounded-[2px] flex items-center justify-center overflow-hidden"
-                    style={{ backgroundColor: "var(--bg-canvas)" }}
-                  >
-                    {isImage ? (
-                      <img
-                        src={convertFileSrc(entry.path)}
-                        alt={entry.name}
-                        loading="lazy"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <EntryIcon category={entry.category} className="w-7 h-7 stroke-[1.2]" />
-                    )}
-                  </div>
-
+                  <EntryIcon category={entry.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
                   {isRenaming ? (
                     <form
+                      className="flex-1 min-w-0"
                       onSubmit={(e) => {
                         e.preventDefault();
                         void handleCommitRename();
@@ -1644,7 +1607,7 @@ export function ThisPcPane({
                             setRenamingPath(null);
                           }
                         }}
-                        className="w-full px-1 py-0.5 border rounded-[2px] text-[11px] bg-transparent outline-none"
+                        className="h-5 px-1.5 border rounded-[2px] text-[12px] bg-transparent outline-none w-full max-w-[280px]"
                         style={{
                           borderColor: "var(--accent)",
                           color: "var(--ink-primary)",
@@ -1653,67 +1616,165 @@ export function ThisPcPane({
                       />
                     </form>
                   ) : (
-                    <div className="min-w-0">
-                      <div
-                        className="text-[11.5px] truncate"
-                        style={{ color: "var(--ink-primary)" }}
-                        title={entry.name}
-                      >
-                        {entry.name}
-                      </div>
-                      <div
-                        className="font-mono-tech text-[9.5px] flex items-center justify-between mt-0.5"
-                        style={{ color: "var(--ink-faint)" }}
-                      >
-                        <span>{entry.ext}</span>
-                        <span>{entry.sizeLabel}</span>
-                      </div>
-                    </div>
+                    <span
+                      className="text-[12.5px] truncate"
+                      style={{
+                        color: "var(--ink-primary)",
+                        fontWeight: selected || entry.isDir ? 400 : 300,
+                      }}
+                      title={entry.name}
+                    >
+                      {entry.name}
+                    </span>
                   )}
                 </div>
               );
             })}
           </div>
-        ) : (
-          /* ---------------- LIST / DETAILS VIEW ---------------- */
+        ) : viewMode === "small" ? (
+          /* ---------------- SMALL ICONS VIEW ---------------- */
           <div
-            className="border rounded-[2px] divide-y pb-0 mb-8"
-            style={{
-              borderColor: "var(--rule)",
-              backgroundColor: "var(--bg-surface)",
+            className="p-3.5 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) selection.clearSelection();
             }}
           >
-            {/* Header Row */}
-            <div
-              className="px-3 py-1.5 grid grid-cols-[minmax(0,1fr)_72px_92px_132px] gap-3 font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
-              style={{ color: "var(--ink-faint)", backgroundColor: "var(--bg-canvas)" }}
-            >
-              <span>NAME</span>
-              <span>TYPE</span>
-              <span className="text-right">SIZE</span>
-              <span className="text-right">MODIFIED</span>
-            </div>
-
             {filteredItems.map((entry) => {
               const selected = selection.selectedSet.has(entry.path);
               const isRenaming = renamingPath === entry.path;
               return (
                 <div
                   key={entry.path}
-                  onClick={(e) => selection.handleItemClick(entry.path, orderedPaths, e)}
-                  onDoubleClick={() => openEntry(entry)}
-                  className="px-3 h-9 grid grid-cols-[minmax(0,1fr)_72px_92px_132px] gap-3 items-center cursor-pointer select-none hover:bg-[var(--bg-hover)] transition-colors"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selection.handleItemClick(entry.path, orderedPaths, e);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    openEntry(entry);
+                  }}
+                  className="flex items-center gap-2 px-2.5 h-[32px] rounded-[2px] border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                   style={{
-                    borderColor: "var(--rule)",
-                    backgroundColor: selected ? "var(--accent-soft)" : "transparent",
+                    borderColor: selected ? "var(--accent)" : "transparent",
+                    backgroundColor: selected ? "var(--bg-active)" : "transparent",
                     opacity: entry.isHidden ? 0.65 : 1,
                   }}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <EntryIcon category={entry.category} />
+                  <EntryIcon category={entry.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
+                  {isRenaming ? (
+                    <form
+                      className="flex-1 min-w-0"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleCommitRename();
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="text"
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onBlur={() => void handleCommitRename()}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            e.stopPropagation();
+                            setRenamingPath(null);
+                          }
+                        }}
+                        className="w-full h-5 px-1 border rounded-[2px] text-[11.5px] bg-transparent outline-none"
+                        style={{
+                          borderColor: "var(--accent)",
+                          color: "var(--ink-primary)",
+                        }}
+                        autoFocus
+                      />
+                    </form>
+                  ) : (
+                    <span
+                      className="text-[12px] truncate"
+                      style={{
+                        color: "var(--ink-primary)",
+                        fontWeight: selected ? 400 : 300,
+                      }}
+                      title={entry.name}
+                    >
+                      {entry.name}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : isIconGrid ? (
+          /* ---------------- MEDIUM / LARGE / EXTRA LARGE ICONS VIEW ---------------- */
+          <div
+            className="p-4 grid gap-3"
+            style={{
+              gridTemplateColumns: `repeat(auto-fill, minmax(${gridConfig.minCol}px, 1fr))`,
+            }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) selection.clearSelection();
+            }}
+          >
+            {filteredItems.map((entry) => {
+              const selected = selection.selectedSet.has(entry.path);
+              const isRenaming = renamingPath === entry.path;
+              const isImage = !entry.isDir && entry.category === "image";
+              const isVideo = !entry.isDir && entry.category === "video";
+              const thumbUrl =
+                isImage && isTauriRuntime() ? convertFileSrc(entry.path) : null;
+
+              return (
+                <div
+                  key={entry.path}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selection.handleItemClick(entry.path, orderedPaths, e);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    openEntry(entry);
+                  }}
+                  className="rounded-[3px] border flex flex-col cursor-pointer transition-colors duration-100 hover:bg-[var(--bg-hover)] overflow-hidden"
+                  style={{
+                    borderColor: selected ? "var(--accent)" : "var(--rule)",
+                    backgroundColor: selected ? "var(--bg-active)" : "var(--bg-elevated)",
+                    opacity: entry.isHidden ? 0.65 : 1,
+                  }}
+                >
+                  <div
+                    className="relative flex items-center justify-center overflow-hidden"
+                    style={{
+                      height: gridConfig.previewH,
+                      backgroundColor: "var(--bg-surface)",
+                    }}
+                  >
+                    {thumbUrl ? (
+                      <img
+                        src={thumbUrl}
+                        alt={entry.name}
+                        loading="lazy"
+                        draggable={false}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
+                    ) : isVideo ? (
+                      <VideoThumbnailTile item={entry} iconCls={gridConfig.iconCls} />
+                    ) : (
+                      <>
+                        <span
+                          className="absolute top-1.5 left-2 font-mono-tech text-[9px] uppercase"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {entry.ext}
+                        </span>
+                        <EntryIcon category={entry.category} className={gridConfig.iconCls} />
+                      </>
+                    )}
+                  </div>
+
+                  <div className={viewMode === "medium" ? "px-2 py-1.5" : "px-2.5 py-2"}>
                     {isRenaming ? (
                       <form
-                        className="flex-1 min-w-0"
                         onSubmit={(e) => {
                           e.preventDefault();
                           void handleCommitRename();
@@ -1731,7 +1792,7 @@ export function ThisPcPane({
                               setRenamingPath(null);
                             }
                           }}
-                          className="w-full h-6 px-1.5 border rounded-[2px] text-[12px] bg-transparent outline-none"
+                          className="w-full px-1 py-0.5 border rounded-[2px] text-[11px] bg-transparent outline-none"
                           style={{
                             borderColor: "var(--accent)",
                             color: "var(--ink-primary)",
@@ -1740,43 +1801,268 @@ export function ThisPcPane({
                         />
                       </form>
                     ) : (
-                      <span
-                        className="text-[12px] truncate"
-                        style={{
-                          color: selected ? "var(--accent)" : "var(--ink-primary)",
-                          fontWeight: entry.isDir ? 400 : 300,
-                        }}
-                        title={entry.name}
-                      >
-                        {entry.name}
-                      </span>
+                      <>
+                        <div
+                          className={
+                            viewMode === "medium"
+                              ? "text-[11px] font-light truncate text-center"
+                              : "text-[12px] font-light truncate"
+                          }
+                          style={{ color: "var(--ink-primary)" }}
+                          title={entry.name}
+                        >
+                          {entry.name}
+                        </div>
+                        {viewMode !== "medium" && (
+                          <div className="flex items-center justify-between text-[10px] mt-0.5">
+                            <span
+                              className="font-mono-tech"
+                              style={{ color: "var(--ink-muted)" }}
+                            >
+                              {entry.sizeLabel}
+                            </span>
+                            <span
+                              className="font-mono-tech uppercase truncate max-w-[60px]"
+                              style={{ color: "var(--ink-faint)" }}
+                            >
+                              {entry.ext}
+                            </span>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
-
-                  <span
-                    className="font-mono-tech text-[10px] truncate"
-                    style={{ color: "var(--ink-faint)" }}
-                  >
-                    {entry.ext}
-                  </span>
-                  <span
-                    className="font-mono-tech text-[10.5px] text-right tabular-nums"
-                    style={{ color: "var(--ink-muted)" }}
-                  >
-                    {entry.sizeLabel}
-                  </span>
-                  <span
-                    className="font-mono-tech text-[10px] text-right tabular-nums"
-                    style={{ color: "var(--ink-faint)" }}
-                  >
-                    {entry.modified}
-                  </span>
                 </div>
               );
             })}
           </div>
-        )}
+        ) : null}
       </div>
+
+      {/* Floating Selection Action Dock (zero layout shift, clears bottom footer strip) */}
+      {currentPath && (
+        <FloatingSelectionDock
+          count={selectedItems.length}
+          totalCount={filteredItems.length}
+          onSelectAll={() => selection.selectAll(orderedPaths)}
+          onClear={() => selection.clearSelection()}
+          bottomClassName="bottom-10"
+        >
+          {selectedItems.length === 1 && !selectedItems[0].isDir && (
+            <button
+              type="button"
+              onClick={() => openEntry(selectedItems[0])}
+              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{
+                borderColor: "var(--rule-strong)",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--ink-primary)",
+              }}
+            >
+              <ExternalLink className="w-3 h-3 stroke-[1.35]" />
+              <span>Open</span>
+            </button>
+          )}
+
+          {activeWorkspaceId && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleTransferToWorkspace(selectedItems, false)}
+                className="h-7 px-2.5 rounded-[2px] flex items-center gap-1.5 text-[11px] font-normal disabled:opacity-40 cursor-pointer"
+                style={{ backgroundColor: "var(--accent)", color: "var(--bg-canvas)" }}
+                title={`Move into workspace "${activeWorkspaceName}"`}
+              >
+                <FolderInput className="w-3 h-3 stroke-[1.4]" />
+                <span>Move → {activeWorkspaceName}</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleTransferToWorkspace(selectedItems, true)}
+                className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  backgroundColor: "var(--bg-surface)",
+                  color: "var(--ink-primary)",
+                }}
+                title={`Copy into workspace "${activeWorkspaceName}"`}
+              >
+                <Copy className="w-3 h-3 stroke-[1.35]" />
+                <span>Copy → WS</span>
+              </button>
+            </>
+          )}
+
+          {/* Move to Library (auto or explicit bucket — opens upward above floating dock) */}
+          <div ref={libMenuRef} className="relative">
+            <div className="flex items-center">
+              {anySortableToLibrary && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleTransferToLibrary(selectedItems, null, false)}
+                  className="h-7 px-2.5 rounded-l-[2px] border border-r-0 flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+                  style={{
+                    borderColor: "var(--rule-strong)",
+                    backgroundColor: "var(--bg-surface)",
+                    color: "var(--ink-primary)",
+                  }}
+                  title="Auto-route files into Atelier Library (Documents / Pictures / Audio / Videos)"
+                >
+                  <BookOpen className="w-3 h-3 stroke-[1.35]" style={{ color: "var(--accent)" }} />
+                  <span>Move → Library</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setLibMenuOpen((v) => !v)}
+                className={`h-7 px-2 border flex items-center gap-1 text-[10.5px] font-mono-tech hover:bg-[var(--bg-hover)] cursor-pointer ${
+                  anySortableToLibrary ? "rounded-r-[2px]" : "rounded-[2px]"
+                }`}
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  backgroundColor: "var(--bg-surface)",
+                  color: "var(--ink-secondary)",
+                }}
+                title="Choose a specific Library bucket"
+              >
+                {!anySortableToLibrary && (
+                  <>
+                    <BookOpen className="w-3 h-3 stroke-[1.35]" style={{ color: "var(--accent)" }} />
+                    <span>Library</span>
+                  </>
+                )}
+                <span>▴</span>
+              </button>
+            </div>
+
+            {libMenuOpen && (
+              <div
+                className="absolute right-0 bottom-[calc(100%+6px)] w-44 border rounded-[2px] py-1 z-40 backdrop-blur-xl shadow-[0_10px_28px_rgba(0,0,0,0.28)]"
+                style={{
+                  backgroundColor: "var(--bg-glass)",
+                  borderColor: "var(--rule-strong)",
+                }}
+              >
+                <div
+                  className="px-2.5 py-1 font-mono-tech text-[9.5px] uppercase tracking-[0.12em]"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  Move to bucket
+                </div>
+                {LIBRARY_BUCKETS.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => void handleTransferToLibrary(selectedItems, b.id, false)}
+                    className="w-full px-2.5 py-1.5 text-left text-[11.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{ color: "var(--ink-primary)" }}
+                  >
+                    Library / {b.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setClipboard({ mode: "copy", paths: selectedItems.map((i) => i.path) });
+              flashNotice(`Copied ${selectedItems.length} item${selectedItems.length > 1 ? "s" : ""}`);
+            }}
+            className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule)",
+              backgroundColor: "var(--bg-surface)",
+              color: "var(--ink-secondary)",
+            }}
+            title="Copy (Ctrl+C)"
+          >
+            <Copy className="w-3 h-3 stroke-[1.35]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setClipboard({ mode: "cut", paths: selectedItems.map((i) => i.path) });
+              flashNotice(`Cut ${selectedItems.length} item${selectedItems.length > 1 ? "s" : ""}`);
+            }}
+            className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule)",
+              backgroundColor: "var(--bg-surface)",
+              color: "var(--ink-secondary)",
+            }}
+            title="Cut (Ctrl+X)"
+          >
+            <Scissors className="w-3 h-3 stroke-[1.35]" />
+          </button>
+
+          {selectedItems.length === 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setRenamingPath(selectedItems[0].path);
+                setRenameDraft(selectedItems[0].name);
+              }}
+              className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{
+                borderColor: "var(--rule)",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--ink-secondary)",
+              }}
+              title="Rename (F2)"
+            >
+              <Pencil className="w-3 h-3 stroke-[1.35]" />
+            </button>
+          )}
+
+          {confirmTrash ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleTrashSelected()}
+                className="h-7 px-2.5 rounded-[2px] flex items-center gap-1 text-[10.5px] font-mono-tech cursor-pointer"
+                style={{ backgroundColor: "var(--accent)", color: "var(--bg-canvas)" }}
+              >
+                <Check className="w-3 h-3" />
+                <span>RECYCLE BIN ({selectedItems.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmTrash(false)}
+                className="h-7 px-2 rounded-[2px] border text-[10.5px] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule)",
+                  backgroundColor: "var(--bg-surface)",
+                  color: "var(--ink-muted)",
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmTrash(true)}
+              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{
+                borderColor: "var(--rule)",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--ink-secondary)",
+              }}
+              title="Send to Windows Recycle Bin (Delete)"
+            >
+              <Trash2 className="w-3 h-3 stroke-[1.35]" />
+              <span>Recycle Bin</span>
+            </button>
+          )}
+        </FloatingSelectionDock>
+      )}
 
       {/* Footer Strip */}
       <div

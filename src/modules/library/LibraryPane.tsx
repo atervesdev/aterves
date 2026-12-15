@@ -15,8 +15,6 @@ import {
   FolderPlus,
   Image as ImageIcon,
   Inbox,
-  LayoutGrid,
-  List,
   Music,
   Pencil,
   RefreshCw,
@@ -33,6 +31,16 @@ import type {
   WorkspaceItem,
 } from "../../core/types";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
+import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
+import {
+  BASE_FILTER_OPTIONS,
+  compareExplorerItems,
+  ExplorerCommandStrip,
+  FloatingSelectionDock,
+  getIconGridConfig,
+  isIconGridView,
+  VideoThumbnailTile,
+} from "../../core/components/ExplorerCommandStrip";
 import {
   FileConflictModal,
   type FileConflictChoice,
@@ -80,32 +88,27 @@ const BUCKET_META: Record<
     title: string;
     jpLabel: string;
     hint: string;
-    defaultView: "grid" | "list";
   }
 > = {
   documents: {
     title: "Documents",
     jpLabel: "文書",
     hint: "PDF, MARKDOWN, TEXT, CSV & OFFICE DOCUMENTS LIVE HERE",
-    defaultView: "list",
   },
   pictures: {
     title: "Pictures",
     jpLabel: "画像",
     hint: "PNG, JPG, WEBP, GIF & SVG IMAGES LIVE HERE",
-    defaultView: "grid",
   },
   audio: {
     title: "Audio",
     jpLabel: "音声",
     hint: "MP3, WAV, FLAC, OGG & M4A AUDIO FILES LIVE HERE",
-    defaultView: "list",
   },
   videos: {
     title: "Videos",
     jpLabel: "映像",
     hint: "MP4, MKV, MOV & WEBM VIDEO FILES LIVE HERE",
-    defaultView: "grid",
   },
 };
 
@@ -165,6 +168,7 @@ function toPseudoWorkspaceItem(item: LibraryItem): WorkspaceItem {
 }
 
 export function LibraryPane({
+  t,
   bilingual,
   bucket,
   revision,
@@ -184,7 +188,17 @@ export function LibraryPane({
   const [currentDir, setCurrentDir] = useState("");
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [query, setQuery] = useState("");
-  const [viewMode, setViewMode] = useState<"grid" | "list">(meta.defaultView);
+  const {
+    categoryFilter,
+    setCategoryFilter,
+    sortBy,
+    setSortBy,
+    sortDir,
+    toggleSortDir,
+    toggleColumnSort,
+    viewMode,
+    setViewMode,
+  } = useExplorerDisplayPrefs(`library-${bucket}`);
   const [refreshing, setRefreshing] = useState(false);
   const [busyPaths, setBusyPaths] = useState<Set<string>>(new Set());
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -227,12 +241,21 @@ export function LibraryPane({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (it) =>
+    const matched = items.filter((it) => {
+      if (categoryFilter !== "all" && categoryFilter !== "tagged") {
+        if (it.category !== categoryFilter) return false;
+      }
+      if (!q) return true;
+      return (
         it.name.toLowerCase().includes(q) || it.ext.toLowerCase().includes(q)
-    );
-  }, [items, query]);
+      );
+    });
+    return [...matched].sort((a, b) => compareExplorerItems(a, b, sortBy, sortDir));
+  }, [items, query, categoryFilter, sortBy, sortDir]);
+
+  const isIconGrid = isIconGridView(viewMode);
+  const gridConfig = getIconGridConfig(viewMode);
+  const isFiltered = categoryFilter !== "all" || query.trim() !== "";
 
   const orderedKeys = useMemo(() => filtered.map((it) => it.relPath), [filtered]);
   const selectedItems = useMemo(
@@ -445,7 +468,7 @@ export function LibraryPane({
 
   return (
     <main
-      className="flex-1 min-w-0 flex flex-col overflow-hidden"
+      className="relative flex-1 min-w-0 flex flex-col overflow-hidden"
       style={{ backgroundColor: "var(--bg-canvas)" }}
     >
       {/* Header */}
@@ -651,213 +674,110 @@ export function LibraryPane({
         </div>
       </header>
 
-      {/* Toolbar: Search + View Switcher + Optional New Folder Inline Bar */}
-      <div
-        className="px-6 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap shrink-0"
-        style={{
-          borderColor: "var(--rule)",
-          backgroundColor: "var(--bg-canvas)",
-        }}
-      >
-        <div
-          className="h-7 px-2 rounded-[2px] border flex items-center gap-1.5 w-64 max-w-full"
+      {/* File Explorer Command Strip: Filter | Search | Sort + Dir | View */}
+      <ExplorerCommandStrip
+        filterValue={categoryFilter}
+        onFilterChange={setCategoryFilter}
+        filterOptions={BASE_FILTER_OPTIONS}
+        sortBy={sortBy}
+        onSortByChange={setSortBy}
+        sortDir={sortDir}
+        onToggleSortDir={toggleSortDir}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        filteredCount={filtered.length}
+        totalCount={items.length}
+        isFiltered={isFiltered}
+        centerSlot={
+          <div
+            className="h-[26px] px-2.5 rounded-[2px] border flex items-center gap-1.5 w-full max-w-[300px]"
+            style={{
+              borderColor: "var(--rule)",
+              backgroundColor: "var(--bg-surface)",
+            }}
+          >
+            <Search
+              className="w-3 h-3 stroke-[1.4] shrink-0"
+              style={{ color: "var(--ink-faint)" }}
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search ${meta.title.toLowerCase()}...`}
+              className="flex-1 min-w-0 bg-transparent text-[11px] font-light outline-none placeholder:text-[var(--ink-faint)]"
+              style={{ color: "var(--ink-primary)" }}
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="cursor-pointer shrink-0"
+                style={{ color: "var(--ink-faint)" }}
+                aria-label="Clear search"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        }
+      />
+
+      {/* Optional New Folder Inline Row */}
+      {creatingFolder && (
+        <form
+          onSubmit={(e) => void handleCreateFolder(e)}
+          className="px-6 py-2 border-b flex items-center gap-2 shrink-0"
           style={{
             borderColor: "var(--rule)",
             backgroundColor: "var(--bg-surface)",
           }}
         >
-          <Search
-            className="w-3 h-3 stroke-[1.4] shrink-0"
-            style={{ color: "var(--ink-faint)" }}
+          <FolderPlus
+            className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+            style={{ color: "var(--accent)" }}
           />
           <input
             type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Filter ${meta.title.toLowerCase()}...`}
-            className="flex-1 min-w-0 bg-transparent text-[11.5px] font-light outline-none"
-            style={{ color: "var(--ink-primary)" }}
+            autoFocus
+            value={newFolderName}
+            onChange={(e) => setNewFolderName(e.target.value)}
+            placeholder="New folder name..."
+            className="h-7 px-2 rounded-[2px] border text-[11.5px] outline-none flex-1 max-w-[280px]"
+            style={{
+              borderColor: "var(--accent)",
+              backgroundColor: "var(--bg-canvas)",
+              color: "var(--ink-primary)",
+            }}
           />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              className="cursor-pointer"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {creatingFolder && (
-            <form
-              onSubmit={(e) => void handleCreateFolder(e)}
-              className="flex items-center gap-1.5 mr-2"
-            >
-              <input
-                type="text"
-                autoFocus
-                value={newFolderName}
-                onChange={(e) => setNewFolderName(e.target.value)}
-                placeholder="Folder name..."
-                className="h-7 px-2 rounded-[2px] border text-[11.5px] outline-none w-40"
-                style={{
-                  borderColor: "var(--accent)",
-                  backgroundColor: "var(--bg-surface)",
-                  color: "var(--ink-primary)",
-                }}
-              />
-              <button
-                type="submit"
-                className="h-7 px-2.5 rounded-[2px] text-[11px] cursor-pointer"
-                style={{
-                  backgroundColor: "var(--accent)",
-                  color: "var(--accent-ink)",
-                }}
-              >
-                Create
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCreatingFolder(false);
-                  setNewFolderName("");
-                }}
-                className="h-7 px-2 rounded-[2px] text-[11px] cursor-pointer"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                Cancel
-              </button>
-            </form>
-          )}
-
-          <div
-            className="h-7 rounded-[2px] border flex items-center overflow-hidden"
-            style={{ borderColor: "var(--rule-strong)" }}
+          <button
+            type="submit"
+            className="h-7 px-2.5 rounded-[2px] text-[11px] cursor-pointer"
+            style={{
+              backgroundColor: "var(--accent)",
+              color: "var(--accent-ink)",
+            }}
           >
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              className="h-full px-2 flex items-center gap-1 text-[10.5px] cursor-pointer"
-              style={{
-                backgroundColor: viewMode === "list" ? "var(--bg-active)" : "transparent",
-                color: viewMode === "list" ? "var(--ink-primary)" : "var(--ink-faint)",
-              }}
-              title="List view"
-            >
-              <List className="w-3.5 h-3.5 stroke-[1.35]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              className="h-full px-2 flex items-center gap-1 text-[10.5px] border-l cursor-pointer"
-              style={{
-                borderColor: "var(--rule)",
-                backgroundColor: viewMode === "grid" ? "var(--bg-active)" : "transparent",
-                color: viewMode === "grid" ? "var(--ink-primary)" : "var(--ink-faint)",
-              }}
-              title="Grid view"
-            >
-              <LayoutGrid className="w-3.5 h-3.5 stroke-[1.35]" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Multi-select Batch Action Bar */}
-      {selectedItems.length > 0 && (
-        <div
-          className="px-6 py-2 border-b flex items-center justify-between gap-3 shrink-0"
-          style={{
-            borderColor: "var(--rule)",
-            backgroundColor: "var(--accent-soft)",
-          }}
-        >
-          <div className="flex items-center gap-2.5">
-            <span
-              className="font-mono-tech text-[10.5px] font-medium"
-              style={{ color: "var(--accent)" }}
-            >
-              {selectedItems.length} SELECTED
-            </span>
-            {selectedItems.length < filtered.length && (
-              <button
-                type="button"
-                onClick={() => selection.selectAll(orderedKeys)}
-                className="font-mono-tech text-[10px] underline cursor-pointer"
-                style={{ color: "var(--ink-secondary)" }}
-              >
-                Select all ({filtered.length})
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={selection.clearSelection}
-              className="font-mono-tech text-[10px] cursor-pointer"
-              style={{ color: "var(--ink-muted)" }}
-            >
-              Clear
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {activeWorkspaceId && (
-              <>
-                <button
-                  type="button"
-                  disabled={busyPaths.size > 0}
-                  onClick={() => void transferBatch(selectedItems, false)}
-                  className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-normal cursor-pointer disabled:opacity-50"
-                  style={{
-                    borderColor: "var(--accent)",
-                    backgroundColor: "var(--accent)",
-                    color: "var(--accent-ink)",
-                  }}
-                >
-                  <FolderInput className="w-3 h-3 stroke-[1.4]" />
-                  <span>Move to Workspace ({selectedItems.length})</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busyPaths.size > 0}
-                  onClick={() => void transferBatch(selectedItems, true)}
-                  className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
-                  style={{
-                    borderColor: "var(--rule-strong)",
-                    backgroundColor: "var(--bg-surface)",
-                    color: "var(--ink-primary)",
-                  }}
-                >
-                  <Copy className="w-3 h-3 stroke-[1.35]" />
-                  <span>Copy ({selectedItems.length})</span>
-                </button>
-              </>
-            )}
-
-            <button
-              type="button"
-              disabled={busyPaths.size > 0}
-              onClick={() => void flickBatchToAshtray(selectedItems)}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
-              style={{
-                borderColor: "var(--rule-strong)",
-                backgroundColor: "var(--bg-surface)",
-                color: "var(--ink-secondary)",
-              }}
-            >
-              <Flame className="w-3 h-3 stroke-[1.35]" />
-              <span>Ashtray ({selectedItems.length})</span>
-            </button>
-          </div>
-        </div>
+            Create
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCreatingFolder(false);
+              setNewFolderName("");
+            }}
+            className="h-7 px-2 rounded-[2px] text-[11px] cursor-pointer"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            Cancel
+          </button>
+        </form>
       )}
 
       {/* Body */}
       <div
-        className={`flex-1 overflow-y-auto px-6 py-4 select-none ${
-          filtered.length === 0 ? "flex flex-col" : ""
+        className={`flex-1 overflow-y-auto select-none ${
+          filtered.length === 0 ? "flex flex-col px-6 py-4" : "pb-20"
         }`}
         onClick={(e) => {
           if (e.target === e.currentTarget) selection.clearSelection();
@@ -870,27 +790,407 @@ export function LibraryPane({
               title={
                 items.length === 0
                   ? `${meta.title} is empty.`
-                  : `No items match "${query}".`
+                  : "No items match the current filter."
               }
               hint={
                 items.length === 0
                   ? `${meta.hint} — DRAG FILES HERE OR ENABLE AUTO-SORT ON A WORKSPACE`
-                  : "CLEAR SEARCH TO VIEW ALL ITEMS"
+                  : "CLEAR SEARCH OR FILTER TO VIEW ALL ITEMS"
               }
               bilingual={bilingual}
             />
+            {items.length > 0 && isFiltered && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setCategoryFilter("all");
+                }}
+                className="h-7 px-3 rounded-[2px] border text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                Reset filters
+              </button>
+            )}
           </div>
-        ) : viewMode === "grid" ? (
+        ) : viewMode === "details" ? (
+          /* DETAILS VIEW */
+          <div className="min-w-0">
+            <div
+              className="sticky top-0 z-10 grid grid-cols-[minmax(180px,1fr)_68px_78px_124px_188px] items-center gap-3 px-4 h-[28px] border-b font-mono-tech text-[9.5px] tracking-[0.08em]"
+              style={{
+                backgroundColor: "var(--bg-canvas)",
+                borderColor: "var(--rule)",
+                color: "var(--ink-faint)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("name");
+                }}
+                className="text-left hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colName} {sortBy === "name" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("type");
+                }}
+                className="text-left hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colKind} {sortBy === "type" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("size");
+                }}
+                className="text-right hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colSize} {sortBy === "size" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleColumnSort("modified");
+                }}
+                className="text-right hidden sm:inline hover:text-[var(--ink-primary)] cursor-pointer truncate"
+              >
+                {t.colModified}{" "}
+                {sortBy === "modified" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              </button>
+              <span className="text-right pr-1">ACTIONS</span>
+            </div>
+
+            <div className="px-2 py-1.5 space-y-[1px]">
+              {filtered.map((item) => {
+                const isBusy = busyPaths.has(item.relPath);
+                const isSelected = selection.isSelected(item.relPath);
+                const isRenaming = renamingPath === item.relPath;
+                return (
+                  <div
+                    key={item.relPath}
+                    onClick={(e) => selection.handleItemClick(item.relPath, orderedKeys, e)}
+                    onDoubleClick={() => handleOpenItem(item)}
+                    className="group grid grid-cols-[minmax(180px,1fr)_68px_78px_124px_188px] items-center gap-3 px-2 h-[36px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                    style={{
+                      backgroundColor: isSelected ? "var(--bg-active)" : "transparent",
+                      opacity: isBusy ? 0.55 : 1,
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CategoryIcon category={item.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
+                      {isRenaming ? (
+                        <input
+                          type="text"
+                          autoFocus
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          onBlur={() => void handleCommitRename(item)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") void handleCommitRename(item);
+                            if (e.key === "Escape") setRenamingPath(null);
+                          }}
+                          className="h-6 px-1.5 rounded-[2px] border text-[12px] outline-none w-full max-w-[260px]"
+                          style={{
+                            borderColor: "var(--accent)",
+                            backgroundColor: "var(--bg-canvas)",
+                            color: "var(--ink-primary)",
+                          }}
+                        />
+                      ) : (
+                        <span
+                          className="text-[12.5px] truncate"
+                          style={{
+                            color: "var(--ink-primary)",
+                            fontWeight: isSelected ? 400 : 300,
+                          }}
+                          title={item.name}
+                        >
+                          {item.name}
+                        </span>
+                      )}
+                    </div>
+
+                    <span
+                      className="font-mono-tech text-[10px] uppercase truncate"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {item.ext}
+                    </span>
+
+                    <span
+                      className="font-mono-tech text-[10.5px] font-light text-right truncate"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      {item.sizeLabel}
+                    </span>
+
+                    <span
+                      className="font-mono-tech text-[10px] font-light text-right hidden sm:inline truncate"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {item.modified}
+                    </span>
+
+                    {/* Quick Actions */}
+                    <div
+                      className="flex items-center justify-end gap-0.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {activeWorkspaceId && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void transferBatch([item], false)}
+                            className="h-6 px-2 rounded-[2px] border flex items-center gap-1 text-[10px] font-light hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
+                            style={{
+                              borderColor: "var(--rule-strong)",
+                              color: "var(--ink-primary)",
+                            }}
+                            title={`Move into ${targetLabel}`}
+                          >
+                            <FolderInput className="w-3 h-3 stroke-[1.35]" />
+                            <span>Move</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void transferBatch([item], true)}
+                            className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
+                            style={{ color: "var(--ink-muted)" }}
+                            title={`Copy into ${targetLabel}`}
+                          >
+                            <Copy className="w-3 h-3 stroke-[1.3]" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setRenamingPath(item.relPath);
+                          setRenameValue(item.name);
+                        }}
+                        className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
+                        style={{ color: "var(--ink-muted)" }}
+                        title="Rename"
+                      >
+                        <Pencil className="w-3 h-3 stroke-[1.3]" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void openWithDefault(item.path)}
+                        className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
+                        style={{ color: "var(--ink-muted)" }}
+                        title="Open with default app"
+                      >
+                        <ExternalLink className="w-3 h-3 stroke-[1.3]" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void revealInExplorer(item.path)}
+                        className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
+                        style={{ color: "var(--ink-muted)" }}
+                        title="Reveal in Windows Explorer"
+                      >
+                        <FolderOpen className="w-3 h-3 stroke-[1.3]" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void flickBatchToAshtray([item])}
+                        className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
+                        style={{ color: "var(--ink-muted)" }}
+                        title="Flick to Ashtray"
+                      >
+                        <Flame className="w-3 h-3 stroke-[1.3]" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : viewMode === "list" ? (
+          /* LIST VIEW (compact dense rows, icon + name) */
+          <div className="px-3 py-2.5 space-y-[1px]">
+            {filtered.map((item) => {
+              const isBusy = busyPaths.has(item.relPath);
+              const isSelected = selection.isSelected(item.relPath);
+              const isRenaming = renamingPath === item.relPath;
+              return (
+                <div
+                  key={item.relPath}
+                  onClick={(e) => selection.handleItemClick(item.relPath, orderedKeys, e)}
+                  onDoubleClick={() => handleOpenItem(item)}
+                  className="group flex items-center justify-between gap-2.5 px-2.5 h-[28px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                  style={{
+                    backgroundColor: isSelected ? "var(--bg-active)" : "transparent",
+                    opacity: isBusy ? 0.55 : 1,
+                  }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <CategoryIcon category={item.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
+                    {isRenaming ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onClick={(e) => e.stopPropagation()}
+                        onBlur={() => void handleCommitRename(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void handleCommitRename(item);
+                          if (e.key === "Escape") setRenamingPath(null);
+                        }}
+                        className="h-5 px-1.5 rounded-[2px] border text-[12px] outline-none w-full max-w-[260px]"
+                        style={{
+                          borderColor: "var(--accent)",
+                          backgroundColor: "var(--bg-canvas)",
+                          color: "var(--ink-primary)",
+                        }}
+                      />
+                    ) : (
+                      <span
+                        className="text-[12.5px] truncate"
+                        style={{
+                          color: "var(--ink-primary)",
+                          fontWeight: isSelected ? 400 : 300,
+                        }}
+                        title={item.name}
+                      >
+                        {item.name}
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {activeWorkspaceId && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void transferBatch([item], false)}
+                        className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
+                        style={{ color: "var(--ink-muted)" }}
+                        title={`Move into ${targetLabel}`}
+                      >
+                        <FolderInput className="w-3 h-3 stroke-[1.35]" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setRenamingPath(item.relPath);
+                        setRenameValue(item.name);
+                      }}
+                      className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
+                      style={{ color: "var(--ink-muted)" }}
+                      title="Rename"
+                    >
+                      <Pencil className="w-3 h-3 stroke-[1.3]" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void flickBatchToAshtray([item])}
+                      className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
+                      style={{ color: "var(--ink-muted)" }}
+                      title="Flick to Ashtray"
+                    >
+                      <Flame className="w-3 h-3 stroke-[1.3]" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : viewMode === "small" ? (
+          /* SMALL ICONS VIEW */
+          <div className="p-3.5 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5">
+            {filtered.map((item) => {
+              const isBusy = busyPaths.has(item.relPath);
+              const isSelected = selection.isSelected(item.relPath);
+              const isRenaming = renamingPath === item.relPath;
+              return (
+                <div
+                  key={item.relPath}
+                  onClick={(e) => selection.handleItemClick(item.relPath, orderedKeys, e)}
+                  onDoubleClick={() => handleOpenItem(item)}
+                  className="flex items-center gap-2 px-2.5 h-[32px] rounded-[2px] border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+                  style={{
+                    borderColor: isSelected ? "var(--accent)" : "transparent",
+                    backgroundColor: isSelected ? "var(--bg-active)" : "transparent",
+                    opacity: isBusy ? 0.55 : 1,
+                  }}
+                >
+                  <CategoryIcon category={item.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
+                  {isRenaming ? (
+                    <input
+                      type="text"
+                      autoFocus
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={() => void handleCommitRename(item)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void handleCommitRename(item);
+                        if (e.key === "Escape") setRenamingPath(null);
+                      }}
+                      className="h-5 px-1 rounded-[2px] border text-[11.5px] outline-none w-full min-w-0"
+                      style={{
+                        borderColor: "var(--accent)",
+                        backgroundColor: "var(--bg-canvas)",
+                        color: "var(--ink-primary)",
+                      }}
+                    />
+                  ) : (
+                    <span
+                      className="text-[12px] truncate"
+                      style={{
+                        color: "var(--ink-primary)",
+                        fontWeight: isSelected ? 400 : 300,
+                      }}
+                      title={item.name}
+                    >
+                      {item.name}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : isIconGrid ? (
+          /* MEDIUM / LARGE / EXTRA LARGE ICONS VIEW */
           <div
-            className="grid gap-3"
+            className="p-4 grid gap-3"
             style={{
-              gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))",
+              gridTemplateColumns: `repeat(auto-fill, minmax(${gridConfig.minCol}px, 1fr))`,
             }}
           >
             {filtered.map((item) => {
               const isBusy = busyPaths.has(item.relPath);
               const isSelected = selection.isSelected(item.relPath);
+              const isRenaming = renamingPath === item.relPath;
               const isImage = !item.isDir && item.category === "image";
+              const isVideo = !item.isDir && item.category === "video";
               const imgSrc =
                 isImage && isTauriRuntime() ? convertFileSrc(item.path) : null;
 
@@ -899,18 +1199,18 @@ export function LibraryPane({
                   key={item.relPath}
                   onClick={(e) => selection.handleItemClick(item.relPath, orderedKeys, e)}
                   onDoubleClick={() => handleOpenItem(item)}
-                  className="group border rounded-[2px] overflow-hidden flex flex-col cursor-pointer transition-colors hover:border-[var(--rule-strong)]"
+                  className="group rounded-[3px] border flex flex-col cursor-pointer transition-colors duration-100 hover:bg-[var(--bg-hover)] overflow-hidden"
                   style={{
                     borderColor: isSelected ? "var(--accent)" : "var(--rule)",
-                    backgroundColor: isSelected ? "var(--bg-active)" : "var(--bg-surface)",
+                    backgroundColor: isSelected ? "var(--bg-active)" : "var(--bg-elevated)",
                     opacity: isBusy ? 0.55 : 1,
                   }}
                 >
                   <div
-                    className="relative h-32 w-full flex items-center justify-center overflow-hidden border-b"
+                    className="relative flex items-center justify-center overflow-hidden"
                     style={{
-                      borderColor: "var(--rule)",
-                      backgroundColor: "var(--bg-canvas)",
+                      height: gridConfig.previewH,
+                      backgroundColor: "var(--bg-surface)",
                     }}
                   >
                     {imgSrc ? (
@@ -921,19 +1221,19 @@ export function LibraryPane({
                         draggable={false}
                         className="w-full h-full object-cover pointer-events-none"
                       />
+                    ) : isVideo ? (
+                      <VideoThumbnailTile item={item} iconCls={gridConfig.iconCls} />
                     ) : (
-                      <CategoryIcon category={item.category} className="w-8 h-8 stroke-[1.15]" />
+                      <>
+                        <span
+                          className="absolute top-1.5 left-2 font-mono-tech text-[9px] uppercase"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {item.ext}
+                        </span>
+                        <CategoryIcon category={item.category} className={gridConfig.iconCls} />
+                      </>
                     )}
-
-                    <span
-                      className="absolute top-1.5 left-1.5 font-mono-tech text-[8.5px] uppercase px-1.5 py-[1px] rounded-[2px]"
-                      style={{
-                        backgroundColor: "rgba(10, 10, 12, 0.72)",
-                        color: "rgba(255, 255, 255, 0.88)",
-                      }}
-                    >
-                      {item.ext}
-                    </span>
 
                     <button
                       type="button"
@@ -956,232 +1256,132 @@ export function LibraryPane({
                     </button>
                   </div>
 
-                  <div className="p-2.5 min-w-0">
-                    <div
-                      className="text-[12px] font-normal truncate"
-                      style={{ color: "var(--ink-primary)" }}
-                      title={item.name}
-                    >
-                      {item.name}
-                    </div>
-                    <div
-                      className="font-mono-tech text-[9.5px] mt-0.5 flex items-center justify-between gap-2"
-                      style={{ color: "var(--ink-faint)" }}
-                    >
-                      <span>{item.sizeLabel}</span>
-                      <div
-                        className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                  <div className={viewMode === "medium" ? "px-2 py-1.5" : "px-2.5 py-2"}>
+                    {isRenaming ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
                         onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => void revealInExplorer(item.path)}
-                          className="p-0.5 hover:text-[var(--ink-primary)] cursor-pointer"
-                          title="Reveal in Explorer"
-                        >
-                          <FolderOpen className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void flickBatchToAshtray([item])}
-                          className="p-0.5 hover:text-[var(--accent)] cursor-pointer"
-                          title="Flick to Ashtray"
-                        >
-                          <Flame className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div
-            className="border rounded-[2px] divide-y"
-            style={{
-              borderColor: "var(--rule)",
-              backgroundColor: "var(--bg-surface)",
-            }}
-          >
-            {filtered.map((item) => {
-              const isBusy = busyPaths.has(item.relPath);
-              const isSelected = selection.isSelected(item.relPath);
-              const isRenaming = renamingPath === item.relPath;
-              return (
-                <div
-                  key={item.relPath}
-                  onClick={(e) => selection.handleItemClick(item.relPath, orderedKeys, e)}
-                  onDoubleClick={() => handleOpenItem(item)}
-                  className="group px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                  style={{
-                    borderColor: "var(--rule)",
-                    backgroundColor: isSelected ? "var(--bg-active)" : undefined,
-                    opacity: isBusy ? 0.55 : 1,
-                  }}
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        selection.toggleKey(item.relPath);
-                      }}
-                      className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-opacity cursor-pointer ${
-                        isSelected
-                          ? "opacity-100"
-                          : "opacity-35 group-hover:opacity-90"
-                      }`}
-                      style={{
-                        borderColor: isSelected ? "var(--accent)" : "var(--rule-strong)",
-                        backgroundColor: isSelected ? "var(--accent)" : "transparent",
-                        color: "var(--accent-ink)",
-                      }}
-                    >
-                      {isSelected && <Check className="w-2.5 h-2.5 stroke-[2]" />}
-                    </button>
-
-                    <CategoryIcon category={item.category} />
-
-                    <div className="min-w-0 flex-1">
-                      {isRenaming ? (
-                        <input
-                          type="text"
-                          autoFocus
-                          value={renameValue}
-                          onChange={(e) => setRenameValue(e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          onBlur={() => void handleCommitRename(item)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") void handleCommitRename(item);
-                            if (e.key === "Escape") setRenamingPath(null);
-                          }}
-                          className="h-6 px-1.5 rounded-[2px] border text-[12px] outline-none w-72 max-w-full"
-                          style={{
-                            borderColor: "var(--accent)",
-                            backgroundColor: "var(--bg-canvas)",
-                            color: "var(--ink-primary)",
-                          }}
-                        />
-                      ) : (
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="text-[12.5px] font-normal truncate"
-                            style={{ color: "var(--ink-primary)" }}
-                            title={item.name}
-                          >
-                            {item.name}
-                          </span>
-                          <span
-                            className="font-mono-tech text-[9px] px-1.5 py-[1px] rounded-[2px] shrink-0"
-                            style={{
-                              backgroundColor: "var(--bg-elevated)",
-                              color: "var(--ink-faint)",
-                            }}
-                          >
-                            {item.ext}
-                          </span>
-                        </div>
-                      )}
+                        onBlur={() => void handleCommitRename(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void handleCommitRename(item);
+                          if (e.key === "Escape") setRenamingPath(null);
+                        }}
+                        className="h-5 px-1 rounded-[2px] border text-[11px] outline-none w-full"
+                        style={{
+                          borderColor: "var(--accent)",
+                          backgroundColor: "var(--bg-canvas)",
+                          color: "var(--ink-primary)",
+                        }}
+                      />
+                    ) : (
                       <div
-                        className="font-mono-tech text-[10px] mt-0.5 flex items-center gap-2"
-                        style={{ color: "var(--ink-faint)" }}
+                        className={
+                          viewMode === "medium"
+                            ? "text-[11px] font-light truncate text-center"
+                            : "text-[12px] font-light truncate"
+                        }
+                        style={{ color: "var(--ink-primary)" }}
+                        title={item.name}
                       >
-                        <span>{item.sizeLabel}</span>
-                        <span>·</span>
-                        <span>{item.modified}</span>
+                        {item.name}
                       </div>
-                    </div>
-                  </div>
-
-                  {/* Quick Actions */}
-                  <div
-                    className="flex items-center gap-1 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {activeWorkspaceId && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void transferBatch([item], false)}
-                          className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
-                          style={{
-                            borderColor: "var(--rule-strong)",
-                            color: "var(--ink-primary)",
-                          }}
-                          title={`Move into ${targetLabel}`}
-                        >
-                          <FolderInput className="w-3 h-3 stroke-[1.35]" />
-                          <span>Move</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void transferBatch([item], true)}
-                          className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
-                          style={{ color: "var(--ink-muted)" }}
-                          title={`Copy into ${targetLabel}`}
-                        >
-                          <Copy className="w-3.5 h-3.5 stroke-[1.3]" />
-                        </button>
-                      </>
                     )}
 
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => {
-                        setRenamingPath(item.relPath);
-                        setRenameValue(item.name);
-                      }}
-                      className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
-                      style={{ color: "var(--ink-muted)" }}
-                      title="Rename"
-                    >
-                      <Pencil className="w-3.5 h-3.5 stroke-[1.3]" />
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void openWithDefault(item.path)}
-                      className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
-                      style={{ color: "var(--ink-muted)" }}
-                      title="Open with default app"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 stroke-[1.3]" />
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void revealInExplorer(item.path)}
-                      className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
-                      style={{ color: "var(--ink-muted)" }}
-                      title="Reveal in Windows Explorer"
-                    >
-                      <FolderOpen className="w-3.5 h-3.5 stroke-[1.3]" />
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void flickBatchToAshtray([item])}
-                      className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer disabled:opacity-50"
-                      style={{ color: "var(--ink-muted)" }}
-                      title="Flick to Ashtray"
-                    >
-                      <Flame className="w-3.5 h-3.5 stroke-[1.3]" />
-                    </button>
+                    {viewMode !== "medium" && (
+                      <div
+                        className="font-mono-tech text-[10px] mt-0.5 flex items-center justify-between gap-2"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        <span>{item.sizeLabel}</span>
+                        <div
+                          className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => void revealInExplorer(item.path)}
+                            className="p-0.5 hover:text-[var(--ink-primary)] cursor-pointer"
+                            title="Reveal in Explorer"
+                          >
+                            <FolderOpen className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void flickBatchToAshtray([item])}
+                            className="p-0.5 hover:text-[var(--accent)] cursor-pointer"
+                            title="Flick to Ashtray"
+                          >
+                            <Flame className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
-        )}
+        ) : null}
       </div>
+
+      {/* Floating Multi-select Batch Action Dock (zero layout shift) */}
+      <FloatingSelectionDock
+        count={selectedItems.length}
+        totalCount={filtered.length}
+        onSelectAll={() => selection.selectAll(orderedKeys)}
+        onClear={selection.clearSelection}
+      >
+        {activeWorkspaceId && (
+          <>
+            <button
+              type="button"
+              disabled={busyPaths.size > 0}
+              onClick={() => void transferBatch(selectedItems, false)}
+              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-normal cursor-pointer disabled:opacity-50"
+              style={{
+                borderColor: "var(--accent)",
+                backgroundColor: "var(--accent)",
+                color: "var(--accent-ink)",
+              }}
+            >
+              <FolderInput className="w-3 h-3 stroke-[1.4]" />
+              <span>Move to Workspace</span>
+            </button>
+            <button
+              type="button"
+              disabled={busyPaths.size > 0}
+              onClick={() => void transferBatch(selectedItems, true)}
+              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+              style={{
+                borderColor: "var(--rule-strong)",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--ink-primary)",
+              }}
+            >
+              <Copy className="w-3 h-3 stroke-[1.35]" />
+              <span>Copy</span>
+            </button>
+          </>
+        )}
+
+        <button
+          type="button"
+          disabled={busyPaths.size > 0}
+          onClick={() => void flickBatchToAshtray(selectedItems)}
+          className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+          style={{
+            borderColor: "var(--rule-strong)",
+            backgroundColor: "var(--bg-surface)",
+            color: "var(--ink-secondary)",
+          }}
+        >
+          <Flame className="w-3 h-3 stroke-[1.35]" />
+          <span>Ashtray</span>
+        </button>
+      </FloatingSelectionDock>
 
       {conflictPrompt && (
         <FileConflictModal
