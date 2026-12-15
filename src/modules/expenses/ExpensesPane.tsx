@@ -43,6 +43,9 @@ import {
   exportExpensesCsvFile,
   formatLedgerMoney,
   INCOME_CATEGORIES,
+  loadExpenseDisplayCurrency,
+  saveExpenseDisplayCurrency,
+  subscribeExpenseDisplayCurrency,
   listExpenseBudgets,
   listExpenses,
   listExpenseWallets,
@@ -109,15 +112,12 @@ export function ExpensesPane({
   const [scope, setScope] = useState<"all" | "__personal__" | "workspace">("all");
   const [month, setMonth] = useState<string>(() => getCurrentMonth());
   const [walletFilter, setWalletFilter] = useState<string>("all");
-  const [displayCurrency, setDisplayCurrency] = useState<ExpenseCurrency>(() => {
-    try {
-      const saved = window.localStorage.getItem("atelier:expenses:currency:v1");
-      if (saved === "USD" || saved === "JPY" || saved === "IDR") return saved;
-    } catch {
-      // ignore
-    }
-    return "IDR";
-  });
+  const [displayCurrency, setDisplayCurrency] = useState<ExpenseCurrency>(() =>
+    loadExpenseDisplayCurrency()
+  );
+  useEffect(() => {
+    return subscribeExpenseDisplayCurrency((next) => setDisplayCurrency(next));
+  }, []);
   const [fxRates, setFxRates] = useState<FxRates>(() => {
     const cached = loadCachedCurrency();
     return cached
@@ -168,11 +168,7 @@ export function ExpensesPane({
 
   const handleCurrencyChange = (next: ExpenseCurrency) => {
     setDisplayCurrency(next);
-    try {
-      window.localStorage.setItem("atelier:expenses:currency:v1", next);
-    } catch {
-      // ignore
-    }
+    saveExpenseDisplayCurrency(next);
   };
 
   const resolvedScopeKey = scope === "workspace" ? activeWorkspaceId : scope;

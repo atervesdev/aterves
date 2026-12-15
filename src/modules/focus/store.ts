@@ -5,7 +5,9 @@ import {
   type FocusMode,
   type FocusSession,
 } from "./api";
+import { isTauriRuntime } from "../../core/ipc";
 import { notifyError, notifySuccess } from "../../core/notifications";
+import { savePreference } from "../preferences/api";
 
 export const FOCUS_PRESETS: Record<
   Exclude<FocusMode, "stopwatch">,
@@ -33,11 +35,18 @@ export interface FocusTimerState {
 }
 
 const GOAL_KEY = "atelier:focus:dailyGoal:v1";
+const PREF_GOAL_KEY = "focusDailyGoal";
+const PREF_SOUND_KEY = "focusSoundEnabled";
+
+function clampDailyGoal(raw: unknown): number | null {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 15 && n <= 720 ? Math.round(n) : null;
+}
 
 function loadDailyGoal(): number {
+  if (isTauriRuntime()) return 120;
   try {
-    const n = Number(window.localStorage.getItem(GOAL_KEY));
-    return Number.isFinite(n) && n >= 15 && n <= 720 ? n : 120;
+    return clampDailyGoal(window.localStorage.getItem(GOAL_KEY)) ?? 120;
   } catch {
     return 120;
   }
@@ -150,18 +159,64 @@ export function setFocusLabel(label: string): void {
   emit();
 }
 
+export function hydrateFocusFromPreferences(
+  prefs: Record<string, string>
+): void {
+  let changed = false;
+
+  const dbGoal = clampDailyGoal(prefs[PREF_GOAL_KEY]);
+  if (dbGoal !== null) {
+    if (state.dailyGoalMinutes !== dbGoal) {
+      state.dailyGoalMinutes = dbGoal;
+      changed = true;
+    }
+  } else if (typeof window !== "undefined") {
+    try {
+      const legacy = clampDailyGoal(window.localStorage.getItem(GOAL_KEY));
+      if (legacy !== null) {
+        state.dailyGoalMinutes = legacy;
+        changed = true;
+        if (isTauriRuntime()) {
+          void savePreference(PREF_GOAL_KEY, String(legacy));
+          window.localStorage.removeItem(GOAL_KEY);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const dbSound = prefs[PREF_SOUND_KEY];
+  if (dbSound === "true" || dbSound === "false") {
+    const enabled = dbSound === "true";
+    if (state.soundEnabled !== enabled) {
+      state.soundEnabled = enabled;
+      changed = true;
+    }
+  }
+
+  if (changed) emit();
+}
+
 export function setFocusSoundEnabled(enabled: boolean): void {
   state.soundEnabled = enabled;
+  if (isTauriRuntime()) {
+    void savePreference(PREF_SOUND_KEY, String(enabled));
+  }
   emit();
 }
 
 export function setFocusDailyGoal(minutes: number): void {
   const clamped = Math.max(15, Math.min(720, Math.round(minutes)));
   state.dailyGoalMinutes = clamped;
-  try {
-    window.localStorage.setItem(GOAL_KEY, String(clamped));
-  } catch {
-    // ignore
+  if (isTauriRuntime()) {
+    void savePreference(PREF_GOAL_KEY, String(clamped));
+  } else {
+    try {
+      window.localStorage.setItem(GOAL_KEY, String(clamped));
+    } catch {
+      // ignore
+    }
   }
   emit();
 }

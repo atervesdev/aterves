@@ -1,4 +1,5 @@
 import { isTauriRuntime, tauriInvoke } from "../../core/ipc";
+import { savePreference } from "../preferences/api";
 
 export type ExpenseKind = "expense" | "income" | "transfer";
 export type ExpenseCurrency = "USD" | "JPY" | "IDR";
@@ -135,6 +136,79 @@ const LS_WALLETS = "atelier:expenses:wallets:v1";
 const LS_WALLETS_SEEDED = "atelier:expenses:wallets:seeded:v1";
 const LS_EXPENSES = "atelier:expenses:items:v1";
 const LS_BUDGETS = "atelier:expenses:budgets:v1";
+const LS_DISPLAY_CURRENCY = "atelier:expenses:currency:v1";
+const PREF_DISPLAY_CURRENCY = "expensesDisplayCurrency";
+
+let cachedDisplayCurrency: ExpenseCurrency | null = null;
+const displayCurrencyListeners = new Set<(currency: ExpenseCurrency) => void>();
+
+function parseExpenseCurrency(raw?: string | null): ExpenseCurrency | null {
+  return raw === "USD" || raw === "JPY" || raw === "IDR" ? raw : null;
+}
+
+export function loadExpenseDisplayCurrency(): ExpenseCurrency {
+  if (cachedDisplayCurrency) return cachedDisplayCurrency;
+  if (!isTauriRuntime()) {
+    try {
+      const saved = parseExpenseCurrency(window.localStorage.getItem(LS_DISPLAY_CURRENCY));
+      if (saved) {
+        cachedDisplayCurrency = saved;
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return "IDR";
+}
+
+export function saveExpenseDisplayCurrency(next: ExpenseCurrency): void {
+  cachedDisplayCurrency = next;
+  displayCurrencyListeners.forEach((fn) => fn(next));
+  if (isTauriRuntime()) {
+    void savePreference(PREF_DISPLAY_CURRENCY, next);
+    return;
+  }
+  try {
+    window.localStorage.setItem(LS_DISPLAY_CURRENCY, next);
+  } catch {
+    // ignore
+  }
+}
+
+export function subscribeExpenseDisplayCurrency(
+  listener: (currency: ExpenseCurrency) => void
+): () => void {
+  displayCurrencyListeners.add(listener);
+  return () => {
+    displayCurrencyListeners.delete(listener);
+  };
+}
+
+export function hydrateExpensePrefsFromPreferences(
+  prefs: Record<string, string>
+): void {
+  const fromDb = parseExpenseCurrency(prefs[PREF_DISPLAY_CURRENCY]);
+  if (fromDb) {
+    cachedDisplayCurrency = fromDb;
+    displayCurrencyListeners.forEach((fn) => fn(fromDb));
+    return;
+  }
+  if (typeof window === "undefined") return;
+  try {
+    const legacy = parseExpenseCurrency(window.localStorage.getItem(LS_DISPLAY_CURRENCY));
+    if (legacy) {
+      cachedDisplayCurrency = legacy;
+      displayCurrencyListeners.forEach((fn) => fn(legacy));
+      if (isTauriRuntime()) {
+        void savePreference(PREF_DISPLAY_CURRENCY, legacy);
+        window.localStorage.removeItem(LS_DISPLAY_CURRENCY);
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function loadLocalWallets(): ExpenseWallet[] {
   try {

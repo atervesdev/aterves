@@ -1,3 +1,6 @@
+import { isTauriRuntime } from "../../core/ipc";
+import { savePreference } from "../preferences/api";
+
 export interface NoteColorTheme {
   id: string;
   label: string;
@@ -63,18 +66,44 @@ export function getNoteColor(id?: string | null): NoteColorTheme {
 }
 
 const LAST_COLOR_STORAGE_KEY = "atelier:last-note-color";
+const LAST_COLOR_PREF_KEY = "notesLastColor";
 let cachedLastColor: string | null = null;
 
-export function getLastNoteColor(): string {
-  if (cachedLastColor) return cachedLastColor;
+export function hydrateNoteColorFromPreferences(
+  prefs: Record<string, string>
+): void {
+  const fromDb = prefs[LAST_COLOR_PREF_KEY];
+  if (fromDb && NOTE_COLORS.some((c) => c.id === fromDb)) {
+    cachedLastColor = fromDb;
+    return;
+  }
+  if (typeof window === "undefined") return;
   try {
-    const stored = window.localStorage.getItem(LAST_COLOR_STORAGE_KEY);
-    if (stored && NOTE_COLORS.some((c) => c.id === stored)) {
-      cachedLastColor = stored;
-      return stored;
+    const legacy = window.localStorage.getItem(LAST_COLOR_STORAGE_KEY);
+    if (legacy && NOTE_COLORS.some((c) => c.id === legacy)) {
+      cachedLastColor = legacy;
+      if (isTauriRuntime()) {
+        void savePreference(LAST_COLOR_PREF_KEY, legacy);
+        window.localStorage.removeItem(LAST_COLOR_STORAGE_KEY);
+      }
     }
   } catch {
     // ignore storage errors
+  }
+}
+
+export function getLastNoteColor(): string {
+  if (cachedLastColor) return cachedLastColor;
+  if (!isTauriRuntime()) {
+    try {
+      const stored = window.localStorage.getItem(LAST_COLOR_STORAGE_KEY);
+      if (stored && NOTE_COLORS.some((c) => c.id === stored)) {
+        cachedLastColor = stored;
+        return stored;
+      }
+    } catch {
+      // ignore storage errors
+    }
   }
   cachedLastColor = "butter";
   return cachedLastColor;
@@ -83,6 +112,10 @@ export function getLastNoteColor(): string {
 export function setLastNoteColor(colorId: string): void {
   if (!NOTE_COLORS.some((c) => c.id === colorId)) return;
   cachedLastColor = colorId;
+  if (isTauriRuntime()) {
+    void savePreference(LAST_COLOR_PREF_KEY, colorId);
+    return;
+  }
   try {
     window.localStorage.setItem(LAST_COLOR_STORAGE_KEY, colorId);
   } catch {

@@ -37,6 +37,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
+import { isTauriRuntime } from "../ipc";
 import type {
   DragState,
   FolderNode,
@@ -44,6 +45,7 @@ import type {
   LibraryCounts,
   WorkspaceEntry,
 } from "../types";
+import { savePreference } from "../../modules/preferences/api";
 import { SidebarStreetMark } from "./ZineArt";
 
 interface SidebarProps {
@@ -134,24 +136,76 @@ interface SidebarCategory {
 }
 
 const SIDEBAR_CATS_STORAGE_KEY = "atelier:sidebar:categories:v1";
+const SIDEBAR_CATS_PREF_KEY = "sidebarCategories";
 
-function loadCategoryState(): Record<CategoryId, boolean> {
+let cachedSidebarCats: Record<CategoryId, boolean> | null = null;
+const sidebarCatListeners = new Set<(state: Record<CategoryId, boolean>) => void>();
+
+function parseSidebarCats(raw: string): Record<CategoryId, boolean> | null {
   try {
-    const raw = window.localStorage.getItem(SIDEBAR_CATS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<Record<CategoryId, boolean>>;
-      return {
-        organize: Boolean(parsed.organize),
-        tools: Boolean(parsed.tools),
-      };
+    const parsed = JSON.parse(raw) as Partial<Record<CategoryId, boolean>>;
+    return {
+      organize: Boolean(parsed.organize),
+      tools: Boolean(parsed.tools),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function hydrateSidebarFromPreferences(
+  prefs: Record<string, string>
+): void {
+  const fromDb = prefs[SIDEBAR_CATS_PREF_KEY];
+  if (fromDb) {
+    const parsed = parseSidebarCats(fromDb);
+    if (parsed) {
+      cachedSidebarCats = parsed;
+      sidebarCatListeners.forEach((fn) => fn(parsed));
+    }
+    return;
+  }
+  if (typeof window === "undefined") return;
+  try {
+    const legacy = window.localStorage.getItem(SIDEBAR_CATS_STORAGE_KEY);
+    if (!legacy) return;
+    const parsed = parseSidebarCats(legacy);
+    if (parsed) {
+      cachedSidebarCats = parsed;
+      sidebarCatListeners.forEach((fn) => fn(parsed));
+      if (isTauriRuntime()) {
+        void savePreference(SIDEBAR_CATS_PREF_KEY, JSON.stringify(parsed));
+        window.localStorage.removeItem(SIDEBAR_CATS_STORAGE_KEY);
+      }
     }
   } catch {
     // Ignore storage read errors
+  }
+}
+
+function loadCategoryState(): Record<CategoryId, boolean> {
+  if (cachedSidebarCats) return cachedSidebarCats;
+  if (!isTauriRuntime()) {
+    try {
+      const raw = window.localStorage.getItem(SIDEBAR_CATS_STORAGE_KEY);
+      const parsed = raw ? parseSidebarCats(raw) : null;
+      if (parsed) {
+        cachedSidebarCats = parsed;
+        return parsed;
+      }
+    } catch {
+      // Ignore storage read errors
+    }
   }
   return { organize: false, tools: false };
 }
 
 function saveCategoryState(state: Record<CategoryId, boolean>): void {
+  cachedSidebarCats = state;
+  if (isTauriRuntime()) {
+    void savePreference(SIDEBAR_CATS_PREF_KEY, JSON.stringify(state));
+    return;
+  }
   try {
     window.localStorage.setItem(SIDEBAR_CATS_STORAGE_KEY, JSON.stringify(state));
   } catch {
@@ -333,6 +387,15 @@ export function Sidebar({
   const [treeExpanded, setTreeExpanded] = useState(true);
   const [openCategories, setOpenCategories] =
     useState<Record<CategoryId, boolean>>(loadCategoryState);
+  useEffect(() => {
+    const onHydrate = (next: Record<CategoryId, boolean>) => {
+      setOpenCategories(next);
+    };
+    sidebarCatListeners.add(onHydrate);
+    return () => {
+      sidebarCatListeners.delete(onHydrate);
+    };
+  }, []);
   const [railFlyout, setRailFlyout] = useState<{
     categoryId: CategoryId;
     top: number;

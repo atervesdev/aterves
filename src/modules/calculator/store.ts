@@ -1,4 +1,6 @@
 import type { AngleMode } from "./engine";
+import { isTauriRuntime } from "../../core/ipc";
+import { savePreference } from "../preferences/api";
 
 export type CalculatorPageMode = "scratchpad" | "scientific" | "graph" | "tools";
 
@@ -46,6 +48,7 @@ export interface CalculatorStoreState {
 }
 
 const STORAGE_KEY = "atelier:calculator:v1";
+const PREF_KEY = "calculatorState";
 const DEFAULT_W = 316;
 const DEFAULT_H = 446;
 
@@ -105,6 +108,45 @@ function defaultBounds(): CalculatorBounds {
   });
 }
 
+function parsePersistedCalculator(
+  raw: string,
+  base: CalculatorStoreState
+): CalculatorStoreState | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<CalculatorStoreState>;
+    const sheets = Array.isArray(parsed.sheets) ? parsed.sheets : base.sheets;
+    const activeSheetId =
+      parsed.activeSheetId && sheets.some((s) => s.id === parsed.activeSheetId)
+        ? parsed.activeSheetId
+        : sheets[0]?.id ?? null;
+    return {
+      ...base,
+      angleMode: parsed.angleMode === "rad" ? "rad" : "deg",
+      memory:
+        typeof parsed.memory === "number" && Number.isFinite(parsed.memory)
+          ? parsed.memory
+          : 0,
+      history: Array.isArray(parsed.history) ? parsed.history.slice(0, 80) : [],
+      pageMode:
+        parsed.pageMode === "scientific" ||
+        parsed.pageMode === "graph" ||
+        parsed.pageMode === "tools" ||
+        parsed.pageMode === "scratchpad"
+          ? parsed.pageMode
+          : "scratchpad",
+      sheets,
+      activeSheetId,
+      graphFunctions:
+        Array.isArray(parsed.graphFunctions) && parsed.graphFunctions.length > 0
+          ? parsed.graphFunctions
+          : base.graphFunctions,
+      bounds: parsed.bounds ? clampBounds(parsed.bounds) : base.bounds,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function createInitialState(): CalculatorStoreState {
   const starterSheet: CalcSheet = {
     id: "sheet-default",
@@ -126,37 +168,12 @@ function createInitialState(): CalculatorStoreState {
     graphFunctions: DEFAULT_GRAPH_FUNCTIONS,
   };
 
-  if (typeof window === "undefined") return base;
+  if (typeof window === "undefined" || isTauriRuntime()) return base;
 
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<CalculatorStoreState>;
-    const sheets = Array.isArray(parsed.sheets) ? parsed.sheets : base.sheets;
-    const activeSheetId =
-      parsed.activeSheetId && sheets.some((s) => s.id === parsed.activeSheetId)
-        ? parsed.activeSheetId
-        : sheets[0]?.id ?? null;
-    return {
-      ...base,
-      angleMode: parsed.angleMode === "rad" ? "rad" : "deg",
-      memory: typeof parsed.memory === "number" && Number.isFinite(parsed.memory) ? parsed.memory : 0,
-      history: Array.isArray(parsed.history) ? parsed.history.slice(0, 80) : [],
-      pageMode:
-        parsed.pageMode === "scientific" ||
-        parsed.pageMode === "graph" ||
-        parsed.pageMode === "tools" ||
-        parsed.pageMode === "scratchpad"
-          ? parsed.pageMode
-          : "scratchpad",
-      sheets,
-      activeSheetId,
-      graphFunctions:
-        Array.isArray(parsed.graphFunctions) && parsed.graphFunctions.length > 0
-          ? parsed.graphFunctions
-          : base.graphFunctions,
-      bounds: parsed.bounds ? clampBounds(parsed.bounds) : base.bounds,
-    };
+    return parsePersistedCalculator(raw, base) ?? base;
   } catch {
     return base;
   }
@@ -168,6 +185,59 @@ let state: CalculatorStoreState = createInitialState();
 const listeners = new Set<Listener>();
 let persistTimer: number | null = null;
 
+function serializeCalculatorPayload(s: CalculatorStoreState): string {
+  return JSON.stringify({
+    bounds: s.bounds,
+    angleMode: s.angleMode,
+    memory: s.memory,
+    history: s.history.slice(0, 80),
+    pageMode: s.pageMode,
+    sheets: s.sheets,
+    activeSheetId: s.activeSheetId,
+    graphFunctions: s.graphFunctions,
+  });
+}
+
+export function hydrateCalculatorFromPreferences(
+  prefs: Record<string, string>
+): void {
+  const fromDb = prefs[PREF_KEY];
+  if (fromDb) {
+    const hydrated = parsePersistedCalculator(fromDb, state);
+    if (hydrated) {
+      state = {
+        ...hydrated,
+        floatingOpen: state.floatingOpen,
+        expression: state.expression,
+      };
+      for (const fn of listeners) fn();
+    }
+    return;
+  }
+
+  // One-time migration from legacy browser localStorage into SQLite
+  if (typeof window === "undefined") return;
+  try {
+    const legacy = window.localStorage.getItem(STORAGE_KEY);
+    if (!legacy) return;
+    const hydrated = parsePersistedCalculator(legacy, state);
+    if (hydrated) {
+      state = {
+        ...hydrated,
+        floatingOpen: state.floatingOpen,
+        expression: state.expression,
+      };
+      for (const fn of listeners) fn();
+      if (isTauriRuntime()) {
+        void savePreference(PREF_KEY, serializeCalculatorPayload(state));
+        window.localStorage.removeItem(STORAGE_KEY);
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+}
+
 function schedulePersist() {
   if (typeof window === "undefined") return;
   if (persistTimer !== null) {
@@ -175,18 +245,13 @@ function schedulePersist() {
   }
   persistTimer = window.setTimeout(() => {
     persistTimer = null;
+    const serialized = serializeCalculatorPayload(state);
+    if (isTauriRuntime()) {
+      void savePreference(PREF_KEY, serialized);
+      return;
+    }
     try {
-      const payload = {
-        bounds: state.bounds,
-        angleMode: state.angleMode,
-        memory: state.memory,
-        history: state.history.slice(0, 80),
-        pageMode: state.pageMode,
-        sheets: state.sheets,
-        activeSheetId: state.activeSheetId,
-        graphFunctions: state.graphFunctions,
-      };
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(STORAGE_KEY, serialized);
     } catch {
       // Ignore storage quota errors
     }

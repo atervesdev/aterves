@@ -37,6 +37,7 @@ import {
   loadCachedWeather,
   loadTempUnit,
   saveTempUnit,
+  subscribeHomePreferences,
   toDisplayTemp,
   type CityWeatherDto,
   type CurrencyCode,
@@ -341,6 +342,16 @@ export function HomePane({
   );
   const [currencyLoading, setCurrencyLoading] = useState<boolean>(false);
   const [currencyError, setCurrencyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return subscribeHomePreferences(() => {
+      setTempUnit(loadTempUnit());
+      const w = loadCachedWeather();
+      if (w) setWeather(w);
+      const c = loadCachedCurrency();
+      if (c) setCurrency(c);
+    });
+  }, []);
 
   const [baseCurrency, setBaseCurrency] = useState<CurrencyCode>("USD");
   const [amountInput, setAmountInput] = useState<string>("1");

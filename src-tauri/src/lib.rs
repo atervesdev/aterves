@@ -15,7 +15,21 @@ pub fn run() {
                 .app_local_data_dir()
                 .map_err(|e| format!("failed to resolve app local data dir: {e}"))?;
             let state = AppState::init(app_data)?;
+            let webview_data_dir = state
+                .current_root_dir()
+                .map(|_| state.current_app_data_dir().join("webview"));
             app.manage(state);
+
+            for window_config in &app.config().app.windows {
+                if !window_config.create {
+                    let mut builder =
+                        tauri::WebviewWindowBuilder::from_config(app.handle(), window_config)?;
+                    if let Some(ref data_dir) = webview_data_dir {
+                        builder = builder.data_directory(data_dir.clone());
+                    }
+                    builder.build()?;
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

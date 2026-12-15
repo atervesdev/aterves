@@ -39,7 +39,7 @@ import { TabBar } from "./core/components/TabBar";
 import { OnboardingView } from "./core/components/OnboardingView";
 import { NewWorkspaceModal } from "./core/components/NewWorkspaceModal";
 import { SettingsView, type SettingsPageId } from "./core/components/SettingsView";
-import { Sidebar } from "./core/components/Sidebar";
+import { Sidebar, hydrateSidebarFromPreferences } from "./core/components/Sidebar";
 import { InspectorPane } from "./core/components/InspectorPane";
 import { ContextMenu } from "./core/components/ContextMenu";
 import { StatusBar } from "./core/components/StatusBar";
@@ -60,6 +60,7 @@ import { Button, Modal } from "./core/ui";
 
 // Feature Module Panes & Helpers
 import { HomePane } from "./modules/home/HomePane";
+import { hydrateHomeFromPreferences } from "./modules/home/api";
 import { ExplorerPane } from "./modules/explorer/ExplorerPane";
 import {
   openInBrowser,
@@ -75,10 +76,12 @@ import { ThisPcPane } from "./modules/this-pc/ThisPcPane";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { NotesPane } from "./modules/notes/NotesPane";
 import { spawnStickyNote } from "./modules/notes";
+import { hydrateNoteColorFromPreferences } from "./modules/notes/colors";
 import { AiChatPane } from "./modules/ai/AiChatPane";
 import { CalculatorPane } from "./modules/calculator/CalculatorPane";
 import {
   getCalculatorState,
+  hydrateCalculatorFromPreferences,
   openFloatingCalculator,
   subscribeCalculator,
   toggleFloatingCalculator,
@@ -91,7 +94,9 @@ import {
   subscribeFocus,
   toggleFloatingFocus,
 } from "./modules/focus";
+import { hydrateFocusFromPreferences } from "./modules/focus/store";
 import { ExpensesPane } from "./modules/expenses";
+import { hydrateExpensePrefsFromPreferences } from "./modules/expenses/api";
 import { MiniAudioDeck } from "./modules/audio-player";
 import { getAudioDeckState, subscribeAudioDeck } from "./modules/audio-player/store";
 import { ComparePane } from "./modules/compare";
@@ -152,6 +157,12 @@ export function App() {
     (loaded: Record<string, string>) => {
       prefs.applyLoadedPreferences(loaded);
       applyLoadedTabsRef.current(loaded);
+      hydrateCalculatorFromPreferences(loaded);
+      hydrateFocusFromPreferences(loaded);
+      hydrateExpensePrefsFromPreferences(loaded);
+      hydrateHomeFromPreferences(loaded);
+      hydrateNoteColorFromPreferences(loaded);
+      hydrateSidebarFromPreferences(loaded);
     },
     [prefs.applyLoadedPreferences]
   );

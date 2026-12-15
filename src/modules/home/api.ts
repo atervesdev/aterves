@@ -1,4 +1,5 @@
 import { isTauriRuntime, tauriInvoke } from "../../core/ipc";
+import { savePreference } from "../preferences/api";
 
 export type CurrencyCode = "USD" | "JPY" | "IDR";
 
@@ -51,6 +52,129 @@ const WEATHER_CACHE_KEY = "atelier:home:weather:v1";
 const CURRENCY_CACHE_KEY = "atelier:home:currency:v1";
 const UNIT_PREF_KEY = "atelier:home:tempUnit:v1";
 
+const PREF_WEATHER_CACHE = "homeWeatherCache";
+const PREF_CURRENCY_CACHE = "homeCurrencyCache";
+const PREF_TEMP_UNIT = "homeTempUnit";
+
+let cachedWeatherMem: HomeWeatherDto | null = null;
+let cachedCurrencyMem: HomeCurrencyDto | null = null;
+let cachedTempUnitMem: "C" | "F" | null = null;
+const homePrefListeners = new Set<() => void>();
+
+function notifyHomePrefListeners(): void {
+  homePrefListeners.forEach((fn) => fn());
+}
+
+export function subscribeHomePreferences(listener: () => void): () => void {
+  homePrefListeners.add(listener);
+  return () => {
+    homePrefListeners.delete(listener);
+  };
+}
+
+function parseWeatherJson(raw: string): HomeWeatherDto | null {
+  try {
+    const parsed = JSON.parse(raw) as HomeWeatherDto;
+    if (!parsed?.jakarta || !parsed?.tokyo) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function parseCurrencyJson(raw: string): HomeCurrencyDto | null {
+  try {
+    const parsed = JSON.parse(raw) as HomeCurrencyDto;
+    if (!parsed || typeof parsed.jpy !== "number" || typeof parsed.idr !== "number") {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function hydrateHomeFromPreferences(
+  prefs: Record<string, string>
+): void {
+  let changed = false;
+
+  // Temperature unit
+  const dbUnit = prefs[PREF_TEMP_UNIT];
+  if (dbUnit === "C" || dbUnit === "F") {
+    if (cachedTempUnitMem !== dbUnit) {
+      cachedTempUnitMem = dbUnit;
+      changed = true;
+    }
+  } else if (typeof window !== "undefined") {
+    try {
+      const legacyUnit = window.localStorage.getItem(UNIT_PREF_KEY);
+      if (legacyUnit === "C" || legacyUnit === "F") {
+        cachedTempUnitMem = legacyUnit;
+        changed = true;
+        if (isTauriRuntime()) {
+          void savePreference(PREF_TEMP_UNIT, legacyUnit);
+          window.localStorage.removeItem(UNIT_PREF_KEY);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // Weather cache
+  const dbWeather = prefs[PREF_WEATHER_CACHE];
+  if (dbWeather) {
+    const parsed = parseWeatherJson(dbWeather);
+    if (parsed) {
+      cachedWeatherMem = parsed;
+      changed = true;
+    }
+  } else if (typeof window !== "undefined") {
+    try {
+      const legacyWeather = window.localStorage.getItem(WEATHER_CACHE_KEY);
+      const parsed = legacyWeather ? parseWeatherJson(legacyWeather) : null;
+      if (parsed) {
+        cachedWeatherMem = parsed;
+        changed = true;
+        if (isTauriRuntime()) {
+          void savePreference(PREF_WEATHER_CACHE, JSON.stringify(parsed));
+          window.localStorage.removeItem(WEATHER_CACHE_KEY);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // Currency cache
+  const dbCurrency = prefs[PREF_CURRENCY_CACHE];
+  if (dbCurrency) {
+    const parsed = parseCurrencyJson(dbCurrency);
+    if (parsed) {
+      cachedCurrencyMem = parsed;
+      changed = true;
+    }
+  } else if (typeof window !== "undefined") {
+    try {
+      const legacyCurrency = window.localStorage.getItem(CURRENCY_CACHE_KEY);
+      const parsed = legacyCurrency ? parseCurrencyJson(legacyCurrency) : null;
+      if (parsed) {
+        cachedCurrencyMem = parsed;
+        changed = true;
+        if (isTauriRuntime()) {
+          void savePreference(PREF_CURRENCY_CACHE, JSON.stringify(parsed));
+          window.localStorage.removeItem(CURRENCY_CACHE_KEY);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (changed) notifyHomePrefListeners();
+}
+
 export const WEATHER_STALE_SEC = 15 * 60;
 export const CURRENCY_STALE_SEC = 60 * 60;
 
@@ -83,18 +207,29 @@ export function decodeWmoWeather(code: number): WeatherDescriptor {
 }
 
 export function loadCachedWeather(): HomeWeatherDto | null {
-  try {
-    const raw = window.localStorage.getItem(WEATHER_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as HomeWeatherDto;
-    if (!parsed?.jakarta || !parsed?.tokyo) return null;
-    return parsed;
-  } catch {
-    return null;
+  if (cachedWeatherMem) return cachedWeatherMem;
+  if (!isTauriRuntime()) {
+    try {
+      const raw = window.localStorage.getItem(WEATHER_CACHE_KEY);
+      const parsed = raw ? parseWeatherJson(raw) : null;
+      if (parsed) {
+        cachedWeatherMem = parsed;
+        return parsed;
+      }
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
 export function saveCachedWeather(data: HomeWeatherDto): void {
+  cachedWeatherMem = data;
+  notifyHomePrefListeners();
+  if (isTauriRuntime()) {
+    void savePreference(PREF_WEATHER_CACHE, JSON.stringify(data));
+    return;
+  }
   try {
     window.localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(data));
   } catch {
@@ -103,20 +238,29 @@ export function saveCachedWeather(data: HomeWeatherDto): void {
 }
 
 export function loadCachedCurrency(): HomeCurrencyDto | null {
-  try {
-    const raw = window.localStorage.getItem(CURRENCY_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as HomeCurrencyDto;
-    if (!parsed || typeof parsed.jpy !== "number" || typeof parsed.idr !== "number") {
+  if (cachedCurrencyMem) return cachedCurrencyMem;
+  if (!isTauriRuntime()) {
+    try {
+      const raw = window.localStorage.getItem(CURRENCY_CACHE_KEY);
+      const parsed = raw ? parseCurrencyJson(raw) : null;
+      if (parsed) {
+        cachedCurrencyMem = parsed;
+        return parsed;
+      }
+    } catch {
       return null;
     }
-    return parsed;
-  } catch {
-    return null;
   }
+  return null;
 }
 
 export function saveCachedCurrency(data: HomeCurrencyDto): void {
+  cachedCurrencyMem = data;
+  notifyHomePrefListeners();
+  if (isTauriRuntime()) {
+    void savePreference(PREF_CURRENCY_CACHE, JSON.stringify(data));
+    return;
+  }
   try {
     window.localStorage.setItem(CURRENCY_CACHE_KEY, JSON.stringify(data));
   } catch {
@@ -125,14 +269,26 @@ export function saveCachedCurrency(data: HomeCurrencyDto): void {
 }
 
 export function loadTempUnit(): "C" | "F" {
-  try {
-    return window.localStorage.getItem(UNIT_PREF_KEY) === "F" ? "F" : "C";
-  } catch {
-    return "C";
+  if (cachedTempUnitMem) return cachedTempUnitMem;
+  if (!isTauriRuntime()) {
+    try {
+      const unit = window.localStorage.getItem(UNIT_PREF_KEY) === "F" ? "F" : "C";
+      cachedTempUnitMem = unit;
+      return unit;
+    } catch {
+      return "C";
+    }
   }
+  return "C";
 }
 
 export function saveTempUnit(unit: "C" | "F"): void {
+  cachedTempUnitMem = unit;
+  notifyHomePrefListeners();
+  if (isTauriRuntime()) {
+    void savePreference(PREF_TEMP_UNIT, unit);
+    return;
+  }
   try {
     window.localStorage.setItem(UNIT_PREF_KEY, unit);
   } catch {
