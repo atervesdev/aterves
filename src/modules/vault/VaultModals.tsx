@@ -17,7 +17,7 @@ import {
   ShieldAlert,
   Trash2,
 } from "lucide-react";
-import { Button, Input, Modal, Textarea } from "../../core/ui";
+import { Button, Dropdown, Input, Modal, Textarea } from "../../core/ui";
 import {
   vaultChangeMasterPassword,
   vaultCopySecret,
@@ -31,7 +31,7 @@ import {
   vaultWipe,
 } from "./api";
 import type { WorkspaceItem } from "../../core/types";
-import type { VaultItem, VaultRecoveryKit, VaultStatus } from "./types";
+import type { VaultFolder, VaultItem, VaultRecoveryKit, VaultStatus } from "./types";
 
 // ============================================================================
 // Password Strength Helper
@@ -1029,18 +1029,23 @@ export function VaultSecurityModal({
 export function NewVaultTextFileModal({
   open,
   workspaceId,
+  folders,
+  defaultFolderId = "",
   onClose,
   onCreated,
   onToast,
 }: {
   open: boolean;
   workspaceId: string;
+  folders: VaultFolder[];
+  defaultFolderId?: string;
   onClose: () => void;
   onCreated: (item: VaultItem) => void;
   onToast: (msg: string) => void;
 }) {
   const [fileName, setFileName] = useState(".env.local");
   const [title, setTitle] = useState("");
+  const [folderId, setFolderId] = useState(defaultFolderId);
   const [content, setContent] = useState("");
   const [notes, setNotes] = useState("");
   const [scopeToWorkspace, setScopeToWorkspace] = useState(false);
@@ -1050,11 +1055,12 @@ export function NewVaultTextFileModal({
     if (open) {
       setFileName(".env.local");
       setTitle("");
+      setFolderId(defaultFolderId);
       setContent("");
       setNotes("");
       setScopeToWorkspace(false);
     }
-  }, [open]);
+  }, [open, defaultFolderId]);
 
   const handleCreate = async () => {
     if (!fileName.trim()) {
@@ -1067,6 +1073,7 @@ export function NewVaultTextFileModal({
         fileName: fileName.trim(),
         content,
         workspaceId: scopeToWorkspace ? workspaceId : "",
+        folderId,
         title: title.trim() || fileName.trim(),
         notes,
       });
@@ -1119,6 +1126,28 @@ export function NewVaultTextFileModal({
             />
           </div>
         </div>
+
+        {folders.length > 0 && (
+          <div>
+            <label
+              className="block font-mono-tech text-[10px] uppercase tracking-[0.14em] mb-1"
+              style={{ color: "var(--ink-muted)" }}
+            >
+              Folder (optional)
+            </label>
+            <Dropdown
+              variant="field"
+              size="lg"
+              value={folderId}
+              options={[
+                { value: "", label: "Unfiled (No Folder)" },
+                ...folders.map((f) => ({ value: f.id, label: f.name })),
+              ]}
+              onChange={setFolderId}
+              ariaLabel="Vault folder"
+            />
+          </div>
+        )}
 
         <div>
           <label

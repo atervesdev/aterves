@@ -747,6 +747,14 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
             CREATE INDEX IF NOT EXISTS idx_vault_items_type ON vault_items(item_type, pinned DESC, updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_vault_items_ws ON vault_items(workspace_id, pinned DESC, updated_at DESC);
 
+            CREATE TABLE IF NOT EXISTS vault_folders (
+                id TEXT PRIMARY KEY,
+                nonce TEXT NOT NULL,
+                ciphertext TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS vpn_profiles (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,

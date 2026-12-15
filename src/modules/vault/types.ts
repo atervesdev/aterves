@@ -1,4 +1,10 @@
-export type VaultItemType = "login" | "api_key" | "note" | "license" | "file";
+export type VaultItemType =
+  | "login"
+  | "api_key"
+  | "recovery_key"
+  | "note"
+  | "license"
+  | "file";
 
 export interface VaultStatus {
   initialized: boolean;
@@ -22,12 +28,27 @@ export interface VaultEnvEntry {
   value: string;
 }
 
+export interface VaultRecoveryCodeEntry {
+  code: string;
+  used: boolean;
+}
+
+export interface VaultFolder {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface VaultItemPayload {
   title: string;
+  folderId: string;
   username: string;
   password: string;
   urls: string[];
   totpSecret: string;
+  recoveryKey: string;
+  recoveryCodes: VaultRecoveryCodeEntry[];
   provider: string;
   apiKey: string;
   envEntries: VaultEnvEntry[];
@@ -88,10 +109,13 @@ export interface PasswordGenOptions {
 export function createEmptyPayload(overrides: Partial<VaultItemPayload> = {}): VaultItemPayload {
   return {
     title: "",
+    folderId: "",
     username: "",
     password: "",
     urls: [],
     totpSecret: "",
+    recoveryKey: "",
+    recoveryCodes: [],
     provider: "",
     apiKey: "",
     envEntries: [],

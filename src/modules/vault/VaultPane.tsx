@@ -14,6 +14,7 @@ import {
   FileLock2,
   FilePlus2,
   FileText,
+  Folder,
   FolderOpen,
   Globe,
   KeyRound,
@@ -38,18 +39,22 @@ import { Button, Dropdown, Input, Modal, Textarea } from "../../core/ui";
 import { notifyError, notifyInfo, notifySuccess } from "../../core/notifications";
 import {
   vaultCopySecret,
+  vaultCreateFolder,
   vaultCreateItem,
+  vaultDeleteFolder,
   vaultDeleteItem,
   vaultDownloadRecoveryKit,
   vaultExportFileWithDialog,
   vaultGenerateTotp,
   vaultGetStatus,
   vaultImportFile,
+  vaultListFolders,
   vaultListItems,
   vaultLock,
   vaultPickFilesToImport,
   vaultReadFilePreview,
   vaultRecoverWithCode,
+  vaultRenameFolder,
   vaultSetup,
   vaultUnlock,
   vaultUpdateItem,
@@ -63,10 +68,16 @@ import {
   VaultSecurityModal,
 } from "./VaultModals";
 import {
+  VaultRecoveryEditor,
+  VaultRecoveryViewer,
+} from "./VaultRecoverySection";
+import { countRecoveryCodes } from "./recovery";
+import {
   createEmptyPayload,
   type TotpCode,
   type VaultEnvEntry,
   type VaultFilePreview,
+  type VaultFolder,
   type VaultItem,
   type VaultItemPayload,
   type VaultItemType,
@@ -86,6 +97,8 @@ interface VaultPaneProps {
 
 type VaultFilter = "all" | "pinned" | VaultItemType;
 
+const UNFILED_FOLDER_FILTER = "__unfiled__";
+
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
@@ -104,6 +117,8 @@ function itemTypeMeta(type: VaultItemType) {
       return { label: "Login", icon: KeyRound };
     case "api_key":
       return { label: "API / .env", icon: Terminal };
+    case "recovery_key":
+      return { label: "Recovery Key", icon: FileKey2 };
     case "file":
       return { label: "Encrypted File", icon: FileLock2 };
     case "note":
@@ -189,9 +204,19 @@ export function VaultPane({
   const [lockedWipeBusy, setLockedWipeBusy] = useState(false);
   const [lockedWipeError, setLockedWipeError] = useState("");
 
-  // Unlocked items & UI state
+  // Unlocked items, folders & UI state
   const [items, setItems] = useState<VaultItem[]>([]);
+  const [folders, setFolders] = useState<VaultFolder[]>([]);
   const [filter, setFilter] = useState<VaultFilter>("all");
+  const [folderFilter, setFolderFilter] = useState<string | null>(null);
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
+  const [renameFolderName, setRenameFolderName] = useState("");
+  const [confirmDeleteFolderId, setConfirmDeleteFolderId] = useState<
+    string | null
+  >(null);
   const [scopeCurrentWs, setScopeCurrentWs] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -215,6 +240,9 @@ export function VaultPane({
   const [revealSecret, setRevealSecret] = useState(false);
   const [revealedEnvIdx, setRevealedEnvIdx] = useState<Record<number, boolean>>(
     {}
+  );
+  const [togglingRecoveryIdx, setTogglingRecoveryIdx] = useState<number | null>(
+    null
   );
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -245,6 +273,11 @@ export function VaultPane({
       onStatusChange(next);
       if (!next.unlocked) {
         setItems([]);
+        setFolders([]);
+        setFolderFilter(null);
+        setCreatingFolder(false);
+        setRenamingFolderId(null);
+        setConfirmDeleteFolderId(null);
         setSelectedId(null);
         setEditing(false);
         setFilePreview(null);
@@ -270,8 +303,12 @@ export function VaultPane({
 
   const refreshItems = useCallback(async () => {
     try {
-      const list = await vaultListItems();
+      const [list, folderList] = await Promise.all([
+        vaultListItems(),
+        vaultListFolders(),
+      ]);
       setItems(list);
+      setFolders(folderList);
     } catch (err) {
       if (!(await handlePossibleLockError(err))) {
         showToast(err instanceof Error ? err.message : String(err));
@@ -288,8 +325,14 @@ export function VaultPane({
         if (!active) return;
         syncStatus(s);
         if (s.unlocked) {
-          const list = await vaultListItems();
-          if (active) setItems(list);
+          const [list, folderList] = await Promise.all([
+            vaultListItems(),
+            vaultListFolders(),
+          ]);
+          if (active) {
+            setItems(list);
+            setFolders(folderList);
+          }
         }
       } catch (err) {
         if (active) showToast(err instanceof Error ? err.message : String(err));
@@ -331,6 +374,7 @@ export function VaultPane({
   useEffect(() => {
     setRevealSecret(false);
     setRevealedEnvIdx({});
+    setTogglingRecoveryIdx(null);
     setConfirmDeleteId(null);
     setEditingFileText(false);
     setFilePreview(null);
@@ -402,12 +446,53 @@ export function VaultPane({
     };
   }, [selectedItem, editing, handlePossibleLockError]);
 
-  // Filtered items
+  const folderMap = useMemo(
+    () => new Map(folders.map((f) => [f.id, f])),
+    [folders]
+  );
+
+  // Active concrete folder ID (empty when viewing All Folders or Unfiled)
+  const activeFolderId =
+    folderFilter &&
+    folderFilter !== UNFILED_FOLDER_FILTER &&
+    folderMap.has(folderFilter)
+      ? folderFilter
+      : "";
+
+  const scopedItems = useMemo(
+    () =>
+      scopeCurrentWs && activeWorkspaceId
+        ? items.filter((i) => i.workspaceId === activeWorkspaceId)
+        : items,
+    [items, scopeCurrentWs, activeWorkspaceId]
+  );
+
+  const folderCounts = useMemo(() => {
+    const byId: Record<string, number> = {};
+    let unfiled = 0;
+    for (const item of scopedItems) {
+      const fid = item.payload.folderId;
+      if (fid && folderMap.has(fid)) {
+        byId[fid] = (byId[fid] ?? 0) + 1;
+      } else {
+        unfiled += 1;
+      }
+    }
+    return { byId, unfiled };
+  }, [scopedItems, folderMap]);
+
+  // Filtered items (composes workspace scope + folder filter + category filter + search)
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
-      if (scopeCurrentWs && activeWorkspaceId && item.workspaceId !== activeWorkspaceId) {
-        return false;
+    return scopedItems.filter((item) => {
+      if (folderFilter === UNFILED_FOLDER_FILTER) {
+        if (item.payload.folderId && folderMap.has(item.payload.folderId)) {
+          return false;
+        }
+      } else if (folderFilter) {
+        if (item.payload.folderId !== folderFilter) {
+          return false;
+        }
       }
       if (filter === "pinned" && !item.pinned) return false;
       if (filter !== "all" && filter !== "pinned" && item.itemType !== filter) {
@@ -415,6 +500,7 @@ export function VaultPane({
       }
       if (!q) return true;
       const p = item.payload;
+      const folderName = folderMap.get(p.folderId)?.name.toLowerCase() ?? "";
       return (
         p.title.toLowerCase().includes(q) ||
         p.username.toLowerCase().includes(q) ||
@@ -422,27 +508,34 @@ export function VaultPane({
         p.fileName.toLowerCase().includes(q) ||
         p.registeredEmail.toLowerCase().includes(q) ||
         p.notes.toLowerCase().includes(q) ||
+        folderName.includes(q) ||
         p.urls.some((u) => u.toLowerCase().includes(q)) ||
         p.tags.some((tag) => tag.toLowerCase().includes(q))
       );
     });
-  }, [items, filter, scopeCurrentWs, activeWorkspaceId, searchQuery]);
+  }, [scopedItems, folderFilter, folderMap, filter, searchQuery]);
 
   const counts = useMemo(() => {
-    const scoped =
-      scopeCurrentWs && activeWorkspaceId
-        ? items.filter((i) => i.workspaceId === activeWorkspaceId)
-        : items;
+    const inFolder = scopedItems.filter((item) => {
+      if (folderFilter === UNFILED_FOLDER_FILTER) {
+        return !(item.payload.folderId && folderMap.has(item.payload.folderId));
+      }
+      if (folderFilter) {
+        return item.payload.folderId === folderFilter;
+      }
+      return true;
+    });
     return {
-      all: scoped.length,
-      pinned: scoped.filter((i) => i.pinned).length,
-      login: scoped.filter((i) => i.itemType === "login").length,
-      api_key: scoped.filter((i) => i.itemType === "api_key").length,
-      file: scoped.filter((i) => i.itemType === "file").length,
-      note: scoped.filter((i) => i.itemType === "note").length,
-      license: scoped.filter((i) => i.itemType === "license").length,
+      all: inFolder.length,
+      pinned: inFolder.filter((i) => i.pinned).length,
+      login: inFolder.filter((i) => i.itemType === "login").length,
+      api_key: inFolder.filter((i) => i.itemType === "api_key").length,
+      recovery_key: inFolder.filter((i) => i.itemType === "recovery_key").length,
+      file: inFolder.filter((i) => i.itemType === "file").length,
+      note: inFolder.filter((i) => i.itemType === "note").length,
+      license: inFolder.filter((i) => i.itemType === "license").length,
     };
-  }, [items, scopeCurrentWs, activeWorkspaceId]);
+  }, [scopedItems, folderFilter, folderMap]);
 
   // ============================================================================
   // Handlers
@@ -578,6 +671,70 @@ export function VaultPane({
     }
   };
 
+  const handleCreateFolder = async () => {
+    const trimmed = newFolderName.trim();
+    if (!trimmed) return;
+    setFolderBusy(true);
+    try {
+      const created = await vaultCreateFolder(trimmed);
+      setNewFolderName("");
+      setCreatingFolder(false);
+      await refreshItems();
+      setFolderFilter(created.id);
+      showToast(`Folder "${created.name}" created.`);
+    } catch (err) {
+      if (!(await handlePossibleLockError(err))) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const handleRenameFolder = async (id: string) => {
+    const trimmed = renameFolderName.trim();
+    if (!trimmed) return;
+    setFolderBusy(true);
+    try {
+      const updated = await vaultRenameFolder(id, trimmed);
+      setRenamingFolderId(null);
+      setRenameFolderName("");
+      await refreshItems();
+      showToast(`Folder renamed to "${updated.name}".`);
+    } catch (err) {
+      if (!(await handlePossibleLockError(err))) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const handleDeleteFolder = async (folder: VaultFolder) => {
+    setFolderBusy(true);
+    try {
+      const unfiledCount = await vaultDeleteFolder(folder.id);
+      setConfirmDeleteFolderId(null);
+      if (folderFilter === folder.id) {
+        setFolderFilter(null);
+      }
+      await refreshItems();
+      showToast(
+        unfiledCount > 0
+          ? `Folder "${folder.name}" deleted. ${unfiledCount} ${
+              unfiledCount === 1 ? "item" : "items"
+            } moved to Unfiled.`
+          : `Folder "${folder.name}" deleted.`
+      );
+    } catch (err) {
+      if (!(await handlePossibleLockError(err))) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
   const startCreateItem = (type: Exclude<VaultItemType, "file">) => {
     setNewMenuOpen(false);
     setEditing(true);
@@ -587,7 +744,10 @@ export function VaultPane({
     setDraftPinned(false);
     setDraftPayload(
       createEmptyPayload({
+        folderId: activeFolderId,
         envEntries: type === "api_key" ? [{ key: "", value: "" }] : [],
+        recoveryCodes:
+          type === "recovery_key" ? [{ code: "", used: false }] : [],
       })
     );
     setDraftTagsText("");
@@ -601,8 +761,21 @@ export function VaultPane({
     setDraftType(item.itemType);
     setDraftWorkspaceId(item.workspaceId);
     setDraftPinned(item.pinned);
+    const existingCodes = (item.payload.recoveryCodes ?? []).map((c) => ({
+      code: c.code,
+      used: Boolean(c.used),
+    }));
+    const existingRawRecovery = item.payload.recoveryKey ?? "";
     setDraftPayload({
+      ...createEmptyPayload(),
       ...item.payload,
+      recoveryKey: existingRawRecovery,
+      recoveryCodes:
+        item.itemType === "recovery_key" &&
+        existingCodes.length === 0 &&
+        !existingRawRecovery.trim()
+          ? [{ code: "", used: false }]
+          : existingCodes,
       envEntries:
         item.itemType === "api_key" && item.payload.envEntries.length === 0
           ? [{ key: "", value: "" }]
@@ -626,6 +799,12 @@ export function VaultPane({
       const cleanedEnvs = draftPayload.envEntries.filter(
         (e) => e.key.trim() || e.value.trim()
       );
+      const cleanedRecoveryCodes = draftPayload.recoveryCodes
+        .map((c) => ({ code: c.code.trim(), used: Boolean(c.used) }))
+        .filter((c) => c.code.length > 0);
+      const cleanedRecoveryKey = draftPayload.recoveryKey.trim()
+        ? draftPayload.recoveryKey
+        : "";
 
       const payload: VaultItemPayload = {
         ...draftPayload,
@@ -633,6 +812,8 @@ export function VaultPane({
         tags: cleanedTags,
         urls: cleanedUrls,
         envEntries: cleanedEnvs,
+        recoveryKey: cleanedRecoveryKey,
+        recoveryCodes: cleanedRecoveryCodes,
       };
 
       let saved: VaultItem;
@@ -683,6 +864,43 @@ export function VaultPane({
     }
   };
 
+  const handleToggleRecoveryCodeUsed = async (
+    item: VaultItem,
+    codeIdx: number
+  ) => {
+    const currentCodes = item.payload.recoveryCodes ?? [];
+    if (codeIdx < 0 || codeIdx >= currentCodes.length) return;
+    setTogglingRecoveryIdx(codeIdx);
+    try {
+      const nextCodes = currentCodes.map((entry, idx) =>
+        idx === codeIdx ? { ...entry, used: !entry.used } : entry
+      );
+      const updated = await vaultUpdateItem({
+        id: item.id,
+        payload: {
+          ...item.payload,
+          recoveryCodes: nextCodes,
+        },
+      });
+      setItems((prev) =>
+        prev.map((it) => (it.id === updated.id ? updated : it))
+      );
+      const { total, unused } = countRecoveryCodes(nextCodes);
+      const markedUsed = nextCodes[codeIdx].used;
+      showToast(
+        markedUsed
+          ? `Recovery code #${codeIdx + 1} marked as used (${unused}/${total} unused).`
+          : `Recovery code #${codeIdx + 1} restored (${unused}/${total} unused).`
+      );
+    } catch (err) {
+      if (!(await handlePossibleLockError(err))) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setTogglingRecoveryIdx(null);
+    }
+  };
+
   const handleDeleteItem = async (id: string) => {
     try {
       await vaultDeleteItem(id);
@@ -712,6 +930,7 @@ export function VaultPane({
         lastItem = await vaultImportFile({
           sourcePath,
           workspaceId: scopeCurrentWs ? activeWorkspaceId : "",
+          folderId: activeFolderId,
           deleteOriginal: deleteOriginalOnImport,
         });
       }
@@ -1469,6 +1688,12 @@ export function VaultPane({
     { id: "pinned", label: "Pinned", count: counts.pinned, icon: Pin },
     { id: "login", label: "Logins", count: counts.login, icon: KeyRound },
     { id: "api_key", label: "API / .env", count: counts.api_key, icon: Terminal },
+    {
+      id: "recovery_key",
+      label: "Recovery Keys",
+      count: counts.recovery_key,
+      icon: FileKey2,
+    },
     { id: "file", label: "Files", count: counts.file, icon: FileLock2 },
     { id: "note", label: "Secure Notes", count: counts.note, icon: FileText },
     { id: "license", label: "Licenses", count: counts.license, icon: Award },
@@ -1557,6 +1782,335 @@ export function VaultPane({
                 </button>
               );
             })}
+          </div>
+
+          {/* Encrypted Folders */}
+          <div
+            className="pt-2.5 border-t space-y-1"
+            style={{ borderColor: "var(--rule)" }}
+          >
+            <div className="px-2 flex items-center justify-between">
+              <span
+                className="font-mono-tech text-[9px] uppercase tracking-[0.16em]"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                Folders
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatingFolder((v) => !v);
+                  setNewFolderName("");
+                  setRenamingFolderId(null);
+                  setConfirmDeleteFolderId(null);
+                }}
+                className="w-5 h-5 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{ color: "var(--ink-muted)" }}
+                title="New Folder"
+              >
+                <Plus className="w-3 h-3 stroke-[1.6]" />
+              </button>
+            </div>
+
+            {creatingFolder && (
+              <div className="px-1 flex items-center gap-1">
+                <input
+                  type="text"
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void handleCreateFolder();
+                    if (e.key === "Escape") {
+                      setCreatingFolder(false);
+                      setNewFolderName("");
+                    }
+                  }}
+                  placeholder="Work, Personal..."
+                  autoFocus
+                  disabled={folderBusy}
+                  className="flex-1 min-w-0 h-7 px-2 rounded-[2px] border text-[11px] outline-none focus:border-[var(--accent)]"
+                  style={{
+                    backgroundColor: "var(--bg-base)",
+                    borderColor: "var(--rule-strong)",
+                    color: "var(--ink-primary)",
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={folderBusy || !newFolderName.trim()}
+                  onClick={() => void handleCreateFolder()}
+                  className="w-6 h-7 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40"
+                  style={{ color: "var(--accent)" }}
+                  title="Create folder"
+                >
+                  <Check className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatingFolder(false);
+                    setNewFolderName("");
+                  }}
+                  className="w-6 h-7 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ color: "var(--ink-faint)" }}
+                  title="Cancel"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
+            {folders.length === 0 && !creatingFolder ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatingFolder(true);
+                  setNewFolderName("");
+                }}
+                className="w-full px-2.5 h-7 rounded-[2px] flex items-center gap-1.5 text-left text-[11px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                <Plus className="w-3 h-3 shrink-0" />
+                <span className="truncate">New folder…</span>
+              </button>
+            ) : (
+              <div className="space-y-0.5">
+                {folders.map((folder) => {
+                  const active = folderFilter === folder.id;
+                  const count = folderCounts.byId[folder.id] ?? 0;
+
+                  if (renamingFolderId === folder.id) {
+                    return (
+                      <div
+                        key={folder.id}
+                        className="px-1 flex items-center gap-1"
+                      >
+                        <input
+                          type="text"
+                          value={renameFolderName}
+                          onChange={(e) => setRenameFolderName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter")
+                              void handleRenameFolder(folder.id);
+                            if (e.key === "Escape") {
+                              setRenamingFolderId(null);
+                              setRenameFolderName("");
+                            }
+                          }}
+                          autoFocus
+                          disabled={folderBusy}
+                          className="flex-1 min-w-0 h-7 px-2 rounded-[2px] border text-[11px] outline-none focus:border-[var(--accent)]"
+                          style={{
+                            backgroundColor: "var(--bg-base)",
+                            borderColor: "var(--rule-strong)",
+                            color: "var(--ink-primary)",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={folderBusy || !renameFolderName.trim()}
+                          onClick={() => void handleRenameFolder(folder.id)}
+                          className="w-6 h-7 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40"
+                          style={{ color: "var(--accent)" }}
+                          title="Save name"
+                        >
+                          <Check className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenamingFolderId(null);
+                            setRenameFolderName("");
+                          }}
+                          className="w-6 h-7 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                          style={{ color: "var(--ink-faint)" }}
+                          title="Cancel"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  if (confirmDeleteFolderId === folder.id) {
+                    return (
+                      <div
+                        key={folder.id}
+                        className="px-2 py-1 rounded-[2px] border flex items-center justify-between gap-1 text-[10.5px]"
+                        style={{
+                          borderColor: "rgba(220,38,38,0.45)",
+                          backgroundColor: "rgba(220,38,38,0.06)",
+                          color: "var(--ink-primary)",
+                        }}
+                      >
+                        <span className="truncate">Delete?</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={folderBusy}
+                            onClick={() => void handleDeleteFolder(folder)}
+                            className="px-1.5 h-5 rounded-[2px] font-mono-tech text-[9.5px] uppercase cursor-pointer"
+                            style={{
+                              backgroundColor: "#dc2626",
+                              color: "#fff",
+                            }}
+                          >
+                            Yes
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteFolderId(null)}
+                            className="px-1.5 h-5 rounded-[2px] font-mono-tech text-[9.5px] uppercase hover:bg-[var(--bg-hover)] cursor-pointer"
+                            style={{ color: "var(--ink-muted)" }}
+                          >
+                            No
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={folder.id}
+                      className="group w-full px-2.5 h-7 rounded-[2px] flex items-center justify-between gap-1 hover:bg-[var(--bg-hover)] transition-colors"
+                      style={{
+                        backgroundColor: active
+                          ? "var(--bg-active)"
+                          : "transparent",
+                        color: active
+                          ? "var(--ink-primary)"
+                          : "var(--ink-muted)",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFolderFilter((cur) =>
+                            cur === folder.id ? null : folder.id
+                          )
+                        }
+                        className="flex items-center gap-2 min-w-0 flex-1 h-full text-left cursor-pointer"
+                        title={
+                          active
+                            ? `Showing "${folder.name}" (click to show all folders)`
+                            : `Filter by "${folder.name}"`
+                        }
+                      >
+                        {active ? (
+                          <FolderOpen
+                            className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                            style={{ color: "var(--accent)" }}
+                          />
+                        ) : (
+                          <Folder
+                            className="w-3.5 h-3.5 stroke-[1.3] shrink-0"
+                            style={{ color: "var(--ink-muted)" }}
+                          />
+                        )}
+                        <span
+                          className="text-[11.5px] truncate"
+                          style={{ fontWeight: active ? 500 : 300 }}
+                        >
+                          {folder.name}
+                        </span>
+                      </button>
+
+                      <div className="flex items-center shrink-0">
+                        <span
+                          className="font-mono-tech text-[10px] group-hover:hidden"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {String(count).padStart(2, "0")}
+                        </span>
+                        <div className="hidden group-hover:flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRenamingFolderId(folder.id);
+                              setRenameFolderName(folder.name);
+                              setConfirmDeleteFolderId(null);
+                              setCreatingFolder(false);
+                            }}
+                            className="w-5 h-5 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer"
+                            style={{ color: "var(--ink-muted)" }}
+                            title="Rename folder"
+                          >
+                            <Edit3 className="w-2.5 h-2.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteFolderId(folder.id);
+                              setRenamingFolderId(null);
+                              setCreatingFolder(false);
+                            }}
+                            className="w-5 h-5 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer"
+                            style={{ color: "var(--ink-muted)" }}
+                            title="Delete folder (items move to Unfiled)"
+                          >
+                            <Trash2 className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {folders.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFolderFilter((cur) =>
+                        cur === UNFILED_FOLDER_FILTER
+                          ? null
+                          : UNFILED_FOLDER_FILTER
+                      )
+                    }
+                    className="w-full px-2.5 h-7 rounded-[2px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor:
+                        folderFilter === UNFILED_FOLDER_FILTER
+                          ? "var(--bg-active)"
+                          : "transparent",
+                      color:
+                        folderFilter === UNFILED_FOLDER_FILTER
+                          ? "var(--ink-primary)"
+                          : "var(--ink-faint)",
+                    }}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Folder
+                        className="w-3.5 h-3.5 stroke-[1.2] shrink-0 opacity-60"
+                        style={{
+                          color:
+                            folderFilter === UNFILED_FOLDER_FILTER
+                              ? "var(--accent)"
+                              : "var(--ink-faint)",
+                        }}
+                      />
+                      <span
+                        className="text-[11px] truncate"
+                        style={{
+                          fontWeight:
+                            folderFilter === UNFILED_FOLDER_FILTER ? 500 : 300,
+                        }}
+                      >
+                        Unfiled
+                      </span>
+                    </span>
+                    <span
+                      className="font-mono-tech text-[10px] shrink-0"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {String(folderCounts.unfiled).padStart(2, "0")}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {activeWorkspaceId && (
@@ -1736,6 +2290,11 @@ export function VaultPane({
                     onClick: () => startCreateItem("api_key"),
                   },
                   {
+                    label: "Recovery Key / Codes",
+                    icon: FileKey2,
+                    onClick: () => startCreateItem("recovery_key"),
+                  },
+                  {
                     label: "Secure Note",
                     icon: FileText,
                     onClick: () => startCreateItem("note"),
@@ -1815,6 +2374,39 @@ export function VaultPane({
           </div>
         </div>
 
+        {/* Active Folder Filter Pill */}
+        {folderFilter !== null && (
+          <div
+            className="mx-2.5 mt-2 px-2.5 py-1.5 border rounded-[2px] flex items-center justify-between gap-2"
+            style={{
+              borderColor: "var(--accent)",
+              backgroundColor: "var(--accent-soft)",
+              color: "var(--ink-primary)",
+            }}
+          >
+            <span className="flex items-center gap-1.5 min-w-0 font-mono-tech text-[10.5px]">
+              <FolderOpen
+                className="w-3 h-3 shrink-0"
+                style={{ color: "var(--accent)" }}
+              />
+              <span className="truncate">
+                {folderFilter === UNFILED_FOLDER_FILTER
+                  ? "Unfiled"
+                  : folderMap.get(folderFilter)?.name ?? "Folder"}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setFolderFilter(null)}
+              className="w-4 h-4 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+              style={{ color: "var(--ink-muted)" }}
+              title="Show all folders"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
         {/* Recovery key low warning banner */}
         {status.recoveryKeysRemaining <= 2 && (
           <button
@@ -1872,12 +2464,32 @@ export function VaultPane({
               const meta = itemTypeMeta(item.itemType);
               const Icon = meta.icon;
               const active = !editing && selectedId === item.id;
+              const itemFolderName =
+                folderFilter === null && item.payload.folderId
+                  ? folderMap.get(item.payload.folderId)?.name ?? ""
+                  : "";
               const subtitle =
                 item.itemType === "login"
                   ? item.payload.username || item.payload.urls[0] || "Login"
                   : item.itemType === "api_key"
                   ? item.payload.provider ||
                     `${item.payload.envEntries.length} env vars`
+                  : item.itemType === "recovery_key"
+                  ? (() => {
+                      const codes = item.payload.recoveryCodes ?? [];
+                      const codeLabel =
+                        codes.length > 0
+                          ? (() => {
+                              const { total, unused } = countRecoveryCodes(codes);
+                              return `${unused}/${total} codes unused`;
+                            })()
+                          : item.payload.recoveryKey?.trim()
+                          ? "Raw recovery key"
+                          : "Recovery Key";
+                      const prefix =
+                        item.payload.provider || item.payload.registeredEmail;
+                      return prefix ? `${prefix} · ${codeLabel}` : codeLabel;
+                    })()
                   : item.itemType === "file"
                   ? `${item.payload.fileName} · ${formatBytes(item.payload.originalSizeBytes)}`
                   : item.itemType === "license"
@@ -1927,10 +2539,22 @@ export function VaultPane({
                       )}
                     </div>
                     <div
-                      className="font-mono-tech text-[10px] truncate mt-0.5"
+                      className="font-mono-tech text-[10px] truncate mt-0.5 flex items-center gap-1.5"
                       style={{ color: "var(--ink-faint)" }}
                     >
-                      {subtitle}
+                      {itemFolderName && (
+                        <span
+                          className="inline-flex items-center gap-0.5 px-1 py-px rounded-[2px] border shrink-0 max-w-[90px] truncate"
+                          style={{
+                            borderColor: "var(--rule)",
+                            color: "var(--ink-muted)",
+                          }}
+                        >
+                          <Folder className="w-2.5 h-2.5 shrink-0" />
+                          <span className="truncate">{itemFolderName}</span>
+                        </span>
+                      )}
+                      <span className="truncate">{subtitle}</span>
                     </div>
                   </div>
                 </button>
@@ -1984,9 +2608,9 @@ export function VaultPane({
               </div>
             </div>
 
-            {/* Common Title + Workspace + Pin */}
-            <div className="grid grid-cols-12 gap-2.5">
-              <div className="col-span-7">
+            {/* Common Title + Folder + Workspace Scope */}
+            <div className="space-y-2.5">
+              <div>
                 <label
                   className="block font-mono-tech text-[10px] uppercase tracking-[0.14em] mb-1"
                   style={{ color: "var(--ink-muted)" }}
@@ -2003,27 +2627,58 @@ export function VaultPane({
                   autoFocus
                 />
               </div>
-              <div className="col-span-5">
-                <label
-                  className="block font-mono-tech text-[10px] uppercase tracking-[0.14em] mb-1"
-                  style={{ color: "var(--ink-muted)" }}
-                >
-                  Workspace Scope
-                </label>
-                <Dropdown
-                  variant="field"
-                  size="lg"
-                  value={draftWorkspaceId}
-                  options={[
-                    { value: "", label: "Global (All Workspaces)" },
-                    ...workspaces.map((ws) => ({
-                      value: ws.id,
-                      label: ws.name,
-                    })),
-                  ]}
-                  onChange={setDraftWorkspaceId}
-                  ariaLabel="Workspace scope"
-                />
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    className="block font-mono-tech text-[10px] uppercase tracking-[0.14em] mb-1"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    Folder
+                  </label>
+                  <Dropdown
+                    variant="field"
+                    size="lg"
+                    value={
+                      draftPayload.folderId &&
+                      folderMap.has(draftPayload.folderId)
+                        ? draftPayload.folderId
+                        : ""
+                    }
+                    options={[
+                      { value: "", label: "Unfiled (No Folder)" },
+                      ...folders.map((f) => ({
+                        value: f.id,
+                        label: f.name,
+                      })),
+                    ]}
+                    onChange={(val) =>
+                      setDraftPayload((p) => ({ ...p, folderId: val }))
+                    }
+                    ariaLabel="Vault folder"
+                  />
+                </div>
+                <div>
+                  <label
+                    className="block font-mono-tech text-[10px] uppercase tracking-[0.14em] mb-1"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    Workspace Scope
+                  </label>
+                  <Dropdown
+                    variant="field"
+                    size="lg"
+                    value={draftWorkspaceId}
+                    options={[
+                      { value: "", label: "Global (All Workspaces)" },
+                      ...workspaces.map((ws) => ({
+                        value: ws.id,
+                        label: ws.name,
+                      })),
+                    ]}
+                    onChange={setDraftWorkspaceId}
+                    ariaLabel="Workspace scope"
+                  />
+                </div>
               </div>
             </div>
 
@@ -2103,6 +2758,20 @@ export function VaultPane({
                     className="w-full font-mono-tech text-[11.5px]"
                   />
                 </div>
+
+                <VaultRecoveryEditor
+                  key={draftId ?? `new-${draftType}`}
+                  recoveryKey={draftPayload.recoveryKey}
+                  recoveryCodes={draftPayload.recoveryCodes}
+                  standalone={false}
+                  onChangeRecoveryKey={(val) =>
+                    setDraftPayload((p) => ({ ...p, recoveryKey: val }))
+                  }
+                  onChangeRecoveryCodes={(entries) =>
+                    setDraftPayload((p) => ({ ...p, recoveryCodes: entries }))
+                  }
+                  onToast={showToast}
+                />
 
                 <div>
                   <label
@@ -2274,6 +2943,66 @@ export function VaultPane({
               </div>
             )}
 
+            {/* RECOVERY KEY FIELDS (STANDALONE) */}
+            {draftType === "recovery_key" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label
+                      className="block font-mono-tech text-[10px] uppercase tracking-[0.14em] mb-1"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      Platform / Service
+                    </label>
+                    <Input
+                      className="w-full"
+                      value={draftPayload.provider}
+                      onChange={(e) =>
+                        setDraftPayload((p) => ({
+                          ...p,
+                          provider: e.target.value,
+                        }))
+                      }
+                      placeholder="Apple ID, BitLocker, Ledger, GitHub..."
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className="block font-mono-tech text-[10px] uppercase tracking-[0.14em] mb-1"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      Account / Device Identifier
+                    </label>
+                    <Input
+                      className="w-full"
+                      value={draftPayload.registeredEmail}
+                      onChange={(e) =>
+                        setDraftPayload((p) => ({
+                          ...p,
+                          registeredEmail: e.target.value,
+                        }))
+                      }
+                      placeholder="user@example.com or Device / Key ID"
+                    />
+                  </div>
+                </div>
+
+                <VaultRecoveryEditor
+                  key={draftId ?? `new-${draftType}`}
+                  recoveryKey={draftPayload.recoveryKey}
+                  recoveryCodes={draftPayload.recoveryCodes}
+                  standalone
+                  onChangeRecoveryKey={(val) =>
+                    setDraftPayload((p) => ({ ...p, recoveryKey: val }))
+                  }
+                  onChangeRecoveryCodes={(entries) =>
+                    setDraftPayload((p) => ({ ...p, recoveryCodes: entries }))
+                  }
+                  onToast={showToast}
+                />
+              </div>
+            )}
+
             {/* LICENSE FIELDS */}
             {draftType === "license" && (
               <div className="space-y-3">
@@ -2420,13 +3149,36 @@ export function VaultPane({
               style={{ borderColor: "var(--rule)" }}
             >
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span
                     className="font-mono-tech text-[10px] uppercase tracking-[0.14em]"
                     style={{ color: "var(--accent)" }}
                   >
                     {itemTypeMeta(selectedItem.itemType).label}
                   </span>
+                  {selectedItem.payload.folderId &&
+                    folderMap.has(selectedItem.payload.folderId) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFolderFilter(selectedItem.payload.folderId)
+                        }
+                        className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded-[2px] border inline-flex items-center gap-1 hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{
+                          borderColor: "var(--rule)",
+                          color: "var(--ink-secondary)",
+                        }}
+                        title="Filter by this folder"
+                      >
+                        <Folder
+                          className="w-2.5 h-2.5"
+                          style={{ color: "var(--accent)" }}
+                        />
+                        <span>
+                          {folderMap.get(selectedItem.payload.folderId)?.name}
+                        </span>
+                      </button>
+                    )}
                   {selectedItem.workspaceId && (
                     <span
                       className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded-[2px] border"
@@ -2606,6 +3358,19 @@ export function VaultPane({
                   </div>
                 )}
 
+                <VaultRecoveryViewer
+                  itemId={selectedItem.id}
+                  recoveryKey={selectedItem.payload.recoveryKey ?? ""}
+                  recoveryCodes={selectedItem.payload.recoveryCodes ?? []}
+                  togglingIdx={togglingRecoveryIdx}
+                  onToggleCodeUsed={(idx) =>
+                    void handleToggleRecoveryCodeUsed(selectedItem, idx)
+                  }
+                  onCopySecret={(val, label) =>
+                    void handleCopySecret(val, label)
+                  }
+                />
+
                 {selectedItem.payload.urls.length > 0 && (
                   <div
                     className="p-3 border rounded-[2px] space-y-1.5"
@@ -2769,6 +3534,48 @@ export function VaultPane({
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* RECOVERY KEY DETAIL */}
+            {selectedItem.itemType === "recovery_key" && (
+              <div className="space-y-3">
+                {selectedItem.payload.provider && (
+                  <SecretFieldRow
+                    label="Platform / Service"
+                    value={selectedItem.payload.provider}
+                    onCopy={() =>
+                      void handleCopySecret(
+                        selectedItem.payload.provider,
+                        "Platform"
+                      )
+                    }
+                  />
+                )}
+                {selectedItem.payload.registeredEmail && (
+                  <SecretFieldRow
+                    label="Account / Identifier"
+                    value={selectedItem.payload.registeredEmail}
+                    onCopy={() =>
+                      void handleCopySecret(
+                        selectedItem.payload.registeredEmail,
+                        "Account"
+                      )
+                    }
+                  />
+                )}
+                <VaultRecoveryViewer
+                  itemId={selectedItem.id}
+                  recoveryKey={selectedItem.payload.recoveryKey ?? ""}
+                  recoveryCodes={selectedItem.payload.recoveryCodes ?? []}
+                  togglingIdx={togglingRecoveryIdx}
+                  onToggleCodeUsed={(idx) =>
+                    void handleToggleRecoveryCodeUsed(selectedItem, idx)
+                  }
+                  onCopySecret={(val, label) =>
+                    void handleCopySecret(val, label)
+                  }
+                />
               </div>
             )}
 
@@ -3134,8 +3941,9 @@ export function VaultPane({
               style={{ color: "var(--ink-muted)" }}
             >
               Select an item to inspect or create a new encrypted login, API
-              secret, note, license, or locked file. Secrets copied from Vault
-              bypass Windows Win+V history and auto-clear automatically.
+              secret, recovery key, note, license, or locked file. Secrets
+              copied from Vault bypass Windows Win+V history and auto-clear
+              automatically.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <Button
@@ -3153,6 +3961,14 @@ export function VaultPane({
               >
                 <Terminal className="w-3.5 h-3.5 stroke-[1.35]" />
                 New API / .env
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => startCreateItem("recovery_key")}
+              >
+                <FileKey2 className="w-3.5 h-3.5 stroke-[1.35]" />
+                New Recovery Key
               </Button>
               <Button
                 variant="outline"
@@ -3210,6 +4026,8 @@ export function VaultPane({
       <NewVaultTextFileModal
         open={newTextFileOpen}
         workspaceId={activeWorkspaceId}
+        folders={folders}
+        defaultFolderId={activeFolderId}
         onClose={() => setNewTextFileOpen(false)}
         onCreated={async (created) => {
           await refreshItems();

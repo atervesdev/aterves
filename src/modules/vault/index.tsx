@@ -19,10 +19,11 @@ export const vaultModule: AtelierModule = {
   enabled: true,
   docs: {
     summary:
-      "Zero-knowledge E2EE Vault (Argon2id + XChaCha20-Poly1305) for logins, TOTP 2FA, API/.env secrets, secure notes, licenses, and encrypted files.",
+      "Zero-knowledge E2EE Vault (Argon2id + XChaCha20-Poly1305) for logins, TOTP 2FA, recovery keys & backup codes, API/.env secrets, secure notes, licenses, and encrypted files.",
     capabilities: [
       "Bitwarden-style Master Password envelope encryption with 6 downloadable single-use Recovery Keys",
       "Regenerate recovery keys anytime while unlocked (invalidates previous keys)",
+      "Zero-knowledge encrypted Folders to group logins, recovery codes, API keys, and files by account or context",
       "Move or drag-and-drop workspace files straight into encrypted Vault storage with in-memory preview/edit",
       "Windows Win+V / Cloud Clipboard exclusion with auto-clear timer and strict isolation from AI & Global Search",
     ],

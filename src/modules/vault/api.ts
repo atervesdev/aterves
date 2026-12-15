@@ -4,6 +4,7 @@ import type {
   PasswordGenOptions,
   TotpCode,
   VaultFilePreview,
+  VaultFolder,
   VaultItem,
   VaultItemPayload,
   VaultItemType,
@@ -125,6 +126,26 @@ export async function vaultWipe(confirmation: string): Promise<VaultStatus> {
   return tauriInvoke<VaultStatus>("vault_wipe", { confirmation });
 }
 
+export async function vaultListFolders(): Promise<VaultFolder[]> {
+  if (!isTauriRuntime()) return [];
+  return tauriInvoke<VaultFolder[]>("vault_list_folders");
+}
+
+export async function vaultCreateFolder(name: string): Promise<VaultFolder> {
+  return tauriInvoke<VaultFolder>("vault_create_folder", { name });
+}
+
+export async function vaultRenameFolder(
+  id: string,
+  name: string
+): Promise<VaultFolder> {
+  return tauriInvoke<VaultFolder>("vault_rename_folder", { id, name });
+}
+
+export async function vaultDeleteFolder(id: string): Promise<number> {
+  return tauriInvoke<number>("vault_delete_folder", { id });
+}
+
 export async function vaultListItems(): Promise<VaultItem[]> {
   if (!isTauriRuntime()) return [];
   return tauriInvoke<VaultItem[]>("vault_list_items");
@@ -167,6 +188,7 @@ export async function vaultPickFilesToImport(): Promise<string[]> {
 export async function vaultImportFile(params: {
   sourcePath: string;
   workspaceId?: string;
+  folderId?: string;
   title?: string;
   notes?: string;
   tags?: string[];
@@ -175,6 +197,7 @@ export async function vaultImportFile(params: {
   return tauriInvoke<VaultItem>("vault_import_file", {
     sourcePath: params.sourcePath,
     workspaceId: params.workspaceId ?? "",
+    folderId: params.folderId ?? "",
     title: params.title ?? null,
     notes: params.notes ?? null,
     tags: params.tags ?? null,
@@ -186,6 +209,7 @@ export async function vaultCreateTextFile(params: {
   fileName: string;
   content: string;
   workspaceId?: string;
+  folderId?: string;
   title?: string;
   notes?: string;
   tags?: string[];
@@ -194,6 +218,7 @@ export async function vaultCreateTextFile(params: {
     fileName: params.fileName,
     content: params.content,
     workspaceId: params.workspaceId ?? "",
+    folderId: params.folderId ?? "",
     title: params.title ?? null,
     notes: params.notes ?? null,
     tags: params.tags ?? null,

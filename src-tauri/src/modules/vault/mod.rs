@@ -71,10 +71,35 @@ pub struct VaultEnvEntry {
     pub value: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultRecoveryCodeEntry {
+    pub code: String,
+    #[serde(default)]
+    pub used: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VaultFolderPayload {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFolderDto {
+    pub id: String,
+    pub name: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultItemPayload {
     pub title: String,
+    #[serde(default)]
+    pub folder_id: String,
     #[serde(default)]
     pub username: String,
     #[serde(default)]
@@ -83,6 +108,10 @@ pub struct VaultItemPayload {
     pub urls: Vec<String>,
     #[serde(default)]
     pub totp_secret: String,
+    #[serde(default)]
+    pub recovery_key: String,
+    #[serde(default)]
+    pub recovery_codes: Vec<VaultRecoveryCodeEntry>,
     #[serde(default)]
     pub provider: String,
     #[serde(default)]
@@ -851,11 +880,61 @@ fn normalize_item_type(raw: &str) -> Result<String, String> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "login" => Ok("login".into()),
         "api_key" | "apikey" | "env" => Ok("api_key".into()),
+        "recovery_key" | "recovery" | "backup_codes" => Ok("recovery_key".into()),
         "note" => Ok("note".into()),
         "license" => Ok("license".into()),
         "file" => Ok("file".into()),
         other => Err(format!("Unsupported vault item type: {other}")),
     }
+}
+
+fn encrypt_folder_payload(
+    dek: &[u8; 32],
+    folder_id: &str,
+    payload: &VaultFolderPayload,
+) -> Result<(String, String), String> {
+    let json =
+        serde_json::to_vec(payload).map_err(|e| format!("serialize folder payload failed: {e}"))?;
+    let aad = format!("atelier-vault-folder-v1:{folder_id}");
+    let (nonce, ct) = aead_encrypt(dek, &json, aad.as_bytes())?;
+    Ok((BASE64.encode(nonce), BASE64.encode(ct)))
+}
+
+fn decrypt_folder_row(
+    dek: &[u8; 32],
+    id: String,
+    nonce_b64: &str,
+    ct_b64: &str,
+    created_at: i64,
+    updated_at: i64,
+) -> Result<VaultFolderDto, String> {
+    let nonce = BASE64
+        .decode(nonce_b64)
+        .map_err(|_| "corrupt folder nonce".to_string())?;
+    let ct = BASE64
+        .decode(ct_b64)
+        .map_err(|_| "corrupt folder ciphertext".to_string())?;
+    let aad = format!("atelier-vault-folder-v1:{id}");
+    let pt = aead_decrypt(dek, &nonce, &ct, aad.as_bytes())?;
+    let payload: VaultFolderPayload =
+        serde_json::from_slice(&pt).map_err(|e| format!("failed to parse vault folder: {e}"))?;
+    Ok(VaultFolderDto {
+        id,
+        name: payload.name,
+        created_at,
+        updated_at,
+    })
+}
+
+fn validate_folder_name(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Folder name cannot be empty.".into());
+    }
+    if trimmed.chars().count() > 80 {
+        return Err("Folder name is too long (max 80 characters).".into());
+    }
+    Ok(trimmed.to_string())
 }
 
 fn encrypt_item_payload(
@@ -1685,6 +1764,7 @@ pub fn vault_wipe(
     conn.execute_batch(
         "BEGIN IMMEDIATE;
          DELETE FROM vault_items;
+         DELETE FROM vault_folders;
          DELETE FROM vault_recovery_keys;
          DELETE FROM vault_meta;
          COMMIT;",
@@ -1701,6 +1781,194 @@ pub fn vault_wipe(
     }
 
     build_status(&state, &conn)
+}
+
+#[tauri::command]
+pub fn vault_list_folders(state: State<'_, AppState>) -> Result<Vec<VaultFolderDto>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let dek = require_dek(&state, &conn)?;
+
+    let mut stmt = conn
+        .prepare("SELECT id, nonce, ciphertext, created_at, updated_at FROM vault_folders")
+        .map_err(|e| format!("failed to list vault folders: {e}"))?;
+
+    let rows: Vec<(String, String, String, i64, i64)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .collect();
+
+    let mut folders = Vec::with_capacity(rows.len());
+    for (id, nonce_b64, ct_b64, created_at, updated_at) in rows {
+        let dto = decrypt_folder_row(&*dek, id, &nonce_b64, &ct_b64, created_at, updated_at)?;
+        folders.push(dto);
+    }
+
+    folders.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.created_at.cmp(&b.created_at))
+    });
+    Ok(folders)
+}
+
+#[tauri::command]
+pub fn vault_create_folder(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<VaultFolderDto, String> {
+    let clean_name = validate_folder_name(&name)?;
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let dek = require_dek(&state, &conn)?;
+
+    let id = new_id();
+    let now = now_unix();
+    let payload = VaultFolderPayload {
+        name: clean_name.clone(),
+    };
+    let (nonce_b64, ct_b64) = encrypt_folder_payload(&*dek, &id, &payload)?;
+
+    conn.execute(
+        "INSERT INTO vault_folders (id, nonce, ciphertext, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?4)",
+        params![id, nonce_b64, ct_b64, now],
+    )
+    .map_err(|e| format!("failed to create vault folder: {e}"))?;
+
+    Ok(VaultFolderDto {
+        id,
+        name: clean_name,
+        created_at: now,
+        updated_at: now,
+    })
+}
+
+#[tauri::command]
+pub fn vault_rename_folder(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+) -> Result<VaultFolderDto, String> {
+    let clean_name = validate_folder_name(&name)?;
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let dek = require_dek(&state, &conn)?;
+
+    let created_at: Option<i64> = conn
+        .query_row(
+            "SELECT created_at FROM vault_folders WHERE id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    let Some(created_at) = created_at else {
+        return Err("Vault folder not found.".into());
+    };
+
+    let now = now_unix();
+    let payload = VaultFolderPayload {
+        name: clean_name.clone(),
+    };
+    let (nonce_b64, ct_b64) = encrypt_folder_payload(&*dek, &id, &payload)?;
+
+    conn.execute(
+        "UPDATE vault_folders SET nonce = ?1, ciphertext = ?2, updated_at = ?3 WHERE id = ?4",
+        params![nonce_b64, ct_b64, now, id],
+    )
+    .map_err(|e| format!("failed to rename vault folder: {e}"))?;
+
+    Ok(VaultFolderDto {
+        id,
+        name: clean_name,
+        created_at,
+        updated_at: now,
+    })
+}
+
+#[tauri::command]
+pub fn vault_delete_folder(state: State<'_, AppState>, id: String) -> Result<u64, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let dek = require_dek(&state, &conn)?;
+    let now = now_unix();
+
+    // Find and unfile any items currently referencing this folder (never deletes items)
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, item_type, workspace_id, pinned, blob_size_bytes, nonce, ciphertext, created_at, updated_at
+             FROM vault_items",
+        )
+        .map_err(|e| format!("failed to scan vault items: {e}"))?;
+    let rows: Vec<(String, String, String, i64, i64, String, String, i64, i64)> = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .collect();
+    drop(stmt);
+
+    let mut reencrypted: Vec<(String, String, String)> = Vec::new();
+    for (item_id, item_type, ws_id, pinned, blob_sz, nonce_b64, ct_b64, created_at, updated_at) in
+        rows
+    {
+        if let Ok(mut dto) = decrypt_item_row(
+            &*dek,
+            item_id.clone(),
+            item_type.clone(),
+            ws_id,
+            pinned != 0,
+            blob_sz.max(0) as u64,
+            &nonce_b64,
+            &ct_b64,
+            created_at,
+            updated_at,
+        ) {
+            if dto.payload.folder_id == id {
+                dto.payload.folder_id.clear();
+                let (new_nonce, new_ct) =
+                    encrypt_item_payload(&*dek, &item_id, &item_type, &dto.payload)?;
+                reencrypted.push((item_id, new_nonce, new_ct));
+            }
+        }
+    }
+
+    let unfiled_count = reencrypted.len() as u64;
+
+    conn.execute_batch("BEGIN IMMEDIATE;")
+        .map_err(|e| format!("tx begin failed: {e}"))?;
+    let tx_res: Result<(), String> = (|| {
+        for (item_id, new_nonce, new_ct) in reencrypted {
+            conn.execute(
+                "UPDATE vault_items SET nonce = ?1, ciphertext = ?2, updated_at = ?3 WHERE id = ?4",
+                params![new_nonce, new_ct, now, item_id],
+            )
+            .map_err(|e| format!("failed to unfile vault item: {e}"))?;
+        }
+        conn.execute("DELETE FROM vault_folders WHERE id = ?1", params![id])
+            .map_err(|e| format!("failed to delete vault folder: {e}"))?;
+        Ok(())
+    })();
+
+    if let Err(e) = tx_res {
+        let _ = conn.execute_batch("ROLLBACK;");
+        return Err(e);
+    }
+    conn.execute_batch("COMMIT;")
+        .map_err(|e| format!("tx commit failed: {e}"))?;
+
+    Ok(unfiled_count)
 }
 
 #[tauri::command]
@@ -1912,6 +2180,7 @@ pub fn vault_import_file(
     state: State<'_, AppState>,
     source_path: String,
     workspace_id: Option<String>,
+    folder_id: Option<String>,
     title: Option<String>,
     notes: Option<String>,
     tags: Option<Vec<String>>,
@@ -1952,6 +2221,7 @@ pub fn vault_import_file(
 
     let payload = VaultItemPayload {
         title: display_title,
+        folder_id: folder_id.unwrap_or_default().trim().to_string(),
         file_name,
         file_ext,
         mime_type: mime_type.to_string(),
@@ -1995,6 +2265,7 @@ pub fn vault_create_text_file(
     file_name: String,
     content: String,
     workspace_id: Option<String>,
+    folder_id: Option<String>,
     title: Option<String>,
     notes: Option<String>,
     tags: Option<Vec<String>>,
@@ -2035,6 +2306,7 @@ pub fn vault_create_text_file(
 
     let payload = VaultItemPayload {
         title: display_title,
+        folder_id: folder_id.unwrap_or_default().trim().to_string(),
         file_name: clean_name,
         file_ext,
         mime_type: "text/plain; charset=utf-8".into(),
@@ -2422,5 +2694,101 @@ mod tests {
         let uri = "otpauth://totp/Atelier:test?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8&period=30";
         let res8 = compute_totp_at(uri, 59).unwrap();
         assert_eq!(res8.code, "94287082");
+    }
+
+    #[test]
+    fn test_recovery_key_payload_roundtrip_and_compat() {
+        assert_eq!(normalize_item_type("recovery_key").unwrap(), "recovery_key");
+        assert_eq!(normalize_item_type("recovery").unwrap(), "recovery_key");
+        assert_eq!(normalize_item_type("backup_codes").unwrap(), "recovery_key");
+
+        // Legacy payload JSON without recoveryKey / recoveryCodes still deserializes cleanly
+        let legacy_json = r#"{"title":"Legacy Login","username":"u","password":"p"}"#;
+        let legacy: VaultItemPayload = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(legacy.title, "Legacy Login");
+        assert!(legacy.recovery_key.is_empty());
+        assert!(legacy.recovery_codes.is_empty());
+
+        // Full encrypt/decrypt round-trip with both raw recovery key and structured codes
+        let dek = random_bytes::<32>();
+        let payload = VaultItemPayload {
+            title: "GitHub".into(),
+            recovery_key: "APPLE-XXXX-YYYY-ZZZZ".into(),
+            recovery_codes: vec![
+                VaultRecoveryCodeEntry {
+                    code: "1234 5678".into(),
+                    used: false,
+                },
+                VaultRecoveryCodeEntry {
+                    code: "abcd-efgh".into(),
+                    used: true,
+                },
+            ],
+            ..Default::default()
+        };
+        let (nonce, ct) = encrypt_item_payload(&dek, "item-rec-1", "recovery_key", &payload).unwrap();
+        let dto = decrypt_item_row(
+            &dek,
+            "item-rec-1".into(),
+            "recovery_key".into(),
+            String::new(),
+            false,
+            0,
+            &nonce,
+            &ct,
+            100,
+            100,
+        )
+        .unwrap();
+        assert_eq!(dto.item_type, "recovery_key");
+        assert_eq!(dto.payload.recovery_key, "APPLE-XXXX-YYYY-ZZZZ");
+        assert_eq!(dto.payload.recovery_codes.len(), 2);
+        assert_eq!(dto.payload.recovery_codes[0].code, "1234 5678");
+        assert!(!dto.payload.recovery_codes[0].used);
+        assert_eq!(dto.payload.recovery_codes[1].code, "abcd-efgh");
+        assert!(dto.payload.recovery_codes[1].used);
+    }
+
+    #[test]
+    fn test_encrypted_folder_roundtrip_and_item_folder_compat() {
+        let dek = random_bytes::<32>();
+        let folder_id = new_id();
+        let folder_payload = VaultFolderPayload {
+            name: "Work Account".into(),
+        };
+        let (nonce, ct) = encrypt_folder_payload(&dek, &folder_id, &folder_payload).unwrap();
+
+        // Ciphertext must not leak plaintext folder name
+        assert!(!ct.contains("Work Account"));
+
+        // Correct AAD decrypts cleanly
+        let dto = decrypt_folder_row(&dek, folder_id.clone(), &nonce, &ct, 100, 100).unwrap();
+        assert_eq!(dto.id, folder_id);
+        assert_eq!(dto.name, "Work Account");
+
+        // Wrong folder ID AAD must fail
+        assert!(decrypt_folder_row(&dek, "wrong-id".into(), &nonce, &ct, 100, 100).is_err());
+
+        // Item payload with folder_id round-trips cleanly
+        let item_payload = VaultItemPayload {
+            title: "Work GitHub".into(),
+            folder_id: folder_id.clone(),
+            ..Default::default()
+        };
+        let (inonce, ict) = encrypt_item_payload(&dek, "item-f1", "login", &item_payload).unwrap();
+        let item_dto = decrypt_item_row(
+            &dek,
+            "item-f1".into(),
+            "login".into(),
+            String::new(),
+            false,
+            0,
+            &inonce,
+            &ict,
+            100,
+            100,
+        )
+        .unwrap();
+        assert_eq!(item_dto.payload.folder_id, folder_id);
     }
 }
