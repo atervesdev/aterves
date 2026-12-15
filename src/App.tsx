@@ -2034,6 +2034,9 @@ export function App() {
           aiSettings={prefs.aiSettings}
           onUpdateAiSettings={prefs.updateAiSettingsPersisted}
           rootDir={ws.rootStatus.rootDir}
+          roots={ws.rootStatus.roots}
+          onAddRoot={ws.addRoot}
+          onSelectRoot={ws.switchRoot}
           workspaces={ws.workspaces}
           activeWorkspaceId={ws.activeWorkspaceId}
           onSelectWorkspace={ws.selectWorkspace}

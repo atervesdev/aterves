@@ -65,6 +65,9 @@ interface SettingsViewProps {
   aiSettings: AiSettingsConfig;
   onUpdateAiSettings: (patch: Partial<AiSettingsConfig>) => void;
   rootDir: string | null;
+  roots: string[];
+  onAddRoot: (path: string) => Promise<void>;
+  onSelectRoot: (path: string) => Promise<void>;
   workspaces: WorkspaceEntry[];
   activeWorkspaceId: string;
   onSelectWorkspace: (id: string) => void;
@@ -160,6 +163,9 @@ export function SettingsView({
   aiSettings,
   onUpdateAiSettings,
   rootDir,
+  roots,
+  onAddRoot,
+  onSelectRoot,
   workspaces,
   activeWorkspaceId,
   onSelectWorkspace,
@@ -395,6 +401,9 @@ export function SettingsView({
               <WorkspacesPage
                 t={t}
                 rootDir={rootDir}
+                roots={roots}
+                onAddRoot={onAddRoot}
+                onSelectRoot={onSelectRoot}
                 workspaces={workspaces}
                 activeWorkspaceId={activeWorkspaceId}
                 onSelectWorkspace={onSelectWorkspace}

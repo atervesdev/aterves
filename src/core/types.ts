@@ -71,6 +71,7 @@ export interface AtelierRootStatus {
   configuredHint: string | null;
   missingOnDisk: boolean;
   hasLegacyAppdata: boolean;
+  roots: string[];
 }
 
 export interface WorkspaceEntry {

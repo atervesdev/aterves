@@ -31,11 +31,14 @@ import type {
 interface WorkspacesPageProps {
   t: Dictionary;
   rootDir: string | null;
+  roots: string[];
   workspaces: WorkspaceEntry[];
   activeWorkspaceId: string;
   onSelectWorkspace: (id: string) => void;
   onAddWorkspace: () => void;
   onChangeRoot: () => void;
+  onAddRoot: (path: string) => Promise<void>;
+  onSelectRoot: (path: string) => Promise<void>;
   onRemoveWorkspace: (id: string) => void;
   onToggleAutoTag: (id: string, enabled: boolean) => void;
   onToggleAutoSort: (id: string, enabled: boolean) => void;
@@ -48,11 +51,14 @@ interface WorkspacesPageProps {
 
 export function WorkspacesPage({
   rootDir,
+  roots,
   workspaces,
   activeWorkspaceId,
   onSelectWorkspace,
   onAddWorkspace,
   onChangeRoot,
+  onAddRoot,
+  onSelectRoot,
   onRemoveWorkspace,
   onToggleAutoTag,
   onToggleAutoSort,
@@ -66,6 +72,25 @@ export function WorkspacesPage({
   const [sortingId, setSortingId] = useState<string | null>(null);
   const [intakeBusyId, setIntakeBusyId] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [rootBusy, setRootBusy] = useState(false);
+
+  const handleAddRoot = async () => {
+    if (!isTauriRuntime()) return;
+    const selected = await openDialog({ directory: true, multiple: false, title: "Select an existing Atelier root" });
+    if (typeof selected !== "string") return;
+    setRootBusy(true);
+    try { await onAddRoot(selected); notifySuccess("Atelier root saved", { message: selected }); }
+    catch (err) { notifyError("Could not save Atelier root", err); }
+    finally { setRootBusy(false); }
+  };
+
+  const handleSelectRoot = async (path: string) => {
+    if (!path || path === rootDir) return;
+    setRootBusy(true);
+    try { await onSelectRoot(path); notifySuccess("Active Atelier root changed", { message: path }); }
+    catch (err) { notifyError("Could not switch Atelier root", err); }
+    finally { setRootBusy(false); }
+  };
 
   const handleOsIntakeSweep = async (sourceId?: string | null, label?: string) => {
     if (!onSweepOsIntakeNow || intakeBusyId) return;
@@ -242,6 +267,15 @@ export function WorkspacesPage({
             style={{ color: "var(--ink-muted)" }}
           >
             {rootDir || "Not configured"}
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <select value={rootDir || ""} disabled={rootBusy} onChange={(e) => void handleSelectRoot(e.target.value)} className="h-8 max-w-[360px] border rounded-[2px] px-2 text-[11px] bg-[var(--bg-canvas)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
+              {rootDir && !roots.includes(rootDir) && <option value={rootDir}>{rootDir}</option>}
+              {roots.map((path) => <option key={path} value={path}>{path}</option>)}
+            </select>
+            <button type="button" disabled={rootBusy} onClick={() => void handleAddRoot()} className="h-8 px-3 rounded-[2px] border text-[11px] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
+              Add Root
+            </button>
           </div>
           <div
             className="text-[11px] font-light mt-1"

@@ -6,8 +6,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::{
-    canonicalize_dir, new_id, now_unix, require_active_root_dir, resolve_stored_path,
-    to_stored_relative_path, AppState,
+    canonicalize_dir, new_id, now_unix, read_bootstrap_config, require_active_root_dir,
+    resolve_stored_path, to_stored_relative_path, write_bootstrap_roots, AppState,
 };
 use crate::core::watcher::start_watching;
 
@@ -19,6 +19,7 @@ pub struct AtelierRootStatusDto {
     pub configured_hint: Option<String>,
     pub missing_on_disk: bool,
     pub has_legacy_appdata: bool,
+    pub roots: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -131,10 +132,11 @@ pub fn get_atelier_root_status(state: State<'_, AppState>) -> Result<AtelierRoot
 
     Ok(AtelierRootStatusDto {
         configured: active.is_some(),
-        root_dir: active.map(|p| p.to_string_lossy().to_string()),
+        root_dir: active.as_ref().map(|p| p.to_string_lossy().to_string()),
         configured_hint: hint,
         missing_on_disk,
         has_legacy_appdata: state.has_legacy_appdata(),
+        roots: read_bootstrap_config(&state.bootstrap_dir).map(|c| c.roots).unwrap_or_else(|| active.clone().map(|p| vec![p.to_string_lossy().to_string()]).unwrap_or_default()),
     })
 }
 
@@ -181,10 +183,42 @@ pub async fn configure_atelier_root(
             configured_hint: Some(root.to_string_lossy().to_string()),
             missing_on_disk: false,
             has_legacy_appdata: state.has_legacy_appdata(),
+            roots: read_bootstrap_config(&state.bootstrap_dir).map(|c| c.roots).unwrap_or_default(),
         })
     })
     .await
     .map_err(|e| format!("configure root task failed: {e}"))?
+}
+
+#[tauri::command]
+pub fn register_atelier_root(state: State<'_, AppState>, path: String) -> Result<Vec<String>, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() { return Err("Atelier root path cannot be empty".into()); }
+    let candidate = Path::new(trimmed);
+    if !candidate.is_dir() { return Err("Selected Atelier root does not exist".into()); }
+    let canonical = canonicalize_dir(candidate);
+    let active = state.current_root_dir().ok_or_else(|| "No active Atelier root".to_string())?;
+    let roots = read_bootstrap_config(&state.bootstrap_dir).map(|c| c.roots).unwrap_or_default();
+    let mut paths = roots;
+    let value = canonical.to_string_lossy().to_string();
+    if !paths.iter().any(|p| p.eq_ignore_ascii_case(&value)) { paths.push(value); }
+    write_bootstrap_roots(&state.bootstrap_dir, &active, &paths)?;
+    Ok(paths)
+}
+
+#[tauri::command]
+pub async fn activate_atelier_root(app: AppHandle, path: String) -> Result<AtelierRootStatusDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let trimmed = path.trim();
+        if trimmed.is_empty() || !Path::new(trimmed).is_dir() { return Err("Saved Atelier root is unavailable".into()); }
+        let root = canonicalize_dir(Path::new(trimmed));
+        let roots = read_bootstrap_config(&state.bootstrap_dir).map(|c| c.roots).unwrap_or_default();
+        if !roots.iter().any(|p| p.eq_ignore_ascii_case(&root.to_string_lossy())) { return Err("Atelier root is not registered".into()); }
+        let active = state.configure_root(&root.to_string_lossy(), false)?;
+        let config = read_bootstrap_config(&state.bootstrap_dir);
+        Ok(AtelierRootStatusDto { configured: true, root_dir: Some(active.to_string_lossy().to_string()), configured_hint: Some(active.to_string_lossy().to_string()), missing_on_disk: false, has_legacy_appdata: state.has_legacy_appdata(), roots: config.map(|c| c.roots).unwrap_or_default() })
+    }).await.map_err(|e| format!("activate root task failed: {e}"))?
 }
 
 #[tauri::command]

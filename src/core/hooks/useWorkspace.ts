@@ -25,6 +25,8 @@ import {
   configureAtelierRoot,
   createWorkspace,
   getAtelierRootStatus,
+  activateAtelierRoot,
+  registerAtelierRoot,
   listWorkspaces,
   removeWorkspace,
   setWorkspaceAutoSort,
@@ -124,6 +126,7 @@ export function useWorkspace({
     configuredHint: null,
     missingOnDisk: false,
     hasLegacyAppdata: false,
+    roots: [],
   });
   const [libraryCounts, setLibraryCounts] = useState<LibraryCounts>({
     documents: 0,
@@ -395,6 +398,7 @@ export function useWorkspace({
           configuredHint: "D:\\Atelier",
           missingOnDisk: false,
           hasLegacyAppdata: false,
+          roots: ["D:\\Atelier"],
         });
         setWorkspaces(MOCK_WORKSPACES);
         setActiveWorkspaceId(MOCK_WORKSPACES[0].id);
@@ -1022,6 +1026,21 @@ export function useWorkspace({
     },
     [hydrateFromConfiguredRoot, setSelectedId]
   );
+
+  const addRoot = useCallback(async (rootPath: string) => {
+    const roots = await registerAtelierRoot(rootPath);
+    setRootStatus((current) => ({ ...current, roots }));
+  }, []);
+
+  const switchRoot = useCallback(async (rootPath: string) => {
+    const status = await activateAtelierRoot(rootPath);
+    setRootStatus(status);
+    setActiveRelDir("");
+    setSelectedId(null);
+    setEditingItemId(null);
+    await hydrateFromConfiguredRoot();
+    setLibraryRevision((v) => v + 1);
+  }, [hydrateFromConfiguredRoot, setSelectedId]);
 
   const createNewWorkspace = useCallback(
     async (name: string): Promise<WorkspaceEntry | null> => {
@@ -2073,6 +2092,8 @@ export function useWorkspace({
     hydrated,
     rootStatus,
     configureRoot,
+    addRoot,
+    switchRoot,
     createNewWorkspace,
     libraryCounts,
     libraryRevision,

@@ -49,6 +49,8 @@ pub fn run() {
             modules::workspaces::get_atelier_root_status,
             modules::workspaces::inspect_atelier_root_candidate,
             modules::workspaces::configure_atelier_root,
+            modules::workspaces::register_atelier_root,
+            modules::workspaces::activate_atelier_root,
             modules::workspaces::list_workspaces,
             modules::workspaces::create_workspace,
             modules::workspaces::add_workspace,

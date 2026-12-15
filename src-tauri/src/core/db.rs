@@ -95,6 +95,8 @@ pub fn canonicalize_dir(p: &Path) -> PathBuf {
 #[serde(rename_all = "camelCase")]
 pub struct BootstrapConfig {
     pub root_dir: String,
+    #[serde(default)]
+    pub roots: Vec<String>,
 }
 
 pub fn bootstrap_config_path(bootstrap_dir: &Path) -> PathBuf {
@@ -111,15 +113,19 @@ pub fn read_bootstrap_config(bootstrap_dir: &Path) -> Option<BootstrapConfig> {
     }
 }
 
-pub fn write_bootstrap_config(bootstrap_dir: &Path, root_dir: &Path) -> Result<(), String> {
-    fs::create_dir_all(bootstrap_dir)
-        .map_err(|e| format!("failed to create bootstrap dir: {e}"))?;
-    let cfg = BootstrapConfig {
-        root_dir: normalize_win_path(root_dir),
-    };
+pub fn write_bootstrap_roots(bootstrap_dir: &Path, active_root: &Path, roots: &[String]) -> Result<(), String> {
+    fs::create_dir_all(bootstrap_dir).map_err(|e| format!("failed to create bootstrap dir: {e}"))?;
+    let active = normalize_win_path(active_root);
+    let mut unique = Vec::new();
+    for root in roots.iter().map(|r| normalize_win_path(Path::new(r))) {
+        if !unique.iter().any(|existing: &String| existing.eq_ignore_ascii_case(&root)) {
+            unique.push(root);
+        }
+    }
+    if !unique.iter().any(|r| r.eq_ignore_ascii_case(&active)) { unique.push(active.clone()); }
+    let cfg = BootstrapConfig { root_dir: active, roots: unique };
     let json = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
-    fs::write(bootstrap_config_path(bootstrap_dir), json)
-        .map_err(|e| format!("failed to write bootstrap.json: {e}"))?;
+    fs::write(bootstrap_config_path(bootstrap_dir), json).map_err(|e| format!("failed to write bootstrap.json: {e}"))?;
     Ok(())
 }
 
@@ -354,7 +360,8 @@ impl AppState {
             *data_guard = app_data_dir;
         }
 
-        write_bootstrap_config(&self.bootstrap_dir, &root)?;
+        let existing_roots = read_bootstrap_config(&self.bootstrap_dir).map(|c| c.roots).unwrap_or_default();
+        write_bootstrap_roots(&self.bootstrap_dir, &root, &existing_roots)?;
         Ok(root)
     }
 }

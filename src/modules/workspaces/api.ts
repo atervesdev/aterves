@@ -30,6 +30,7 @@ export async function getAtelierRootStatus(): Promise<AtelierRootStatus> {
       configuredHint: "D:\\Atelier",
       missingOnDisk: false,
       hasLegacyAppdata: false,
+      roots: ["D:\\Atelier"],
     };
   }
   return tauriInvoke<AtelierRootStatus>("get_atelier_root_status");
@@ -55,12 +56,21 @@ export async function configureAtelierRoot(
       configuredHint: rootPath,
       missingOnDisk: false,
       hasLegacyAppdata: false,
+      roots: [rootPath],
     };
   }
   return tauriInvoke<AtelierRootStatus>("configure_atelier_root", {
     rootPath,
     migrateLegacy,
   });
+}
+
+export async function registerAtelierRoot(path: string): Promise<string[]> {
+  return tauriInvoke<string[]>("register_atelier_root", { path });
+}
+
+export async function activateAtelierRoot(path: string): Promise<AtelierRootStatus> {
+  return tauriInvoke<AtelierRootStatus>("activate_atelier_root", { path });
 }
 
 export async function pickFolderDialog(): Promise<string | null> {
