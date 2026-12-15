@@ -97,6 +97,13 @@ export const explorerModule: AtelierModule = {
       group: "core",
     },
     {
+      id: "refresh-view",
+      moduleId: "explorer",
+      label: "Refresh",
+      target: "both",
+      group: "core",
+    },
+    {
       id: "reveal-explorer",
       moduleId: "explorer",
       labelKey: "ctxRevealExplorer",
@@ -172,6 +179,8 @@ export const explorerModule: AtelierModule = {
           ? targets.map((t) => t.path).join("\n")
           : ctx.currentFullPath;
       void navigator.clipboard?.writeText(text);
+    } else if (action.id === "refresh-view") {
+      void ctx.refreshWorkspace();
     }
   },
   onKeyDown: (e, inInput, ctx) => {

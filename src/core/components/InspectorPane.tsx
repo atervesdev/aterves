@@ -50,6 +50,7 @@ import { ZineKanjiStamp } from "./ZineArt";
 
 interface InspectorPaneProps {
   open?: boolean;
+  readOnly?: boolean;
   t: Dictionary;
   locale: Locale;
   bilingual: boolean;
@@ -149,6 +150,7 @@ const QUICK_ACTION_JP: Record<string, string> = {
 
 export function InspectorPane({
   open = true,
+  readOnly = false,
   t,
   locale,
   bilingual,
@@ -242,7 +244,7 @@ export function InspectorPane({
         </div>
 
         <div className="flex items-center gap-1">
-          {item && (
+          {item && !readOnly && (
             <button
               onClick={() => setEditingMeta((v) => !v)}
               className="h-6 px-2 flex items-center gap-1 text-[11px] font-light rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
@@ -673,7 +675,7 @@ export function InspectorPane({
                 >
                   CODEC
                 </div>
-                {editingMeta ? (
+                {editingMeta && !readOnly ? (
                   <input
                     value={item.media.codec}
                     onChange={(e) =>
@@ -704,7 +706,7 @@ export function InspectorPane({
                 >
                   BITRATE
                 </div>
-                {editingMeta ? (
+                {editingMeta && !readOnly ? (
                   <input
                     value={item.media.bitrate}
                     onChange={(e) =>
@@ -739,7 +741,7 @@ export function InspectorPane({
                   >
                     RESOLUTION
                   </div>
-                  {editingMeta ? (
+                  {editingMeta && !readOnly ? (
                     <input
                       value={item.media.resolution ?? ""}
                       onChange={(e) =>
@@ -775,7 +777,7 @@ export function InspectorPane({
                   >
                     FRAME RATE
                   </div>
-                  {editingMeta ? (
+                  {editingMeta && !readOnly ? (
                     <input
                       value={item.media.fps ?? ""}
                       onChange={(e) =>
@@ -809,7 +811,7 @@ export function InspectorPane({
                   >
                     SAMPLE RATE
                   </div>
-                  {editingMeta ? (
+                  {editingMeta && !readOnly ? (
                     <input
                       value={item.media.sampleRate ?? ""}
                       onChange={(e) =>
@@ -845,7 +847,7 @@ export function InspectorPane({
                   >
                     DURATION
                   </div>
-                  {editingMeta ? (
+                  {editingMeta && !readOnly ? (
                     <input
                       value={item.media.duration ?? ""}
                       onChange={(e) =>
@@ -1097,7 +1099,7 @@ export function InspectorPane({
                       }}
                     >
                       {tag.toLowerCase()}
-                      {editingMeta && (
+                      {editingMeta && !readOnly && (
                         <button
                           onClick={() => onRemoveTag(item.id, tag)}
                           className="hover:text-[var(--accent)] cursor-pointer"
@@ -1111,7 +1113,7 @@ export function InspectorPane({
                 )}
               </div>
 
-              {editingMeta && (
+              {editingMeta && !readOnly && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1155,7 +1157,7 @@ export function InspectorPane({
               >
                 {t.metaNotes}
               </span>
-              {editingMeta ? (
+              {editingMeta && !readOnly ? (
                 <textarea
                   value={item.note}
                   onChange={(e) => onUpdateNote(item.id, e.target.value)}

@@ -17,6 +17,7 @@ import {
   Image as ImageIcon,
   Inbox,
   Music,
+  PanelRight,
   Pencil,
   RefreshCw,
   Scissors,
@@ -106,6 +107,9 @@ interface LibraryPaneProps {
   onWorkspaceMutated: () => Promise<void>;
   onThisPcMutated?: () => void;
   onOpenInAtelier: (item: WorkspaceItem) => void;
+  onDossierSelectionChange?: (item: WorkspaceItem | null) => void;
+  inspectorOpen: boolean;
+  onToggleInspector: () => void;
   osIntake?: OsIntakeSnapshot;
   onSweepOsIntake?: () => Promise<OsIntakeSweepResult>;
   onOpenIntakeSettings?: () => void;
@@ -223,6 +227,9 @@ export function LibraryPane({
   onWorkspaceMutated,
   onThisPcMutated,
   onOpenInAtelier,
+  onDossierSelectionChange,
+  inspectorOpen,
+  onToggleInspector,
   osIntake,
   onSweepOsIntake,
   onOpenIntakeSettings,
@@ -318,6 +325,12 @@ export function LibraryPane({
     () => items.filter((it) => selection.selectedSet.has(it.relPath)),
     [items, selection.selectedSet]
   );
+  useEffect(() => {
+    if (!isActive) return;
+    onDossierSelectionChange?.(
+      selectedItems.length > 0 ? toPseudoWorkspaceItem(selectedItems[selectedItems.length - 1]) : null
+    );
+  }, [selectedItems, onDossierSelectionChange, isActive]);
 
   const cutPathSet = useMemo(() => {
     if (fileClipboard?.mode !== "cut") return new Set<string>();
@@ -945,6 +958,10 @@ export function LibraryPane({
     const ctxItem = contextMenu.item;
     if (!ctxItem) {
       const bg: ContextAction[] = [];
+      bg.push(
+        { id: "lib:refresh", moduleId: "library", label: "Refresh", group: "core" },
+        { id: "lib:copy-path", moduleId: "library", labelKey: "ctxCopyPath", shortcut: "ctrl+shift+c", group: "core" },
+      );
       if (fileClipboard && fileClipboard.items.length > 0) {
         bg.push({
           id: "lib:paste",
@@ -974,6 +991,7 @@ export function LibraryPane({
           moduleId: "library",
           labelKey: "ctxCopyPath",
           shortcut: "ctrl+shift+c",
+          target: "both",
           group: "metadata",
         },
         {
@@ -1201,6 +1219,9 @@ export function LibraryPane({
         }
         break;
       }
+      case "lib:refresh":
+        void loadBucket();
+        break;
       case "lib:reveal-explorer": {
         const p = ctxItem ? ctxItem.path : currentDir;
         if (p) void revealInExplorer(p);
@@ -1384,6 +1405,20 @@ export function LibraryPane({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={onToggleInspector}
+            className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            style={{
+              backgroundColor: inspectorOpen ? "var(--bg-active)" : "transparent",
+              color: inspectorOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+            }}
+            title={t.inspectorTitle}
+            aria-label={t.inspectorTitle}
+          >
+            <PanelRight className="w-3.5 h-3.5 stroke-[1.35]" />
+          </button>
+
           {fileClipboard && fileClipboard.items.length > 0 && (
             <button
               type="button"
@@ -1508,6 +1543,8 @@ export function LibraryPane({
         filteredCount={filtered.length}
         totalCount={items.length}
         isFiltered={isFiltered}
+        onRefresh={() => void loadBucket()}
+        refreshing={refreshing}
         centerSlot={
           <div
             className="h-[26px] px-2.5 rounded-[2px] border flex items-center gap-1.5 w-full max-w-[300px]"

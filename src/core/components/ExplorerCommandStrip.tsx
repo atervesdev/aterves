@@ -14,6 +14,7 @@ import {
   Square,
   TableProperties,
   X,
+  RefreshCw,
 } from "lucide-react";
 import type { ExplorerViewMode, FileCategory } from "../types";
 import { Dropdown, type DropdownOption } from "../ui";
@@ -170,6 +171,8 @@ interface ExplorerCommandStripProps {
   filteredCount: number;
   totalCount: number;
   isFiltered: boolean;
+  onRefresh?: () => void;
+  refreshing?: boolean;
   centerSlot?: ReactNode;
   className?: string;
 }
@@ -187,6 +190,8 @@ export function ExplorerCommandStrip({
   filteredCount,
   totalCount,
   isFiltered,
+  onRefresh,
+  refreshing = false,
   centerSlot,
   className = "",
 }: ExplorerCommandStripProps) {
@@ -223,6 +228,19 @@ export function ExplorerCommandStrip({
       )}
 
       <div className="flex items-center gap-1.5 shrink-0">
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            className="w-[26px] h-[26px] rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-50"
+            style={{ backgroundColor: "var(--bg-surface)", borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
+            title="Refresh"
+            aria-label="Refresh"
+          >
+            <RefreshCw className={`w-3 h-3 stroke-[1.35] ${refreshing ? "animate-spin" : ""}`} />
+          </button>
+        )}
         <Dropdown
           value={sortBy}
           options={EXPLORER_SORT_OPTIONS}

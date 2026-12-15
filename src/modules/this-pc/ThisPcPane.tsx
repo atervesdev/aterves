@@ -27,6 +27,7 @@ import {
   Monitor,
   Music,
   Network,
+  PanelRight,
   Pencil,
   Pin,
   PinOff,
@@ -123,6 +124,9 @@ interface ThisPcPaneProps {
   onWorkspaceMutated: () => Promise<void>;
   onLibraryMutated: () => void;
   onOpenInAtelier: (item: WorkspaceItem) => void;
+  onDossierSelectionChange?: (item: WorkspaceItem | null) => void;
+  inspectorOpen: boolean;
+  onToggleInspector: () => void;
   isActive?: boolean;
 }
 
@@ -250,6 +254,9 @@ export function ThisPcPane({
   onWorkspaceMutated,
   onLibraryMutated,
   onOpenInAtelier,
+  onDossierSelectionChange,
+  inspectorOpen,
+  onToggleInspector,
   isActive = true,
 }: ThisPcPaneProps) {
   const [overview, setOverview] = useState<PcOverview | null>(null);
@@ -441,6 +448,12 @@ export function ThisPcPane({
     () => items.filter((it) => selection.selectedSet.has(it.path)),
     [items, selection.selectedSet]
   );
+  useEffect(() => {
+    if (!isActive) return;
+    onDossierSelectionChange?.(
+      selectedItems.length > 0 ? toPseudoWorkspaceItem(selectedItems[selectedItems.length - 1]) : null
+    );
+  }, [selectedItems, onDossierSelectionChange, isActive]);
 
   // Prune stale selections when directory reloads
   useEffect(() => {
@@ -1137,6 +1150,10 @@ export function ThisPcPane({
     const ctxEntry = contextMenu.entry;
     if (!ctxEntry) {
       const bg: ContextAction[] = [];
+      bg.push(
+        { id: "pc:refresh", moduleId: "this-pc", label: "Refresh", group: "core" },
+        { id: "pc:copy-path", moduleId: "this-pc", labelKey: "ctxCopyPath", shortcut: "ctrl+shift+c", group: "core" },
+      );
       if (fileClipboard && fileClipboard.items.length > 0) {
         bg.push({
           id: "pc:paste",
@@ -1377,6 +1394,9 @@ export function ThisPcPane({
     }
 
     switch (action.id) {
+      case "pc:refresh":
+        void loadCurrent(currentPath, showHidden);
+        break;
       case "pc:open":
         if (ctxEntry) openEntry(ctxEntry);
         break;
@@ -1605,6 +1625,19 @@ export function ThisPcPane({
 
         {/* Right: Filter + View + Folder Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleInspector}
+            className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            style={{
+              backgroundColor: inspectorOpen ? "var(--bg-active)" : "transparent",
+              color: inspectorOpen ? "var(--ink-primary)" : "var(--ink-muted)",
+            }}
+            title={t.inspectorTitle}
+            aria-label={t.inspectorTitle}
+          >
+            <PanelRight className="w-3.5 h-3.5 stroke-[1.35]" />
+          </button>
           {currentPath && (
             <>
               <div

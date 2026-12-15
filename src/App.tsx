@@ -158,6 +158,7 @@ export function App() {
     y: number;
     item: WorkspaceItem | null;
   } | null>(null);
+  const [externalDossier, setExternalDossier] = useState<{ ownerTabId: string; item: WorkspaceItem | null } | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal | null>(null);
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
@@ -1533,9 +1534,7 @@ export function App() {
     !notesOpen &&
     !aiOpen &&
     !downloadsOpen &&
-    !thisPcOpen &&
     !vaultOpen &&
-    !activeLibraryBucket &&
     !calculatorOpen &&
     !focusOpen &&
     !expensesOpen &&
@@ -1694,6 +1693,9 @@ export function App() {
             onWorkspaceMutated={ws.refreshCurrent}
             onLibraryMutated={ws.bumpLibrary}
             onOpenInAtelier={openItem}
+            onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })}
+            inspectorOpen={prefs.inspectorOpen}
+            onToggleInspector={prefs.toggleInspector}
             isActive={isActive}
           />
         );
@@ -1737,6 +1739,9 @@ export function App() {
             onWorkspaceMutated={ws.refreshCurrent}
             onThisPcMutated={bumpThisPc}
             onOpenInAtelier={openItem}
+            onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })}
+            inspectorOpen={prefs.inspectorOpen}
+            onToggleInspector={prefs.toggleInspector}
             osIntake={ws.osIntake}
             onSweepOsIntake={() => ws.sweepOsIntakeNow()}
             onOpenIntakeSettings={() => openSettings("workspaces")}
@@ -1919,6 +1924,7 @@ export function App() {
             onSelectIds={ws.setSelectedIds}
             onOpenItem={openItem}
             onNavigateUp={navigateUp}
+            onRefresh={() => void ws.refreshCurrent()}
             onContextMenu={(e, item) => {
               e.preventDefault();
               e.stopPropagation();
@@ -2199,7 +2205,10 @@ export function App() {
                 onRunQuickAction={(action) => dispatchQuickAction(action, moduleCtx)}
                 recentNotes={ws.notes}
                 onOpenNote={(id) => openNotes(id)}
-                item={editingItem ?? ws.selectedItem}
+                item={editingItem ?? ((thisPcOpen || Boolean(activeLibraryBucket))
+                  ? (externalDossier?.ownerTabId === activeTab?.id ? externalDossier.item : null)
+                  : ws.selectedItem)}
+                readOnly={thisPcOpen || Boolean(activeLibraryBucket)}
                 onClose={prefs.toggleInspector}
                 onOpenInEditor={openInEditor}
                 onOpenInBrowser={(p) => void openInBrowser(p).catch(console.error)}

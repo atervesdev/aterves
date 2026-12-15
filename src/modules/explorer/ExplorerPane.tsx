@@ -54,6 +54,7 @@ interface ExplorerPaneProps {
   onOpenItem: (item: WorkspaceItem) => void;
   onNavigateUp: () => void;
   onContextMenu: (e: React.MouseEvent, item: WorkspaceItem | null) => void;
+  onRefresh: () => void;
   onStartDrag: (
     item: WorkspaceItem,
     e: React.PointerEvent,
@@ -105,6 +106,7 @@ export function ExplorerPane({
   onOpenItem,
   onNavigateUp,
   onContextMenu,
+  onRefresh,
   onStartDrag,
   dragState,
   inspectorOpen,
@@ -376,6 +378,7 @@ export function ExplorerPane({
         filteredCount={filtered.length}
         totalCount={items.length}
         isFiltered={categoryFilter !== "all" || query.trim() !== ""}
+        onRefresh={onRefresh}
       />
 
       {/* Editorial Workspace / Folder Masthead (always visible — showcases active UI typography variant) */}
