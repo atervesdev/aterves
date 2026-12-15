@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::{
@@ -61,6 +61,20 @@ pub struct TransferLibraryResultDto {
     pub rel_path: Option<String>,
     pub existing_name: Option<String>,
     pub suggested_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryBatchRenameEntry {
+    pub old_rel_path: String,
+    pub new_name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryBatchRenameResultDto {
+    pub renamed_count: usize,
+    pub errors: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -320,6 +334,27 @@ pub fn create_library_folder(
 }
 
 #[tauri::command]
+pub fn create_library_file(
+    bucket: String,
+    rel_dir: String,
+    filename: String,
+) -> Result<String, String> {
+    let (_, bucket_root) = resolve_bucket_root(&bucket)?;
+    let clean_name = sanitize_name(&filename)?;
+    let parent = safe_join_rel(&bucket_root, &rel_dir)?;
+    let target = parent.join(&clean_name);
+    if target.exists() {
+        return Err("A folder or file with that name already exists".into());
+    }
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .map_err(|e| format!("failed to create file: {e}"))?;
+    Ok(normalize_rel_path(&rel_dir, &clean_name))
+}
+
+#[tauri::command]
 pub fn rename_library_item(
     bucket: String,
     rel_path: String,
@@ -344,6 +379,189 @@ pub fn rename_library_item(
         .map(|p| p.to_string_lossy().replace('\\', "/"))
         .unwrap_or_default();
     Ok(normalize_rel_path(&parent_rel, &clean_name))
+}
+
+#[tauri::command]
+pub fn batch_rename_library_items(
+    bucket: String,
+    entries: Vec<LibraryBatchRenameEntry>,
+) -> Result<LibraryBatchRenameResultDto, String> {
+    let (_, bucket_root) = resolve_bucket_root(&bucket)?;
+    let mut errors = Vec::new();
+    let mut staged: Vec<(PathBuf, PathBuf, PathBuf, String)> = Vec::new();
+    let ts = now_unix();
+
+    // Phase 1: validate & move to temporary names so name swaps don't collide
+    for (idx, entry) in entries.into_iter().enumerate() {
+        let clean = match sanitize_name(&entry.new_name) {
+            Ok(n) => n,
+            Err(e) => {
+                errors.push(format!("{}: {e}", entry.old_rel_path));
+                continue;
+            }
+        };
+        let src = match safe_join_rel(&bucket_root, &entry.old_rel_path) {
+            Ok(p) => p,
+            Err(e) => {
+                errors.push(format!("{}: {e}", entry.old_rel_path));
+                continue;
+            }
+        };
+        if !src.exists() {
+            errors.push(format!("Missing: {}", entry.old_rel_path));
+            continue;
+        }
+        let Some(parent) = src.parent() else {
+            errors.push(format!("Invalid path: {}", entry.old_rel_path));
+            continue;
+        };
+        let final_dst = parent.join(&clean);
+        if final_dst == src {
+            continue;
+        }
+        let temp_dst = parent.join(format!(".atelier_tmp_rename_{ts}_{idx}_{clean}"));
+        if let Err(e) = fs::rename(&src, &temp_dst) {
+            errors.push(format!("{}: {e}", entry.old_rel_path));
+            continue;
+        }
+        staged.push((src, temp_dst, final_dst, clean));
+    }
+
+    // Phase 2: move temp names to final destinations
+    let mut renamed_count = 0usize;
+    for (orig_src, temp_dst, final_dst, clean) in staged {
+        if final_dst.exists() {
+            let _ = fs::rename(&temp_dst, &orig_src);
+            errors.push(format!("Target already exists: {clean}"));
+            continue;
+        }
+        match fs::rename(&temp_dst, &final_dst) {
+            Ok(()) => renamed_count += 1,
+            Err(e) => {
+                let _ = fs::rename(&temp_dst, &orig_src);
+                errors.push(format!("{clean}: {e}"));
+            }
+        }
+    }
+
+    Ok(LibraryBatchRenameResultDto {
+        renamed_count,
+        errors,
+    })
+}
+
+#[tauri::command]
+pub fn transfer_path_to_library_dir(
+    source_path: String,
+    dest_bucket: String,
+    dest_rel_dir: String,
+    copy_mode: bool,
+    conflict_strategy: Option<String>,
+) -> Result<TransferLibraryResultDto, String> {
+    let (_, bucket_root) = resolve_bucket_root(&dest_bucket)?;
+    let dest_dir = safe_join_rel(&bucket_root, &dest_rel_dir)?;
+    if !dest_dir.is_dir() {
+        return Err("Target library folder does not exist".into());
+    }
+
+    let src = PathBuf::from(source_path.trim());
+    if !src.exists() {
+        return Err("Source item no longer exists on disk".into());
+    }
+
+    let dest_norm = dest_dir
+        .to_string_lossy()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_lowercase();
+    let src_norm = src
+        .to_string_lossy()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_lowercase();
+
+    if src.is_dir() && (dest_norm == src_norm || dest_norm.starts_with(&format!("{src_norm}\\"))) {
+        return Err("Cannot place a folder inside itself".into());
+    }
+
+    let name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .ok_or_else(|| "Invalid source filename".to_string())?;
+
+    // Same-parent no-op for move
+    if !copy_mode {
+        if let Some(p) = src.parent() {
+            let p_norm = p
+                .to_string_lossy()
+                .replace('/', "\\")
+                .trim_end_matches('\\')
+                .to_lowercase();
+            if p_norm == dest_norm {
+                return Ok(TransferLibraryResultDto {
+                    status: "ok".to_string(),
+                    rel_path: Some(normalize_rel_path(&dest_rel_dir, &name)),
+                    existing_name: None,
+                    suggested_name: None,
+                });
+            }
+        }
+    }
+
+    let direct_dest = dest_dir.join(&name);
+    let strategy = conflict_strategy
+        .as_deref()
+        .unwrap_or("ask")
+        .trim()
+        .to_lowercase();
+
+    let (final_name, dest_full) = if direct_dest.exists() {
+        match strategy.as_str() {
+            "replace" => {
+                if direct_dest == src {
+                    return Ok(TransferLibraryResultDto {
+                        status: "ok".to_string(),
+                        rel_path: Some(normalize_rel_path(&dest_rel_dir, &name)),
+                        existing_name: None,
+                        suggested_name: None,
+                    });
+                }
+                if direct_dest.is_dir() {
+                    fs::remove_dir_all(&direct_dest)
+                        .map_err(|e| format!("failed to replace existing folder: {e}"))?;
+                } else {
+                    fs::remove_file(&direct_dest)
+                        .map_err(|e| format!("failed to replace existing file: {e}"))?;
+                }
+                (name.clone(), direct_dest)
+            }
+            "rename" => unique_numbered_path_in_dir(&dest_dir, &name),
+            _ => {
+                let (suggested_name, _) = unique_numbered_path_in_dir(&dest_dir, &name);
+                return Ok(TransferLibraryResultDto {
+                    status: "conflict".to_string(),
+                    rel_path: None,
+                    existing_name: Some(name),
+                    suggested_name: Some(suggested_name),
+                });
+            }
+        }
+    } else {
+        (name.clone(), direct_dest)
+    };
+
+    if copy_mode {
+        copy_path_recursive(&src, &dest_full)?;
+    } else {
+        move_path_cross_device(&src, &dest_full)?;
+    }
+
+    Ok(TransferLibraryResultDto {
+        status: "ok".to_string(),
+        rel_path: Some(normalize_rel_path(&dest_rel_dir, &final_name)),
+        existing_name: None,
+        suggested_name: None,
+    })
 }
 
 #[tauri::command]

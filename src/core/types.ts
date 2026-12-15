@@ -222,19 +222,34 @@ export interface QuickAction {
   order?: number;
 }
 
+export type DragSourceKind = "workspace" | "library" | "this-pc";
+
+export type DropTargetKind =
+  | "ashtray"
+  | "folder"
+  | "library"
+  | "library-folder"
+  | "pc-folder"
+  | "vault";
+
 export interface DragState {
   item: WorkspaceItem;
   items: WorkspaceItem[];
+  sourceKind: DragSourceKind;
+  sourceBucket?: LibraryBucket;
   x: number;
   y: number;
   copyMode: boolean;
-  dropKind: "ashtray" | "folder" | "library" | "vault" | null;
+  dropKind: DropTargetKind | null;
   dropRelDir: string | null;
+  dropBucket?: LibraryBucket | null;
 }
 
 export interface FileClipboardState {
   mode: "copy" | "cut";
-  workspaceId: string;
+  sourceKind: DragSourceKind;
+  workspaceId?: string;
+  sourceBucket?: LibraryBucket;
   items: WorkspaceItem[];
   copiedPathsText: string;
 }
@@ -331,6 +346,7 @@ export interface ModuleRuntimeContext {
   selectionAnchorId: string | null;
   fileClipboard: FileClipboardState | null;
   editingItemId: string | null;
+  explorerOpen: boolean;
   homeOpen: boolean;
   ashtrayOpen: boolean;
   youtubeOpen: boolean;
@@ -409,7 +425,11 @@ export interface ModuleRuntimeContext {
   aiAutoTagItems: (items: WorkspaceItem[]) => Promise<void>;
   flickToAsh: (item: WorkspaceItem) => Promise<void>;
   flickManyToAsh: (items: WorkspaceItem[]) => Promise<void>;
-  copyItemsToClipboard: (items: WorkspaceItem[], mode: "copy" | "cut") => void;
+  copyItemsToClipboard: (
+    items: WorkspaceItem[],
+    mode: "copy" | "cut",
+    sourceMeta?: { sourceKind: DragSourceKind; sourceBucket?: LibraryBucket }
+  ) => void;
   clearFileClipboard: () => void;
   pasteFileClipboard: () => Promise<boolean>;
 }

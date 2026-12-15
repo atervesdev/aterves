@@ -178,16 +178,7 @@ export const explorerModule: AtelierModule = {
     if (
       inInput ||
       ctx.screen !== "workspace" ||
-      ctx.homeOpen ||
-      ctx.ashtrayOpen ||
-      ctx.youtubeOpen ||
-      ctx.moodboardOpen ||
-      ctx.notesOpen ||
-      ctx.aiOpen ||
-      ctx.downloadsOpen ||
-      ctx.calculatorOpen ||
-      ctx.focusOpen ||
-      ctx.expensesOpen ||
+      !ctx.explorerOpen ||
       ctx.editingItemId ||
       ctx.activeModal
     ) {

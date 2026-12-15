@@ -1,4 +1,4 @@
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -56,6 +56,29 @@ pub struct PcOverviewDto {
     pub drives: Vec<DriveInfoDto>,
     pub quick_access: Vec<QuickLocationDto>,
     pub pinned_folders: Vec<PinnedFolderDto>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PcBatchRenameEntry {
+    pub old_path: String,
+    pub new_name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PcBatchRenameResultDto {
+    pub renamed_count: usize,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferPcItemResultDto {
+    pub status: String,
+    pub dest_path: Option<String>,
+    pub existing_name: Option<String>,
+    pub suggested_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -619,6 +642,25 @@ pub fn create_pc_folder(parent_path: String, name: String) -> Result<String, Str
 }
 
 #[tauri::command]
+pub fn create_pc_file(parent_path: String, name: String) -> Result<String, String> {
+    let parent = normalize_input_dir_path(&parent_path);
+    if !parent.is_dir() {
+        return Err("Parent folder does not exist".into());
+    }
+    let clean = sanitize_single_name(&name)?;
+    let target = parent.join(&clean);
+    if target.exists() {
+        return Err("A file or folder with that name already exists".into());
+    }
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .map_err(|e| format!("Failed to create file: {e}"))?;
+    Ok(normalize_win_path(&target))
+}
+
+#[tauri::command]
 pub fn rename_pc_item(path: String, new_name: String) -> Result<String, String> {
     let src = normalize_input_dir_path(&path);
     if !src.exists() {
@@ -637,6 +679,178 @@ pub fn rename_pc_item(path: String, new_name: String) -> Result<String, String> 
     }
     fs::rename(&src, &dst).map_err(|e| format!("Rename failed: {e}"))?;
     Ok(normalize_win_path(&dst))
+}
+
+#[tauri::command]
+pub fn batch_rename_pc_items(
+    entries: Vec<PcBatchRenameEntry>,
+) -> Result<PcBatchRenameResultDto, String> {
+    let mut errors = Vec::new();
+    let mut staged: Vec<(PathBuf, PathBuf, PathBuf, String)> = Vec::new();
+    let ts = now_unix();
+
+    for (idx, entry) in entries.into_iter().enumerate() {
+        let src = normalize_input_dir_path(&entry.old_path);
+        if !src.exists() {
+            errors.push(format!("Missing: {}", entry.old_path));
+            continue;
+        }
+        if is_drive_root(&src) {
+            errors.push(format!("Cannot rename drive root: {}", entry.old_path));
+            continue;
+        }
+        let clean = match sanitize_single_name(&entry.new_name) {
+            Ok(n) => n,
+            Err(e) => {
+                errors.push(format!("{}: {e}", entry.old_path));
+                continue;
+            }
+        };
+        let Some(parent) = src.parent() else {
+            errors.push(format!("Invalid path: {}", entry.old_path));
+            continue;
+        };
+        let final_dst = parent.join(&clean);
+        if final_dst == src {
+            continue;
+        }
+        let temp_dst = parent.join(format!(".atelier_tmp_rename_{ts}_{idx}_{clean}"));
+        if let Err(e) = fs::rename(&src, &temp_dst) {
+            errors.push(format!("{}: {e}", entry.old_path));
+            continue;
+        }
+        staged.push((src, temp_dst, final_dst, clean));
+    }
+
+    let mut renamed_count = 0usize;
+    for (orig_src, temp_dst, final_dst, clean) in staged {
+        if final_dst.exists() {
+            let _ = fs::rename(&temp_dst, &orig_src);
+            errors.push(format!("Target already exists: {clean}"));
+            continue;
+        }
+        match fs::rename(&temp_dst, &final_dst) {
+            Ok(()) => renamed_count += 1,
+            Err(e) => {
+                let _ = fs::rename(&temp_dst, &orig_src);
+                errors.push(format!("{clean}: {e}"));
+            }
+        }
+    }
+
+    Ok(PcBatchRenameResultDto {
+        renamed_count,
+        errors,
+    })
+}
+
+#[tauri::command]
+pub fn transfer_path_to_pc_dir(
+    source_path: String,
+    dest_dir: String,
+    copy_mode: bool,
+    conflict_strategy: Option<String>,
+) -> Result<TransferPcItemResultDto, String> {
+    let dest = normalize_input_dir_path(&dest_dir);
+    if !dest.is_dir() {
+        return Err("Destination folder does not exist".into());
+    }
+    let src = normalize_input_dir_path(&source_path);
+    if !src.exists() {
+        return Err("Source item no longer exists on disk".into());
+    }
+    if is_drive_root(&src) {
+        return Err("Cannot move or copy a drive root".into());
+    }
+
+    let dest_lower = normalize_win_path(&dest)
+        .trim_end_matches(['\\', '/'])
+        .to_lowercase();
+    let src_lower = normalize_win_path(&src)
+        .trim_end_matches(['\\', '/'])
+        .to_lowercase();
+
+    if src.is_dir() && (dest_lower == src_lower || dest_lower.starts_with(&format!("{src_lower}\\")))
+    {
+        return Err("Cannot place a folder inside itself".into());
+    }
+
+    let name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .ok_or_else(|| "Invalid source filename".to_string())?;
+
+    // Same-parent no-op for move
+    if !copy_mode {
+        if let Some(p) = src.parent() {
+            let p_lower = normalize_win_path(p)
+                .trim_end_matches(['\\', '/'])
+                .to_lowercase();
+            if p_lower == dest_lower {
+                return Ok(TransferPcItemResultDto {
+                    status: "ok".to_string(),
+                    dest_path: Some(normalize_win_path(&src)),
+                    existing_name: None,
+                    suggested_name: None,
+                });
+            }
+        }
+    }
+
+    let direct_dest = dest.join(&name);
+    let strategy = conflict_strategy
+        .as_deref()
+        .unwrap_or("ask")
+        .trim()
+        .to_lowercase();
+
+    let target = if direct_dest.exists() {
+        match strategy.as_str() {
+            "replace" => {
+                if direct_dest == src {
+                    return Ok(TransferPcItemResultDto {
+                        status: "ok".to_string(),
+                        dest_path: Some(normalize_win_path(&src)),
+                        existing_name: None,
+                        suggested_name: None,
+                    });
+                }
+                if direct_dest.is_dir() {
+                    fs::remove_dir_all(&direct_dest)
+                        .map_err(|e| format!("Failed to replace existing folder: {e}"))?;
+                } else {
+                    fs::remove_file(&direct_dest)
+                        .map_err(|e| format!("Failed to replace existing file: {e}"))?;
+                }
+                direct_dest
+            }
+            "rename" => unique_numbered_path_in_dir(&dest, &name).1,
+            _ => {
+                let (suggested_name, _) = unique_numbered_path_in_dir(&dest, &name);
+                return Ok(TransferPcItemResultDto {
+                    status: "conflict".to_string(),
+                    dest_path: None,
+                    existing_name: Some(name),
+                    suggested_name: Some(suggested_name),
+                });
+            }
+        }
+    } else {
+        direct_dest
+    };
+
+    if copy_mode {
+        copy_path_recursive(&src, &target)?;
+    } else {
+        move_path_cross_device(&src, &target)?;
+    }
+
+    Ok(TransferPcItemResultDto {
+        status: "ok".to_string(),
+        dest_path: Some(normalize_win_path(&target)),
+        existing_name: None,
+        suggested_name: None,
+    })
 }
 
 #[tauri::command]

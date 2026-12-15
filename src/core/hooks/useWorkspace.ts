@@ -7,6 +7,7 @@ import type {
   AshtrayItem,
   AtelierRootStatus,
   DownloadItem,
+  DragSourceKind,
   EmbeddedYoutubeItem,
   FileClipboardState,
   FolderNode,
@@ -45,6 +46,7 @@ import {
   type OsIntakeSweepResult,
   type SortWorkspaceResult,
 } from "../../modules/library/api";
+import { transferPcToWorkspace } from "../../modules/this-pc/api";
 import {
   copyItem,
   listDirectory,
@@ -894,12 +896,20 @@ export function useWorkspace({
   );
 
   const copyItemsToClipboard = useCallback(
-    (targets: WorkspaceItem[], mode: "copy" | "cut") => {
-      if (!activeWorkspaceId || targets.length === 0) return;
+    (
+      targets: WorkspaceItem[],
+      mode: "copy" | "cut",
+      sourceMeta?: { sourceKind: DragSourceKind; sourceBucket?: LibraryBucket }
+    ) => {
+      if (targets.length === 0) return;
+      const sourceKind = sourceMeta?.sourceKind ?? "workspace";
+      if (sourceKind === "workspace" && !activeWorkspaceId) return;
       const copiedPathsText = targets.map((t) => t.path).join("\n");
       setFileClipboard({
         mode,
-        workspaceId: activeWorkspaceId,
+        sourceKind,
+        workspaceId: sourceKind === "workspace" ? activeWorkspaceId : undefined,
+        sourceBucket: sourceMeta?.sourceBucket,
         items: targets,
         copiedPathsText,
       });
@@ -914,17 +924,63 @@ export function useWorkspace({
 
   const pasteFileClipboard = useCallback(async (): Promise<boolean> => {
     if (!fileClipboard || fileClipboard.items.length === 0) return false;
-    if (!activeWorkspaceId || fileClipboard.workspaceId !== activeWorkspaceId) {
-      return false;
-    }
+    if (!activeWorkspaceId) return false;
 
     const isCopy = fileClipboard.mode === "copy";
-    await moveOrCopyItems(fileClipboard.items, activeRelDir, isCopy);
-    if (!isCopy) {
-      setFileClipboard(null);
+
+    if (
+      fileClipboard.sourceKind === "workspace" &&
+      fileClipboard.workspaceId === activeWorkspaceId
+    ) {
+      await moveOrCopyItems(fileClipboard.items, activeRelDir, isCopy);
+      if (!isCopy) {
+        setFileClipboard(null);
+      }
+      return true;
     }
-    return true;
-  }, [fileClipboard, activeWorkspaceId, activeRelDir, moveOrCopyItems]);
+
+    // Cross-pane paste (from Library, This PC, or another workspace) into active workspace
+    if (!isTauriRuntime()) return false;
+    let okCount = 0;
+    for (const item of fileClipboard.items) {
+      try {
+        const res = await transferPcToWorkspace(
+          item.path,
+          activeWorkspaceId,
+          activeRelDir,
+          isCopy,
+          "rename"
+        );
+        if (res.status === "ok") okCount += 1;
+      } catch (err) {
+        console.error("Cross-pane paste failed:", err);
+        notifyError(`Failed to paste "${item.name}"`, err, {
+          category: "files",
+          source: "Explorer",
+          workspaceId: activeWorkspaceId,
+        });
+      }
+    }
+    if (okCount > 0) {
+      await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+      if (fileClipboard.sourceKind === "library") {
+        setLibraryRevision((v) => v + 1);
+      }
+      if (!isCopy) {
+        setFileClipboard(null);
+      }
+      notifySuccess(
+        `${isCopy ? "Copied" : "Moved"} ${okCount} item${okCount > 1 ? "s" : ""} into workspace`,
+        {
+          category: "files",
+          source: "Explorer",
+          workspaceId: activeWorkspaceId,
+        }
+      );
+      return true;
+    }
+    return false;
+  }, [fileClipboard, activeWorkspaceId, activeRelDir, moveOrCopyItems, refreshWorkspaceFiles]);
 
   const retrieveAshtray = useCallback(
     async (ashtrayId: string) => {

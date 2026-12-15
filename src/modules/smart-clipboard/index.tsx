@@ -27,10 +27,7 @@ export async function handleSmartPasteEvent(
   if (
     ctx.activeModal ||
     ctx.editingItemId ||
-    ctx.ashtrayOpen ||
-    ctx.moodboardOpen ||
-    ctx.downloadsOpen ||
-    ctx.aiOpen
+    (!ctx.explorerOpen && !ctx.notesOpen && !ctx.youtubeOpen)
   ) {
     return;
   }
@@ -50,9 +47,8 @@ export async function handleSmartPasteEvent(
   // system clipboard hasn't been overwritten by an image or different external text,
   // paste those files/folders directly into the current directory.
   if (
-    !ctx.youtubeOpen &&
+    ctx.explorerOpen &&
     ctx.fileClipboard &&
-    ctx.fileClipboard.workspaceId === ctx.activeWorkspaceId &&
     ctx.fileClipboard.items.length > 0
   ) {
     const dataItems = Array.from(e.clipboardData?.items ?? []);

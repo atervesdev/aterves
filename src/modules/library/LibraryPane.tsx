@@ -3,9 +3,11 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
   Check,
+  ClipboardPaste,
   Copy,
   ExternalLink,
   FileCode2,
+  FilePlus2,
   FileText,
   Film,
   Flame,
@@ -18,19 +20,27 @@ import {
   Music,
   Pencil,
   RefreshCw,
+  Scissors,
   Search,
   SlidersHorizontal,
+  Terminal,
   X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type {
+  ContextAction,
+  DragSourceKind,
+  DragState,
   FileCategory,
+  FileClipboardState,
   LibraryBucket,
   LibraryItem,
   WorkspaceItem,
 } from "../../core/types";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
+import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
+import type { DragStartMeta } from "../../core/hooks/useDragAndDrop";
 import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
 import {
   BASE_FILTER_OPTIONS,
@@ -41,18 +51,29 @@ import {
   isIconGridView,
   VideoThumbnailTile,
 } from "../../core/components/ExplorerCommandStrip";
+import { ContextMenu } from "../../core/components/ContextMenu";
 import {
   FileConflictModal,
   type FileConflictChoice,
 } from "../../core/components/FileConflictModal";
 import { ZineEmptyArt } from "../../core/components/ZineArt";
-import { openWithDefault, revealInExplorer } from "../explorer/api";
 import {
+  openInBrowser,
+  openInTerminal,
+  openWithDefault,
+  revealInExplorer,
+} from "../explorer/api";
+import { BatchRenameModal } from "../explorer/BatchRenameModal";
+import { NewFileModal } from "../quick-create/NewFileModal";
+import {
+  batchRenameLibraryItems,
+  createLibraryFile,
   createLibraryFolder,
   flickLibraryToAshtray,
   listLibraryBucket,
   renameLibraryItem,
   transferLibraryToWorkspace,
+  transferPathToLibraryDir,
   type LibraryConflictStrategy,
   type OsIntakeSnapshot,
   type OsIntakeSweepResult,
@@ -66,8 +87,24 @@ interface LibraryPaneProps {
   activeWorkspaceId: string;
   activeWorkspaceName: string;
   activeRelDir: string;
+  fileClipboard: FileClipboardState | null;
+  onCopyItemsToClipboard: (
+    items: WorkspaceItem[],
+    mode: "copy" | "cut",
+    sourceMeta?: { sourceKind: DragSourceKind; sourceBucket?: LibraryBucket }
+  ) => void;
+  onClearFileClipboard: () => void;
+  dragState: DragState | null;
+  onStartDrag: (
+    item: WorkspaceItem,
+    e: React.PointerEvent,
+    draggedItems?: WorkspaceItem[],
+    meta?: DragStartMeta
+  ) => void;
+  onMoveToVault?: (items: WorkspaceItem[], copyMode?: boolean) => void;
   onLibraryMutated: () => void;
   onWorkspaceMutated: () => Promise<void>;
+  onThisPcMutated?: () => void;
   onOpenInAtelier: (item: WorkspaceItem) => void;
   osIntake?: OsIntakeSnapshot;
   onSweepOsIntake?: () => Promise<OsIntakeSweepResult>;
@@ -78,6 +115,7 @@ interface LibraryPaneProps {
 interface PendingConflictPrompt {
   existingName: string;
   suggestedName: string;
+  targetLabel?: string;
   remainingCount: number;
   resolve: (decision: { choice: FileConflictChoice; applyToAll: boolean } | null) => void;
 }
@@ -175,8 +213,15 @@ export function LibraryPane({
   activeWorkspaceId,
   activeWorkspaceName,
   activeRelDir,
+  fileClipboard,
+  onCopyItemsToClipboard,
+  onClearFileClipboard,
+  dragState,
+  onStartDrag,
+  onMoveToVault,
   onLibraryMutated,
   onWorkspaceMutated,
+  onThisPcMutated,
   onOpenInAtelier,
   osIntake,
   onSweepOsIntake,
@@ -202,12 +247,23 @@ export function LibraryPane({
   const [refreshing, setRefreshing] = useState(false);
   const [busyPaths, setBusyPaths] = useState<Set<string>>(new Set());
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [copiedPath, setCopiedPath] = useState(false);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
+  const [newFileModalOpen, setNewFileModalOpen] = useState(false);
+  const [batchRenameItemsList, setBatchRenameItemsList] = useState<LibraryItem[] | null>(
+    null
+  );
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [conflictPrompt, setConflictPrompt] = useState<PendingConflictPrompt | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    item: LibraryItem | null;
+  } | null>(null);
 
+  const containerRef = useRef<HTMLDivElement>(null);
   const selection = useMultiSelect<string>();
   const noticeTimerRef = useRef<number | null>(null);
 
@@ -263,6 +319,40 @@ export function LibraryPane({
     [items, selection.selectedSet]
   );
 
+  const cutPathSet = useMemo(() => {
+    if (fileClipboard?.mode !== "cut") return new Set<string>();
+    return new Set(
+      fileClipboard.items.map((it) => it.path.replace(/\//g, "\\").toLowerCase())
+    );
+  }, [fileClipboard]);
+
+  const draggedPathSet = useMemo(
+    () =>
+      new Set(
+        (dragState?.items ?? []).map((it) => it.path.replace(/\//g, "\\").toLowerCase())
+      ),
+    [dragState]
+  );
+
+  const isItemCut = (item: LibraryItem) =>
+    cutPathSet.has(item.path.replace(/\//g, "\\").toLowerCase());
+  const isItemDragged = (item: LibraryItem) =>
+    draggedPathSet.has(item.path.replace(/\//g, "\\").toLowerCase());
+  const isFolderDropTarget = (item: LibraryItem) =>
+    item.isDir &&
+    dragState?.dropKind === "library-folder" &&
+    dragState.dropBucket === bucket &&
+    dragState.dropRelDir === item.relPath;
+
+  const { marqueeRect, handleContainerPointerDown, handleContainerClick } =
+    useMarqueeSelect<string>({
+      containerRef,
+      selectedKeys: selection.selectedKeys,
+      anchorKey: selection.anchorKey,
+      onSelectKeys: selection.setSelection,
+      enabled: !renamingPath && !conflictPrompt && !newFileModalOpen && !batchRenameItemsList,
+    });
+
   useEffect(() => {
     const valid = new Set(items.map((it) => it.relPath));
     if (selection.selectedKeys.some((k) => !valid.has(k))) {
@@ -270,65 +360,60 @@ export function LibraryPane({
     }
   }, [items, selection]);
 
-  useEffect(() => {
-    if (!isActive) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const inInput =
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable);
-      if (inInput) return;
-
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
-        if (orderedKeys.length > 0) {
-          e.preventDefault();
-          selection.selectAll(orderedKeys);
-        }
-      } else if (e.key === "Escape") {
-        if (renamingPath) {
-          setRenamingPath(null);
-        } else if (creatingFolder) {
-          setCreatingFolder(false);
-        } else if (selection.count > 0 && !conflictPrompt) {
-          selection.clearSelection();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isActive, orderedKeys, selection, conflictPrompt, renamingPath, creatingFolder]);
-
   const targetLabel = activeRelDir
     ? `${activeWorkspaceName}/${activeRelDir}`
     : activeWorkspaceName || "Workspace";
 
-  const askConflict = (
-    existingName: string,
-    suggestedName: string,
-    remainingCount: number
-  ) =>
-    new Promise<{ choice: FileConflictChoice; applyToAll: boolean } | null>((resolve) => {
-      setConflictPrompt({ existingName, suggestedName, remainingCount, resolve });
-    });
+  const currentLibraryLabel = relDir
+    ? `Library/${meta.title}/${relDir}`
+    : `Library/${meta.title}`;
 
-  const handleOpenItem = (item: LibraryItem) => {
-    if (item.isDir) {
-      setRelDir(item.relPath);
-      selection.clearSelection();
-      return;
-    }
-    onOpenInAtelier(toPseudoWorkspaceItem(item));
-  };
+  const askConflict = useCallback(
+    (
+      existingName: string,
+      suggestedName: string,
+      remainingCount: number,
+      destLabel?: string
+    ) =>
+      new Promise<{ choice: FileConflictChoice; applyToAll: boolean } | null>((resolve) => {
+        setConflictPrompt({
+          existingName,
+          suggestedName,
+          targetLabel: destLabel,
+          remainingCount,
+          resolve,
+        });
+      }),
+    []
+  );
 
-  const handleNavigateUp = () => {
+  const handleOpenItem = useCallback(
+    (item: LibraryItem) => {
+      if (item.isDir) {
+        setRelDir(item.relPath);
+        selection.clearSelection();
+        return;
+      }
+      onOpenInAtelier(toPseudoWorkspaceItem(item));
+    },
+    [onOpenInAtelier, selection]
+  );
+
+  const handleNavigateUp = useCallback(() => {
     if (!relDir) return;
     const parts = relDir.split("/").filter(Boolean);
     parts.pop();
     setRelDir(parts.join("/"));
     selection.clearSelection();
-  };
+  }, [relDir, selection]);
+
+  const handleCopyCurrentPath = useCallback(() => {
+    if (!currentDir) return;
+    void navigator.clipboard?.writeText(currentDir);
+    setCopiedPath(true);
+    flashNotice("Copied folder path");
+    window.setTimeout(() => setCopiedPath(false), 1400);
+  }, [currentDir, flashNotice]);
 
   const handleCreateFolder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -341,6 +426,17 @@ export function LibraryPane({
       await loadBucket();
       onLibraryMutated();
       flashNotice(`Created folder "${clean}"`);
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleCreateFile = async (filename: string) => {
+    try {
+      await createLibraryFile(bucket, relDir, filename);
+      await loadBucket();
+      onLibraryMutated();
+      flashNotice(`Created file "${filename}"`);
     } catch (err) {
       flashNotice(err instanceof Error ? err.message : String(err));
     }
@@ -360,18 +456,41 @@ export function LibraryPane({
     }
   };
 
-  const transferBatch = async (targets: LibraryItem[], copyMode: boolean) => {
-    if (targets.length === 0 || !activeWorkspaceId) return;
-    setBusyPaths(new Set(targets.map((t) => t.relPath)));
+  const handleCopyOrCutSelected = useCallback(
+    (targets: LibraryItem[], mode: "copy" | "cut") => {
+      if (targets.length === 0) return;
+      onCopyItemsToClipboard(targets.map(toPseudoWorkspaceItem), mode, {
+        sourceKind: "library",
+        sourceBucket: bucket,
+      });
+      flashNotice(
+        `${mode === "cut" ? "Cut" : "Copied"} ${targets.length} item${
+          targets.length > 1 ? "s" : ""
+        }`
+      );
+    },
+    [bucket, flashNotice, onCopyItemsToClipboard]
+  );
+
+  const handlePasteClipboard = useCallback(async () => {
+    if (!fileClipboard || fileClipboard.items.length === 0 || busyPaths.size > 0) return;
+    const isCopy = fileClipboard.mode === "copy";
+    const sourceKind = fileClipboard.sourceKind;
+    setBusyPaths(new Set(["__paste__"]));
     let defaultChoice: FileConflictChoice | null = null;
-    let transferred = 0;
+    let pasted = 0;
     let skipped = 0;
-    let lastLabel = "";
+    let lastError: string | null = null;
 
     try {
-      for (let i = 0; i < targets.length; i++) {
-        const item = targets[i];
+      const targets = fileClipboard.items;
+      for (let i = 0; i < targets.length; i += 1) {
+        const src = targets[i];
         const remaining = targets.length - i;
+        if (defaultChoice === "skip") {
+          skipped += 1;
+          continue;
+        }
         const strategy: LibraryConflictStrategy =
           defaultChoice === "replace"
             ? "replace"
@@ -379,88 +498,708 @@ export function LibraryPane({
             ? "rename"
             : "ask";
 
-        const res = await transferLibraryToWorkspace(
-          bucket,
-          item.relPath,
-          activeWorkspaceId,
-          activeRelDir,
-          copyMode,
-          strategy
-        );
-
-        if (res.status === "conflict") {
-          if (defaultChoice === "skip") {
-            skipped++;
-            continue;
-          }
-          const decision = await askConflict(
-            res.existingName || item.name,
-            res.suggestedName || item.name,
-            remaining
-          );
-          if (!decision) break;
-          if (decision.applyToAll) defaultChoice = decision.choice;
-          if (decision.choice === "skip") {
-            skipped++;
-            continue;
-          }
-          const retry = await transferLibraryToWorkspace(
+        try {
+          let res = await transferPathToLibraryDir(
+            src.path,
             bucket,
-            item.relPath,
-            activeWorkspaceId,
-            activeRelDir,
-            copyMode,
-            decision.choice
+            relDir,
+            isCopy,
+            strategy
           );
-          if (retry.status === "ok") {
-            transferred++;
-            lastLabel = retry.relPath?.split("/").pop() || item.name;
+          if (res.status === "conflict") {
+            const decision = await askConflict(
+              res.existingName || src.name,
+              res.suggestedName || src.name,
+              remaining,
+              currentLibraryLabel
+            );
+            if (!decision) break;
+            if (decision.applyToAll) defaultChoice = decision.choice;
+            if (decision.choice === "skip") {
+              skipped += 1;
+              continue;
+            }
+            res = await transferPathToLibraryDir(
+              src.path,
+              bucket,
+              relDir,
+              isCopy,
+              decision.choice
+            );
           }
-        } else if (res.status === "ok") {
-          transferred++;
-          lastLabel = res.relPath?.split("/").pop() || item.name;
+          if (res.status === "ok") pasted += 1;
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : String(err);
         }
       }
 
-      if (transferred > 0) {
-        const verb = copyMode ? "Copied" : "Moved";
-        flashNotice(
-          transferred === 1 && targets.length === 1
-            ? `${verb} "${lastLabel}" → ${targetLabel}`
-            : `${verb} ${transferred} items → ${targetLabel}${
-                skipped > 0 ? ` (${skipped} skipped)` : ""
-              }`
-        );
-        if (!copyMode) selection.clearSelection();
+      if (pasted > 0) {
+        if (!isCopy) onClearFileClipboard();
         await loadBucket();
         onLibraryMutated();
-        await onWorkspaceMutated();
+        if (sourceKind === "workspace") await onWorkspaceMutated();
+        if (sourceKind === "this-pc") onThisPcMutated?.();
+        flashNotice(
+          `${isCopy ? "Copied" : "Moved"} ${pasted} item${pasted > 1 ? "s" : ""}${
+            skipped > 0 ? ` (${skipped} skipped)` : ""
+          }`
+        );
+      } else if (lastError) {
+        flashNotice(lastError);
       } else if (skipped > 0) {
         flashNotice(`Skipped ${skipped} existing item${skipped > 1 ? "s" : ""}`);
       }
     } finally {
       setBusyPaths(new Set());
     }
+  }, [
+    askConflict,
+    bucket,
+    busyPaths.size,
+    currentLibraryLabel,
+    fileClipboard,
+    flashNotice,
+    loadBucket,
+    onClearFileClipboard,
+    onLibraryMutated,
+    onThisPcMutated,
+    onWorkspaceMutated,
+    relDir,
+  ]);
+
+  const transferBatch = useCallback(
+    async (targets: LibraryItem[], copyMode: boolean) => {
+      if (targets.length === 0 || !activeWorkspaceId) return;
+      setBusyPaths(new Set(targets.map((t) => t.relPath)));
+      let defaultChoice: FileConflictChoice | null = null;
+      let transferred = 0;
+      let skipped = 0;
+      let lastLabel = "";
+
+      try {
+        for (let i = 0; i < targets.length; i++) {
+          const item = targets[i];
+          const remaining = targets.length - i;
+          const strategy: LibraryConflictStrategy =
+            defaultChoice === "replace"
+              ? "replace"
+              : defaultChoice === "rename"
+              ? "rename"
+              : "ask";
+
+          const res = await transferLibraryToWorkspace(
+            bucket,
+            item.relPath,
+            activeWorkspaceId,
+            activeRelDir,
+            copyMode,
+            strategy
+          );
+
+          if (res.status === "conflict") {
+            if (defaultChoice === "skip") {
+              skipped++;
+              continue;
+            }
+            const decision = await askConflict(
+              res.existingName || item.name,
+              res.suggestedName || item.name,
+              remaining,
+              targetLabel
+            );
+            if (!decision) break;
+            if (decision.applyToAll) defaultChoice = decision.choice;
+            if (decision.choice === "skip") {
+              skipped++;
+              continue;
+            }
+            const retry = await transferLibraryToWorkspace(
+              bucket,
+              item.relPath,
+              activeWorkspaceId,
+              activeRelDir,
+              copyMode,
+              decision.choice
+            );
+            if (retry.status === "ok") {
+              transferred++;
+              lastLabel = retry.relPath?.split("/").pop() || item.name;
+            }
+          } else if (res.status === "ok") {
+            transferred++;
+            lastLabel = res.relPath?.split("/").pop() || item.name;
+          }
+        }
+
+        if (transferred > 0) {
+          const verb = copyMode ? "Copied" : "Moved";
+          flashNotice(
+            transferred === 1 && targets.length === 1
+              ? `${verb} "${lastLabel}" → ${targetLabel}`
+              : `${verb} ${transferred} items → ${targetLabel}${
+                  skipped > 0 ? ` (${skipped} skipped)` : ""
+                }`
+          );
+          if (!copyMode) selection.clearSelection();
+          await loadBucket();
+          onLibraryMutated();
+          await onWorkspaceMutated();
+        } else if (skipped > 0) {
+          flashNotice(`Skipped ${skipped} existing item${skipped > 1 ? "s" : ""}`);
+        }
+      } finally {
+        setBusyPaths(new Set());
+      }
+    },
+    [
+      activeRelDir,
+      activeWorkspaceId,
+      askConflict,
+      bucket,
+      flashNotice,
+      loadBucket,
+      onLibraryMutated,
+      onWorkspaceMutated,
+      selection,
+      targetLabel,
+    ]
+  );
+
+  const flickBatchToAshtray = useCallback(
+    async (targets: LibraryItem[]) => {
+      if (targets.length === 0) return;
+      setBusyPaths(new Set(targets.map((t) => t.relPath)));
+      try {
+        for (const item of targets) {
+          await flickLibraryToAshtray(bucket, item.relPath, activeWorkspaceId || null);
+        }
+        selection.clearSelection();
+        await loadBucket();
+        onLibraryMutated();
+        await onWorkspaceMutated();
+        flashNotice(
+          targets.length === 1
+            ? `Flicked "${targets[0].name}" to Ashtray`
+            : `Flicked ${targets.length} items to Ashtray`
+        );
+      } finally {
+        setBusyPaths(new Set());
+      }
+    },
+    [
+      activeWorkspaceId,
+      bucket,
+      flashNotice,
+      loadBucket,
+      onLibraryMutated,
+      onWorkspaceMutated,
+      selection,
+    ]
+  );
+
+  const handleItemPointerDown = (e: React.PointerEvent, item: LibraryItem) => {
+    if (e.button !== 0 || renamingPath === item.relPath) return;
+    const targets = selection.selectedSet.has(item.relPath)
+      ? items.filter((it) => selection.selectedSet.has(it.relPath))
+      : [item];
+    onStartDrag(
+      toPseudoWorkspaceItem(item),
+      e,
+      targets.map(toPseudoWorkspaceItem),
+      { sourceKind: "library", sourceBucket: bucket }
+    );
   };
 
-  const flickBatchToAshtray = async (targets: LibraryItem[]) => {
-    if (targets.length === 0) return;
-    setBusyPaths(new Set(targets.map((t) => t.relPath)));
-    try {
-      for (const item of targets) {
-        await flickLibraryToAshtray(bucket, item.relPath, activeWorkspaceId || null);
+  const handleItemContextMenu = (e: React.MouseEvent, item: LibraryItem) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!selection.selectedSet.has(item.relPath)) {
+      selection.selectOne(item.relPath);
+    }
+    setContextMenu({ x: e.clientX, y: e.clientY, item });
+  };
+
+  // Complete keyboard shortcuts matching Workspace Explorer
+  useEffect(() => {
+    if (!isActive || newFileModalOpen || Boolean(batchRenameItemsList) || Boolean(conflictPrompt)) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (inInput) return;
+
+      const mod = e.ctrlKey || e.metaKey;
+      const keyLower = e.key.toLowerCase();
+
+      // Ctrl+A: Select all
+      if (mod && !e.shiftKey && !e.altKey && keyLower === "a") {
+        e.preventDefault();
+        if (orderedKeys.length > 0) {
+          selection.selectAll(orderedKeys);
+        }
+        return;
       }
-      selection.clearSelection();
-      await loadBucket();
-      onLibraryMutated();
-      await onWorkspaceMutated();
-      flashNotice(
-        targets.length === 1
-          ? `Flicked "${targets[0].name}" to Ashtray`
-          : `Flicked ${targets.length} items to Ashtray`
+
+      // Ctrl+Shift+C: Copy path(s)
+      if (mod && e.shiftKey && !e.altKey && keyLower === "c") {
+        e.preventDefault();
+        const text =
+          selectedItems.length > 0
+            ? selectedItems.map((it) => it.path).join("\n")
+            : currentDir;
+        if (text) {
+          void navigator.clipboard?.writeText(text);
+          flashNotice(
+            selectedItems.length > 1
+              ? `Copied ${selectedItems.length} paths`
+              : "Copied path"
+          );
+        }
+        return;
+      }
+
+      // Ctrl+C: Copy selected
+      if (mod && !e.shiftKey && !e.altKey && keyLower === "c") {
+        if (selectedItems.length > 0) {
+          e.preventDefault();
+          handleCopyOrCutSelected(selectedItems, "copy");
+        }
+        return;
+      }
+
+      // Ctrl+X: Cut selected
+      if (mod && !e.shiftKey && !e.altKey && keyLower === "x") {
+        if (selectedItems.length > 0) {
+          e.preventDefault();
+          handleCopyOrCutSelected(selectedItems, "cut");
+        }
+        return;
+      }
+
+      // Ctrl+V: Paste from unified clipboard
+      if (mod && !e.shiftKey && !e.altKey && keyLower === "v") {
+        if (fileClipboard && fileClipboard.items.length > 0) {
+          e.preventDefault();
+          void handlePasteClipboard();
+        }
+        return;
+      }
+
+      // Ctrl+Shift+R: Batch Rename
+      if (mod && e.shiftKey && !e.altKey && keyLower === "r") {
+        e.preventDefault();
+        const list = selectedItems.length > 0 ? selectedItems : filtered;
+        if (list.length > 0) setBatchRenameItemsList(list);
+        return;
+      }
+
+      // Ctrl+N / Ctrl+Shift+N: New File / New Folder
+      if (mod && !e.altKey && keyLower === "n") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          setCreatingFolder(true);
+        } else {
+          setNewFileModalOpen(true);
+        }
+        return;
+      }
+
+      // Alt+R: Reveal in OS Explorer
+      if (e.altKey && !mod && !e.shiftKey && keyLower === "r") {
+        e.preventDefault();
+        const targetPath =
+          selectedItems.length > 0 ? selectedItems[0].path : currentDir;
+        if (targetPath) void revealInExplorer(targetPath);
+        return;
+      }
+
+      // Alt+T: Open in Terminal
+      if (e.altKey && !mod && !e.shiftKey && keyLower === "t") {
+        e.preventDefault();
+        const targetPath =
+          selectedItems.length > 0 ? selectedItems[0].path : currentDir;
+        if (targetPath) void openInTerminal(targetPath);
+        return;
+      }
+
+      // Backspace: Up to parent folder
+      if (e.key === "Backspace" && !mod && !e.altKey && relDir) {
+        e.preventDefault();
+        handleNavigateUp();
+        return;
+      }
+
+      // Arrow navigation (Up/Down + Left/Right in grid views)
+      if (
+        (e.key === "ArrowDown" ||
+          e.key === "ArrowUp" ||
+          ((isIconGrid || viewMode === "small") &&
+            (e.key === "ArrowLeft" || e.key === "ArrowRight"))) &&
+        !mod &&
+        !e.altKey &&
+        orderedKeys.length > 0
+      ) {
+        e.preventDefault();
+        const delta = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+        selection.navigateByDelta(orderedKeys, delta, e.shiftKey);
+        return;
+      }
+
+      // Enter: Open selected item
+      if (e.key === "Enter" && !mod && !e.altKey && selectedItems.length === 1) {
+        e.preventDefault();
+        handleOpenItem(selectedItems[0]);
+        return;
+      }
+
+      // F2: Rename (or Batch Rename when 2+ selected)
+      if (e.key === "F2" && selectedItems.length > 0) {
+        e.preventDefault();
+        if (selectedItems.length > 1) {
+          setBatchRenameItemsList(selectedItems);
+        } else {
+          setRenamingPath(selectedItems[0].relPath);
+          setRenameValue(selectedItems[0].name);
+        }
+        return;
+      }
+
+      // Delete: Flick selected to Ashtray
+      if (e.key === "Delete" && selectedItems.length > 0) {
+        e.preventDefault();
+        void flickBatchToAshtray(selectedItems);
+        return;
+      }
+
+      // Escape: close context menu / cancel inline states / clear selection / cancel cut
+      if (e.key === "Escape") {
+        if (contextMenu) {
+          setContextMenu(null);
+        } else if (renamingPath) {
+          setRenamingPath(null);
+        } else if (creatingFolder) {
+          setCreatingFolder(false);
+        } else if (selection.count > 0) {
+          selection.clearSelection();
+        } else if (fileClipboard?.mode === "cut") {
+          onClearFileClipboard();
+          flashNotice("Cancelled cut");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    isActive,
+    newFileModalOpen,
+    batchRenameItemsList,
+    conflictPrompt,
+    orderedKeys,
+    selection,
+    selectedItems,
+    filtered,
+    currentDir,
+    relDir,
+    isIconGrid,
+    viewMode,
+    fileClipboard,
+    contextMenu,
+    renamingPath,
+    creatingFolder,
+    flashNotice,
+    handleCopyOrCutSelected,
+    handlePasteClipboard,
+    handleNavigateUp,
+    handleOpenItem,
+    flickBatchToAshtray,
+    onClearFileClipboard,
+  ]);
+
+  const contextMenuActions = useMemo<ContextAction[]>(() => {
+    if (!contextMenu) return [];
+    const ctxItem = contextMenu.item;
+    if (!ctxItem) {
+      const bg: ContextAction[] = [];
+      if (fileClipboard && fileClipboard.items.length > 0) {
+        bg.push({
+          id: "lib:paste",
+          moduleId: "library",
+          label: `Paste (${fileClipboard.items.length})`,
+          shortcut: "ctrl+v",
+          group: "core",
+        });
+      }
+      bg.push(
+        {
+          id: "lib:new-file",
+          moduleId: "library",
+          labelKey: "ctxNewFile",
+          shortcut: "ctrl+n",
+          group: "create",
+        },
+        {
+          id: "lib:new-folder",
+          moduleId: "library",
+          labelKey: "ctxNewFolder",
+          shortcut: "ctrl+shift+n",
+          group: "create",
+        },
+        {
+          id: "lib:copy-path",
+          moduleId: "library",
+          labelKey: "ctxCopyPath",
+          shortcut: "ctrl+shift+c",
+          group: "metadata",
+        },
+        {
+          id: "lib:reveal-explorer",
+          moduleId: "library",
+          labelKey: "ctxRevealExplorer",
+          shortcut: "alt+r",
+          group: "metadata",
+        },
+        {
+          id: "lib:open-terminal",
+          moduleId: "library",
+          labelKey: "ctxOpenInTerminal",
+          shortcut: "alt+t",
+          group: "metadata",
+        }
       );
-    } finally {
-      setBusyPaths(new Set());
+      return bg;
+    }
+
+    const targets = selection.selectedSet.has(ctxItem.relPath)
+      ? selectedItems
+      : [ctxItem];
+    const isHtml =
+      !ctxItem.isDir &&
+      (ctxItem.ext.toLowerCase() === "html" || ctxItem.ext.toLowerCase() === "htm");
+    const hasFiles = targets.some((it) => !it.isDir);
+
+    const actions: ContextAction[] = [
+      {
+        id: "lib:open",
+        moduleId: "library",
+        label: ctxItem.isDir ? "Open Folder" : "Open in Atelier",
+        shortcut: "enter",
+        group: "core",
+      },
+    ];
+    if (isHtml) {
+      actions.push({
+        id: "lib:open-browser",
+        moduleId: "library",
+        labelKey: "ctxOpenInBrowser",
+        group: "core",
+      });
+    }
+    if (!ctxItem.isDir) {
+      actions.push({
+        id: "lib:open-default",
+        moduleId: "library",
+        labelKey: "ctxOpenDefault",
+        group: "core",
+      });
+    }
+    if (activeWorkspaceId) {
+      actions.push(
+        {
+          id: "lib:move-ws",
+          moduleId: "library",
+          label: `Move → ${activeWorkspaceName}`,
+          group: "core",
+        },
+        {
+          id: "lib:copy-ws",
+          moduleId: "library",
+          label: `Copy → ${activeWorkspaceName}`,
+          group: "core",
+        }
+      );
+    }
+    actions.push(
+      {
+        id: "lib:copy",
+        moduleId: "library",
+        labelKey: "ctxCopy",
+        shortcut: "ctrl+c",
+        group: "create",
+      },
+      {
+        id: "lib:cut",
+        moduleId: "library",
+        labelKey: "ctxCut",
+        shortcut: "ctrl+x",
+        group: "create",
+      }
+    );
+    if (fileClipboard && fileClipboard.items.length > 0) {
+      actions.push({
+        id: "lib:paste",
+        moduleId: "library",
+        label: `Paste (${fileClipboard.items.length})`,
+        shortcut: "ctrl+v",
+        group: "create",
+      });
+    }
+    actions.push(
+      {
+        id: "lib:rename",
+        moduleId: "library",
+        labelKey: "ctxRename",
+        shortcut: "f2",
+        group: "metadata",
+      },
+      {
+        id: "lib:batch-rename",
+        moduleId: "library",
+        labelKey: "ctxBatchRename",
+        shortcut: "ctrl+shift+r",
+        group: "metadata",
+      },
+      {
+        id: "lib:copy-path",
+        moduleId: "library",
+        labelKey: "ctxCopyPath",
+        shortcut: "ctrl+shift+c",
+        group: "metadata",
+      },
+      {
+        id: "lib:reveal-explorer",
+        moduleId: "library",
+        labelKey: "ctxRevealExplorer",
+        shortcut: "alt+r",
+        group: "metadata",
+      },
+      {
+        id: "lib:open-terminal",
+        moduleId: "library",
+        labelKey: "ctxOpenInTerminal",
+        shortcut: "alt+t",
+        group: "metadata",
+      }
+    );
+    if (onMoveToVault && hasFiles) {
+      actions.push(
+        {
+          id: "lib:move-vault",
+          moduleId: "library",
+          label: "Move to Vault (E2EE)",
+          group: "media",
+        },
+        {
+          id: "lib:copy-vault",
+          moduleId: "library",
+          label: "Copy to Vault (E2EE)",
+          group: "media",
+        }
+      );
+    }
+    actions.push({
+      id: "lib:ashtray",
+      moduleId: "library",
+      labelKey: "ctxFlickToAsh",
+      shortcut: "del",
+      accent: true,
+      group: "danger",
+    });
+    return actions;
+  }, [
+    activeWorkspaceId,
+    activeWorkspaceName,
+    contextMenu,
+    fileClipboard,
+    onMoveToVault,
+    selectedItems,
+    selection.selectedSet,
+  ]);
+
+  const handleContextAction = (action: ContextAction) => {
+    const ctxItem = contextMenu?.item ?? null;
+    const targets = ctxItem
+      ? selection.selectedSet.has(ctxItem.relPath)
+        ? selectedItems
+        : [ctxItem]
+      : [];
+
+    switch (action.id) {
+      case "lib:open":
+        if (ctxItem) handleOpenItem(ctxItem);
+        break;
+      case "lib:open-browser":
+        if (ctxItem) void openInBrowser(ctxItem.path);
+        break;
+      case "lib:open-default":
+        if (ctxItem) void openWithDefault(ctxItem.path);
+        break;
+      case "lib:move-ws":
+        void transferBatch(targets, false);
+        break;
+      case "lib:copy-ws":
+        void transferBatch(targets, true);
+        break;
+      case "lib:copy":
+        handleCopyOrCutSelected(targets, "copy");
+        break;
+      case "lib:cut":
+        handleCopyOrCutSelected(targets, "cut");
+        break;
+      case "lib:paste":
+        void handlePasteClipboard();
+        break;
+      case "lib:new-file":
+        setNewFileModalOpen(true);
+        break;
+      case "lib:new-folder":
+        setCreatingFolder(true);
+        break;
+      case "lib:rename":
+        if (targets.length > 1) {
+          setBatchRenameItemsList(targets);
+        } else if (ctxItem) {
+          setRenamingPath(ctxItem.relPath);
+          setRenameValue(ctxItem.name);
+        }
+        break;
+      case "lib:batch-rename": {
+        const list = targets.length > 0 ? targets : filtered;
+        if (list.length > 0) setBatchRenameItemsList(list);
+        break;
+      }
+      case "lib:copy-path": {
+        const text =
+          targets.length > 0 ? targets.map((it) => it.path).join("\n") : currentDir;
+        if (text) {
+          void navigator.clipboard?.writeText(text);
+          flashNotice(targets.length > 1 ? `Copied ${targets.length} paths` : "Copied path");
+        }
+        break;
+      }
+      case "lib:reveal-explorer": {
+        const p = ctxItem ? ctxItem.path : currentDir;
+        if (p) void revealInExplorer(p);
+        break;
+      }
+      case "lib:open-terminal": {
+        const p = ctxItem ? ctxItem.path : currentDir;
+        if (p) void openInTerminal(p);
+        break;
+      }
+      case "lib:move-vault":
+        onMoveToVault?.(targets.map(toPseudoWorkspaceItem), false);
+        break;
+      case "lib:copy-vault":
+        onMoveToVault?.(targets.map(toPseudoWorkspaceItem), true);
+        break;
+      case "lib:ashtray":
+        void flickBatchToAshtray(targets);
+        break;
     }
   };
 
@@ -625,6 +1364,37 @@ export function LibraryPane({
             </button>
           )}
 
+          {fileClipboard && fileClipboard.items.length > 0 && (
+            <button
+              type="button"
+              disabled={busyPaths.size > 0}
+              onClick={() => void handlePasteClipboard()}
+              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[10.5px] font-mono-tech hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+              style={{
+                borderColor: "var(--accent)",
+                color: "var(--accent)",
+                backgroundColor: "var(--accent-soft)",
+              }}
+              title={`Paste ${fileClipboard.items.length} ${fileClipboard.mode === "cut" ? "cut" : "copied"} item(s) (Ctrl+V)`}
+            >
+              <ClipboardPaste className="w-3 h-3 stroke-[1.4]" />
+              <span>PASTE ({fileClipboard.items.length})</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setNewFileModalOpen(true)}
+            className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule-strong)",
+              color: "var(--ink-secondary)",
+            }}
+            title="New file (Ctrl+N)"
+          >
+            <FilePlus2 className="w-3.5 h-3.5 stroke-[1.3]" />
+          </button>
+
           <button
             type="button"
             onClick={() => setCreatingFolder((v) => !v)}
@@ -633,26 +1403,56 @@ export function LibraryPane({
               borderColor: "var(--rule-strong)",
               color: "var(--ink-secondary)",
             }}
-            title="New subfolder"
+            title="New subfolder (Ctrl+Shift+N)"
           >
             <FolderPlus className="w-3.5 h-3.5 stroke-[1.3]" />
             <span>New Folder</span>
           </button>
 
           {currentDir && (
-            <button
-              type="button"
-              onClick={() => void revealInExplorer(currentDir)}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-              style={{
-                borderColor: "var(--rule-strong)",
-                color: "var(--ink-secondary)",
-              }}
-              title="Open in Windows Explorer"
-            >
-              <FolderOpen className="w-3.5 h-3.5 stroke-[1.3]" />
-              <span>Explorer</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleCopyCurrentPath}
+                className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  color: copiedPath ? "var(--accent)" : "var(--ink-secondary)",
+                }}
+                title={`Copy path (Ctrl+Shift+C): ${currentDir}`}
+              >
+                {copiedPath ? (
+                  <Check className="w-3.5 h-3.5 stroke-[1.4]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 stroke-[1.3]" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void openInTerminal(currentDir)}
+                className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  color: "var(--ink-secondary)",
+                }}
+                title="Open in Terminal (Alt+T)"
+              >
+                <Terminal className="w-3.5 h-3.5 stroke-[1.3]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void revealInExplorer(currentDir)}
+                className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  color: "var(--ink-secondary)",
+                }}
+                title="Open in Windows Explorer (Alt+R)"
+              >
+                <FolderOpen className="w-3.5 h-3.5 stroke-[1.3]" />
+                <span>Explorer</span>
+              </button>
+            </>
           )}
 
           <button
@@ -776,11 +1576,17 @@ export function LibraryPane({
 
       {/* Body */}
       <div
-        className={`flex-1 overflow-y-auto select-none ${
+        ref={containerRef}
+        className={`flex-1 overflow-y-auto select-none relative ${
           filtered.length === 0 ? "flex flex-col px-6 py-4" : "pb-20"
         }`}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) selection.clearSelection();
+        onPointerDown={handleContainerPointerDown}
+        onClick={handleContainerClick}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          selection.clearSelection();
+          setContextMenu({ x: e.clientX, y: e.clientY, item: null });
         }}
       >
         {filtered.length === 0 ? (
@@ -876,15 +1682,35 @@ export function LibraryPane({
                 const isBusy = busyPaths.has(item.relPath);
                 const isSelected = selection.isSelected(item.relPath);
                 const isRenaming = renamingPath === item.relPath;
+                const isCut = isItemCut(item);
+                const isDraggingThis = isItemDragged(item);
+                const isFolderDrop = isFolderDropTarget(item);
                 return (
                   <div
                     key={item.relPath}
-                    onClick={(e) => selection.handleItemClick(item.relPath, orderedKeys, e)}
-                    onDoubleClick={() => handleOpenItem(item)}
+                    data-select-item-id={item.relPath}
+                    data-drop-kind={item.isDir ? "library-folder" : undefined}
+                    data-drop-bucket={item.isDir ? bucket : undefined}
+                    data-drop-rel={item.isDir ? item.relPath : undefined}
+                    onPointerDown={(e) => handleItemPointerDown(e, item)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      selection.handleItemClick(item.relPath, orderedKeys, e);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenItem(item);
+                    }}
+                    onContextMenu={(e) => handleItemContextMenu(e, item)}
                     className="group grid grid-cols-[minmax(180px,1fr)_68px_78px_124px_188px] items-center gap-3 px-2 h-[36px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                     style={{
-                      backgroundColor: isSelected ? "var(--bg-active)" : "transparent",
-                      opacity: isBusy ? 0.55 : 1,
+                      backgroundColor: isFolderDrop
+                        ? "var(--accent-soft)"
+                        : isSelected
+                        ? "var(--bg-active)"
+                        : "transparent",
+                      outline: isFolderDrop ? "1px solid var(--accent)" : "none",
+                      opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : isBusy ? 0.55 : 1,
                     }}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1032,15 +1858,35 @@ export function LibraryPane({
               const isBusy = busyPaths.has(item.relPath);
               const isSelected = selection.isSelected(item.relPath);
               const isRenaming = renamingPath === item.relPath;
+              const isCut = isItemCut(item);
+              const isDraggingThis = isItemDragged(item);
+              const isFolderDrop = isFolderDropTarget(item);
               return (
                 <div
                   key={item.relPath}
-                  onClick={(e) => selection.handleItemClick(item.relPath, orderedKeys, e)}
-                  onDoubleClick={() => handleOpenItem(item)}
+                  data-select-item-id={item.relPath}
+                  data-drop-kind={item.isDir ? "library-folder" : undefined}
+                  data-drop-bucket={item.isDir ? bucket : undefined}
+                  data-drop-rel={item.isDir ? item.relPath : undefined}
+                  onPointerDown={(e) => handleItemPointerDown(e, item)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selection.handleItemClick(item.relPath, orderedKeys, e);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenItem(item);
+                  }}
+                  onContextMenu={(e) => handleItemContextMenu(e, item)}
                   className="group flex items-center justify-between gap-2.5 px-2.5 h-[28px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                   style={{
-                    backgroundColor: isSelected ? "var(--bg-active)" : "transparent",
-                    opacity: isBusy ? 0.55 : 1,
+                    backgroundColor: isFolderDrop
+                      ? "var(--accent-soft)"
+                      : isSelected
+                      ? "var(--bg-active)"
+                      : "transparent",
+                    outline: isFolderDrop ? "1px solid var(--accent)" : "none",
+                    opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : isBusy ? 0.55 : 1,
                   }}
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1129,16 +1975,35 @@ export function LibraryPane({
               const isBusy = busyPaths.has(item.relPath);
               const isSelected = selection.isSelected(item.relPath);
               const isRenaming = renamingPath === item.relPath;
+              const isCut = isItemCut(item);
+              const isDraggingThis = isItemDragged(item);
+              const isFolderDrop = isFolderDropTarget(item);
               return (
                 <div
                   key={item.relPath}
-                  onClick={(e) => selection.handleItemClick(item.relPath, orderedKeys, e)}
-                  onDoubleClick={() => handleOpenItem(item)}
+                  data-select-item-id={item.relPath}
+                  data-drop-kind={item.isDir ? "library-folder" : undefined}
+                  data-drop-bucket={item.isDir ? bucket : undefined}
+                  data-drop-rel={item.isDir ? item.relPath : undefined}
+                  onPointerDown={(e) => handleItemPointerDown(e, item)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selection.handleItemClick(item.relPath, orderedKeys, e);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenItem(item);
+                  }}
+                  onContextMenu={(e) => handleItemContextMenu(e, item)}
                   className="flex items-center gap-2 px-2.5 h-[32px] rounded-[2px] border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                   style={{
-                    borderColor: isSelected ? "var(--accent)" : "transparent",
-                    backgroundColor: isSelected ? "var(--bg-active)" : "transparent",
-                    opacity: isBusy ? 0.55 : 1,
+                    borderColor: isFolderDrop || isSelected ? "var(--accent)" : "transparent",
+                    backgroundColor: isFolderDrop
+                      ? "var(--accent-soft)"
+                      : isSelected
+                      ? "var(--bg-active)"
+                      : "transparent",
+                    opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : isBusy ? 0.55 : 1,
                   }}
                 >
                   <CategoryIcon category={item.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
@@ -1189,6 +2054,9 @@ export function LibraryPane({
               const isBusy = busyPaths.has(item.relPath);
               const isSelected = selection.isSelected(item.relPath);
               const isRenaming = renamingPath === item.relPath;
+              const isCut = isItemCut(item);
+              const isDraggingThis = isItemDragged(item);
+              const isFolderDrop = isFolderDropTarget(item);
               const isImage = !item.isDir && item.category === "image";
               const isVideo = !item.isDir && item.category === "video";
               const imgSrc =
@@ -1197,13 +2065,29 @@ export function LibraryPane({
               return (
                 <div
                   key={item.relPath}
-                  onClick={(e) => selection.handleItemClick(item.relPath, orderedKeys, e)}
-                  onDoubleClick={() => handleOpenItem(item)}
+                  data-select-item-id={item.relPath}
+                  data-drop-kind={item.isDir ? "library-folder" : undefined}
+                  data-drop-bucket={item.isDir ? bucket : undefined}
+                  data-drop-rel={item.isDir ? item.relPath : undefined}
+                  onPointerDown={(e) => handleItemPointerDown(e, item)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selection.handleItemClick(item.relPath, orderedKeys, e);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenItem(item);
+                  }}
+                  onContextMenu={(e) => handleItemContextMenu(e, item)}
                   className="group rounded-[3px] border flex flex-col cursor-pointer transition-colors duration-100 hover:bg-[var(--bg-hover)] overflow-hidden"
                   style={{
-                    borderColor: isSelected ? "var(--accent)" : "var(--rule)",
-                    backgroundColor: isSelected ? "var(--bg-active)" : "var(--bg-elevated)",
-                    opacity: isBusy ? 0.55 : 1,
+                    borderColor: isFolderDrop || isSelected ? "var(--accent)" : "var(--rule)",
+                    backgroundColor: isFolderDrop
+                      ? "var(--accent-soft)"
+                      : isSelected
+                      ? "var(--bg-active)"
+                      : "var(--bg-elevated)",
+                    opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : isBusy ? 0.55 : 1,
                   }}
                 >
                   <div
@@ -1369,6 +2253,67 @@ export function LibraryPane({
 
         <button
           type="button"
+          onClick={() => handleCopyOrCutSelected(selectedItems, "copy")}
+          className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+          style={{
+            borderColor: "var(--rule)",
+            backgroundColor: "var(--bg-surface)",
+            color: "var(--ink-secondary)",
+          }}
+          title="Copy (Ctrl+C)"
+        >
+          <Copy className="w-3 h-3 stroke-[1.35]" />
+        </button>
+        <button
+          type="button"
+          onClick={() => handleCopyOrCutSelected(selectedItems, "cut")}
+          className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+          style={{
+            borderColor: "var(--rule)",
+            backgroundColor: "var(--bg-surface)",
+            color: "var(--ink-secondary)",
+          }}
+          title="Cut (Ctrl+X)"
+        >
+          <Scissors className="w-3 h-3 stroke-[1.35]" />
+        </button>
+
+        {selectedItems.length === 1 ? (
+          <button
+            type="button"
+            onClick={() => {
+              setRenamingPath(selectedItems[0].relPath);
+              setRenameValue(selectedItems[0].name);
+            }}
+            className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule)",
+              backgroundColor: "var(--bg-surface)",
+              color: "var(--ink-secondary)",
+            }}
+            title="Rename (F2)"
+          >
+            <Pencil className="w-3 h-3 stroke-[1.35]" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setBatchRenameItemsList(selectedItems)}
+            className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule)",
+              backgroundColor: "var(--bg-surface)",
+              color: "var(--ink-secondary)",
+            }}
+            title="Batch Rename (Ctrl+Shift+R)"
+          >
+            <Pencil className="w-3 h-3 stroke-[1.35]" />
+            <span>Batch Rename</span>
+          </button>
+        )}
+
+        <button
+          type="button"
           disabled={busyPaths.size > 0}
           onClick={() => void flickBatchToAshtray(selectedItems)}
           className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
@@ -1377,17 +2322,79 @@ export function LibraryPane({
             backgroundColor: "var(--bg-surface)",
             color: "var(--ink-secondary)",
           }}
+          title="Flick to Ashtray (Delete)"
         >
           <Flame className="w-3 h-3 stroke-[1.35]" />
           <span>Ashtray</span>
         </button>
       </FloatingSelectionDock>
 
+      {/* Marquee Selection Box */}
+      {marqueeRect && (
+        <div
+          className="fixed pointer-events-none z-40 rounded-[2px]"
+          style={{
+            left: marqueeRect.left,
+            top: marqueeRect.top,
+            width: marqueeRect.width,
+            height: marqueeRect.height,
+            backgroundColor: "var(--accent-soft)",
+            border: "1px solid var(--accent)",
+          }}
+        />
+      )}
+
+      {/* Right-Click Context Menu */}
+      {contextMenu && (
+        <ContextMenu
+          t={t}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          item={contextMenu.item ? toPseudoWorkspaceItem(contextMenu.item) : null}
+          actions={contextMenuActions}
+          onClose={() => setContextMenu(null)}
+          onAction={(action) => handleContextAction(action)}
+        />
+      )}
+
+      {/* New File Modal */}
+      {newFileModalOpen && (
+        <NewFileModal
+          t={t}
+          onClose={() => setNewFileModalOpen(false)}
+          onCreate={(filename) => void handleCreateFile(filename)}
+        />
+      )}
+
+      {/* Batch Rename Modal */}
+      {batchRenameItemsList && (
+        <BatchRenameModal
+          t={t}
+          items={batchRenameItemsList.map(toPseudoWorkspaceItem)}
+          parentFolderName={
+            relDir ? relDir.split("/").filter(Boolean).pop() || meta.title : meta.title
+          }
+          onClose={() => setBatchRenameItemsList(null)}
+          onConfirm={async (entries) => {
+            const res = await batchRenameLibraryItems(
+              bucket,
+              entries.map((e) => ({ oldRelPath: e.oldRelPath, newName: e.newName }))
+            );
+            await loadBucket();
+            onLibraryMutated();
+            if (res.renamedCount > 0) {
+              flashNotice(`Renamed ${res.renamedCount} item${res.renamedCount > 1 ? "s" : ""}`);
+            }
+            return res.errors;
+          }}
+        />
+      )}
+
       {conflictPrompt && (
         <FileConflictModal
           existingName={conflictPrompt.existingName}
           suggestedName={conflictPrompt.suggestedName}
-          targetLabel={targetLabel}
+          targetLabel={conflictPrompt.targetLabel || targetLabel}
           remainingCount={conflictPrompt.remainingCount}
           onResolve={(choice, applyToAll) => {
             const { resolve } = conflictPrompt;

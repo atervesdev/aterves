@@ -76,6 +76,23 @@ export interface PcBatchOpResult {
   errors: string[];
 }
 
+export interface PcBatchRenameEntry {
+  oldPath: string;
+  newName: string;
+}
+
+export interface PcBatchRenameResult {
+  renamedCount: number;
+  errors: string[];
+}
+
+export interface TransferPcItemResult {
+  status: "ok" | "conflict";
+  destPath?: string | null;
+  existingName?: string | null;
+  suggestedName?: string | null;
+}
+
 export async function listPcOverview(): Promise<PcOverview> {
   if (!isTauriRuntime()) {
     return {
@@ -146,11 +163,24 @@ export async function createPcFolder(
   return tauriInvoke<string>("create_pc_folder", { parentPath, name });
 }
 
+export async function createPcFile(
+  parentPath: string,
+  name: string
+): Promise<string> {
+  return tauriInvoke<string>("create_pc_file", { parentPath, name });
+}
+
 export async function renamePcItem(
   path: string,
   newName: string
 ): Promise<string> {
   return tauriInvoke<string>("rename_pc_item", { path, newName });
+}
+
+export async function batchRenamePcItems(
+  entries: PcBatchRenameEntry[]
+): Promise<PcBatchRenameResult> {
+  return tauriInvoke<PcBatchRenameResult>("batch_rename_pc_items", { entries });
 }
 
 export async function copyOrMovePcItems(
@@ -162,6 +192,20 @@ export async function copyOrMovePcItems(
     sourcePaths,
     destDir,
     copyMode,
+  });
+}
+
+export async function transferPathToPcDir(
+  sourcePath: string,
+  destDir: string,
+  copyMode: boolean,
+  conflictStrategy: PcConflictStrategy = "ask"
+): Promise<TransferPcItemResult> {
+  return tauriInvoke<TransferPcItemResult>("transfer_path_to_pc_dir", {
+    sourcePath,
+    destDir,
+    copyMode,
+    conflictStrategy,
   });
 }
 

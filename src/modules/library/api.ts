@@ -107,12 +107,56 @@ export async function createLibraryFolder(
   return tauriInvoke<string>("create_library_folder", { bucket, relDir, name });
 }
 
+export async function createLibraryFile(
+  bucket: LibraryBucket,
+  relDir: string,
+  filename: string
+): Promise<string> {
+  return tauriInvoke<string>("create_library_file", { bucket, relDir, filename });
+}
+
 export async function renameLibraryItem(
   bucket: LibraryBucket,
   relPath: string,
   newName: string
 ): Promise<string> {
   return tauriInvoke<string>("rename_library_item", { bucket, relPath, newName });
+}
+
+export interface LibraryBatchRenameEntry {
+  oldRelPath: string;
+  newName: string;
+}
+
+export interface LibraryBatchRenameResult {
+  renamedCount: number;
+  errors: string[];
+}
+
+export async function batchRenameLibraryItems(
+  bucket: LibraryBucket,
+  entries: LibraryBatchRenameEntry[]
+): Promise<LibraryBatchRenameResult> {
+  return tauriInvoke<LibraryBatchRenameResult>("batch_rename_library_items", {
+    bucket,
+    entries,
+  });
+}
+
+export async function transferPathToLibraryDir(
+  sourcePath: string,
+  destBucket: LibraryBucket,
+  destRelDir: string,
+  copyMode: boolean,
+  conflictStrategy: LibraryConflictStrategy = "ask"
+): Promise<TransferLibraryResult> {
+  return tauriInvoke<TransferLibraryResult>("transfer_path_to_library_dir", {
+    sourcePath,
+    destBucket,
+    destRelDir,
+    copyMode,
+    conflictStrategy,
+  });
 }
 
 export async function transferLibraryToWorkspace(

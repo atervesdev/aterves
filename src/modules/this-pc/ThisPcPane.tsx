@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   FileCode2,
+  FilePlus2,
   FileText,
   Film,
   Folder,
@@ -42,11 +43,17 @@ import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import { resolveEditorModule } from "../../core/registry";
 import type {
+  ContextAction,
+  DragSourceKind,
+  DragState,
   FileCategory,
+  FileClipboardState,
   LibraryBucket,
   WorkspaceItem,
 } from "../../core/types";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
+import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
+import type { DragStartMeta } from "../../core/hooks/useDragAndDrop";
 import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
 import {
   BASE_FILTER_OPTIONS,
@@ -57,18 +64,28 @@ import {
   isIconGridView,
   VideoThumbnailTile,
 } from "../../core/components/ExplorerCommandStrip";
+import { ContextMenu } from "../../core/components/ContextMenu";
 import {
   FileConflictModal,
   type FileConflictChoice,
 } from "../../core/components/FileConflictModal";
-import { openInTerminal, openWithDefault, revealInExplorer } from "../explorer/api";
 import {
-  copyOrMovePcItems,
+  openInBrowser,
+  openInTerminal,
+  openWithDefault,
+  revealInExplorer,
+} from "../explorer/api";
+import { BatchRenameModal } from "../explorer/BatchRenameModal";
+import { NewFileModal } from "../quick-create/NewFileModal";
+import {
+  batchRenamePcItems,
+  createPcFile,
   createPcFolder,
   listPcDirectory,
   listPcOverview,
   pinPcFolder,
   renamePcItem,
+  transferPathToPcDir,
   transferPcToLibrary,
   transferPcToWorkspace,
   trashPcItems,
@@ -84,9 +101,25 @@ import {
 interface ThisPcPaneProps {
   t: Dictionary;
   bilingual: boolean;
+  revision?: number;
   activeWorkspaceId: string;
   activeWorkspaceName: string;
   activeRelDir: string;
+  fileClipboard: FileClipboardState | null;
+  onCopyItemsToClipboard: (
+    items: WorkspaceItem[],
+    mode: "copy" | "cut",
+    sourceMeta?: { sourceKind: DragSourceKind; sourceBucket?: LibraryBucket }
+  ) => void;
+  onClearFileClipboard: () => void;
+  dragState: DragState | null;
+  onStartDrag: (
+    item: WorkspaceItem,
+    e: React.PointerEvent,
+    draggedItems?: WorkspaceItem[],
+    meta?: DragStartMeta
+  ) => void;
+  onMoveToVault?: (items: WorkspaceItem[], copyMode?: boolean) => void;
   onWorkspaceMutated: () => Promise<void>;
   onLibraryMutated: () => void;
   onOpenInAtelier: (item: WorkspaceItem) => void;
@@ -96,13 +129,9 @@ interface ThisPcPaneProps {
 interface PendingConflictPrompt {
   existingName: string;
   suggestedName: string;
+  targetLabel?: string;
   remainingCount: number;
   resolve: (decision: { choice: FileConflictChoice; applyToAll: boolean } | null) => void;
-}
-
-interface PcClipboardState {
-  mode: "copy" | "cut";
-  paths: string[];
 }
 
 const LIBRARY_BUCKETS: { id: LibraryBucket; label: string }[] = [
@@ -208,9 +237,16 @@ function driveTypeTag(type: DriveInfo["driveType"]): string {
 export function ThisPcPane({
   t,
   bilingual,
+  revision = 0,
   activeWorkspaceId,
   activeWorkspaceName,
   activeRelDir,
+  fileClipboard,
+  onCopyItemsToClipboard,
+  onClearFileClipboard,
+  dragState,
+  onStartDrag,
+  onMoveToVault,
   onWorkspaceMutated,
   onLibraryMutated,
   onOpenInAtelier,
@@ -225,6 +261,7 @@ export function ThisPcPane({
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [copiedPath, setCopiedPath] = useState(false);
 
   const [query, setQuery] = useState("");
   const {
@@ -245,15 +282,22 @@ export function ThisPcPane({
 
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
+  const [newFileModalOpen, setNewFileModalOpen] = useState(false);
+  const [batchRenameEntries, setBatchRenameEntries] = useState<PcEntry[] | null>(null);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [libMenuOpen, setLibMenuOpen] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    entry: PcEntry | null;
+  } | null>(null);
 
-  const [clipboard, setClipboard] = useState<PcClipboardState | null>(null);
   const [busy, setBusy] = useState(false);
   const [conflictPrompt, setConflictPrompt] = useState<PendingConflictPrompt | null>(null);
 
+  const containerRef = useRef<HTMLDivElement>(null);
   const selection = useMultiSelect<string>();
   const noticeTimerRef = useRef<number | null>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
@@ -321,7 +365,7 @@ export function ThisPcPane({
 
   useEffect(() => {
     void loadCurrent(currentPath, showHidden);
-  }, [currentPath, showHidden, loadCurrent]);
+  }, [currentPath, showHidden, revision, loadCurrent]);
 
   const navigateTo = useCallback(
     (nextPath: string | null) => {
@@ -458,9 +502,20 @@ export function ThisPcPane({
   );
 
   const askConflictDecision = useCallback(
-    (existingName: string, suggestedName: string, remainingCount: number) =>
+    (
+      existingName: string,
+      suggestedName: string,
+      remainingCount: number,
+      destLabel?: string
+    ) =>
       new Promise<{ choice: FileConflictChoice; applyToAll: boolean } | null>((resolve) => {
-        setConflictPrompt({ existingName, suggestedName, remainingCount, resolve });
+        setConflictPrompt({
+          existingName,
+          suggestedName,
+          targetLabel: destLabel,
+          remainingCount,
+          resolve,
+        });
       }),
     []
   );
@@ -607,6 +662,53 @@ export function ThisPcPane({
     [busy, currentPath, flashNotice, loadCurrent, onLibraryMutated, selection, showHidden]
   );
 
+  const cutPathSet = useMemo(() => {
+    if (fileClipboard?.mode !== "cut") return new Set<string>();
+    return new Set(
+      fileClipboard.items.map((it) => it.path.replace(/\//g, "\\").toLowerCase())
+    );
+  }, [fileClipboard]);
+
+  const draggedPathSet = useMemo(
+    () =>
+      new Set(
+        (dragState?.items ?? []).map((it) => it.path.replace(/\//g, "\\").toLowerCase())
+      ),
+    [dragState]
+  );
+
+  const isEntryCut = (entry: PcEntry) =>
+    cutPathSet.has(entry.path.replace(/\//g, "\\").toLowerCase());
+  const isEntryDragged = (entry: PcEntry) =>
+    draggedPathSet.has(entry.path.replace(/\//g, "\\").toLowerCase());
+  const isFolderDropTarget = (entry: PcEntry) =>
+    entry.isDir &&
+    dragState?.dropKind === "pc-folder" &&
+    dragState.dropRelDir?.replace(/\//g, "\\").toLowerCase() ===
+      entry.path.replace(/\//g, "\\").toLowerCase();
+
+  const { marqueeRect, handleContainerPointerDown, handleContainerClick } =
+    useMarqueeSelect<string>({
+      containerRef,
+      selectedKeys: selection.selectedKeys,
+      anchorKey: selection.anchorKey,
+      onSelectKeys: selection.setSelection,
+      enabled:
+        Boolean(currentPath) &&
+        !renamingPath &&
+        !conflictPrompt &&
+        !newFileModalOpen &&
+        !batchRenameEntries,
+    });
+
+  const handleCopyCurrentPath = useCallback(() => {
+    if (!currentPath) return;
+    void navigator.clipboard?.writeText(currentPath);
+    setCopiedPath(true);
+    flashNotice("Copied folder path");
+    window.setTimeout(() => setCopiedPath(false), 1400);
+  }, [currentPath, flashNotice]);
+
   const handleCreateFolder = useCallback(async () => {
     if (!currentPath) return;
     const clean = newFolderName.trim();
@@ -624,6 +726,23 @@ export function ThisPcPane({
       setBusy(false);
     }
   }, [currentPath, newFolderName, loadCurrent, showHidden, flashNotice]);
+
+  const handleCreateFile = useCallback(
+    async (filename: string) => {
+      if (!currentPath) return;
+      setBusy(true);
+      try {
+        await createPcFile(currentPath, filename);
+        await loadCurrent(currentPath, showHidden);
+        flashNotice(`Created file "${filename}"`);
+      } catch (err) {
+        flashNotice(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [currentPath, loadCurrent, showHidden, flashNotice]
+  );
 
   const handleCommitRename = useCallback(async () => {
     if (!renamingPath) return;
@@ -646,29 +765,112 @@ export function ThisPcPane({
     }
   }, [renamingPath, renameDraft, currentPath, showHidden, loadCurrent, flashNotice]);
 
+  const handleCopyOrCutSelected = useCallback(
+    (targets: PcEntry[], mode: "copy" | "cut") => {
+      if (targets.length === 0) return;
+      onCopyItemsToClipboard(targets.map(toPseudoWorkspaceItem), mode, {
+        sourceKind: "this-pc",
+      });
+      flashNotice(
+        `${mode === "cut" ? "Cut" : "Copied"} ${targets.length} item${
+          targets.length > 1 ? "s" : ""
+        }`
+      );
+    },
+    [flashNotice, onCopyItemsToClipboard]
+  );
+
   const handlePasteClipboard = useCallback(async () => {
-    if (!currentPath || !clipboard || clipboard.paths.length === 0 || busy) return;
+    if (!currentPath || !fileClipboard || fileClipboard.items.length === 0 || busy) return;
     setBusy(true);
+    const copyMode = fileClipboard.mode === "copy";
+    const sourceKind = fileClipboard.sourceKind;
+    let appliedStrategy: FileConflictChoice | null = null;
+    let okCount = 0;
+    let skippedCount = 0;
+    const errors: string[] = [];
+
     try {
-      const copyMode = clipboard.mode === "copy";
-      const res = await copyOrMovePcItems(clipboard.paths, currentPath, copyMode);
-      if (!copyMode && res.okCount > 0) {
-        setClipboard(null);
+      const targets = fileClipboard.items;
+      for (let idx = 0; idx < targets.length; idx += 1) {
+        const src = targets[idx];
+        if (appliedStrategy === "skip") {
+          skippedCount += 1;
+          continue;
+        }
+        const initialStrategy: PcConflictStrategy =
+          appliedStrategy === "replace"
+            ? "replace"
+            : appliedStrategy === "rename"
+            ? "rename"
+            : "ask";
+
+        try {
+          let res = await transferPathToPcDir(
+            src.path,
+            currentPath,
+            copyMode,
+            initialStrategy
+          );
+          if (res.status === "conflict") {
+            const decision = await askConflictDecision(
+              res.existingName || src.name,
+              res.suggestedName || src.name,
+              targets.length - idx - 1,
+              currentPath
+            );
+            if (!decision) break;
+            if (decision.applyToAll) appliedStrategy = decision.choice;
+            if (decision.choice === "skip") {
+              skippedCount += 1;
+              continue;
+            }
+            res = await transferPathToPcDir(
+              src.path,
+              currentPath,
+              copyMode,
+              decision.choice
+            );
+          }
+          if (res.status === "ok") okCount += 1;
+        } catch (err) {
+          errors.push(`${src.name}: ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
-      await loadCurrent(currentPath, showHidden);
-      if (res.errors.length > 0) {
+
+      if (okCount > 0) {
+        if (!copyMode) onClearFileClipboard();
+        await loadCurrent(currentPath, showHidden);
+        if (sourceKind === "workspace") await onWorkspaceMutated();
+        if (sourceKind === "library") onLibraryMutated();
+      }
+      if (errors.length > 0) {
         flashNotice(
-          `${copyMode ? "Copied" : "Moved"} ${res.okCount} · ${res.errors[0]}`
+          `${copyMode ? "Copied" : "Moved"} ${okCount} · ${errors[0]}`
         );
-      } else if (res.okCount > 0) {
-        flashNotice(`${copyMode ? "Copied" : "Moved"} ${res.okCount} item${res.okCount > 1 ? "s" : ""}`);
+      } else if (okCount > 0) {
+        const skipSuffix = skippedCount > 0 ? ` · ${skippedCount} skipped` : "";
+        flashNotice(
+          `${copyMode ? "Copied" : "Moved"} ${okCount} item${okCount > 1 ? "s" : ""}${skipSuffix}`
+        );
+      } else if (skippedCount > 0) {
+        flashNotice(`Skipped ${skippedCount} conflicting item${skippedCount > 1 ? "s" : ""}`);
       }
-    } catch (err) {
-      flashNotice(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
-  }, [currentPath, clipboard, busy, loadCurrent, showHidden, flashNotice]);
+  }, [
+    askConflictDecision,
+    busy,
+    currentPath,
+    fileClipboard,
+    flashNotice,
+    loadCurrent,
+    onClearFileClipboard,
+    onLibraryMutated,
+    onWorkspaceMutated,
+    showHidden,
+  ]);
 
   const handleTrashSelected = useCallback(async () => {
     if (selectedItems.length === 0 || busy) return;
@@ -692,9 +894,33 @@ export function ThisPcPane({
     }
   }, [selectedItems, busy, selection, loadCurrent, currentPath, showHidden, flashNotice]);
 
+  const handleEntryPointerDown = (e: React.PointerEvent, entry: PcEntry) => {
+    if (e.button !== 0 || renamingPath === entry.path) return;
+    const targets = selection.selectedSet.has(entry.path)
+      ? items.filter((it) => selection.selectedSet.has(it.path))
+      : [entry];
+    onStartDrag(
+      toPseudoWorkspaceItem(entry),
+      e,
+      targets.map(toPseudoWorkspaceItem),
+      { sourceKind: "this-pc" }
+    );
+  };
+
+  const handleEntryContextMenu = (e: React.MouseEvent, entry: PcEntry) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!selection.selectedSet.has(entry.path)) {
+      selection.selectOne(entry.path);
+    }
+    setContextMenu({ x: e.clientX, y: e.clientY, entry });
+  };
+
   // Keyboard shortcuts
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || newFileModalOpen || Boolean(batchRenameEntries) || Boolean(conflictPrompt)) {
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const inInput =
@@ -702,8 +928,11 @@ export function ThisPcPane({
         target?.tagName === "TEXTAREA" ||
         target?.isContentEditable;
 
+      const mod = e.ctrlKey || e.metaKey;
+      const keyLower = e.key.toLowerCase();
+
       // Ctrl+L focuses editable path address bar
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
+      if (mod && !e.shiftKey && !e.altKey && keyLower === "l") {
         e.preventDefault();
         setAddressDraft(currentPath ?? "");
         setEditingAddress(true);
@@ -711,52 +940,121 @@ export function ThisPcPane({
         return;
       }
 
-      if (e.altKey && e.key === "ArrowLeft") {
+      if (e.altKey && !mod && !e.shiftKey && e.key === "ArrowLeft") {
         e.preventDefault();
         goBack();
         return;
       }
-      if (e.altKey && e.key === "ArrowRight") {
+      if (e.altKey && !mod && !e.shiftKey && e.key === "ArrowRight") {
         e.preventDefault();
         goForward();
         return;
       }
       if (inInput) return;
 
-      if (e.key === "Backspace" && currentPath) {
+      if (e.key === "Backspace" && !mod && !e.altKey && currentPath) {
         e.preventDefault();
         goUp();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && currentPath) {
+      if (mod && !e.shiftKey && !e.altKey && keyLower === "a" && currentPath) {
         e.preventDefault();
-        selection.selectAll(orderedPaths);
+        if (orderedPaths.length > 0) {
+          selection.selectAll(orderedPaths);
+        }
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && selectedItems.length > 0) {
+      if (mod && e.shiftKey && !e.altKey && keyLower === "c" && currentPath) {
         e.preventDefault();
-        setClipboard({ mode: "copy", paths: selectedItems.map((i) => i.path) });
-        flashNotice(`Copied ${selectedItems.length} item${selectedItems.length > 1 ? "s" : ""}`);
+        const text =
+          selectedItems.length > 0
+            ? selectedItems.map((it) => it.path).join("\n")
+            : currentPath;
+        void navigator.clipboard?.writeText(text);
+        flashNotice(
+          selectedItems.length > 1
+            ? `Copied ${selectedItems.length} paths`
+            : "Copied path"
+        );
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "x" && selectedItems.length > 0) {
+      if (mod && !e.shiftKey && !e.altKey && keyLower === "c" && selectedItems.length > 0) {
         e.preventDefault();
-        setClipboard({ mode: "cut", paths: selectedItems.map((i) => i.path) });
-        flashNotice(`Cut ${selectedItems.length} item${selectedItems.length > 1 ? "s" : ""}`);
+        handleCopyOrCutSelected(selectedItems, "copy");
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v" && currentPath && clipboard) {
+      if (mod && !e.shiftKey && !e.altKey && keyLower === "x" && selectedItems.length > 0) {
+        e.preventDefault();
+        handleCopyOrCutSelected(selectedItems, "cut");
+        return;
+      }
+      if (
+        mod &&
+        !e.shiftKey &&
+        !e.altKey &&
+        keyLower === "v" &&
+        currentPath &&
+        fileClipboard &&
+        fileClipboard.items.length > 0
+      ) {
         e.preventDefault();
         void handlePasteClipboard();
         return;
       }
-      if (e.key === "F2" && selectedItems.length === 1) {
+      if (mod && e.shiftKey && !e.altKey && keyLower === "r" && currentPath) {
         e.preventDefault();
-        setRenamingPath(selectedItems[0].path);
-        setRenameDraft(selectedItems[0].name);
+        const list = selectedItems.length > 0 ? selectedItems : filteredItems;
+        if (list.length > 0) setBatchRenameEntries(list);
         return;
       }
-      if (e.key === "Enter" && selectedItems.length === 1) {
+      if (mod && !e.altKey && keyLower === "n" && currentPath) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          setCreatingFolder(true);
+          setNewFolderName("");
+        } else {
+          setNewFileModalOpen(true);
+        }
+        return;
+      }
+      if (e.altKey && !mod && !e.shiftKey && keyLower === "r" && currentPath) {
+        e.preventDefault();
+        const p = selectedItems.length > 0 ? selectedItems[0].path : currentPath;
+        void revealInExplorer(p);
+        return;
+      }
+      if (e.altKey && !mod && !e.shiftKey && keyLower === "t" && currentPath) {
+        e.preventDefault();
+        const p = selectedItems.length > 0 ? selectedItems[0].path : currentPath;
+        void openInTerminal(p);
+        return;
+      }
+      if (
+        currentPath &&
+        (e.key === "ArrowDown" ||
+          e.key === "ArrowUp" ||
+          ((isIconGrid || viewMode === "small") &&
+            (e.key === "ArrowLeft" || e.key === "ArrowRight"))) &&
+        !mod &&
+        !e.altKey &&
+        orderedPaths.length > 0
+      ) {
+        e.preventDefault();
+        const delta = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+        selection.navigateByDelta(orderedPaths, delta, e.shiftKey);
+        return;
+      }
+      if (e.key === "F2" && selectedItems.length > 0) {
+        e.preventDefault();
+        if (selectedItems.length > 1) {
+          setBatchRenameEntries(selectedItems);
+        } else {
+          setRenamingPath(selectedItems[0].path);
+          setRenameDraft(selectedItems[0].name);
+        }
+        return;
+      }
+      if (e.key === "Enter" && !mod && !e.altKey && selectedItems.length === 1) {
         e.preventDefault();
         openEntry(selectedItems[0]);
         return;
@@ -767,17 +1065,31 @@ export function ThisPcPane({
         return;
       }
       if (e.key === "Escape") {
-        setConfirmTrash(false);
-        setRenamingPath(null);
-        setCreatingFolder(false);
-        setLibMenuOpen(false);
-        if (selection.count > 0) selection.clearSelection();
+        if (contextMenu) {
+          setContextMenu(null);
+        } else if (confirmTrash) {
+          setConfirmTrash(false);
+        } else if (renamingPath) {
+          setRenamingPath(null);
+        } else if (creatingFolder) {
+          setCreatingFolder(false);
+        } else if (libMenuOpen) {
+          setLibMenuOpen(false);
+        } else if (selection.count > 0) {
+          selection.clearSelection();
+        } else if (fileClipboard?.mode === "cut") {
+          onClearFileClipboard();
+          flashNotice("Cancelled cut");
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     isActive,
+    newFileModalOpen,
+    batchRenameEntries,
+    conflictPrompt,
     currentPath,
     goBack,
     goForward,
@@ -785,11 +1097,348 @@ export function ThisPcPane({
     selection,
     orderedPaths,
     selectedItems,
-    clipboard,
+    filteredItems,
+    isIconGrid,
+    viewMode,
+    fileClipboard,
+    contextMenu,
+    confirmTrash,
+    renamingPath,
+    creatingFolder,
+    libMenuOpen,
+    handleCopyOrCutSelected,
     handlePasteClipboard,
     openEntry,
+    onClearFileClipboard,
     flashNotice,
   ]);
+
+  const contextMenuActions = useMemo<ContextAction[]>(() => {
+    if (!contextMenu || !currentPath) return [];
+    const ctxEntry = contextMenu.entry;
+    if (!ctxEntry) {
+      const bg: ContextAction[] = [];
+      if (fileClipboard && fileClipboard.items.length > 0) {
+        bg.push({
+          id: "pc:paste",
+          moduleId: "this-pc",
+          label: `Paste (${fileClipboard.items.length})`,
+          shortcut: "ctrl+v",
+          group: "core",
+        });
+      }
+      bg.push(
+        {
+          id: "pc:new-file",
+          moduleId: "this-pc",
+          labelKey: "ctxNewFile",
+          shortcut: "ctrl+n",
+          group: "create",
+        },
+        {
+          id: "pc:new-folder",
+          moduleId: "this-pc",
+          labelKey: "ctxNewFolder",
+          shortcut: "ctrl+shift+n",
+          group: "create",
+        },
+        {
+          id: "pc:copy-path",
+          moduleId: "this-pc",
+          labelKey: "ctxCopyPath",
+          shortcut: "ctrl+shift+c",
+          group: "metadata",
+        },
+        {
+          id: "pc:reveal-explorer",
+          moduleId: "this-pc",
+          labelKey: "ctxRevealExplorer",
+          shortcut: "alt+r",
+          group: "metadata",
+        },
+        {
+          id: "pc:open-terminal",
+          moduleId: "this-pc",
+          labelKey: "ctxOpenInTerminal",
+          shortcut: "alt+t",
+          group: "metadata",
+        }
+      );
+      return bg;
+    }
+
+    const targets = selection.selectedSet.has(ctxEntry.path)
+      ? selectedItems
+      : [ctxEntry];
+    const isHtml =
+      !ctxEntry.isDir &&
+      (ctxEntry.ext.toLowerCase() === "html" || ctxEntry.ext.toLowerCase() === "htm");
+    const hasFiles = targets.some((it) => !it.isDir);
+    const anyAutoLib = targets.some((it) => Boolean(it.libraryBucket));
+
+    const actions: ContextAction[] = [
+      {
+        id: "pc:open",
+        moduleId: "this-pc",
+        label: ctxEntry.isDir ? "Open Folder" : "Open",
+        shortcut: "enter",
+        group: "core",
+      },
+    ];
+    if (isHtml) {
+      actions.push({
+        id: "pc:open-browser",
+        moduleId: "this-pc",
+        labelKey: "ctxOpenInBrowser",
+        group: "core",
+      });
+    }
+    if (!ctxEntry.isDir) {
+      actions.push({
+        id: "pc:open-default",
+        moduleId: "this-pc",
+        labelKey: "ctxOpenDefault",
+        group: "core",
+      });
+    }
+    if (activeWorkspaceId) {
+      actions.push(
+        {
+          id: "pc:move-ws",
+          moduleId: "this-pc",
+          label: `Move → ${activeWorkspaceName}`,
+          group: "core",
+        },
+        {
+          id: "pc:copy-ws",
+          moduleId: "this-pc",
+          label: `Copy → ${activeWorkspaceName}`,
+          group: "core",
+        }
+      );
+    }
+    actions.push({
+      id: "pc:library-sub",
+      moduleId: "this-pc",
+      label: "Move → Library",
+      group: "core",
+      children: [
+        ...(anyAutoLib
+          ? [
+              {
+                id: "pc:move-lib-auto",
+                moduleId: "this-pc",
+                label: "Auto-route by type",
+                group: "core" as const,
+              },
+            ]
+          : []),
+        ...LIBRARY_BUCKETS.map((b) => ({
+          id: `pc:move-lib-${b.id}`,
+          moduleId: "this-pc",
+          label: `Library / ${b.label}`,
+          group: "core" as const,
+        })),
+      ],
+    });
+    actions.push(
+      {
+        id: "pc:copy",
+        moduleId: "this-pc",
+        labelKey: "ctxCopy",
+        shortcut: "ctrl+c",
+        group: "create",
+      },
+      {
+        id: "pc:cut",
+        moduleId: "this-pc",
+        labelKey: "ctxCut",
+        shortcut: "ctrl+x",
+        group: "create",
+      }
+    );
+    if (fileClipboard && fileClipboard.items.length > 0) {
+      actions.push({
+        id: "pc:paste",
+        moduleId: "this-pc",
+        label: `Paste (${fileClipboard.items.length})`,
+        shortcut: "ctrl+v",
+        group: "create",
+      });
+    }
+    actions.push(
+      {
+        id: "pc:rename",
+        moduleId: "this-pc",
+        labelKey: "ctxRename",
+        shortcut: "f2",
+        group: "metadata",
+      },
+      {
+        id: "pc:batch-rename",
+        moduleId: "this-pc",
+        labelKey: "ctxBatchRename",
+        shortcut: "ctrl+shift+r",
+        group: "metadata",
+      },
+      {
+        id: "pc:copy-path",
+        moduleId: "this-pc",
+        labelKey: "ctxCopyPath",
+        shortcut: "ctrl+shift+c",
+        group: "metadata",
+      },
+      {
+        id: "pc:reveal-explorer",
+        moduleId: "this-pc",
+        labelKey: "ctxRevealExplorer",
+        shortcut: "alt+r",
+        group: "metadata",
+      },
+      {
+        id: "pc:open-terminal",
+        moduleId: "this-pc",
+        labelKey: "ctxOpenInTerminal",
+        shortcut: "alt+t",
+        group: "metadata",
+      }
+    );
+    if (onMoveToVault && hasFiles) {
+      actions.push(
+        {
+          id: "pc:move-vault",
+          moduleId: "this-pc",
+          label: "Move to Vault (E2EE)",
+          group: "media",
+        },
+        {
+          id: "pc:copy-vault",
+          moduleId: "this-pc",
+          label: "Copy to Vault (E2EE)",
+          group: "media",
+        }
+      );
+    }
+    actions.push({
+      id: "pc:trash",
+      moduleId: "this-pc",
+      label: "Send to Recycle Bin",
+      shortcut: "del",
+      accent: true,
+      group: "danger",
+    });
+    return actions;
+  }, [
+    activeWorkspaceId,
+    activeWorkspaceName,
+    contextMenu,
+    currentPath,
+    fileClipboard,
+    onMoveToVault,
+    selectedItems,
+    selection.selectedSet,
+  ]);
+
+  const handleContextAction = (action: ContextAction) => {
+    const ctxEntry = contextMenu?.entry ?? null;
+    const targets = ctxEntry
+      ? selection.selectedSet.has(ctxEntry.path)
+        ? selectedItems
+        : [ctxEntry]
+      : [];
+
+    if (action.id === "pc:move-lib-auto") {
+      void handleTransferToLibrary(targets, null, false);
+      return;
+    }
+    if (action.id.startsWith("pc:move-lib-")) {
+      const bucket = action.id.replace("pc:move-lib-", "") as LibraryBucket;
+      void handleTransferToLibrary(targets, bucket, false);
+      return;
+    }
+
+    switch (action.id) {
+      case "pc:open":
+        if (ctxEntry) openEntry(ctxEntry);
+        break;
+      case "pc:open-browser":
+        if (ctxEntry) void openInBrowser(ctxEntry.path);
+        break;
+      case "pc:open-default":
+        if (ctxEntry) void openWithDefault(ctxEntry.path);
+        break;
+      case "pc:move-ws":
+        void handleTransferToWorkspace(targets, false);
+        break;
+      case "pc:copy-ws":
+        void handleTransferToWorkspace(targets, true);
+        break;
+      case "pc:copy":
+        handleCopyOrCutSelected(targets, "copy");
+        break;
+      case "pc:cut":
+        handleCopyOrCutSelected(targets, "cut");
+        break;
+      case "pc:paste":
+        void handlePasteClipboard();
+        break;
+      case "pc:new-file":
+        setNewFileModalOpen(true);
+        break;
+      case "pc:new-folder":
+        setCreatingFolder(true);
+        setNewFolderName("");
+        break;
+      case "pc:rename":
+        if (targets.length > 1) {
+          setBatchRenameEntries(targets);
+        } else if (ctxEntry) {
+          setRenamingPath(ctxEntry.path);
+          setRenameDraft(ctxEntry.name);
+        }
+        break;
+      case "pc:batch-rename": {
+        const list = targets.length > 0 ? targets : filteredItems;
+        if (list.length > 0) setBatchRenameEntries(list);
+        break;
+      }
+      case "pc:copy-path": {
+        const text =
+          targets.length > 0
+            ? targets.map((it) => it.path).join("\n")
+            : currentPath ?? "";
+        if (text) {
+          void navigator.clipboard?.writeText(text);
+          flashNotice(targets.length > 1 ? `Copied ${targets.length} paths` : "Copied path");
+        }
+        break;
+      }
+      case "pc:reveal-explorer": {
+        const p = ctxEntry ? ctxEntry.path : currentPath;
+        if (p) void revealInExplorer(p);
+        break;
+      }
+      case "pc:open-terminal": {
+        const p = ctxEntry ? ctxEntry.path : currentPath;
+        if (p) void openInTerminal(p);
+        break;
+      }
+      case "pc:move-vault":
+        onMoveToVault?.(targets.map(toPseudoWorkspaceItem), false);
+        break;
+      case "pc:copy-vault":
+        onMoveToVault?.(targets.map(toPseudoWorkspaceItem), true);
+        break;
+      case "pc:trash":
+        if (targets.length > 0) {
+          if (!selection.selectedSet.has(targets[0].path)) {
+            selection.setSelection(targets.map((it) => it.path));
+          }
+          setConfirmTrash(true);
+        }
+        break;
+    }
+  };
 
   const anySortableToLibrary = selectedItems.some((it) => Boolean(it.libraryBucket));
 
@@ -1010,18 +1659,45 @@ export function ThisPcPane({
 
               <button
                 type="button"
+                onClick={handleCopyCurrentPath}
+                className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule)",
+                  color: copiedPath ? "var(--accent)" : "var(--ink-secondary)",
+                }}
+                title={`Copy path (Ctrl+Shift+C): ${currentPath}`}
+              >
+                {copiedPath ? (
+                  <Check className="w-3.5 h-3.5 stroke-[1.4]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 stroke-[1.35]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setNewFileModalOpen(true)}
+                className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{ borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
+                title="New file (Ctrl+N)"
+              >
+                <FilePlus2 className="w-3.5 h-3.5 stroke-[1.35]" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   setCreatingFolder((v) => !v);
                   setNewFolderName("");
                 }}
                 className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
                 style={{ borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
-                title="New folder"
+                title="New folder (Ctrl+Shift+N)"
               >
                 <FolderPlus className="w-3.5 h-3.5 stroke-[1.35]" />
               </button>
 
-              {clipboard && clipboard.paths.length > 0 && (
+              {fileClipboard && fileClipboard.items.length > 0 && (
                 <button
                   type="button"
                   onClick={() => void handlePasteClipboard()}
@@ -1032,10 +1708,10 @@ export function ThisPcPane({
                     color: "var(--accent)",
                     backgroundColor: "var(--accent-soft)",
                   }}
-                  title={`Paste ${clipboard.paths.length} ${clipboard.mode === "cut" ? "cut" : "copied"} item(s)`}
+                  title={`Paste ${fileClipboard.items.length} ${fileClipboard.mode === "cut" ? "cut" : "copied"} item(s) (Ctrl+V)`}
                 >
                   <ClipboardPaste className="w-3 h-3 stroke-[1.4]" />
-                  <span>PASTE ({clipboard.paths.length})</span>
+                  <span>PASTE ({fileClipboard.items.length})</span>
                 </button>
               )}
 
@@ -1159,13 +1835,22 @@ export function ThisPcPane({
 
       {/* Main Content Body */}
       <div
-        className={`flex-1 min-h-0 overflow-y-auto select-none ${
+        ref={containerRef}
+        className={`flex-1 min-h-0 overflow-y-auto select-none relative ${
           !currentPath ? "px-5 py-4" : "pb-20"
         }`}
-        onClick={(e) => {
-          if (e.target === e.currentTarget && currentPath) {
-            selection.clearSelection();
+        onPointerDown={handleContainerPointerDown}
+        onClick={() => {
+          if (currentPath) {
+            handleContainerClick();
           }
+        }}
+        onContextMenu={(e) => {
+          if (!currentPath) return;
+          e.preventDefault();
+          e.stopPropagation();
+          selection.clearSelection();
+          setContextMenu({ x: e.clientX, y: e.clientY, entry: null });
         }}
       >
         {!currentPath ? (
@@ -1491,15 +2176,40 @@ export function ThisPcPane({
               {filteredItems.map((entry) => {
                 const selected = selection.selectedSet.has(entry.path);
                 const isRenaming = renamingPath === entry.path;
+                const isCut = isEntryCut(entry);
+                const isDraggingThis = isEntryDragged(entry);
+                const isFolderDrop = isFolderDropTarget(entry);
                 return (
                   <div
                     key={entry.path}
-                    onClick={(e) => selection.handleItemClick(entry.path, orderedPaths, e)}
-                    onDoubleClick={() => openEntry(entry)}
+                    data-select-item-id={entry.path}
+                    data-drop-kind={entry.isDir ? "pc-folder" : undefined}
+                    data-drop-rel={entry.isDir ? entry.path : undefined}
+                    onPointerDown={(e) => handleEntryPointerDown(e, entry)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      selection.handleItemClick(entry.path, orderedPaths, e);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      openEntry(entry);
+                    }}
+                    onContextMenu={(e) => handleEntryContextMenu(e, entry)}
                     className="grid grid-cols-[minmax(180px,1fr)_72px_92px_132px] gap-3 px-2 h-[34px] rounded-[2px] items-center cursor-pointer select-none hover:bg-[var(--bg-hover)] transition-colors duration-100"
                     style={{
-                      backgroundColor: selected ? "var(--bg-active)" : "transparent",
-                      opacity: entry.isHidden ? 0.65 : 1,
+                      backgroundColor: isFolderDrop
+                        ? "var(--accent-soft)"
+                        : selected
+                        ? "var(--bg-active)"
+                        : "transparent",
+                      outline: isFolderDrop ? "1px solid var(--accent)" : "none",
+                      opacity: isDraggingThis
+                        ? 0.42
+                        : isCut
+                        ? 0.48
+                        : entry.isHidden
+                        ? 0.65
+                        : 1,
                     }}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1575,15 +2285,40 @@ export function ThisPcPane({
             {filteredItems.map((entry) => {
               const selected = selection.selectedSet.has(entry.path);
               const isRenaming = renamingPath === entry.path;
+              const isCut = isEntryCut(entry);
+              const isDraggingThis = isEntryDragged(entry);
+              const isFolderDrop = isFolderDropTarget(entry);
               return (
                 <div
                   key={entry.path}
-                  onClick={(e) => selection.handleItemClick(entry.path, orderedPaths, e)}
-                  onDoubleClick={() => openEntry(entry)}
+                  data-select-item-id={entry.path}
+                  data-drop-kind={entry.isDir ? "pc-folder" : undefined}
+                  data-drop-rel={entry.isDir ? entry.path : undefined}
+                  onPointerDown={(e) => handleEntryPointerDown(e, entry)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selection.handleItemClick(entry.path, orderedPaths, e);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    openEntry(entry);
+                  }}
+                  onContextMenu={(e) => handleEntryContextMenu(e, entry)}
                   className="flex items-center gap-2.5 px-2.5 h-[28px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                   style={{
-                    backgroundColor: selected ? "var(--bg-active)" : "transparent",
-                    opacity: entry.isHidden ? 0.65 : 1,
+                    backgroundColor: isFolderDrop
+                      ? "var(--accent-soft)"
+                      : selected
+                      ? "var(--bg-active)"
+                      : "transparent",
+                    outline: isFolderDrop ? "1px solid var(--accent)" : "none",
+                    opacity: isDraggingThis
+                      ? 0.42
+                      : isCut
+                      ? 0.48
+                      : entry.isHidden
+                      ? 0.65
+                      : 1,
                   }}
                 >
                   <EntryIcon category={entry.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
@@ -1633,18 +2368,20 @@ export function ThisPcPane({
           </div>
         ) : viewMode === "small" ? (
           /* ---------------- SMALL ICONS VIEW ---------------- */
-          <div
-            className="p-3.5 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) selection.clearSelection();
-            }}
-          >
+          <div className="p-3.5 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5">
             {filteredItems.map((entry) => {
               const selected = selection.selectedSet.has(entry.path);
               const isRenaming = renamingPath === entry.path;
+              const isCut = isEntryCut(entry);
+              const isDraggingThis = isEntryDragged(entry);
+              const isFolderDrop = isFolderDropTarget(entry);
               return (
                 <div
                   key={entry.path}
+                  data-select-item-id={entry.path}
+                  data-drop-kind={entry.isDir ? "pc-folder" : undefined}
+                  data-drop-rel={entry.isDir ? entry.path : undefined}
+                  onPointerDown={(e) => handleEntryPointerDown(e, entry)}
                   onClick={(e) => {
                     e.stopPropagation();
                     selection.handleItemClick(entry.path, orderedPaths, e);
@@ -1653,11 +2390,22 @@ export function ThisPcPane({
                     e.stopPropagation();
                     openEntry(entry);
                   }}
+                  onContextMenu={(e) => handleEntryContextMenu(e, entry)}
                   className="flex items-center gap-2 px-2.5 h-[32px] rounded-[2px] border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
                   style={{
-                    borderColor: selected ? "var(--accent)" : "transparent",
-                    backgroundColor: selected ? "var(--bg-active)" : "transparent",
-                    opacity: entry.isHidden ? 0.65 : 1,
+                    borderColor: isFolderDrop || selected ? "var(--accent)" : "transparent",
+                    backgroundColor: isFolderDrop
+                      ? "var(--accent-soft)"
+                      : selected
+                      ? "var(--bg-active)"
+                      : "transparent",
+                    opacity: isDraggingThis
+                      ? 0.42
+                      : isCut
+                      ? 0.48
+                      : entry.isHidden
+                      ? 0.65
+                      : 1,
                   }}
                 >
                   <EntryIcon category={entry.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
@@ -1712,13 +2460,13 @@ export function ThisPcPane({
             style={{
               gridTemplateColumns: `repeat(auto-fill, minmax(${gridConfig.minCol}px, 1fr))`,
             }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) selection.clearSelection();
-            }}
           >
             {filteredItems.map((entry) => {
               const selected = selection.selectedSet.has(entry.path);
               const isRenaming = renamingPath === entry.path;
+              const isCut = isEntryCut(entry);
+              const isDraggingThis = isEntryDragged(entry);
+              const isFolderDrop = isFolderDropTarget(entry);
               const isImage = !entry.isDir && entry.category === "image";
               const isVideo = !entry.isDir && entry.category === "video";
               const thumbUrl =
@@ -1727,6 +2475,10 @@ export function ThisPcPane({
               return (
                 <div
                   key={entry.path}
+                  data-select-item-id={entry.path}
+                  data-drop-kind={entry.isDir ? "pc-folder" : undefined}
+                  data-drop-rel={entry.isDir ? entry.path : undefined}
+                  onPointerDown={(e) => handleEntryPointerDown(e, entry)}
                   onClick={(e) => {
                     e.stopPropagation();
                     selection.handleItemClick(entry.path, orderedPaths, e);
@@ -1735,11 +2487,22 @@ export function ThisPcPane({
                     e.stopPropagation();
                     openEntry(entry);
                   }}
+                  onContextMenu={(e) => handleEntryContextMenu(e, entry)}
                   className="rounded-[3px] border flex flex-col cursor-pointer transition-colors duration-100 hover:bg-[var(--bg-hover)] overflow-hidden"
                   style={{
-                    borderColor: selected ? "var(--accent)" : "var(--rule)",
-                    backgroundColor: selected ? "var(--bg-active)" : "var(--bg-elevated)",
-                    opacity: entry.isHidden ? 0.65 : 1,
+                    borderColor: isFolderDrop || selected ? "var(--accent)" : "var(--rule)",
+                    backgroundColor: isFolderDrop
+                      ? "var(--accent-soft)"
+                      : selected
+                      ? "var(--bg-active)"
+                      : "var(--bg-elevated)",
+                    opacity: isDraggingThis
+                      ? 0.42
+                      : isCut
+                      ? 0.48
+                      : entry.isHidden
+                      ? 0.65
+                      : 1,
                   }}
                 >
                   <div
@@ -1970,10 +2733,7 @@ export function ThisPcPane({
 
           <button
             type="button"
-            onClick={() => {
-              setClipboard({ mode: "copy", paths: selectedItems.map((i) => i.path) });
-              flashNotice(`Copied ${selectedItems.length} item${selectedItems.length > 1 ? "s" : ""}`);
-            }}
+            onClick={() => handleCopyOrCutSelected(selectedItems, "copy")}
             className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
             style={{
               borderColor: "var(--rule)",
@@ -1986,10 +2746,7 @@ export function ThisPcPane({
           </button>
           <button
             type="button"
-            onClick={() => {
-              setClipboard({ mode: "cut", paths: selectedItems.map((i) => i.path) });
-              flashNotice(`Cut ${selectedItems.length} item${selectedItems.length > 1 ? "s" : ""}`);
-            }}
+            onClick={() => handleCopyOrCutSelected(selectedItems, "cut")}
             className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
             style={{
               borderColor: "var(--rule)",
@@ -2001,7 +2758,7 @@ export function ThisPcPane({
             <Scissors className="w-3 h-3 stroke-[1.35]" />
           </button>
 
-          {selectedItems.length === 1 && (
+          {selectedItems.length === 1 ? (
             <button
               type="button"
               onClick={() => {
@@ -2017,6 +2774,21 @@ export function ThisPcPane({
               title="Rename (F2)"
             >
               <Pencil className="w-3 h-3 stroke-[1.35]" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setBatchRenameEntries(selectedItems)}
+              className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{
+                borderColor: "var(--rule)",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--ink-secondary)",
+              }}
+              title="Batch Rename (Ctrl+Shift+R)"
+            >
+              <Pencil className="w-3 h-3 stroke-[1.35]" />
+              <span>Batch Rename</span>
             </button>
           )}
 
@@ -2083,21 +2855,81 @@ export function ThisPcPane({
             : `${overview?.drives.length ?? 0} DRIVES · NON-INDEXED OS VIEW`}
         </span>
         <span className="shrink-0">
-          {clipboard
-            ? `CLIPBOARD: ${clipboard.paths.length} (${clipboard.mode.toUpperCase()})`
+          {fileClipboard && fileClipboard.items.length > 0
+            ? `CLIPBOARD: ${fileClipboard.items.length} (${fileClipboard.mode.toUpperCase()})`
             : "DELETE → WINDOWS RECYCLE BIN"}
         </span>
       </div>
 
-      {/* Conflict Modal for Workspace Transfers */}
+      {/* Marquee Selection Box */}
+      {marqueeRect && (
+        <div
+          className="fixed pointer-events-none z-40 rounded-[2px]"
+          style={{
+            left: marqueeRect.left,
+            top: marqueeRect.top,
+            width: marqueeRect.width,
+            height: marqueeRect.height,
+            backgroundColor: "var(--accent-soft)",
+            border: "1px solid var(--accent)",
+          }}
+        />
+      )}
+
+      {/* Right-Click Context Menu */}
+      {contextMenu && (
+        <ContextMenu
+          t={t}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          item={contextMenu.entry ? toPseudoWorkspaceItem(contextMenu.entry) : null}
+          actions={contextMenuActions}
+          onClose={() => setContextMenu(null)}
+          onAction={(action) => handleContextAction(action)}
+        />
+      )}
+
+      {/* New File Modal */}
+      {newFileModalOpen && (
+        <NewFileModal
+          t={t}
+          onClose={() => setNewFileModalOpen(false)}
+          onCreate={(filename) => void handleCreateFile(filename)}
+        />
+      )}
+
+      {/* Batch Rename Modal */}
+      {batchRenameEntries && (
+        <BatchRenameModal
+          t={t}
+          items={batchRenameEntries.map(toPseudoWorkspaceItem)}
+          parentFolderName={
+            snapshot?.breadcrumbs[snapshot.breadcrumbs.length - 1]?.label || "This PC"
+          }
+          onClose={() => setBatchRenameEntries(null)}
+          onConfirm={async (entries) => {
+            const res = await batchRenamePcItems(
+              entries.map((e) => ({ oldPath: e.oldRelPath, newName: e.newName }))
+            );
+            await loadCurrent(currentPath, showHidden);
+            if (res.renamedCount > 0) {
+              flashNotice(`Renamed ${res.renamedCount} item${res.renamedCount > 1 ? "s" : ""}`);
+            }
+            return res.errors;
+          }}
+        />
+      )}
+
+      {/* Conflict Modal for Workspace & Paste Transfers */}
       {conflictPrompt && (
         <FileConflictModal
           existingName={conflictPrompt.existingName}
           suggestedName={conflictPrompt.suggestedName}
           targetLabel={
-            activeRelDir
+            conflictPrompt.targetLabel ||
+            (activeRelDir
               ? `${activeWorkspaceName}/${activeRelDir}`
-              : activeWorkspaceName
+              : activeWorkspaceName)
           }
           remainingCount={conflictPrompt.remainingCount + 1}
           onResolve={(choice, applyToAll) => {

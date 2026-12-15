@@ -144,10 +144,14 @@ export function ExplorerPane({
     () => new Set(dragState?.items.map((it) => it.id) ?? []),
     [dragState]
   );
-  const cutRelPathSet = useMemo(() => {
+  const cutPathSet = useMemo(() => {
     if (fileClipboard?.mode !== "cut") return new Set<string>();
-    return new Set(fileClipboard.items.map((it) => it.relPath));
+    return new Set(
+      fileClipboard.items.map((it) => it.path.replace(/\//g, "\\").toLowerCase())
+    );
   }, [fileClipboard]);
+  const isItemCut = (item: WorkspaceItem) =>
+    cutPathSet.has(item.path.replace(/\//g, "\\").toLowerCase());
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -580,7 +584,7 @@ export function ExplorerPane({
               {filtered.map((item) => {
                 const selected = selectedSet.has(item.id);
                 const isDraggingThis = draggedIdSet.has(item.id);
-                const isCut = cutRelPathSet.has(item.relPath);
+                const isCut = isItemCut(item);
                 const isFolderDrop =
                   item.category === "folder" &&
                   dragState?.dropKind === "folder" &&
@@ -697,7 +701,7 @@ export function ExplorerPane({
             {filtered.map((item) => {
               const selected = selectedSet.has(item.id);
               const isDraggingThis = draggedIdSet.has(item.id);
-              const isCut = cutRelPathSet.has(item.relPath);
+              const isCut = isItemCut(item);
               const isFolderDrop =
                 item.category === "folder" &&
                 dragState?.dropKind === "folder" &&
@@ -768,7 +772,7 @@ export function ExplorerPane({
             {filtered.map((item) => {
               const selected = selectedSet.has(item.id);
               const isDraggingThis = draggedIdSet.has(item.id);
-              const isCut = cutRelPathSet.has(item.relPath);
+              const isCut = isItemCut(item);
               const isFolderDrop =
                 item.category === "folder" &&
                 dragState?.dropKind === "folder" &&
@@ -833,7 +837,7 @@ export function ExplorerPane({
             {filtered.map((item) => {
               const selected = selectedSet.has(item.id);
               const isDraggingThis = draggedIdSet.has(item.id);
-              const isCut = cutRelPathSet.has(item.relPath);
+              const isCut = isItemCut(item);
               const isFolderDrop =
                 item.category === "folder" &&
                 dragState?.dropKind === "folder" &&

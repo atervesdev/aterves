@@ -76,18 +76,20 @@ export const quickCreateModule: AtelierModule = {
       ctx.openModal(NEW_FOLDER_MODAL_ID);
     }
   },
-  onKeyDown: (e, _inInput, ctx) => {
+  onKeyDown: (e, inInput, ctx) => {
+    if (inInput) return false;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "n") {
-      e.preventDefault();
       if (
         ctx.screen === "workspace" &&
         ctx.activeWorkspaceId &&
-        !ctx.ashtrayOpen &&
+        ctx.explorerOpen &&
         !ctx.activeModal
       ) {
+        e.preventDefault();
         ctx.openModal(e.shiftKey ? NEW_FOLDER_MODAL_ID : NEW_FILE_MODAL_ID);
+        return true;
       }
-      return true;
+      return false;
     }
     return false;
   },

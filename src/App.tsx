@@ -73,7 +73,16 @@ import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
 import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
 import { DownloadsPane } from "./modules/downloads/DownloadsPane";
 import { LibraryPane } from "./modules/library/LibraryPane";
+import {
+  flickLibraryToAshtray,
+  transferPathToLibraryDir,
+} from "./modules/library/api";
 import { ThisPcPane } from "./modules/this-pc/ThisPcPane";
+import {
+  transferPathToPcDir,
+  transferPcToLibrary,
+  transferPcToWorkspace,
+} from "./modules/this-pc/api";
 import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
 import { NotesPane } from "./modules/notes/NotesPane";
 import { spawnStickyNote } from "./modules/notes";
@@ -177,7 +186,22 @@ export function App() {
   const tabState = useTabs(ws.activeWorkspaceId, ws.hydrated);
   applyLoadedTabsRef.current = tabState.applyLoadedTabs;
 
+  const [focusedPane, setFocusedPane] = useState<"primary" | "split">("primary");
+  const [thisPcRevision, setThisPcRevision] = useState(0);
+  const bumpThisPc = useCallback(() => setThisPcRevision((v) => v + 1), []);
+
+  useEffect(() => {
+    if (!tabState.splitTabId) {
+      setFocusedPane("primary");
+    }
+  }, [tabState.splitTabId]);
+
   const activeTab = tabState.activeTab;
+  const focusedTab =
+    tabState.splitTabId && focusedPane === "split" && tabState.splitTab
+      ? tabState.splitTab
+      : activeTab;
+  const explorerOpen = focusedTab?.kind === "explorer";
   const homeOpen = activeTab?.kind === "home";
   const aiOpen = activeTab?.kind === "ai";
   const notesOpen = activeTab?.kind === "notes";
@@ -453,18 +477,138 @@ export function App() {
   );
 
   const { dragState, startDrag } = useDragAndDrop({
-    onDropAshtray: (items) => void flickManyToAshAndSyncTabs(items),
-    onDropFolder: (items, targetRelDir, copyMode) =>
-      void ws.moveOrCopyItems(items, targetRelDir, copyMode),
-    onDropLibrary: (items, bucket, copyMode) => {
-      void ws.sendItemsToLibrary(items, bucket as LibraryBucket, copyMode).then(() => {
+    onDropAshtray: (items, meta) => {
+      if (meta.sourceKind === "library" && meta.sourceBucket) {
+        const bucket = meta.sourceBucket;
+        void (async () => {
+          for (const it of items) {
+            try {
+              await flickLibraryToAshtray(bucket, it.relPath, ws.activeWorkspaceId || null);
+            } catch (err) {
+              console.error("Failed to flick library item to ashtray:", err);
+            }
+          }
+          tabState.closeTabsForPaths(items.map((it) => it.path));
+          ws.bumpLibrary();
+          await ws.refreshCurrent();
+        })();
+        return;
+      }
+      void flickManyToAshAndSyncTabs(items);
+    },
+    onDropFolder: (items, targetRelDir, copyMode, meta) => {
+      if (meta.sourceKind === "workspace") {
+        void ws.moveOrCopyItems(items, targetRelDir, copyMode);
+        return;
+      }
+      if (!ws.activeWorkspaceId) return;
+      void (async () => {
+        for (const it of items) {
+          try {
+            await transferPcToWorkspace(
+              it.path,
+              ws.activeWorkspaceId,
+              targetRelDir,
+              copyMode,
+              "rename"
+            );
+          } catch (err) {
+            console.error("Failed to drop item into workspace folder:", err);
+            notifyError(`Failed to transfer "${it.name}"`, err, {
+              category: "files",
+              source: "Drag & Drop",
+            });
+          }
+        }
         if (!copyMode) {
           tabState.closeTabsForPaths(items.map((it) => it.path));
         }
-      });
+        await ws.refreshCurrent();
+        if (meta.sourceKind === "library") ws.bumpLibrary();
+        if (meta.sourceKind === "this-pc") bumpThisPc();
+      })();
     },
-    onDropVault: (items, copyMode) => {
-      void moveItemsToVault(items, copyMode);
+    onDropLibrary: (items, bucket, copyMode, meta) => {
+      if (meta.sourceKind === "workspace") {
+        void ws.sendItemsToLibrary(items, bucket, copyMode).then(() => {
+          if (!copyMode) {
+            tabState.closeTabsForPaths(items.map((it) => it.path));
+          }
+        });
+        return;
+      }
+      void (async () => {
+        for (const it of items) {
+          try {
+            if (meta.sourceKind === "this-pc") {
+              await transferPcToLibrary(it.path, bucket, copyMode);
+            } else {
+              await transferPathToLibraryDir(it.path, bucket, "", copyMode, "rename");
+            }
+          } catch (err) {
+            console.error("Failed to drop item into library bucket:", err);
+            notifyError(`Failed to transfer "${it.name}" to Library`, err, {
+              category: "files",
+              source: "Drag & Drop",
+            });
+          }
+        }
+        if (!copyMode) {
+          tabState.closeTabsForPaths(items.map((it) => it.path));
+        }
+        ws.bumpLibrary();
+        if (meta.sourceKind === "this-pc") bumpThisPc();
+      })();
+    },
+    onDropLibraryFolder: (items, bucket, targetRelDir, copyMode, meta) => {
+      void (async () => {
+        for (const it of items) {
+          try {
+            await transferPathToLibraryDir(it.path, bucket, targetRelDir, copyMode, "rename");
+          } catch (err) {
+            console.error("Failed to drop item into library subfolder:", err);
+            notifyError(`Failed to transfer "${it.name}"`, err, {
+              category: "files",
+              source: "Drag & Drop",
+            });
+          }
+        }
+        if (!copyMode) {
+          tabState.closeTabsForPaths(items.map((it) => it.path));
+        }
+        ws.bumpLibrary();
+        if (meta.sourceKind === "workspace") await ws.refreshCurrent();
+        if (meta.sourceKind === "this-pc") bumpThisPc();
+      })();
+    },
+    onDropPcFolder: (items, targetDirPath, copyMode, meta) => {
+      void (async () => {
+        for (const it of items) {
+          try {
+            await transferPathToPcDir(it.path, targetDirPath, copyMode, "rename");
+          } catch (err) {
+            console.error("Failed to drop item into PC folder:", err);
+            notifyError(`Failed to transfer "${it.name}"`, err, {
+              category: "files",
+              source: "Drag & Drop",
+            });
+          }
+        }
+        if (!copyMode) {
+          tabState.closeTabsForPaths(items.map((it) => it.path));
+        }
+        bumpThisPc();
+        if (meta.sourceKind === "library") ws.bumpLibrary();
+        if (meta.sourceKind === "workspace") await ws.refreshCurrent();
+      })();
+    },
+    onDropVault: (items, copyMode, meta) => {
+      void moveItemsToVault(items, copyMode).then(() => {
+        if (!copyMode) {
+          if (meta.sourceKind === "library") ws.bumpLibrary();
+          if (meta.sourceKind === "this-pc") bumpThisPc();
+        }
+      });
     },
   });
 
@@ -962,6 +1106,7 @@ export function App() {
     selectionAnchorId: ws.selectionAnchorId,
     fileClipboard: ws.fileClipboard,
     editingItemId,
+    explorerOpen,
     homeOpen,
     ashtrayOpen,
     youtubeOpen,
@@ -1148,9 +1293,9 @@ export function App() {
           setScreen("workspace");
         } else if (editingItemId) {
           closeEditor();
-        } else if (ws.selectedIds.length > 0) {
+        } else if (explorerOpen && ws.selectedIds.length > 0) {
           ws.setSelectedIds([], null);
-        } else if (ws.fileClipboard?.mode === "cut") {
+        } else if (explorerOpen && ws.fileClipboard?.mode === "cut") {
           ws.clearFileClipboard();
         }
         setContextMenu(null);
@@ -1456,9 +1601,20 @@ export function App() {
           <ThisPcPane
             t={t}
             bilingual={prefs.bilingual}
+            revision={thisPcRevision}
             activeWorkspaceId={ws.activeWorkspace.id}
             activeWorkspaceName={ws.activeWorkspace.name}
             activeRelDir={ws.activeRelDir}
+            fileClipboard={ws.fileClipboard}
+            onCopyItemsToClipboard={ws.copyItemsToClipboard}
+            onClearFileClipboard={ws.clearFileClipboard}
+            dragState={dragState}
+            onStartDrag={startDrag}
+            onMoveToVault={(items, copyMode) =>
+              void moveItemsToVault(items, copyMode).then(() => {
+                if (!copyMode) bumpThisPc();
+              })
+            }
             onWorkspaceMutated={ws.refreshCurrent}
             onLibraryMutated={ws.bumpLibrary}
             onOpenInAtelier={openItem}
@@ -1491,8 +1647,19 @@ export function App() {
             activeWorkspaceId={ws.activeWorkspace.id}
             activeWorkspaceName={ws.activeWorkspace.name}
             activeRelDir={ws.activeRelDir}
+            fileClipboard={ws.fileClipboard}
+            onCopyItemsToClipboard={ws.copyItemsToClipboard}
+            onClearFileClipboard={ws.clearFileClipboard}
+            dragState={dragState}
+            onStartDrag={startDrag}
+            onMoveToVault={(items, copyMode) =>
+              void moveItemsToVault(items, copyMode).then(() => {
+                if (!copyMode) ws.bumpLibrary();
+              })
+            }
             onLibraryMutated={ws.bumpLibrary}
             onWorkspaceMutated={ws.refreshCurrent}
+            onThisPcMutated={bumpThisPc}
             onOpenInAtelier={openItem}
             osIntake={ws.osIntake}
             onSweepOsIntake={() => ws.sweepOsIntakeNow()}
@@ -1698,9 +1865,11 @@ export function App() {
       ? dragState.copyMode
         ? "COPY TO VAULT"
         : "MOVE TO VAULT"
-      : dragState.dropKind === "library"
+      : dragState.dropKind === "library" || dragState.dropKind === "library-folder"
       ? `${dragState.copyMode ? t.dragCopy : t.dragLibrary} · ${(
-          dragState.dropRelDir || ""
+          dragState.dropBucket ||
+          dragState.dropRelDir ||
+          ""
         ).toUpperCase()}`
       : dragState.copyMode
       ? t.dragCopy
@@ -1923,9 +2092,28 @@ export function App() {
                 {tabState.tabs.map((tab) => {
                   const isActive = tab.id === tabState.activeTabId;
                   const isSplit = Boolean(tabState.splitTabId && tab.id === tabState.splitTabId);
+                  const shortcutsBlocked =
+                    screen !== "workspace" ||
+                    paletteOpen ||
+                    Boolean(activeModal) ||
+                    Boolean(pendingCloseTabId);
+                  const paneKeyboardActive =
+                    !shortcutsBlocked &&
+                    (tabState.splitTabId
+                      ? (isActive && focusedPane === "primary") ||
+                        (isSplit && focusedPane === "split")
+                      : isActive);
                   return (
                     <div
                       key={tab.id}
+                      onPointerDownCapture={() => {
+                        if (isSplit) setFocusedPane("split");
+                        else if (isActive) setFocusedPane("primary");
+                      }}
+                      onFocusCapture={() => {
+                        if (isSplit) setFocusedPane("split");
+                        else if (isActive) setFocusedPane("primary");
+                      }}
                       className={
                         isActive
                           ? "flex-1 flex min-w-0 min-h-0 overflow-hidden"
@@ -1941,7 +2129,7 @@ export function App() {
                           : undefined
                       }
                     >
-                      {renderTabPane(tab, isActive || isSplit)}
+                      {renderTabPane(tab, paneKeyboardActive)}
                     </div>
                   );
                 })}
