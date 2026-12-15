@@ -2,7 +2,7 @@ use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::thread;
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
@@ -161,9 +161,14 @@ pub fn remove_embedded_youtube(
     id: String,
 ) -> Result<(), String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    conn.execute("DELETE FROM embedded_youtube WHERE id = ?1", params![id])
-        .map_err(|e| format!("failed to delete embedded youtube: {e}"))?;
-    Ok(())
+    let item: Option<(String,String,String,String,String,i64)> = conn.query_row("SELECT workspace_id,video_id,url,title,note,created_at FROM embedded_youtube WHERE id=?1", params![id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).optional().map_err(|e|e.to_string())?;
+    let Some((workspace_id,video_id,url,title,note,created_at)) = item else { return Ok(()); };
+    let payload = serde_json::json!({"id":id,"workspaceId":workspace_id,"videoId":video_id,"url":url,"title":title,"note":note,"createdAt":created_at});
+    let ash_id = new_id();
+    let tx = conn.unchecked_transaction().map_err(|e|e.to_string())?;
+    tx.execute("INSERT INTO ashtray (id,file_id,workspace_id,original_rel_path,name,ext,category,size_bytes,size_label,trash_path,tags_json,note,media_json,deleted_at,source_kind,moodboard_id,moodboard_name,moodboard_item_json,library_bucket) VALUES (?1,?2,?3,'',?4,'url','text',0,'—','','[]','',NULL,?5,'youtube','','',?6,'')", params![ash_id,id,workspace_id,title,now_unix(),payload.to_string()]).map_err(|e|format!("failed to move YouTube bookmark to Ashtray: {e}"))?;
+    tx.execute("DELETE FROM embedded_youtube WHERE id = ?1", params![id]).map_err(|e| format!("failed to delete embedded youtube: {e}"))?;
+    tx.commit().map_err(|e|e.to_string())
 }
 
 fn parse_ytdlp_percent(line: &str) -> Option<u8> {

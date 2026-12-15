@@ -1638,11 +1638,18 @@ export function useWorkspace({
   );
 
   const removeYoutubeItem = useCallback(async (id: string) => {
-    setYoutubeItems((prev) => prev.filter((it) => it.id !== id));
     if (isTauriRuntime()) {
-      await removeEmbeddedYoutube(id).catch(console.error);
+      try {
+        await removeEmbeddedYoutube(id);
+        setYoutubeItems((prev) => prev.filter((it) => it.id !== id));
+        if (activeWorkspace) await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
+      } catch (err) {
+        notifyError("Failed to move YouTube bookmark to Ashtray", err, { category: "files", source: "YouTube", workspaceId: activeWorkspaceId });
+      }
+      return;
     }
-  }, []);
+    setYoutubeItems((prev) => prev.filter((it) => it.id !== id));
+  }, [activeWorkspace, activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]);
 
   const addQuickNote = useCallback(
     async (title: string, content: string, color?: string): Promise<NoteItem | null> => {
@@ -1726,11 +1733,17 @@ export function useWorkspace({
   );
 
   const removeNoteItem = useCallback(async (id: string) => {
-    setNotes((prev) => prev.filter((n) => n.id !== id));
     if (isTauriRuntime()) {
-      await deleteNote(id).catch(console.error);
+      try {
+        await deleteNote(id);
+        setNotes((prev) => prev.filter((n) => n.id !== id));
+      } catch (err) {
+        notifyError("Failed to move note to Ashtray", err, { category: "files", source: "Notes", workspaceId: activeWorkspaceId });
+      }
+      return;
     }
-  }, []);
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+  }, [activeWorkspaceId]);
 
   const exportNoteToWorkspace = useCallback(
     async (note: NoteItem): Promise<WorkspaceItem | null> => {

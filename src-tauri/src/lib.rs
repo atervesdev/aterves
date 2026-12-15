@@ -176,6 +176,9 @@ pub fn run() {
             modules::notes::create_note,
             modules::notes::update_note,
             modules::notes::delete_note,
+            modules::notes::list_note_history,
+            modules::notes::delete_note_history,
+            modules::notes::restore_note_history,
             // AI module
             modules::ai::list_ai_chats,
             modules::ai::create_ai_chat,
@@ -282,6 +285,8 @@ pub fn run() {
             modules::vault::vault_list_items,
             modules::vault::vault_create_item,
             modules::vault::vault_update_item,
+            modules::vault::vault_list_item_history,
+            modules::vault::vault_restore_item_history,
             modules::vault::vault_delete_item,
             modules::vault::vault_import_file,
             modules::vault::vault_create_text_file,

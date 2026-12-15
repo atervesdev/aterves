@@ -174,6 +174,14 @@ export async function vaultDeleteItem(id: string): Promise<void> {
   return tauriInvoke<void>("vault_delete_item", { id });
 }
 
+export interface VaultHistoryEntry { id: string; item: VaultItem }
+export async function vaultListItemHistory(itemId: string): Promise<VaultHistoryEntry[]> {
+  return tauriInvoke<VaultHistoryEntry[]>("vault_list_item_history", { itemId });
+}
+export async function vaultRestoreItemHistory(itemId: string, historyId: string): Promise<VaultItem> {
+  return tauriInvoke<VaultItem>("vault_restore_item_history", { itemId, historyId });
+}
+
 export async function vaultPickFilesToImport(): Promise<string[]> {
   if (!isTauriRuntime()) return [];
   const selected = await open({

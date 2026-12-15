@@ -107,10 +107,11 @@ export interface AshtrayItem {
   tags: string[];
   note: string;
   deletedAt: string;
-  sourceKind?: "workspace" | "moodboard" | "downloads" | "library";
+  sourceKind?: "workspace" | "moodboard" | "downloads" | "library" | "youtube" | "note";
   moodboardId?: string | null;
   moodboardName?: string | null;
   libraryBucket?: LibraryBucket | null;
+  payloadJson?: string | null;
 }
 
 export interface DownloadItem {

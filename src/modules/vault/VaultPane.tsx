@@ -17,6 +17,7 @@ import {
   Folder,
   FolderOpen,
   Globe,
+  History,
   KeyRound,
   Lock,
   LockOpen,
@@ -50,6 +51,7 @@ import {
   vaultImportFile,
   vaultListFolders,
   vaultListItems,
+  vaultListItemHistory,
   vaultLock,
   vaultPickFilesToImport,
   vaultReadFilePreview,
@@ -58,6 +60,7 @@ import {
   vaultSetup,
   vaultUnlock,
   vaultUpdateItem,
+  vaultRestoreItemHistory,
   vaultUpdateTextFileContent,
   vaultWipe,
 } from "./api";
@@ -232,6 +235,7 @@ export function VaultPane({
   const [draftPayload, setDraftPayload] = useState<VaultItemPayload>(
     createEmptyPayload()
   );
+  const [itemHistory, setItemHistory] = useState<Awaited<ReturnType<typeof vaultListItemHistory>> | null>(null);
   const [draftTagsText, setDraftTagsText] = useState("");
   const [draftUrlsText, setDraftUrlsText] = useState("");
   const [savingItem, setSavingItem] = useState(false);
@@ -3201,6 +3205,7 @@ export function VaultPane({
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
+                {selectedItem.itemType !== "file" && <Button variant="outline" size="sm" onClick={async()=>{try{setItemHistory(await vaultListItemHistory(selectedItem.id));}catch(err){showToast(err instanceof Error?err.message:String(err));}}}><History className="w-3.5 h-3.5"/>History</Button>}
                 <button
                   type="button"
                   onClick={() => void handleTogglePin(selectedItem)}
@@ -3248,6 +3253,8 @@ export function VaultPane({
                   </button>
                 )}
               </div>
+
+              {itemHistory && <div className="absolute z-30 right-5 top-20 w-[min(440px,90%)] max-h-[70%] overflow-auto border rounded p-3 space-y-2 shadow-xl" style={{background:"var(--bg-surface)",borderColor:"var(--rule-strong)"}}><div className="flex justify-between text-xs font-medium">Encrypted Vault history<button onClick={()=>setItemHistory(null)}><X className="w-3 h-3"/></button></div>{itemHistory.map((rev)=><div key={rev.id} className="border rounded p-2" style={{borderColor:"var(--rule)"}}><div className="flex justify-between"><span className="text-[10px]">{new Date(rev.item.updatedAt*1000).toLocaleString()}</span><button className="text-[10px] underline" onClick={async()=>{try{const restored=await vaultRestoreItemHistory(selectedItem.id,rev.id);setItems(prev=>prev.map(it=>it.id===restored.id?restored:it));setItemHistory(null);showToast("Vault version restored.");}catch(err){showToast(err instanceof Error?err.message:String(err));}}}>Restore</button></div><div className="text-xs font-medium">{rev.item.payload.title}</div><div className="text-[10px] text-[var(--ink-muted)] line-clamp-2">{rev.item.payload.notes}</div></div>)}</div>}
             </div>
 
             {/* LOGIN DETAIL */}

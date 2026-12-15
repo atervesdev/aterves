@@ -564,6 +564,18 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
 
             CREATE INDEX IF NOT EXISTS idx_notes_workspace ON notes(workspace_id);
 
+            CREATE TABLE IF NOT EXISTS note_history (
+                id TEXT PRIMARY KEY,
+                note_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL DEFAULT '',
+                pinned INTEGER NOT NULL DEFAULT 0,
+                color TEXT NOT NULL DEFAULT 'paper',
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_note_history_note ON note_history(note_id, created_at DESC);
+
             CREATE TABLE IF NOT EXISTS ai_chats (
                 id TEXT PRIMARY KEY,
                 workspace_id TEXT NOT NULL,
@@ -785,6 +797,18 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
 
             CREATE INDEX IF NOT EXISTS idx_vault_items_type ON vault_items(item_type, pinned DESC, updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_vault_items_ws ON vault_items(workspace_id, pinned DESC, updated_at DESC);
+            CREATE TABLE IF NOT EXISTS vault_item_history (
+                id TEXT PRIMARY KEY,
+                item_id TEXT NOT NULL,
+                item_type TEXT NOT NULL,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                pinned INTEGER NOT NULL DEFAULT 0,
+                blob_size_bytes INTEGER NOT NULL DEFAULT 0,
+                nonce TEXT NOT NULL,
+                ciphertext TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_vault_item_history_item ON vault_item_history(item_id, created_at DESC);
 
             CREATE TABLE IF NOT EXISTS vault_folders (
                 id TEXT PRIMARY KEY,

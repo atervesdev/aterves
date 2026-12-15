@@ -36,6 +36,7 @@ pub struct AshtrayItemDto {
     pub moodboard_id: Option<String>,
     pub moodboard_name: Option<String>,
     pub library_bucket: Option<String>,
+    pub payload_json: Option<String>,
 }
 
 pub(crate) fn format_unix_local(ts: i64) -> String {
@@ -58,7 +59,7 @@ pub async fn list_ashtray(
             .prepare(
                 "SELECT id, file_id, workspace_id, original_rel_path, name, ext, category,
                         size_bytes, size_label, tags_json, note, deleted_at,
-                        source_kind, moodboard_id, moodboard_name, library_bucket
+                        source_kind, moodboard_id, moodboard_name, library_bucket, moodboard_item_json
                  FROM ashtray
                  ORDER BY deleted_at DESC",
             )
@@ -75,6 +76,7 @@ pub async fn list_ashtray(
                 let mb_id: String = row.get::<_, Option<String>>(13)?.unwrap_or_default();
                 let mb_name: String = row.get::<_, Option<String>>(14)?.unwrap_or_default();
                 let lib_bucket: String = row.get::<_, Option<String>>(15)?.unwrap_or_default();
+                let payload_json: Option<String> = row.get(16)?;
                 Ok(AshtrayItemDto {
                     id: row.get(0)?,
                     file_id: row.get(1)?,
@@ -92,6 +94,7 @@ pub async fn list_ashtray(
                     moodboard_id: if mb_id.is_empty() { None } else { Some(mb_id) },
                     moodboard_name: if mb_name.is_empty() { None } else { Some(mb_name) },
                     library_bucket: if lib_bucket.is_empty() { None } else { Some(lib_bucket) },
+                    payload_json,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -114,7 +117,6 @@ pub async fn flick_to_ashtray(
 ) -> Result<AshtrayItemDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-
         // 1. Read DB metadata briefly, handle virtual folder deletion if applicable, then drop lock
         let (root, existing_row) = {
             let conn = state.db.lock().map_err(|e| e.to_string())?;
@@ -171,6 +173,7 @@ pub async fn flick_to_ashtray(
                         moodboard_id: None,
                         moodboard_name: None,
                         library_bucket: None,
+                        payload_json: None,
                     });
                 }
             }
@@ -283,6 +286,7 @@ pub async fn flick_to_ashtray(
             moodboard_id: None,
             moodboard_name: None,
             library_bucket: None,
+            payload_json: None,
         })
     })
     .await
@@ -309,6 +313,7 @@ pub async fn retrieve_from_ashtray(
             source_kind,
             library_bucket,
             ws_root_opt,
+            payload_json,
         ) = {
             let conn = state.db.lock().map_err(|e| e.to_string())?;
             let row: (
@@ -322,10 +327,11 @@ pub async fn retrieve_from_ashtray(
                 Option<String>,
                 String,
                 String,
+                Option<String>,
             ) = conn
                 .query_row(
                     "SELECT file_id, workspace_id, original_rel_path, name, trash_path,
-                            tags_json, note, media_json, source_kind, library_bucket
+                            tags_json, note, media_json, source_kind, library_bucket, moodboard_item_json
                      FROM ashtray WHERE id = ?1",
                     params![&ashtray_id],
                     |r| {
@@ -341,20 +347,42 @@ pub async fn retrieve_from_ashtray(
                             r.get::<_, Option<String>>(8)?
                                 .unwrap_or_else(|| "workspace".to_string()),
                             r.get::<_, Option<String>>(9)?.unwrap_or_default(),
+                            r.get(10)?,
                         ))
                     },
                 )
                 .map_err(|e| format!("ashtray item not found: {e}"))?;
 
-            let ws_root_opt = if row.8 == "library" && !row.9.is_empty() {
+            let ws_root_opt = if row.8 == "library" && !row.9.is_empty() || row.8 == "youtube" || row.8 == "note" {
                 None
             } else {
                 Some(get_workspace_root(&conn, &row.1)?)
             };
             (
-                row.0, row.1, row.2, row.3, row.4, row.5, row.6, row.7, row.8, row.9, ws_root_opt,
+                row.0, row.1, row.2, row.3, row.4, row.5, row.6, row.7, row.8, row.9, ws_root_opt, row.10,
             )
         };
+
+        if source_kind == "youtube" {
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all="camelCase")]
+            struct YoutubePayload { id:String, workspace_id:String, video_id:String, url:String, title:String, note:String, created_at:i64 }
+            let item: YoutubePayload = serde_json::from_str(payload_json.as_deref().ok_or("Missing YouTube payload")?).map_err(|e|e.to_string())?;
+            let conn=state.db.lock().map_err(|e|e.to_string())?;
+            conn.execute("INSERT OR REPLACE INTO embedded_youtube(id,workspace_id,video_id,url,title,note,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7)",params![item.id,item.workspace_id,item.video_id,item.url,item.title,item.note,item.created_at]).map_err(|e|format!("failed to restore YouTube bookmark: {e}"))?;
+            conn.execute("DELETE FROM ashtray WHERE id=?1",params![ashtray_id]).map_err(|e|e.to_string())?;
+            return Ok(item.id);
+        }
+        if source_kind == "note" {
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all="camelCase")]
+            struct NotePayload { note_id:String, workspace_id:String, title:String, content:String, pinned:bool, color:String, updated_at:i64 }
+            let item: NotePayload = serde_json::from_str(payload_json.as_deref().ok_or("Missing note payload")?).map_err(|e|e.to_string())?;
+            let conn=state.db.lock().map_err(|e|e.to_string())?;
+            conn.execute("INSERT OR REPLACE INTO notes(id,workspace_id,title,content,pinned,color,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?7)",params![item.note_id,item.workspace_id,item.title,item.content,if item.pinned {1i64}else{0i64},item.color,item.updated_at]).map_err(|e|format!("failed to restore note: {e}"))?;
+            conn.execute("DELETE FROM ashtray WHERE id=?1",params![ashtray_id]).map_err(|e|e.to_string())?;
+            return Ok(item.note_id);
+        }
 
         let trash_path = resolve_stored_path(&trash_path_str);
         if !trash_path.exists() {
@@ -721,19 +749,21 @@ fn delete_trash_on_disk(trash_path: &Path) {
 pub async fn burn_ashtray_item(app: AppHandle, ashtray_id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let trash_path_str: Option<String> = {
+        let trash_record: Option<(String,String)> = {
             let conn = state.db.lock().map_err(|e| e.to_string())?;
             conn.query_row(
-                "SELECT trash_path FROM ashtray WHERE id = ?1",
+                "SELECT trash_path, file_id FROM ashtray WHERE id = ?1",
                 params![&ashtray_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?,r.get(1)?)),
             )
             .optional()
             .map_err(|e| e.to_string())?
         };
 
-        if let Some(tp) = trash_path_str {
+        if let Some((tp,file_id)) = trash_record {
             delete_trash_on_disk(&resolve_stored_path(&tp));
+            let conn=state.db.lock().map_err(|e|e.to_string())?;
+            conn.execute("DELETE FROM note_history WHERE note_id=?1",params![file_id]).map_err(|e|e.to_string())?;
         }
 
         let conn = state.db.lock().map_err(|e| e.to_string())?;
@@ -752,7 +782,7 @@ pub async fn clear_ashtray(
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let paths: Vec<String> = {
+        let (paths, note_ids): (Vec<String>,Vec<String>) = {
             let conn = state.db.lock().map_err(|e| e.to_string())?;
             let mut stmt = conn
                 .prepare("SELECT trash_path FROM ashtray")
@@ -762,7 +792,8 @@ pub async fn clear_ashtray(
                 .map_err(|e| e.to_string())?
                 .filter_map(Result::ok)
                 .collect();
-            collected
+            let note_ids=conn.prepare("SELECT file_id FROM ashtray WHERE source_kind='note'").map_err(|e|e.to_string())?.query_map([],|r|r.get::<_,String>(0)).map_err(|e|e.to_string())?.filter_map(Result::ok).collect();
+            (collected,note_ids)
         };
 
         // Delete potentially large trashed folders WITHOUT holding the SQLite lock
@@ -771,6 +802,7 @@ pub async fn clear_ashtray(
         }
 
         let conn = state.db.lock().map_err(|e| e.to_string())?;
+        for note_id in note_ids { conn.execute("DELETE FROM note_history WHERE note_id=?1",params![note_id]).map_err(|e|e.to_string())?; }
         conn.execute("DELETE FROM ashtray", [])
             .map_err(|e| format!("failed to clear ashtray: {e}"))?;
         Ok(())

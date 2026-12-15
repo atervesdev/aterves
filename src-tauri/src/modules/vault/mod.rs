@@ -1824,6 +1824,7 @@ fn vault_wipe_sync(
     conn.execute_batch(
         "BEGIN IMMEDIATE;
          DELETE FROM vault_items;
+         DELETE FROM vault_item_history;
          DELETE FROM vault_folders;
          DELETE FROM vault_recovery_keys;
          DELETE FROM vault_meta;
@@ -2140,16 +2141,16 @@ pub fn vault_update_item(
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let dek = require_dek(&state, &conn)?;
 
-    let existing: Option<(String, String, i64, i64, i64)> = conn
+    let existing: Option<(String, String, i64, i64, i64, String, String)> = conn
         .query_row(
-            "SELECT item_type, workspace_id, pinned, blob_size_bytes, created_at FROM vault_items WHERE id = ?1",
+            "SELECT item_type, workspace_id, pinned, blob_size_bytes, created_at, nonce, ciphertext FROM vault_items WHERE id = ?1",
             params![input.id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
         )
         .optional()
         .map_err(|e| e.to_string())?;
 
-    let Some((cur_type, cur_ws, cur_pinned, blob_sz, created_at)) = existing else {
+    let Some((cur_type, cur_ws, cur_pinned, blob_sz, created_at, old_nonce, old_ciphertext)) = existing else {
         return Err("Vault item not found.".into());
     };
 
@@ -2158,12 +2159,12 @@ pub fn vault_update_item(
     } else if let Some(t) = input.item_type {
         normalize_item_type(&t)?
     } else {
-        cur_type
+        cur_type.clone()
     };
     let ws_id = input
         .workspace_id
         .map(|s| s.trim().to_string())
-        .unwrap_or(cur_ws);
+        .unwrap_or(cur_ws.clone());
     let pinned = input.pinned.unwrap_or(cur_pinned != 0);
     let now = now_unix();
 
@@ -2177,6 +2178,11 @@ pub fn vault_update_item(
     }
 
     let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &input.id, &item_type, &payload)?;
+
+    if cur_type != "file" {
+        conn.execute("INSERT INTO vault_item_history (id,item_id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![new_id(),input.id,cur_type,cur_ws,cur_pinned,blob_sz,old_nonce,old_ciphertext,now]).map_err(|e|format!("failed to save encrypted Vault history: {e}"))?;
+        conn.execute("DELETE FROM vault_item_history WHERE id IN (SELECT id FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC LIMIT -1 OFFSET 30)",params![input.id]).map_err(|e|e.to_string())?;
+    }
 
     conn.execute(
         "UPDATE vault_items
@@ -2207,6 +2213,35 @@ pub fn vault_update_item(
 }
 
 #[tauri::command]
+pub fn vault_list_item_history(state: State<'_, AppState>, item_id: String) -> Result<Vec<VaultHistoryDto>, String> {
+    let conn=state.db.lock().map_err(|e|e.to_string())?;
+    let dek=require_dek(&state,&conn)?;
+    let mut stmt=conn.prepare("SELECT id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC").map_err(|e|e.to_string())?;
+    let rows=stmt.query_map(params![item_id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?,r.get::<_,i64>(4)?,r.get::<_,String>(5)?,r.get::<_,String>(6)?,r.get::<_,i64>(7)?))).map_err(|e|e.to_string())?;
+    let mut out=Vec::new();
+    for row in rows { let (history_id,ty,ws,pin,size,nonce,ct,at)=row.map_err(|e|e.to_string())?; out.push(VaultHistoryDto { id:history_id, item:decrypt_item_row(&*dek,item_id.clone(),ty,ws,pin!=0,size.max(0) as u64,&nonce,&ct,at,at)? }); }
+    Ok(out)
+}
+
+#[derive(Debug,Clone,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct VaultHistoryDto { pub id:String, pub item:VaultItemDto }
+
+#[tauri::command]
+pub fn vault_restore_item_history(state: State<'_, AppState>, item_id: String, history_id: String) -> Result<VaultItemDto, String> {
+    let conn=state.db.lock().map_err(|e|e.to_string())?;
+    let dek=require_dek(&state,&conn)?;
+    let current:Option<(String,String,i64,i64,String,String)>=conn.query_row("SELECT item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext FROM vault_items WHERE id=?1",params![item_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).optional().map_err(|e|e.to_string())?;
+    let row:(String,String,i64,i64,String,String,i64)=conn.query_row("SELECT item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at FROM vault_item_history WHERE id=?1 AND item_id=?2",params![history_id,item_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?))).map_err(|e|e.to_string())?;
+    if let Some((ty,ws,pin,size,nonce,ct))=current { let now=now_unix(); conn.execute("INSERT INTO vault_item_history(id,item_id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![new_id(),item_id,ty,ws,pin,size,nonce,ct,now]).map_err(|e|e.to_string())?; conn.execute("DELETE FROM vault_item_history WHERE id IN (SELECT id FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC LIMIT -1 OFFSET 30)",params![item_id]).map_err(|e|e.to_string())?; }
+    let restored=decrypt_item_row(&*dek,item_id.clone(),row.0.clone(),row.1.clone(),row.2!=0,row.3.max(0) as u64,&row.4,&row.5,row.6,row.6)?;
+    let (nonce,ct)=encrypt_item_payload(&*dek,&item_id,&row.0,&restored.payload)?;
+    let now=now_unix();
+    conn.execute("UPDATE vault_items SET item_type=?1,workspace_id=?2,pinned=?3,nonce=?4,ciphertext=?5,updated_at=?6 WHERE id=?7",params![row.0,row.1,row.2,nonce,ct,now,item_id]).map_err(|e|e.to_string())?;
+    Ok(VaultItemDto { updated_at:now,..restored })
+}
+
+#[tauri::command]
 pub fn vault_delete_item(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let _ = require_dek(&state, &conn)?;
@@ -2222,6 +2257,8 @@ pub fn vault_delete_item(state: State<'_, AppState>, id: String) -> Result<(), S
 
     conn.execute("DELETE FROM vault_items WHERE id = ?1", params![id])
         .map_err(|e| format!("failed to delete vault item: {e}"))?;
+    conn.execute("DELETE FROM vault_item_history WHERE item_id = ?1", params![id])
+        .map_err(|e| format!("failed to delete Vault history: {e}"))?;
 
     if let Some(rel) = blob_rel {
         if !rel.trim().is_empty() {

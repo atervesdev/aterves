@@ -12,6 +12,7 @@ import {
   Search,
   Trash2,
   X,
+  History,
 } from "lucide-react";
 import { EditorState, type Extension } from "@codemirror/state";
 import {
@@ -22,6 +23,9 @@ import {
   keymap,
   lineNumbers,
   placeholder,
+  ViewPlugin,
+  Decoration,
+  type DecorationSet,
 } from "@codemirror/view";
 import {
   defaultKeymap,
@@ -49,6 +53,33 @@ import {
   getNoteColor,
   setLastNoteColor,
 } from "./colors";
+import { deleteNoteHistory, listNoteHistory, restoreNoteHistory, type NoteHistoryItem } from "./api";
+import { computeLineDiff } from "../compare/diff";
+
+function createRevisionDiffExtension(otherText: string, side: "old" | "new"): Extension {
+  return ViewPlugin.fromClass(class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) { this.decorations = this.build(view); }
+    update(update: { view: EditorView; docChanged: boolean }) {
+      if (update.docChanged) this.decorations = this.build(update.view);
+    }
+    build(view: EditorView): DecorationSet {
+      const current = view.state.doc.toString();
+      const diff = side === "old" ? computeLineDiff(current, otherText) : computeLineDiff(otherText, current);
+      const changed = new Set<number>();
+      diff.split.forEach((row) => {
+        if (side === "old" && row.leftKind === "del" && row.leftNum) changed.add(row.leftNum);
+        if (side === "new" && row.rightKind === "add" && row.rightNum) changed.add(row.rightNum);
+      });
+      const ranges = [...changed].map((lineNo) => {
+        const line = view.state.doc.line(lineNo);
+        const color = side === "old" ? "rgba(217, 56, 41, 0.13)" : "rgba(34, 160, 107, 0.13)";
+        return Decoration.line({ attributes: { style: `background-color:${color}` } }).range(line.from);
+      });
+      return Decoration.set(ranges, true);
+    }
+  }, { decorations: (value) => value.decorations });
+}
 
 interface NotesPaneProps {
   t: Dictionary;
@@ -126,6 +157,10 @@ export function NotesPane({
   const exportNoticeTimerRef = useRef<number | null>(null);
   const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
+  const [historyItems, setHistory] = useState<NoteHistoryItem[] | null>(null);
+  const [selectedHistory, setSelectedHistory] = useState<NoteHistoryItem | null>(null);
+  const [confirmRestoreId, setConfirmRestoreId] = useState<string | null>(null);
+  const [confirmDeleteHistoryId, setConfirmDeleteHistoryId] = useState<string | null>(null);
   const selection = useMultiSelect<string>();
 
   const subTitle = getSubLabel("notesTitle", locale, bilingual);
@@ -155,6 +190,7 @@ export function NotesPane({
   }, [notes, selection]);
 
   const handleBatchDeleteNotes = async () => {
+    if (activeNote && selectedNotes.some((n) => n.id === activeNote.id)) await flushSave();
     for (const n of selectedNotes) {
       await onDeleteNote(n.id);
     }
@@ -207,6 +243,7 @@ export function NotesPane({
   }, [activeNoteId, notes, filteredNotes]);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const historyEditorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const currentContentRef = useRef<string>("");
   const titleDraftRef = useRef<string>("");
@@ -217,6 +254,8 @@ export function NotesPane({
   titleDraftRef.current = titleDraft;
 
   useEffect(() => {
+    setHistory(null);
+    setSelectedHistory(null);
     if (activeNote) {
       setTitleDraft(activeNote.title);
       currentContentRef.current = activeNote.content;
@@ -292,6 +331,7 @@ export function NotesPane({
       placeholder(t.notesBodyPlaceholder),
       ...getLanguageExtension("md"),
       EditorView.lineWrapping,
+      ...(selectedHistory ? [lineNumbers(), highlightActiveLineGutter(), createRevisionDiffExtension(selectedHistory.content, "new")] : []),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           currentContentRef.current = update.state.doc.toString();
@@ -331,7 +371,28 @@ export function NotesPane({
       view.destroy();
       viewRef.current = null;
     };
-  }, [activeNote?.id, mdMode, scheduleAutoSave, t.notesBodyPlaceholder]);
+  }, [activeNote?.id, mdMode, selectedHistory?.id, scheduleAutoSave, t.notesBodyPlaceholder]);
+
+  useEffect(() => {
+    if (!selectedHistory || !historyEditorRef.current) return;
+    const liveMd = mdMode === "live";
+    const extensions: Extension[] = [
+      createAtelierTheme(liveMd),
+      EditorState.readOnly.of(true),
+      EditorView.editable.of(false),
+      lineNumbers(),
+      highlightActiveLineGutter(),
+      ...getLanguageExtension("md"),
+      EditorView.lineWrapping,
+      createRevisionDiffExtension(viewRef.current?.state.doc.toString() ?? currentContentRef.current, "old"),
+    ];
+    if (liveMd) extensions.push(markdownLivePreview);
+    const view = new EditorView({
+      state: EditorState.create({ doc: selectedHistory.content, extensions }),
+      parent: historyEditorRef.current,
+    });
+    return () => { view.destroy(); };
+  }, [selectedHistory, mdMode, activeNote?.id]);
 
   // Global Ctrl+S fallback when focus is in note title input or note list
   useEffect(() => {
@@ -380,6 +441,7 @@ export function NotesPane({
   };
 
   const handleDelete = async (id: string) => {
+    if (activeNote?.id === id) await flushSave();
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -389,6 +451,37 @@ export function NotesPane({
     if (activeNote?.id === id) {
       onSelectNote(remaining[0]?.id ?? null);
     }
+  };
+
+  const openHistory = async () => {
+    if (!activeNote) return;
+    await flushSave();
+    setHistory(await listNoteHistory(activeNote.id));
+    setSelectedHistory(null);
+    setConfirmRestoreId(null);
+    setConfirmDeleteHistoryId(null);
+  };
+
+  const confirmRestoreHistory = async (revision: NoteHistoryItem) => {
+    if (!activeNote) return;
+    await flushSave();
+    const restored = await restoreNoteHistory(activeNote.id, revision.id);
+    setTitleDraft(restored.title);
+    currentContentRef.current = restored.content;
+    const view = viewRef.current;
+    if (view) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: restored.content } });
+    await onUpdateNote(restored.id, restored.title, restored.content, restored.pinned, restored.color);
+    setSelectedHistory(revision);
+    setConfirmRestoreId(null);
+    setHistory(await listNoteHistory(activeNote.id));
+  };
+
+  const confirmDeleteHistory = async (revision: NoteHistoryItem) => {
+    if (!activeNote) return;
+    await deleteNoteHistory(activeNote.id, revision.id);
+    setHistory(await listNoteHistory(activeNote.id));
+    if (selectedHistory?.id === revision.id) setSelectedHistory(null);
+    setConfirmDeleteHistoryId(null);
   };
 
   const handleExport = async () => {
@@ -696,26 +789,24 @@ export function NotesPane({
 
               {/* Note Toolbar */}
               <div
-                className="h-[42px] shrink-0 px-5 border-b flex items-center justify-between gap-3 relative"
+                className={`h-[42px] shrink-0 px-5 border-b ${selectedHistory ? "grid grid-cols-2" : "flex items-center justify-between"} gap-3 relative`}
                 style={{
                   borderColor: "var(--rule)",
                   backgroundColor: activeColor.headerBg,
                 }}
               >
-                <input
-                  type="text"
-                  value={titleDraft}
-                  onChange={(e) => {
-                    setTitleDraft(e.target.value);
-                    scheduleAutoSave();
-                  }}
-                  onBlur={() => void flushSave()}
-                  placeholder={t.notesTitlePlaceholder}
-                  className="flex-1 min-w-0 bg-transparent text-[14px] font-normal outline-none placeholder:text-[var(--ink-faint)]"
-                  style={{ color: "var(--ink-primary)" }}
-                />
+                <div className={`flex items-center min-w-0 ${selectedHistory ? "border-r pr-3" : "flex-1"}`} style={selectedHistory ? {borderColor:"var(--rule)"} : undefined}>
+                  <input
+                    type="text"
+                    value={titleDraft}
+                    onChange={(e) => { setTitleDraft(e.target.value); scheduleAutoSave(); }}
+                    onBlur={() => void flushSave()}
+                    placeholder={t.notesTitlePlaceholder}
+                    className="flex-1 min-w-0 bg-transparent text-[14px] font-normal outline-none placeholder:text-[var(--ink-faint)]"
+                    style={{ color: "var(--ink-primary)" }}
+                  />
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className={`flex items-center gap-1.5 shrink-0 ${selectedHistory ? "hidden" : ""}`}>
                   {justSaved && (
                     <span
                       className="font-mono-tech text-[10px] flex items-center gap-1 mr-1"
@@ -828,6 +919,12 @@ export function NotesPane({
                   </button>
 
                   <button
+                    onClick={() => void openHistory()}
+                    className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                    title="Note history"
+                  ><History className="w-3 h-3" /><span className="hidden sm:inline">History</span></button>
+                  <button
                     onClick={() => void handleExport()}
                     className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                     style={{
@@ -856,6 +953,8 @@ export function NotesPane({
                     <Trash2 className="w-3 h-3 stroke-[1.35]" />
                   </button>
                 </div>
+                </div>
+                {selectedHistory && <div className="min-w-0 flex flex-col justify-center pl-1"><div className="font-mono-tech text-[8px] tracking-[0.08em]" style={{color:"var(--accent)"}}>SELECTED REVISION · {new Date(selectedHistory.createdAt*1000).toLocaleString()}</div><div className="text-[12px] truncate" style={{color:"var(--ink-primary)"}}>{selectedHistory.title || "Untitled Note"}</div></div>}
               </div>
 
               {/* Export Destination Confirmation Bar */}
@@ -934,16 +1033,19 @@ export function NotesPane({
                 </div>
               )}
 
-              {/* CodeMirror Markdown Surface */}
-              <div
-                ref={containerRef}
-                className="flex-1 min-h-0 overflow-hidden"
-                style={
-                  !activeColor.isDefault
-                    ? ({ ["--bg-canvas" as string]: activeColor.bodyBg } as React.CSSProperties)
-                    : undefined
-                }
-              />
+              {/* Current note, optional revision comparison, and history sidebar */}
+              <div className="flex-1 min-h-0 flex overflow-hidden">
+                <div className="flex-1 min-w-0 min-h-0 overflow-hidden" style={!activeColor.isDefault ? ({ ["--bg-canvas" as string]: activeColor.bodyBg } as React.CSSProperties) : undefined}>
+                  <div ref={containerRef} className="w-full h-full overflow-hidden" />
+                </div>
+                {selectedHistory && <section className="flex-1 min-w-0 min-h-0 border-l overflow-hidden" style={{borderColor:"var(--rule)",backgroundColor:activeColor.bodyBg}}>
+                  <div ref={historyEditorRef} className="w-full h-full overflow-hidden" />
+                </section>}
+                {historyItems && <aside className="w-[280px] shrink-0 min-h-0 border-l flex flex-col overflow-hidden" style={{borderColor:"var(--rule)",backgroundColor:"var(--bg-surface)"}}>
+                  <header className="shrink-0 px-3 py-3 border-b flex items-center justify-between" style={{borderColor:"var(--rule)"}}><div><div className="text-[12px] font-medium" style={{color:"var(--ink-primary)"}}>Note history</div><div className="font-mono-tech text-[9px]" style={{color:"var(--ink-faint)"}}>{historyItems.length} SAVED VERSIONS</div></div><button onClick={()=>{setHistory(null);setSelectedHistory(null);}} className="w-6 h-6 flex items-center justify-center" title="Close history"><X className="w-3 h-3"/></button></header>
+                  <div className="flex-1 min-h-0 overflow-auto p-2 space-y-1.5">{historyItems.length === 0 ? <div className="px-3 py-6 text-center text-[11px]" style={{color:"var(--ink-faint)"}}>No earlier versions yet.</div> : historyItems.map((rev, index)=><article key={rev.id} className="rounded border p-2.5" style={{borderColor:selectedHistory?.id===rev.id?"var(--accent)":"var(--rule)",backgroundColor:selectedHistory?.id===rev.id?"var(--accent-soft)":"transparent"}}><button onClick={()=>{setSelectedHistory(rev);setConfirmRestoreId(null);setConfirmDeleteHistoryId(null);}} className="w-full text-left"><div className="flex items-center justify-between gap-2"><span className="font-mono-tech text-[9px]" style={{color:"var(--ink-faint)"}}>VERSION {String(historyItems.length-index).padStart(2,"0")}</span><span className="text-[9px]" style={{color:"var(--ink-faint)"}}>{new Date(rev.createdAt*1000).toLocaleString()}</span></div><div className="mt-1 text-[11px] font-medium truncate" style={{color:"var(--ink-primary)"}}>{rev.title || "Untitled Note"}</div><div className="mt-1 text-[10px] line-clamp-2" style={{color:"var(--ink-muted)"}}>{rev.content || "(empty note)"}</div></button>{confirmRestoreId===rev.id ? <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[9px]" style={{color:"var(--ink-muted)"}}>Replace current note with this version?</span><div className="flex gap-1"><button onClick={()=>setConfirmRestoreId(null)} className="h-6 px-2 border rounded text-[9px]" style={{borderColor:"var(--rule)",color:"var(--ink-muted)"}}>Cancel</button><button onClick={()=>void confirmRestoreHistory(rev)} className="h-6 px-2 rounded text-[9px]" style={{backgroundColor:"var(--accent)",color:"var(--accent-ink)"}}>Confirm</button></div></div> : <div className="mt-2 flex items-center justify-between gap-2"><button onClick={()=>{setSelectedHistory(rev);setConfirmRestoreId(rev.id);setConfirmDeleteHistoryId(null);}} className="h-6 px-2 border rounded text-[9px]" style={{borderColor:"var(--rule-strong)",color:"var(--ink-secondary)"}}>Restore</button>{confirmDeleteHistoryId===rev.id ? <div className="flex items-center gap-1"><span className="text-[9px]" style={{color:"var(--accent)"}}>Delete forever?</span><button onClick={()=>setConfirmDeleteHistoryId(null)} className="h-6 px-2 border rounded text-[9px]" style={{borderColor:"var(--rule)",color:"var(--ink-muted)"}}>Cancel</button><button onClick={()=>void confirmDeleteHistory(rev)} className="h-6 px-2 rounded text-[9px]" style={{backgroundColor:"var(--accent)",color:"var(--accent-ink)"}}>Confirm</button></div> : <button onClick={()=>setConfirmDeleteHistoryId(rev.id)} className="h-6 px-2 border rounded text-[9px]" style={{borderColor:"var(--rule)",color:"var(--accent)"}}>Delete</button>}</div>}</article>)}</div>
+                </aside>}
+              </div>
             </div>
             );
           })() : null}

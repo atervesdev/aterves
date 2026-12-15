@@ -242,6 +242,8 @@ export function AshtrayPane({
     if (item.sourceKind === "downloads") {
       return "Downloads";
     }
+    if (item.sourceKind === "youtube") return "YouTube library";
+    if (item.sourceKind === "note") return "Notes";
     if (item.sourceKind === "library") {
       const b = item.libraryBucket;
       return b ? `Library / ${b[0].toUpperCase()}${b.slice(1)}` : "Library";
@@ -265,6 +267,7 @@ export function AshtrayPane({
       return (
         item.name.toLowerCase().includes(q) ||
         item.originalRelPath.toLowerCase().includes(q) ||
+        (item.payloadJson?.toLowerCase().includes(q) ?? false) ||
         item.ext.toLowerCase().includes(q) ||
         wsLabel.toLowerCase().includes(q) ||
         (item.moodboardName?.toLowerCase().includes(q) ?? false)
@@ -779,7 +782,7 @@ export function AshtrayPane({
                             >
                               {item.name}
                             </span>
-                            {isMoodboard && (
+                            {(isMoodboard || item.sourceKind === "youtube" || item.sourceKind === "note") && (
                               <span
                                 className="font-mono-tech text-[8.5px] tracking-[0.08em] px-1.5 py-[1px] rounded-[2px] border shrink-0"
                                 style={{
@@ -788,7 +791,7 @@ export function AshtrayPane({
                                   backgroundColor: "var(--bg-elevated)",
                                 }}
                               >
-                                {t.ashtrayMoodboardBadge}
+                                {isMoodboard ? t.ashtrayMoodboardBadge : item.sourceKind === "youtube" ? "YOUTUBE" : "NOTE"}
                               </span>
                             )}
                           </div>
@@ -796,7 +799,7 @@ export function AshtrayPane({
                             className="font-mono-tech text-[9.5px] font-light truncate"
                             style={{ color: "var(--ink-faint)" }}
                           >
-                            {isMoodboard
+                            {item.sourceKind === "youtube" ? "YouTube bookmark" : item.sourceKind === "note" ? "Markdown note" : isMoodboard
                               ? item.originalRelPath
                               : `/${item.originalRelPath}`}
                           </div>
