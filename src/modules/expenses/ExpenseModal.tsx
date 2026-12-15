@@ -26,6 +26,7 @@ import {
   WALLET_TYPES,
   type ExpenseBudget,
   type ExpenseCurrency,
+  EXPENSE_CURRENCY_OPTIONS,
   type ExpenseEntry,
   type ExpenseInput,
   type ExpenseKind,
@@ -391,11 +392,7 @@ export function ExpenseFormModal({
                   size="md"
                   mono
                   value={newWalCur}
-                  options={[
-                    { value: "IDR", label: "IDR" },
-                    { value: "USD", label: "USD" },
-                    { value: "JPY", label: "JPY" },
-                  ]}
+                  options={EXPENSE_CURRENCY_OPTIONS}
                   onChange={(v) => setNewWalCur(v as ExpenseCurrency)}
                 />
                 <Button type="button" variant="primary" onClick={() => void handleInlineCreateWallet()}>
@@ -450,11 +447,7 @@ export function ExpenseFormModal({
               size="md"
               mono
               value={currency}
-              options={[
-                { value: "IDR", label: "IDR" },
-                { value: "USD", label: "USD" },
-                { value: "JPY", label: "JPY" },
-              ]}
+              options={EXPENSE_CURRENCY_OPTIONS}
               onChange={setCurrency}
             />
           </div>
@@ -766,18 +759,27 @@ export function WalletManagerModal({
               <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>
                 TYPE
               </label>
-              <Input
-                size="sm"
-                list="wallet-type-options"
-                value={walletType}
-                onChange={(e) => setWalletType(e.target.value)}
-                placeholder="Choose or enter a type"
-              />
-              <datalist id="wallet-type-options">
-                {WALLET_TYPES.map((wt) => (
-                  <option key={wt.id} value={wt.id}>{`${wt.label} (${wt.jp})`}</option>
-                ))}
-              </datalist>
+              <div className="flex gap-1.5">
+                <Input
+                  size="sm"
+                  value={walletType}
+                  onChange={(e) => setWalletType(e.target.value)}
+                  placeholder="Enter a custom type"
+                />
+                <Dropdown
+                  variant="field"
+                  size="md"
+                  value={WALLET_TYPES.some((wt) => wt.id === walletType) ? walletType : ""}
+                  placeholder="Choose"
+                  ariaLabel="Choose wallet type"
+                  options={WALLET_TYPES.map((wt) => ({
+                    value: wt.id,
+                    label: `${wt.label} (${wt.jp})`,
+                  }))}
+                  onChange={setWalletType}
+                  className="w-[112px] shrink-0"
+                />
+              </div>
             </div>
             <div className="min-w-0">
               <label className="block font-mono-tech text-[9px] mb-1" style={{ color: "var(--ink-faint)" }}>
@@ -788,11 +790,7 @@ export function WalletManagerModal({
                 size="md"
                 mono
                 value={currency}
-                options={[
-                  { value: "IDR", label: "IDR" },
-                  { value: "USD", label: "USD" },
-                  { value: "JPY", label: "JPY" },
-                ]}
+                options={EXPENSE_CURRENCY_OPTIONS}
                 onChange={(v) => setCurrency(v as ExpenseCurrency)}
               />
             </div>
@@ -1010,11 +1008,7 @@ export function BudgetModal({
                 size="md"
                 mono
                 value={currency}
-                options={[
-                  { value: "IDR", label: "IDR" },
-                  { value: "USD", label: "USD" },
-                  { value: "JPY", label: "JPY" },
-                ]}
+                options={EXPENSE_CURRENCY_OPTIONS}
                 onChange={(v) => setCurrency(v as ExpenseCurrency)}
               />
             </div>

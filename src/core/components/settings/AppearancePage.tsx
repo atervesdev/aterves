@@ -7,16 +7,21 @@ import type {
   ThemeMode,
 } from "../../theme";
 import { AtelierCursorGlyph } from "../AtelierCursor";
+import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../../regional";
 
 interface AppearancePageProps {
   t: Dictionary;
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
-  city: "jakarta" | "tokyo";
-  currency: "IDR" | "USD" | "JPY";
+  city: CityPreference;
+  homeComparisonCity: CityPreference;
+  homeCurrencies: CurrencyPreference[];
+  currency: CurrencyPreference;
   dateFormat: "system" | "mdy" | "dmy" | "ymd";
-  onCityChange: (city: "jakarta" | "tokyo") => void;
-  onCurrencyChange: (currency: "IDR" | "USD" | "JPY") => void;
+  onCityChange: (city: CityPreference) => void;
+  onHomeComparisonCityChange: (city: CityPreference) => void;
+  onHomeCurrenciesChange: (currencies: CurrencyPreference[]) => void;
+  onCurrencyChange: (currency: CurrencyPreference) => void;
   onDateFormatChange: (format: "system" | "mdy" | "dmy" | "ymd") => void;
   bilingual: boolean;
   onBilingualChange: (bilingual: boolean) => void;
@@ -212,9 +217,13 @@ export function AppearancePage({
   locale,
   onLocaleChange,
   city,
+  homeComparisonCity,
+  homeCurrencies,
   currency,
   dateFormat,
   onCityChange,
+  onHomeComparisonCityChange,
+  onHomeCurrenciesChange,
   onCurrencyChange,
   onDateFormatChange,
   bilingual,
@@ -230,6 +239,23 @@ export function AppearancePage({
   cursorMode,
   onCursorModeChange,
 }: AppearancePageProps) {
+  const orderedHomeCurrencies = normalizeCurrencyWatchlist([currency, ...homeCurrencies.filter((code) => code !== currency)]);
+  const handleHomeCurrencySlotChange = (slot: number, nextCurrency: CurrencyPreference) => {
+    if (slot === 0) {
+      onCurrencyChange(nextCurrency);
+      return;
+    }
+    const next = [...orderedHomeCurrencies];
+    const previousSlot = next.indexOf(nextCurrency);
+    const displaced = next[slot];
+    next[slot] = nextCurrency;
+    if (previousSlot >= 0) next[previousSlot] = displaced;
+    onHomeCurrenciesChange(next);
+  };
+  const handlePrimaryCityChange = (nextCity: CityPreference) => {
+    if (nextCity === homeComparisonCity) onHomeComparisonCityChange(city);
+    onCityChange(nextCity);
+  };
   const themes: { id: ThemeMode; label: string }[] = [
     { id: "light", label: t.themeLight },
     { id: "dark", label: t.themeDark },
@@ -644,23 +670,31 @@ export function AppearancePage({
         <div className="text-[10px] tracking-[0.18em] uppercase" style={{ color: "var(--ink-muted)" }}>
           Regional preferences
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
-            City / time zone
-            <select value={city} onChange={(e) => onCityChange(e.target.value as "jakarta" | "tokyo")} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
-              <option value="jakarta">Jakarta · Asia/Jakarta</option><option value="tokyo">Tokyo · Asia/Tokyo</option>
+            Primary city / time zone
+            <select value={city} onChange={(e) => handlePrimaryCityChange(e.target.value as CityPreference)} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
+              {REGIONAL_CITIES.map((option) => <option key={option.id} value={option.id}>{option.name} · {option.timezone}</option>)}
             </select>
           </label>
           <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
-            Currency
-            <select value={currency} onChange={(e) => onCurrencyChange(e.target.value as "IDR" | "USD" | "JPY")} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
-              <option value="IDR">IDR · Indonesian rupiah</option><option value="USD">USD · US dollar</option><option value="JPY">JPY · Japanese yen</option>
+            Secondary city on Home
+            <select value={homeComparisonCity} onChange={(e) => onHomeComparisonCityChange(e.target.value as CityPreference)} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
+              {REGIONAL_CITIES.filter((option) => option.id !== city).map((option) => <option key={option.id} value={option.id}>{option.name} · {option.timezone}</option>)}
             </select>
           </label>
+          {(["Primary currency · wallet default", "Second Home currency", "Third Home currency"] as const).map((label, slot) => (
+            <label key={label} className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
+              {label}
+              <select value={orderedHomeCurrencies[slot]} onChange={(e) => handleHomeCurrencySlotChange(slot, e.target.value as CurrencyPreference)} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
+                {REGIONAL_CURRENCIES.map((option) => <option key={option.code} value={option.code} disabled={orderedHomeCurrencies.some((selected, index) => selected === option.code && index !== slot)}>{option.code} · {option.name}</option>)}
+              </select>
+            </label>
+          ))}
           <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
             Date format
             <select value={dateFormat} onChange={(e) => onDateFormatChange(e.target.value as "system" | "mdy" | "dmy" | "ymd")} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
-              <option value="system">Use language default</option><option value="mdy">MM/DD/YYYY</option><option value="dmy">DD/MM/YYYY</option><option value="ymd">YYYY-MM-DD</option>
+              <option value="system">Use city default</option><option value="mdy">MM/DD/YYYY</option><option value="dmy">DD/MM/YYYY</option><option value="ymd">YYYY-MM-DD</option>
             </select>
           </label>
         </div>

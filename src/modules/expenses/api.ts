@@ -1,8 +1,10 @@
 import { isTauriRuntime, tauriInvoke } from "../../core/ipc";
 import { savePreference } from "../preferences/api";
+import { isCurrencyPreference, REGIONAL_CURRENCIES, type CurrencyPreference } from "../../core/regional";
 
 export type ExpenseKind = "expense" | "income" | "transfer";
-export type ExpenseCurrency = "USD" | "JPY" | "IDR";
+export type ExpenseCurrency = CurrencyPreference;
+export const EXPENSE_CURRENCY_OPTIONS = REGIONAL_CURRENCIES.map(({ code, name }) => ({ value: code, label: `${code} · ${name}` }));
 export type ExpenseRecurring = "none" | "weekly" | "monthly" | "yearly";
 export type WalletType = "cash" | "ewallet" | "bank" | "card" | "crypto" | "other";
 
@@ -129,7 +131,7 @@ let cachedDisplayCurrency: ExpenseCurrency | null = null;
 const displayCurrencyListeners = new Set<(currency: ExpenseCurrency) => void>();
 
 function parseExpenseCurrency(raw?: string | null): ExpenseCurrency | null {
-  return raw === "USD" || raw === "JPY" || raw === "IDR" ? raw : null;
+  return raw && isCurrencyPreference(raw) ? raw : null;
 }
 
 export function loadExpenseDisplayCurrency(): ExpenseCurrency {
@@ -496,6 +498,7 @@ export interface FxRates {
   usd: number;
   jpy: number;
   idr: number;
+  rates?: Record<string, number>;
 }
 
 export const DEFAULT_FX_RATES: FxRates = {
@@ -513,37 +516,24 @@ export function convertLedgerAmount(
   const from = fromCurrency.toUpperCase();
   const to = toCurrency.toUpperCase();
   if (from === to) return amount;
+  const rate = (code: string) => code === "USD" ? 1 : rates.rates?.[code] ?? (code === "JPY" ? rates.jpy : code === "IDR" ? rates.idr : 0);
   const toUsd = (val: number, cur: string) => {
-    if (cur === "JPY") return val / (rates.jpy || 155);
-    if (cur === "IDR") return val / (rates.idr || 16200);
-    return val;
+    return val / (rate(cur) || 1);
   };
   const usdVal = toUsd(amount, from);
-  if (to === "JPY") return usdVal * (rates.jpy || 155);
-  if (to === "IDR") return usdVal * (rates.idr || 16200);
-  return usdVal;
+  return usdVal * (rate(to) || 1);
 }
 
 export function formatLedgerMoney(amount: number, currency: string): string {
   const cur = currency.toUpperCase();
   const abs = Math.abs(amount);
   const sign = amount < 0 ? "-" : "";
-  if (cur === "JPY") {
+  if (cur === "JPY" || cur === "VND") {
     return `${sign}¥${Math.round(abs).toLocaleString("en-US")}`;
   }
-  if (cur === "IDR") {
-    return `${sign}Rp ${Math.round(abs).toLocaleString("en-US")}`;
-  }
-  if (cur === "USD") {
-    return `${sign}$${abs.toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  }
-  return `${sign}${abs.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })} ${cur}`;
+  const meta = REGIONAL_CURRENCIES.find((entry) => entry.code === cur);
+  const decimals = cur === "IDR" || cur === "VND" ? 0 : 2;
+  return `${sign}${meta?.symbol ?? `${cur} `}${abs.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 }
 
 export interface WalletBalanceSummary {

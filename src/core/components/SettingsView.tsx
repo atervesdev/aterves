@@ -34,6 +34,7 @@ import { ModulesPage } from "./settings/ModulesPage";
 import { ShortcutsPage } from "./settings/ShortcutsPage";
 import { AiPage } from "./settings/AiPage";
 import type { AiSettingsConfig } from "../../modules/ai/types";
+import type { CityPreference, CurrencyPreference } from "../regional";
 
 export type SettingsPageId = "appearance" | "workspaces" | "tools" | "ai" | "modules" | "shortcuts";
 
@@ -42,11 +43,15 @@ interface SettingsViewProps {
   locale: Locale;
   initialPage?: SettingsPageId;
   onLocaleChange: (locale: Locale) => void;
-  city: "jakarta" | "tokyo";
-  currency: "IDR" | "USD" | "JPY";
+  city: CityPreference;
+  homeComparisonCity: CityPreference;
+  homeCurrencies: CurrencyPreference[];
+  currency: CurrencyPreference;
   dateFormat: "system" | "mdy" | "dmy" | "ymd";
-  onCityChange: (city: "jakarta" | "tokyo") => void;
-  onCurrencyChange: (currency: "IDR" | "USD" | "JPY") => void;
+  onCityChange: (city: CityPreference) => void;
+  onHomeComparisonCityChange: (city: CityPreference) => void;
+  onHomeCurrenciesChange: (currencies: CurrencyPreference[]) => void;
+  onCurrencyChange: (currency: CurrencyPreference) => void;
   onDateFormatChange: (format: "system" | "mdy" | "dmy" | "ymd") => void;
   bilingual: boolean;
   onBilingualChange: (bilingual: boolean) => void;
@@ -147,9 +152,13 @@ export function SettingsView({
   initialPage = "appearance",
   onLocaleChange,
   city,
+  homeComparisonCity,
+  homeCurrencies,
   currency,
   dateFormat,
   onCityChange,
+  onHomeComparisonCityChange,
+  onHomeCurrenciesChange,
   onCurrencyChange,
   onDateFormatChange,
   bilingual,
@@ -395,9 +404,13 @@ export function SettingsView({
                 locale={locale}
                 onLocaleChange={onLocaleChange}
                 city={city}
+                homeComparisonCity={homeComparisonCity}
+                homeCurrencies={homeCurrencies}
                 currency={currency}
                 dateFormat={dateFormat}
                 onCityChange={onCityChange}
+                onHomeComparisonCityChange={onHomeComparisonCityChange}
+                onHomeCurrenciesChange={onHomeCurrenciesChange}
                 onCurrencyChange={onCurrencyChange}
                 onDateFormatChange={onDateFormatChange}
                 bilingual={bilingual}

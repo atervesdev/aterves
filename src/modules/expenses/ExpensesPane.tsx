@@ -22,6 +22,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import type { Locale } from "../../core/i18n";
 import type { CityPreference, DateFormatPreference } from "../../core/formatting";
+import { isCurrencyPreference } from "../../core/regional";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceEntry } from "../../core/types";
 import { Dropdown } from "../../core/ui";
@@ -42,6 +43,7 @@ import {
   deleteExpenseBudget,
   deleteExpenseWallet,
   EXPENSE_CATEGORIES,
+  EXPENSE_CURRENCY_OPTIONS,
   exportExpensesCsvFile,
   formatLedgerMoney,
   INCOME_CATEGORIES,
@@ -139,7 +141,7 @@ export function ExpensesPane({
   const [fxRates, setFxRates] = useState<FxRates>(() => {
     const cached = loadCachedCurrency();
     return cached
-      ? { usd: cached.usd || 1, jpy: cached.jpy || 155, idr: cached.idr || 16200 }
+      ? { usd: 1, jpy: cached.rates.JPY || cached.jpy || 155, idr: cached.rates.IDR || cached.idr || 16200, rates: cached.rates }
       : DEFAULT_FX_RATES;
   });
 
@@ -221,17 +223,13 @@ export function ExpensesPane({
     if (walletFilter !== "all" && activeWallets.some((w) => w.id === walletFilter)) {
       setQWalletId(walletFilter);
       const w = activeWallets.find((it) => it.id === walletFilter);
-      if (w && (w.currency === "USD" || w.currency === "JPY" || w.currency === "IDR")) {
-        setQCurrency(w.currency);
-      }
+      if (w && isCurrencyPreference(w.currency)) setQCurrency(w.currency);
       return;
     }
     if (!qWalletId || !activeWallets.some((w) => w.id === qWalletId)) {
       const first = activeWallets[0];
       setQWalletId(first.id);
-      if (first.currency === "USD" || first.currency === "JPY" || first.currency === "IDR") {
-        setQCurrency(first.currency);
-      }
+      if (isCurrencyPreference(first.currency)) setQCurrency(first.currency);
     }
   }, [activeWallets, walletFilter, qWalletId]);
 
@@ -246,11 +244,11 @@ export function ExpensesPane({
   useEffect(() => {
     const cached = loadCachedCurrency();
     const now = Math.floor(Date.now() / 1000);
-    if (!cached || now - cached.fetchedAt > 3600) {
+    if (!cached || now - cached.fetchedAt > 3600 || EXPENSE_CURRENCY_OPTIONS.some(({ value }) => !cached.rates[value])) {
       void fetchHomeCurrency()
         .then((fx) => {
           saveCachedCurrency(fx);
-          setFxRates({ usd: fx.usd || 1, jpy: fx.jpy || 155, idr: fx.idr || 16200 });
+          setFxRates({ usd: 1, jpy: fx.rates.JPY || 155, idr: fx.rates.IDR || 16200, rates: fx.rates });
         })
         .catch(() => {});
     }
@@ -640,9 +638,9 @@ export function ExpensesPane({
           <div
             className="flex items-center border rounded-[2px] overflow-hidden font-mono-tech text-[9.5px]"
             style={{ borderColor: "var(--rule)" }}
-            title={`FX: 1 USD = ¥${Math.round(fxRates.jpy)} = Rp ${Math.round(fxRates.idr).toLocaleString()}`}
+            title="Latest exchange rates against USD"
           >
-            {(["IDR", "USD", "JPY"] as const).map((cur, idx) => (
+            {EXPENSE_CURRENCY_OPTIONS.map(({ value: cur }, idx) => (
               <button
                 key={cur}
                 type="button"
@@ -1106,9 +1104,7 @@ export function ExpensesPane({
               onChange={(nextId) => {
                 setQWalletId(nextId);
                 const w = activeWallets.find((it) => it.id === nextId);
-                if (w && (w.currency === "USD" || w.currency === "JPY" || w.currency === "IDR")) {
-                  setQCurrency(w.currency);
-                }
+                if (w && isCurrencyPreference(w.currency)) setQCurrency(w.currency);
               }}
             />
 
@@ -1163,11 +1159,7 @@ export function ExpensesPane({
               size="md"
               mono
               value={qCurrency}
-              options={[
-                { value: "IDR", label: "IDR" },
-                { value: "USD", label: "USD" },
-                { value: "JPY", label: "JPY" },
-              ]}
+              options={EXPENSE_CURRENCY_OPTIONS}
               onChange={(v) => setQCurrency(v as ExpenseCurrency)}
               ariaLabel="Quick add currency"
             />

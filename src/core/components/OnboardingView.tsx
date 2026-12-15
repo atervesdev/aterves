@@ -11,6 +11,8 @@ import {
 import type { Dictionary, Locale } from "../i18n";
 import type { AtelierRootStatus } from "../types";
 import type { ThemeMode } from "../theme";
+import { Dropdown } from "../ui";
+import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../regional";
 import {
   inspectAtelierRootCandidate,
   pickAtelierRootDialog,
@@ -29,12 +31,16 @@ interface OnboardingViewProps {
   onCreateWorkspace: (name: string) => Promise<void>;
   onEnterWorkspace: () => void;
   onFinishSetup: (options: { walletName: string; walletType: string; libraryFolder: string; openVault: boolean; openAi: boolean }) => Promise<void>;
-  city: "jakarta" | "tokyo";
-  currency: "IDR" | "USD" | "JPY";
+  city: CityPreference;
+  comparisonCity: CityPreference;
+  homeCurrencies: CurrencyPreference[];
+  currency: CurrencyPreference;
   dateFormat: "system" | "mdy" | "dmy" | "ymd";
   onLocaleChange: (locale: Locale) => void;
-  onCityChange: (city: "jakarta" | "tokyo") => void;
-  onCurrencyChange: (currency: "IDR" | "USD" | "JPY") => void;
+  onCityChange: (city: CityPreference) => void;
+  onComparisonCityChange: (city: CityPreference) => void;
+  onCurrencyChange: (currency: CurrencyPreference) => void;
+  onHomeCurrenciesChange: (currencies: CurrencyPreference[]) => void;
   onDateFormatChange: (format: "system" | "mdy" | "dmy" | "ymd") => void;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
@@ -66,15 +72,36 @@ export function OnboardingView({
   onEnterWorkspace,
   onFinishSetup,
   city,
+  comparisonCity,
+  homeCurrencies,
   currency,
   dateFormat,
   onLocaleChange,
   onCityChange,
+  onComparisonCityChange,
   onCurrencyChange,
+  onHomeCurrenciesChange,
   onDateFormatChange,
   theme,
   onThemeChange,
 }: OnboardingViewProps) {
+  const orderedHomeCurrencies = normalizeCurrencyWatchlist([currency, ...homeCurrencies.filter((code) => code !== currency)]);
+  const selectHomeCurrency = (slot: number, nextCurrency: CurrencyPreference) => {
+    if (slot === 0) {
+      onCurrencyChange(nextCurrency);
+      return;
+    }
+    const next = [...orderedHomeCurrencies];
+    const previousSlot = next.indexOf(nextCurrency);
+    const displaced = next[slot];
+    next[slot] = nextCurrency;
+    if (previousSlot >= 0) next[previousSlot] = displaced;
+    onHomeCurrenciesChange(next);
+  };
+  const selectPrimaryCity = (nextCity: CityPreference) => {
+    if (nextCity === comparisonCity) onComparisonCityChange(city);
+    onCityChange(nextCity);
+  };
   const [step, setStep] = useState<OnboardingStep>(
     !rootStatus.configured ? "root" : initialStep ?? "workspace"
   );
@@ -195,9 +222,9 @@ export function OnboardingView({
   const setupCopy: Partial<Record<OnboardingStep, { eyebrow: string; title: string; description: string }>> = {
     appearance: { eyebrow: "01 / LOOK & FEEL", title: "How should Atelier look?", description: "Choose a starting appearance. You can refine colors and typography later." },
     language: { eyebrow: "02 / DISPLAY LANGUAGE", title: "Choose your language.", description: "This controls Atelier’s interface language." },
-    city: { eyebrow: "03 / CITY & TIME", title: "Where are you based?", description: "We’ll use this city’s time zone when displaying dates and times." },
-    currency: { eyebrow: "04 / CURRENCY", title: "Choose your default currency.", description: "New wallets and the Expense Ledger will start with this currency." },
-    "date-time": { eyebrow: "05 / DATE & TIME", title: "Choose how dates appear.", description: "Timestamps use your selected city’s time zone." },
+    city: { eyebrow: "03 / CITY & TIME", title: "Choose your Home cities.", description: "Set the main and secondary clocks side by side." },
+    currency: { eyebrow: "04 / CURRENCY", title: "Choose your Home currencies.", description: "The first currency is also the default for new wallets and expenses." },
+    "date-time": { eyebrow: "05 / DATE & TIME", title: "Choose how dates appear.", description: "The regional default follows your selected city. Timestamps use its time zone." },
     wallet: { eyebrow: "06 / WALLET · OPTIONAL", title: "Add your first wallet?", description: "Skip this if you’d rather start with an empty ledger." },
     library: { eyebrow: "07 / LIBRARY · OPTIONAL", title: "Create a Library folder?", description: "Documents, Pictures, Audio, and Videos are already included." },
     vault: { eyebrow: "08 / VAULT · OPTIONAL", title: "Set up your Vault now?", description: "Vault setup will open after you finish this guide." },
@@ -626,9 +653,29 @@ export function OnboardingView({
 
             {step === "appearance" && <div className="grid grid-cols-1 gap-2.5">{([["light", "Paper", "A quiet light canvas"], ["dark", "Night", "A darker studio surface"], ["system", "Follow system", "Match your device setting"]] as const).map(([value, label, detail]) => <OnboardingChoice key={value} label={label} detail={detail} selected={theme === value} onClick={() => onThemeChange(value)} />)}</div>}
             {step === "language" && <div className="grid grid-cols-2 gap-2.5"><OnboardingChoice label="English" detail="EN" selected={locale === "en"} onClick={() => onLocaleChange("en")} /><OnboardingChoice label="日本語" detail="JA" selected={locale === "ja"} onClick={() => onLocaleChange("ja")} /></div>}
-            {step === "city" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="Jakarta" detail="UTC+07:00 · Asia/Jakarta" selected={city === "jakarta"} onClick={() => onCityChange("jakarta")} /><OnboardingChoice label="Tokyo" detail="UTC+09:00 · Asia/Tokyo" selected={city === "tokyo"} onClick={() => onCityChange("tokyo")} /></div>}
-            {step === "currency" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="Indonesian rupiah" detail="IDR · Rp" selected={currency === "IDR"} onClick={() => onCurrencyChange("IDR")} /><OnboardingChoice label="US dollar" detail="USD · $" selected={currency === "USD"} onClick={() => onCurrencyChange("USD")} /><OnboardingChoice label="Japanese yen" detail="JPY · ¥" selected={currency === "JPY"} onClick={() => onCurrencyChange("JPY")} /></div>}
-            {step === "date-time" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="Language default" detail="Use the selected display language" selected={dateFormat === "system"} onClick={() => onDateFormatChange("system")} /><OnboardingChoice label="Month / day / year" detail="12/31/2026" selected={dateFormat === "mdy"} onClick={() => onDateFormatChange("mdy")} /><OnboardingChoice label="Day / month / year" detail="31/12/2026" selected={dateFormat === "dmy"} onClick={() => onDateFormatChange("dmy")} /><OnboardingChoice label="Year-month-day" detail="2026-12-31" selected={dateFormat === "ymd"} onClick={() => onDateFormatChange("ymd")} /></div>}
+            {step === "city" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="space-y-1.5 text-[10px] font-mono-tech tracking-[0.1em]" style={{ color: "var(--ink-faint)" }}>
+                  MAIN CITY
+                  <Dropdown variant="field" size="md" value={city} options={REGIONAL_CITIES.map((option) => ({ value: option.id, label: `${option.name} / ${option.country} / ${option.zone}` }))} onChange={(value) => selectPrimaryCity(value as CityPreference)} />
+                </label>
+                <label className="space-y-1.5 text-[10px] font-mono-tech tracking-[0.1em]" style={{ color: "var(--ink-faint)" }}>
+                  SECONDARY CITY
+                  <Dropdown<CityPreference> variant="field" size="md" value={comparisonCity} options={REGIONAL_CITIES.filter((option) => option.id !== city).map((option) => ({ value: option.id, label: `${option.name} / ${option.country} / ${option.zone}` }))} onChange={onComparisonCityChange} />
+                </label>
+              </div>
+            )}
+            {step === "currency" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {(["MAIN CURRENCY", "SECOND CURRENCY", "THIRD CURRENCY"] as const).map((label, slot) => (
+                  <label key={label} className="space-y-1.5 text-[10px] font-mono-tech tracking-[0.1em]" style={{ color: "var(--ink-faint)" }}>
+                    {label}
+                    <Dropdown<CurrencyPreference> variant="field" size="md" value={orderedHomeCurrencies[slot]} options={REGIONAL_CURRENCIES.map((option) => ({ value: option.code, label: `${option.code} / ${option.name}`, disabled: slot > 0 && orderedHomeCurrencies.some((selected, index) => selected === option.code && index !== slot) }))} onChange={(value) => selectHomeCurrency(slot, value)} />
+                  </label>
+                ))}
+              </div>
+            )}
+            {step === "date-time" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="City default" detail="Use the selected city’s regional date format" selected={dateFormat === "system"} onClick={() => onDateFormatChange("system")} /><OnboardingChoice label="Month / day / year" detail="12/31/2026" selected={dateFormat === "mdy"} onClick={() => onDateFormatChange("mdy")} /><OnboardingChoice label="Day / month / year" detail="31/12/2026" selected={dateFormat === "dmy"} onClick={() => onDateFormatChange("dmy")} /><OnboardingChoice label="Year-month-day" detail="2026-12-31" selected={dateFormat === "ymd"} onClick={() => onDateFormatChange("ymd")} /></div>}
             {step === "wallet" && <div className="grid grid-cols-1 gap-2.5"><input autoFocus value={walletName} onChange={(e) => setWalletName(e.target.value)} placeholder="Wallet name" className="h-10 border rounded-[2px] px-3 bg-[var(--bg-surface)] text-[13px]" style={{ borderColor: "var(--rule-strong)" }} /><input value={walletType} onChange={(e) => setWalletType(e.target.value)} placeholder="Type (for example, cash or bank)" className="h-10 border rounded-[2px] px-3 bg-[var(--bg-surface)] text-[13px]" style={{ borderColor: "var(--rule-strong)" }} /></div>}
             {step === "library" && <input autoFocus value={libraryFolder} onChange={(e) => setLibraryFolder(e.target.value)} placeholder="New Library folder name" className="w-full h-10 border rounded-[2px] px-3 bg-[var(--bg-surface)] text-[13px]" style={{ borderColor: "var(--rule-strong)" }} />}
             {(step === "vault" || step === "ai") && <div className="border rounded-[2px] p-4 text-[12px] leading-[1.7]" style={{ borderColor: "var(--rule)", color: "var(--ink-muted)", backgroundColor: "var(--bg-surface)" }}>{step === "vault" ? "Initialize an encrypted Vault after this guide. You’ll choose its unlock method in the Vault." : "Open AI settings after this guide to choose a provider and configure a model."}</div>}

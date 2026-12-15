@@ -1577,6 +1577,10 @@ export function App() {
             t={t}
             locale={prefs.locale}
             bilingual={prefs.bilingual}
+            city={prefs.city}
+            comparisonCity={prefs.homeComparisonCity}
+            homeCurrencies={prefs.homeCurrencies}
+            dateFormat={prefs.dateFormat}
             workspaceId={ws.activeWorkspace.id}
             workspaceName={ws.activeWorkspace.name}
             workspaceJpLabel={ws.activeWorkspace.jpLabel}
@@ -2040,9 +2044,13 @@ export function App() {
           initialPage={settingsPage}
           onLocaleChange={prefs.setLocalePersisted}
           city={prefs.city}
+          homeComparisonCity={prefs.homeComparisonCity}
+          homeCurrencies={prefs.homeCurrencies}
           currency={prefs.currency}
           dateFormat={prefs.dateFormat}
           onCityChange={prefs.setCityPersisted}
+          onHomeComparisonCityChange={prefs.setHomeComparisonCityPersisted}
+          onHomeCurrenciesChange={prefs.setHomeCurrenciesPersisted}
           onCurrencyChange={(value) => { prefs.setCurrencyPersisted(value); saveExpenseDisplayCurrency(value); }}
           onDateFormatChange={prefs.setDateFormatPersisted}
           bilingual={prefs.bilingual}
@@ -2109,11 +2117,15 @@ export function App() {
             setOnboardingInitialStep(undefined);
           }}
           city={prefs.city}
+          comparisonCity={prefs.homeComparisonCity}
+          homeCurrencies={prefs.homeCurrencies}
           currency={prefs.currency}
           dateFormat={prefs.dateFormat}
           onLocaleChange={prefs.setLocalePersisted}
           onCityChange={prefs.setCityPersisted}
+          onComparisonCityChange={prefs.setHomeComparisonCityPersisted}
           onCurrencyChange={(value) => { prefs.setCurrencyPersisted(value); saveExpenseDisplayCurrency(value); }}
+          onHomeCurrenciesChange={prefs.setHomeCurrenciesPersisted}
           onDateFormatChange={prefs.setDateFormatPersisted}
           theme={prefs.theme}
           onThemeChange={prefs.setThemePersisted}

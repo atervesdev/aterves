@@ -10,6 +10,7 @@ import {
 } from "../theme";
 import type { Locale } from "../i18n";
 import { setRegionalFormatting } from "../formatting";
+import { DEFAULT_COMPARISON_CITY, DEFAULT_HOME_CURRENCIES, isCityPreference, isCurrencyPreference, normalizeCurrencyWatchlist, REGIONAL_CITIES, type CityPreference, type CurrencyPreference } from "../regional";
 import { savePreference } from "../../modules/preferences/api";
 import {
   DEFAULT_AI_SETTINGS,
@@ -24,8 +25,10 @@ export function usePreferences() {
   const [jpStyle, setJpStyle] = useState<JpStyleMode>("tokyo-editorial");
   const [cursorMode, setCursorMode] = useState<CursorMode>("atelier");
   const [locale, setLocale] = useState<Locale>("en");
-  const [city, setCity] = useState<"jakarta" | "tokyo">("jakarta");
-  const [currency, setCurrency] = useState<"IDR" | "USD" | "JPY">("IDR");
+  const [city, setCity] = useState<CityPreference>("jakarta");
+  const [homeComparisonCity, setHomeComparisonCity] = useState<CityPreference>(DEFAULT_COMPARISON_CITY);
+  const [homeCurrencies, setHomeCurrencies] = useState<CurrencyPreference[]>([...DEFAULT_HOME_CURRENCIES]);
+  const [currency, setCurrency] = useState<CurrencyPreference>("IDR");
   const [dateFormat, setDateFormat] = useState<"system" | "mdy" | "dmy" | "ymd">("system");
   const [bilingual, setBilingual] = useState<boolean>(true);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
@@ -68,8 +71,17 @@ export function usePreferences() {
     if (prefs.locale === "en" || prefs.locale === "ja") {
       setLocale(prefs.locale);
     }
-    if (prefs.city === "jakarta" || prefs.city === "tokyo") setCity(prefs.city);
-    if (prefs.currency === "IDR" || prefs.currency === "USD" || prefs.currency === "JPY") setCurrency(prefs.currency);
+    const loadedCity = prefs.city && isCityPreference(prefs.city) ? prefs.city : "jakarta";
+    setCity(loadedCity);
+    const savedComparisonCity = prefs.homeComparisonCity && isCityPreference(prefs.homeComparisonCity) ? prefs.homeComparisonCity : DEFAULT_COMPARISON_CITY;
+    setHomeComparisonCity(savedComparisonCity === loadedCity ? REGIONAL_CITIES.find((entry) => entry.id !== loadedCity)!.id : savedComparisonCity);
+    const loadedCurrency = prefs.currency && isCurrencyPreference(prefs.currency) ? prefs.currency : "IDR";
+    if (prefs.currency && isCurrencyPreference(prefs.currency)) setCurrency(prefs.currency);
+    let loadedHomeCurrencies: CurrencyPreference[] = [...DEFAULT_HOME_CURRENCIES];
+    if (prefs.homeCurrencies) {
+      try { loadedHomeCurrencies = normalizeCurrencyWatchlist(JSON.parse(prefs.homeCurrencies)); } catch { /* use regional defaults */ }
+    }
+    setHomeCurrencies(normalizeCurrencyWatchlist([loadedCurrency, ...loadedHomeCurrencies.filter((code) => code !== loadedCurrency)]));
     if (prefs.dateFormat === "system" || prefs.dateFormat === "mdy" || prefs.dateFormat === "dmy" || prefs.dateFormat === "ymd") setDateFormat(prefs.dateFormat);
     if (prefs.bilingual === "true" || prefs.bilingual === "false") {
       setBilingual(prefs.bilingual === "true");
@@ -135,8 +147,16 @@ export function usePreferences() {
     void savePreference("locale", next);
   }, []);
 
-  const setCityPersisted = useCallback((next: "jakarta" | "tokyo") => { setCity(next); void savePreference("city", next); }, []);
-  const setCurrencyPersisted = useCallback((next: "IDR" | "USD" | "JPY") => { setCurrency(next); void savePreference("currency", next); }, []);
+  const setCityPersisted = useCallback((next: CityPreference) => { setCity(next); void savePreference("city", next); }, []);
+  const setHomeComparisonCityPersisted = useCallback((next: CityPreference) => { setHomeComparisonCity(next); void savePreference("homeComparisonCity", next); }, []);
+  const setHomeCurrenciesPersisted = useCallback((next: CurrencyPreference[]) => { const normalized = normalizeCurrencyWatchlist(next); setHomeCurrencies(normalized); void savePreference("homeCurrencies", JSON.stringify(normalized)); }, []);
+  const setCurrencyPersisted = useCallback((next: CurrencyPreference) => {
+    setCurrency(next);
+    void savePreference("currency", next);
+    const ordered = normalizeCurrencyWatchlist([next, ...homeCurrencies.filter((code) => code !== next && code !== currency)]);
+    setHomeCurrencies(ordered);
+    void savePreference("homeCurrencies", JSON.stringify(ordered));
+  }, [currency, homeCurrencies]);
   const setDateFormatPersisted = useCallback((next: "system" | "mdy" | "dmy" | "ymd") => { setDateFormat(next); void savePreference("dateFormat", next); }, []);
 
   const setBilingualPersisted = useCallback((next: boolean) => {
@@ -214,6 +234,10 @@ export function usePreferences() {
     cursorMode,
     locale,
     city,
+    homeComparisonCity,
+    setHomeComparisonCityPersisted,
+    homeCurrencies,
+    setHomeCurrenciesPersisted,
     currency,
     dateFormat,
     bilingual,

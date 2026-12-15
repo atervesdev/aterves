@@ -22,8 +22,7 @@ pub struct CityWeatherDto {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HomeWeatherDto {
-    pub jakarta: CityWeatherDto,
-    pub tokyo: CityWeatherDto,
+    pub cities: std::collections::HashMap<String, CityWeatherDto>,
     pub fetched_at: i64,
 }
 
@@ -31,9 +30,7 @@ pub struct HomeWeatherDto {
 #[serde(rename_all = "camelCase")]
 pub struct HomeCurrencyDto {
     pub base: String,
-    pub usd: f64,
-    pub jpy: f64,
-    pub idr: f64,
+    pub rates: std::collections::HashMap<String, f64>,
     pub time_last_update_utc: String,
     pub fetched_at: i64,
 }
@@ -128,17 +125,30 @@ async fn fetch_city_weather(
 }
 
 #[tauri::command]
-pub async fn fetch_home_weather() -> Result<HomeWeatherDto, String> {
+pub async fn fetch_home_weather(cities: Vec<String>) -> Result<HomeWeatherDto, String> {
     let client = build_client()?;
-
-    let (jkt_res, tyo_res) = tokio::join!(
-        fetch_city_weather(&client, "Jakarta", "JKT", -6.2088, 106.8456, "Asia%2FJakarta"),
-        fetch_city_weather(&client, "Tokyo", "TYO", 35.6762, 139.6503, "Asia%2FTokyo")
-    );
+    let requested = if cities.is_empty() { vec!["jakarta".to_string()] } else { cities };
+    let jobs = requested.into_iter().filter_map(|id| {
+        let (name, lat, lon, timezone) = match id.as_str() {
+            "jakarta" => ("Jakarta", -6.2088, 106.8456, "Asia%2FJakarta"),
+            "bangkok" => ("Bangkok", 13.7563, 100.5018, "Asia%2FBangkok"),
+            "singapore" => ("Singapore", 1.3521, 103.8198, "Asia%2FSingapore"),
+            "kuala-lumpur" => ("Kuala Lumpur", 3.139, 101.6869, "Asia%2FKuala_Lumpur"),
+            "manila" => ("Manila", 14.5995, 120.9842, "Asia%2FManila"),
+            "ho-chi-minh-city" => ("Ho Chi Minh City", 10.8231, 106.6297, "Asia%2FHo_Chi_Minh"),
+            "tokyo" => ("Tokyo", 35.6762, 139.6503, "Asia%2FTokyo"),
+            _ => return None,
+        };
+        let client = client.clone();
+        Some(async move { fetch_city_weather(&client, name, &id, lat, lon, timezone).await.map(|weather| (id, weather)) })
+    });
+    let results = futures_util::future::join_all(jobs).await;
+    let mut weather = std::collections::HashMap::new();
+    for result in results { let (id, city) = result?; weather.insert(id, city); }
+    if weather.is_empty() { return Err("No supported cities were requested".to_string()); }
 
     Ok(HomeWeatherDto {
-        jakarta: jkt_res?,
-        tokyo: tyo_res?,
+        cities: weather,
         fetched_at: now_unix(),
     })
 }
@@ -166,22 +176,9 @@ pub async fn fetch_home_currency() -> Result<HomeCurrencyDto, String> {
         return Err("Currency provider returned an error".to_string());
     }
 
-    let jpy = parsed
-        .rates
-        .get("JPY")
-        .copied()
-        .ok_or_else(|| "Missing JPY rate".to_string())?;
-    let idr = parsed
-        .rates
-        .get("IDR")
-        .copied()
-        .ok_or_else(|| "Missing IDR rate".to_string())?;
-
     Ok(HomeCurrencyDto {
         base: "USD".to_string(),
-        usd: 1.0,
-        jpy,
-        idr,
+        rates: parsed.rates,
         time_last_update_utc: parsed.time_last_update_utc.unwrap_or_default(),
         fetched_at: now_unix(),
     })

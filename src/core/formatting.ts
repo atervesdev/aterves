@@ -1,6 +1,7 @@
 import type { Locale } from "./i18n";
+import { REGIONAL_CITIES, type CityPreference } from "./regional";
 
-export type CityPreference = "jakarta" | "tokyo";
+export type { CityPreference } from "./regional";
 export type DateFormatPreference = "system" | "mdy" | "dmy" | "ymd";
 let regional = { locale: "en" as Locale, city: "jakarta" as CityPreference, dateFormat: "system" as DateFormatPreference };
 
@@ -13,7 +14,7 @@ export function formatUserDateTime(value: Date | number, withTime = true): strin
 }
 
 export function timeZoneForCity(city: CityPreference): string {
-  return city === "tokyo" ? "Asia/Tokyo" : "Asia/Jakarta";
+  return REGIONAL_CITIES.find((entry) => entry.id === city)?.timezone ?? "Asia/Jakarta";
 }
 
 export function formatDateTime(
@@ -24,10 +25,11 @@ export function formatDateTime(
   withTime = true
 ): string {
   const date = value instanceof Date ? value : new Date(value);
-  const loc = locale === "ja" ? "ja-JP" : "en-US";
+  const region = REGIONAL_CITIES.find((entry) => entry.id === city)?.countryCode ?? "ID";
+  const loc = `${locale === "ja" ? "ja" : "en"}-${region}`;
   const options: Intl.DateTimeFormatOptions = { timeZone: timeZoneForCity(city), year: "numeric", month: "2-digit", day: "2-digit" };
   if (withTime) { options.hour = "2-digit"; options.minute = "2-digit"; options.hour12 = locale !== "ja"; }
-  if (dateFormat === "system") return new Intl.DateTimeFormat(loc, { ...options, month: "short" }).format(date);
+  if (dateFormat === "system") return new Intl.DateTimeFormat(loc, { ...options, calendar: "gregory", month: "short" }).format(date);
   const parts = new Intl.DateTimeFormat("en-GB", options).formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? "";
   const year = part("year"); const month = part("month"); const day = part("day");

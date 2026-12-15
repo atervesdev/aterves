@@ -1,7 +1,8 @@
 import { isTauriRuntime, tauriInvoke } from "../../core/ipc";
 import { savePreference } from "../preferences/api";
+import { REGIONAL_CITIES, type CityPreference, type CurrencyPreference } from "../../core/regional";
 
-export type CurrencyCode = "USD" | "JPY" | "IDR";
+export type CurrencyCode = CurrencyPreference;
 
 export interface CityWeatherDto {
   city: string;
@@ -17,16 +18,16 @@ export interface CityWeatherDto {
 }
 
 export interface HomeWeatherDto {
-  jakarta: CityWeatherDto;
-  tokyo: CityWeatherDto;
+  cities: Record<string, CityWeatherDto>;
   fetchedAt: number;
 }
 
 export interface HomeCurrencyDto {
   base: "USD" | string;
-  usd: number;
-  jpy: number;
-  idr: number;
+  rates: Record<string, number>;
+  usd?: number;
+  jpy?: number;
+  idr?: number;
   timeLastUpdateUtc: string;
   fetchedAt: number;
 }
@@ -74,9 +75,10 @@ export function subscribeHomePreferences(listener: () => void): () => void {
 
 function parseWeatherJson(raw: string): HomeWeatherDto | null {
   try {
-    const parsed = JSON.parse(raw) as HomeWeatherDto;
-    if (!parsed?.jakarta || !parsed?.tokyo) return null;
-    return parsed;
+    const parsed = JSON.parse(raw) as HomeWeatherDto & { jakarta?: CityWeatherDto; tokyo?: CityWeatherDto };
+    if (parsed?.cities && typeof parsed.cities === "object") return parsed;
+    if (parsed?.jakarta && parsed?.tokyo) return { cities: { jakarta: parsed.jakarta, tokyo: parsed.tokyo }, fetchedAt: parsed.fetchedAt };
+    return null;
   } catch {
     return null;
   }
@@ -85,10 +87,11 @@ function parseWeatherJson(raw: string): HomeWeatherDto | null {
 function parseCurrencyJson(raw: string): HomeCurrencyDto | null {
   try {
     const parsed = JSON.parse(raw) as HomeCurrencyDto;
-    if (!parsed || typeof parsed.jpy !== "number" || typeof parsed.idr !== "number") {
-      return null;
+    if (parsed?.rates && typeof parsed.rates === "object") return parsed;
+    if (typeof parsed?.jpy === "number" && typeof parsed?.idr === "number") {
+      return { ...parsed, rates: { USD: parsed.usd || 1, JPY: parsed.jpy, IDR: parsed.idr } };
     }
-    return parsed;
+    return null;
   } catch {
     return null;
   }
@@ -296,15 +299,9 @@ export function saveTempUnit(unit: "C" | "F"): void {
   }
 }
 
-async function fetchOpenMeteoCityBrowser(
-  city: string,
-  code: "JKT" | "TYO",
-  lat: number,
-  lon: number,
-  timezone: string
-): Promise<CityWeatherDto> {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=${encodeURIComponent(
-    timezone
+async function fetchOpenMeteoCityBrowser(city: (typeof REGIONAL_CITIES)[number]): Promise<CityWeatherDto> {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=${encodeURIComponent(
+    city.timezone
   )}&forecast_days=1`;
   const resp = await fetch(url);
   if (!resp.ok) {
@@ -325,8 +322,8 @@ async function fetchOpenMeteoCityBrowser(
     };
   };
   return {
-    city,
-    code,
+    city: city.name,
+    code: city.id,
     temperatureC: data.current.temperature_2m,
     apparentTempC: data.current.apparent_temperature,
     humidity: Math.round(data.current.relative_humidity_2m),
@@ -338,18 +335,16 @@ async function fetchOpenMeteoCityBrowser(
   };
 }
 
-export async function fetchHomeWeather(): Promise<HomeWeatherDto> {
+export async function fetchHomeWeather(cities: CityPreference[]): Promise<HomeWeatherDto> {
+  const requested = [...new Set(cities)].map((id) => REGIONAL_CITIES.find((city) => city.id === id)).filter((city): city is (typeof REGIONAL_CITIES)[number] => Boolean(city));
+  const selected = requested.length ? requested : [REGIONAL_CITIES[0]];
   let result: HomeWeatherDto;
   if (isTauriRuntime()) {
-    result = await tauriInvoke<HomeWeatherDto>("fetch_home_weather");
+    result = await tauriInvoke<HomeWeatherDto>("fetch_home_weather", { cities: selected.map((city) => city.id) });
   } else {
-    const [jakarta, tokyo] = await Promise.all([
-      fetchOpenMeteoCityBrowser("Jakarta", "JKT", -6.2088, 106.8456, "Asia/Jakarta"),
-      fetchOpenMeteoCityBrowser("Tokyo", "TYO", 35.6762, 139.6503, "Asia/Tokyo"),
-    ]);
+    const forecasts = await Promise.all(selected.map((city) => fetchOpenMeteoCityBrowser(city)));
     result = {
-      jakarta,
-      tokyo,
+      cities: Object.fromEntries(forecasts.map((forecast) => [forecast.code, forecast])),
       fetchedAt: Math.floor(Date.now() / 1000),
     };
   }
@@ -373,8 +368,7 @@ export async function fetchHomeCurrency(): Promise<HomeCurrencyDto> {
     result = {
       base: "USD",
       usd: 1,
-      jpy: data.rates.JPY,
-      idr: data.rates.IDR,
+      rates: data.rates,
       timeLastUpdateUtc: data.time_last_update_utc ?? "",
       fetchedAt: Math.floor(Date.now() / 1000),
     };
@@ -388,14 +382,7 @@ export function toDisplayTemp(tempC: number, unit: "C" | "F"): number {
 }
 
 export function ratePerUsd(code: CurrencyCode, rates: HomeCurrencyDto): number {
-  switch (code) {
-    case "USD":
-      return rates.usd || 1;
-    case "JPY":
-      return rates.jpy;
-    case "IDR":
-      return rates.idr;
-  }
+  return code === "USD" ? 1 : rates.rates[code] ?? 0;
 }
 
 export function convertCurrency(

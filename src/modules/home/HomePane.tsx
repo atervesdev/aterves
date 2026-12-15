@@ -23,6 +23,8 @@ import {
   Wind,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../../core/i18n";
+import { REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../../core/regional";
+import { formatDateTime, type DateFormatPreference } from "../../core/formatting";
 import { Kbd } from "../../core/ui";
 import { ZineKanjiStamp } from "../../core/components/ZineArt";
 import {
@@ -52,6 +54,10 @@ interface HomePaneProps {
   t: Dictionary;
   locale: Locale;
   bilingual: boolean;
+  city: CityPreference;
+  comparisonCity: CityPreference;
+  homeCurrencies: CurrencyPreference[];
+  dateFormat: DateFormatPreference;
   workspaceId?: string;
   workspaceName: string;
   workspaceJpLabel: string;
@@ -109,7 +115,7 @@ function toKanjiMonthDay(n: number): string {
 }
 
 const CURRENCY_META: Record<
-  CurrencyCode,
+  string,
   {
     symbol: string;
     nameEn: string;
@@ -159,8 +165,16 @@ const CURRENCY_META: Record<
     ],
   },
 };
+Object.assign(CURRENCY_META, Object.fromEntries(REGIONAL_CURRENCIES.map((entry) => [entry.code, {
+  symbol: entry.symbol,
+  nameEn: entry.name,
+  nameJa: ({ USD: "米ドル", JPY: "日本円", IDR: "ルピア" } as Record<string, string>)[entry.code] ?? entry.name,
+  kanji: entry.code.slice(0, 1),
+  defaultAmount: entry.amount,
+  presets: entry.presets.map((value) => ({ label: Number(value) >= 1_000_000 ? `${Number(value) / 1_000_000}M` : Number(value) >= 1_000 ? `${Number(value) / 1_000}K` : value, value })),
+}])));
 
-function getZoneClock(now: Date, timeZone: string): ZoneClockParts {
+function getZoneClock(now: Date, timeZone: string, city: CityPreference, locale: Locale, dateFormat: DateFormatPreference): ZoneClockParts {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     hour12: false,
@@ -212,7 +226,7 @@ function getZoneClock(now: Date, timeZone: string): ZoneClockParts {
     dayProgressPct,
     weekdayEn: (map.weekday ?? "").toUpperCase(),
     weekdayJa,
-    dateEn: `${map.weekday ?? ""}, ${map.month ?? ""} ${map.day ?? ""}`,
+    dateEn: formatDateTime(now, locale, city, dateFormat, false),
     dateJa: `${jaMap.month ?? ""}月${jaMap.day ?? ""}日 (${weekdayJa})`,
     yearNum: Number(jaMap.year ?? now.getFullYear()),
     monthNum: Number(jaMap.month ?? now.getMonth() + 1),
@@ -301,6 +315,10 @@ export function HomePane({
   t,
   locale,
   bilingual,
+  city,
+  comparisonCity,
+  homeCurrencies,
+  dateFormat,
   workspaceId,
   workspaceName,
   workspaceJpLabel,
@@ -320,6 +338,10 @@ export function HomePane({
   tasksRefreshTick = 0,
   isActive = true,
 }: HomePaneProps) {
+  const primaryCity = REGIONAL_CITIES.find((entry) => entry.id === city) ?? REGIONAL_CITIES[0];
+  const secondCity = REGIONAL_CITIES.find((entry) => entry.id === comparisonCity && entry.id !== city) ?? REGIONAL_CITIES.find((entry) => entry.id !== city)!;
+  const selectedCities = useMemo(() => [primaryCity, secondCity], [primaryCity, secondCity]);
+  const selectedCurrencies = useMemo(() => [...new Set(homeCurrencies)].filter((code) => REGIONAL_CURRENCIES.some((item) => item.code === code)), [homeCurrencies]);
   const [upNextTasks, setUpNextTasks] = useState<TaskItem[]>([]);
 
   useEffect(() => {
@@ -353,8 +375,8 @@ export function HomePane({
     });
   }, []);
 
-  const [baseCurrency, setBaseCurrency] = useState<CurrencyCode>("USD");
-  const [amountInput, setAmountInput] = useState<string>("1");
+  const [baseCurrency, setBaseCurrency] = useState<CurrencyCode>(homeCurrencies[0] ?? "IDR");
+  const [amountInput, setAmountInput] = useState<string>(() => CURRENCY_META[homeCurrencies[0] ?? "IDR"]?.defaultAmount ?? "1");
 
   useEffect(() => {
     if (!isActive) return;
@@ -368,26 +390,28 @@ export function HomePane({
   const refreshWeather = useCallback(async (force = false) => {
     const cached = loadCachedWeather();
     const nowSec = Math.floor(Date.now() / 1000);
-    if (!force && cached && nowSec - cached.fetchedAt < WEATHER_STALE_SEC) {
+    const hasSelectedCities = cached && selectedCities.every((entry) => Boolean(cached.cities[entry.id]));
+    if (!force && cached && hasSelectedCities && nowSec - cached.fetchedAt < WEATHER_STALE_SEC) {
       setWeather(cached);
       return;
     }
     setWeatherLoading(true);
     setWeatherError(null);
     try {
-      const fresh = await fetchHomeWeather();
+      const fresh = await fetchHomeWeather(selectedCities.map((entry) => entry.id));
       setWeather(fresh);
     } catch (err) {
       setWeatherError(err instanceof Error ? err.message : String(err));
     } finally {
       setWeatherLoading(false);
     }
-  }, []);
+  }, [selectedCities]);
 
   const refreshCurrency = useCallback(async (force = false) => {
     const cached = loadCachedCurrency();
     const nowSec = Math.floor(Date.now() / 1000);
-    if (!force && cached && nowSec - cached.fetchedAt < CURRENCY_STALE_SEC) {
+    const hasSelectedRates = cached && selectedCurrencies.every((code) => code === "USD" || Boolean(cached.rates[code]));
+    if (!force && cached && hasSelectedRates && nowSec - cached.fetchedAt < CURRENCY_STALE_SEC) {
       setCurrency(cached);
       return;
     }
@@ -401,7 +425,7 @@ export function HomePane({
     } finally {
       setCurrencyLoading(false);
     }
-  }, []);
+  }, [selectedCurrencies]);
 
   useEffect(() => {
     void refreshWeather(false);
@@ -421,42 +445,35 @@ export function HomePane({
     void refreshCurrency(true);
   }, [refreshWeather, refreshCurrency]);
 
-  const jktClock = useMemo(() => getZoneClock(now, "Asia/Jakarta"), [now]);
-  const tyoClock = useMemo(() => getZoneClock(now, "Asia/Tokyo"), [now]);
+  const primaryClock = useMemo(() => getZoneClock(now, primaryCity.timezone, primaryCity.id, locale, dateFormat), [now, primaryCity, locale, dateFormat]);
+  const secondaryClock = useMemo(() => getZoneClock(now, secondCity.timezone, secondCity.id, locale, dateFormat), [now, secondCity, locale, dateFormat]);
   const greeting = useMemo(
-    () => getEditorialGreeting(jktClock.hourNum),
-    [jktClock.hourNum]
+    () => getEditorialGreeting(primaryClock.hourNum),
+    [primaryClock.hourNum]
   );
 
   const issueNumber = useMemo(
     () =>
-      `${String(jktClock.monthNum).padStart(2, "0")}.${String(jktClock.dayNum).padStart(
+      `${String(primaryClock.monthNum).padStart(2, "0")}.${String(primaryClock.dayNum).padStart(
         2,
         "0"
       )}`,
-    [jktClock.monthNum, jktClock.dayNum]
+    [primaryClock.monthNum, primaryClock.dayNum]
   );
 
   const heroDateEn = useMemo(
     () =>
-      new Intl.DateTimeFormat("en-US", {
-        timeZone: "Asia/Jakarta",
-        weekday: "long",
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
-        .format(now)
+      formatDateTime(now, locale, primaryCity.id, dateFormat, false)
         .toUpperCase(),
-    [now]
+    [now, primaryCity.id, locale, dateFormat]
   );
 
   const kanjiVerticalDate = useMemo(
     () =>
-      `${toKanjiNumber(tyoClock.yearNum)}年${toKanjiMonthDay(
-        tyoClock.monthNum
-      )}月${toKanjiMonthDay(tyoClock.dayNum)}日・${tyoClock.weekdayJa}`,
-    [tyoClock.yearNum, tyoClock.monthNum, tyoClock.dayNum, tyoClock.weekdayJa]
+      `${toKanjiNumber((secondaryClock ?? primaryClock).yearNum)}年${toKanjiMonthDay(
+        (secondaryClock ?? primaryClock).monthNum
+      )}月${toKanjiMonthDay((secondaryClock ?? primaryClock).dayNum)}日・${(secondaryClock ?? primaryClock).weekdayJa}`,
+    [secondaryClock, primaryClock]
   );
 
   const parsedAmount = useMemo(() => {
@@ -475,7 +492,7 @@ export function HomePane({
         const converted = convertCurrency(parsedAmount || 1, baseCurrency, code, currency);
         if (code === "IDR") {
           setAmountInput(String(Math.round(converted)));
-        } else if (code === "JPY") {
+        } else if (code === "JPY" || code === "VND") {
           setAmountInput(String(Math.round(converted * 10) / 10));
         } else {
           setAmountInput(String(Math.round(converted * 100) / 100));
@@ -490,45 +507,26 @@ export function HomePane({
   const isSyncing = weatherLoading || currencyLoading;
   const lastSyncedUnix = Math.max(weather?.fetchedAt ?? 0, currency?.fetchedAt ?? 0);
 
-  const cityPanels: {
-    index: string;
-    code: "JKT" | "TYO";
-    nameEn: string;
-    nameJa: string;
-    watermark: string;
-    countryCode: string;
-    tzLabel: string;
-    deltaLabel: string;
-    clock: ZoneClockParts;
-    weather: CityWeatherDto | null;
-  }[] = [
-    {
-      index: "01",
-      code: "JKT",
-      nameEn: "Jakarta",
-      nameJa: "ジャカルタ",
-      watermark: "南",
-      countryCode: "ID",
-      tzLabel: "WIB · UTC+7",
-      deltaLabel: "ID · LOCAL",
-      clock: jktClock,
-      weather: weather?.jakarta ?? null,
-    },
-    {
-      index: "02",
-      code: "TYO",
-      nameEn: "Tokyo",
-      nameJa: "東京",
-      watermark: "東",
-      countryCode: "JP",
-      tzLabel: "JST · UTC+9",
-      deltaLabel: "JP · +02H",
-      clock: tyoClock,
-      weather: weather?.tokyo ?? null,
-    },
-  ];
+  const cityPanels = selectedCities.map((entry, index) => ({
+    index: String(index + 1).padStart(2, "0"),
+    code: entry.id,
+    nameEn: entry.name,
+    nameJa: ({ jakarta: "ジャカルタ", bangkok: "バンコク", singapore: "シンガポール", "kuala-lumpur": "クアラルンプール", manila: "マニラ", "ho-chi-minh-city": "ホーチミン", tokyo: "東京" } as Record<string, string>)[entry.id] ?? entry.name,
+    watermark: entry.mark,
+    countryCode: entry.countryCode,
+    tzLabel: entry.zone,
+    deltaLabel: index === 0 ? `${entry.countryCode} ? LOCAL` : `${entry.countryCode} ? ${entry.timezone.split("/").pop()}`,
+    clock: index === 0 ? primaryClock : secondaryClock ?? primaryClock,
+    weather: weather?.cities[entry.id] ?? null,
+  }));
 
-  const currencies: CurrencyCode[] = ["USD", "JPY", "IDR"];
+  const currencies: CurrencyCode[] = selectedCurrencies.length ? selectedCurrencies : ["IDR", "THB", "SGD"];
+  useEffect(() => {
+    if (!currencies.includes(baseCurrency)) {
+      setBaseCurrency(currencies[0]);
+      setAmountInput(CURRENCY_META[currencies[0]]?.defaultAmount ?? "1");
+    }
+  }, [baseCurrency, currencies]);
 
   return (
     <main
@@ -797,9 +795,9 @@ export function HomePane({
               DUAL MONOLITH CLOCK & WEATHER SPLIT (JAKARTA ID | TOKYO JP)
               ================================================================ */}
           <section
-            aria-label="Jakarta and Tokyo Time and Weather"
-            className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x relative"
-            style={{ borderColor: "var(--rule)" }}
+            aria-label={`${primaryCity.name} and ${secondCity.name} time and weather`}
+            className="grid divide-y md:divide-y-0 md:divide-x relative"
+            style={{ borderColor: "var(--rule)", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))" }}
           >
             {cityPanels.map((c) => {
               const w = c.weather;
@@ -857,7 +855,7 @@ export function HomePane({
                         className="jp-zine-stamp font-jp-display inline-flex items-center justify-center w-[18px] h-[18px] text-[9.5px]"
                         title={isDayPhase ? "Daytime" : "Nighttime"}
                       >
-                        {isDayPhase ? "昼" : "夜"}
+                        {isDayPhase ? (locale === "ja" ? "昼" : "DAY") : (locale === "ja" ? "夜" : "NIGHT")}
                       </span>
                     </div>
                   </div>
@@ -1122,15 +1120,10 @@ export function HomePane({
 
               {/* Vertical Kanji Date & Studio Spine */}
               <div className="flex items-start gap-3 pr-1">
-                <span
+                {(bilingual || locale === "ja") && <span
                   className="font-jp-display text-[10px] tracking-[0.3em] font-extralight leading-none"
-                  style={{
-                    writingMode: "vertical-rl",
-                    color: "var(--ink-muted)",
-                  }}
-                >
-                  {kanjiVerticalDate}
-                </span>
+                  style={{ writingMode: "vertical-rl", color: "var(--ink-muted)" }}
+                >{kanjiVerticalDate}</span>}
                 <div className="flex flex-col items-center gap-2.5">
                   <span className="jp-zine-stamp font-jp-display w-5 h-5 flex items-center justify-center text-[10px]">
                     跡
@@ -1549,7 +1542,7 @@ export function HomePane({
       </div>
 
       {/* ====================================================================
-          BOTTOM FULL-BLEED ARCHITECTURAL FX BAND — USD ↔ JPY ↔ IDR TRIANGLE
+          HOME CURRENCY WATCHLIST
           ==================================================================== */}
       <section
         aria-label="Interconnected Currency Exchange"
@@ -1559,7 +1552,7 @@ export function HomePane({
           backgroundColor: "var(--bg-canvas)",
         }}
       >
-        {/* Main 4-Zone FX Ribbon: Meta/Presets + USD + JPY + IDR */}
+        {/* Home currency watchlist and live conversion panel */}
         <div
           className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x"
           style={{ borderColor: "var(--rule)" }}
@@ -1584,7 +1577,7 @@ export function HomePane({
                   className="atelier-title text-[11px]"
                   style={{ color: "var(--ink-primary)" }}
                 >
-                  FX TRIANGLE
+                  FX WATCHLIST
                 </span>
               </div>
               {bilingual && <ZineKanjiStamp kanji="為" label="為替" />}
@@ -1612,10 +1605,10 @@ export function HomePane({
             </div>
           </div>
 
-          {/* Interactive USD / JPY / IDR Cells */}
+          {/* Interactive currency cells */}
           <div
-            className="lg:col-span-9 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x"
-            style={{ borderColor: "var(--rule)" }}
+            className="lg:col-span-9 grid divide-y sm:divide-y-0 sm:divide-x"
+            style={{ borderColor: "var(--rule)", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))" }}
           >
             {currencies.map((code) => {
               const meta = CURRENCY_META[code];
@@ -1749,7 +1742,7 @@ export function HomePane({
           </div>
         </div>
 
-        {/* Bottom Interconnected Cross-Rate Ticker Strip (USD Base | JPY Base | IDR Base) */}
+        {/* Cross-rate shortcuts for selected currencies */}
         <div
           className="px-6 sm:px-7 py-2.5 border-t flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5"
           style={{
@@ -1758,97 +1751,25 @@ export function HomePane({
           }}
         >
           {currency ? (
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 font-mono-tech text-[10px]">
-              <button
-                type="button"
-                onClick={() => handleSelectBase("USD", "1")}
-                className="inline-flex items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer"
-                style={{
-                  color:
-                    baseCurrency === "USD" ? "var(--ink-primary)" : "var(--ink-muted)",
-                }}
-              >
-                <span style={{ color: "var(--accent)" }}>1 USD</span>
-                <ArrowLeftRight className="w-2.5 h-2.5 opacity-45" />
-                <span>¥{formatCurrencyAmount(currency.jpy, "JPY")}</span>
-                <span style={{ color: "var(--ink-faint)" }}>·</span>
-                <span>Rp {formatCurrencyAmount(currency.idr, "IDR")}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSelectBase("JPY", "100")}
-                className="inline-flex items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer"
-                style={{
-                  color:
-                    baseCurrency === "JPY" ? "var(--ink-primary)" : "var(--ink-muted)",
-                }}
-              >
-                <span style={{ color: "var(--accent)" }}>100 JPY</span>
-                <ArrowLeftRight className="w-2.5 h-2.5 opacity-45" />
-                <span>
-                  Rp{" "}
-                  {formatCurrencyAmount(
-                    convertCurrency(100, "JPY", "IDR", currency),
-                    "IDR"
-                  )}
-                </span>
-                <span style={{ color: "var(--ink-faint)" }}>·</span>
-                <span>
-                  ${formatCurrencyAmount(
-                    convertCurrency(100, "JPY", "USD", currency),
-                    "USD"
-                  )}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSelectBase("IDR", "100000")}
-                className="inline-flex items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer"
-                style={{
-                  color:
-                    baseCurrency === "IDR" ? "var(--ink-primary)" : "var(--ink-muted)",
-                }}
-              >
-                <span style={{ color: "var(--accent)" }}>100K IDR</span>
-                <ArrowLeftRight className="w-2.5 h-2.5 opacity-45" />
-                <span>
-                  ¥
-                  {formatCurrencyAmount(
-                    convertCurrency(100000, "IDR", "JPY", currency),
-                    "JPY"
-                  )}
-                </span>
-                <span style={{ color: "var(--ink-faint)" }}>·</span>
-                <span>
-                  ${formatCurrencyAmount(
-                    convertCurrency(100000, "IDR", "USD", currency),
-                    "USD"
-                  )}
-                </span>
-              </button>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono-tech text-[10px]">
+              {currencies.map((code) => {
+                const meta = CURRENCY_META[code];
+                const amount = Number(meta.defaultAmount);
+                const targets = currencies.filter((target) => target !== code).slice(0, 2);
+                return (
+                  <button key={code} type="button" onClick={() => handleSelectBase(code, meta.defaultAmount)} className="inline-flex items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer" style={{ color: baseCurrency === code ? "var(--ink-primary)" : "var(--ink-muted)" }}>
+                    <span style={{ color: "var(--accent)" }}>{formatCurrencyAmount(amount, code)} {code}</span>
+                    {targets.map((target) => <span key={target} className="inline-flex items-center gap-1"><ArrowLeftRight className="w-2.5 h-2.5 opacity-45" /><span>{CURRENCY_META[target].symbol}{formatCurrencyAmount(convertCurrency(amount, code, target, currency), target)}</span></span>)}
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <span
-                className="font-mono-tech text-[9.5px] tracking-[0.14em]"
-                style={{ color: "var(--ink-faint)" }}
-              >
-                {currencyLoading
-                  ? "SYNCING USD · JPY · IDR MATRIX…"
-                  : "EXCHANGE RATES OFFLINE"}
+              <span className="font-mono-tech text-[9.5px] tracking-[0.14em]" style={{ color: "var(--ink-faint)" }}>
+                {currencyLoading ? `SYNCING ${currencies.join(" ? ")} RATES?` : "EXCHANGE RATES OFFLINE"}
               </span>
-              {!currencyLoading && (
-                <button
-                  type="button"
-                  onClick={() => void refreshCurrency(true)}
-                  className="font-mono-tech text-[9.5px] tracking-[0.12em] underline cursor-pointer"
-                  style={{ color: "var(--accent)" }}
-                >
-                  RETRY
-                </button>
-              )}
+              {!currencyLoading && <button type="button" onClick={() => void refreshCurrency(true)} className="font-mono-tech text-[9.5px] tracking-[0.12em] underline cursor-pointer" style={{ color: "var(--accent)" }}>RETRY</button>}
             </div>
           )}
 
