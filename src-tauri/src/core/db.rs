@@ -938,6 +938,34 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
             "virtual_folder",
             "TEXT NOT NULL DEFAULT ''",
         )?;
+        ensure_column(
+            &conn,
+            "files",
+            "fs_id",
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(
+            &conn,
+            "files",
+            "size_bytes",
+            "INTEGER NOT NULL DEFAULT -1",
+        )?;
+        ensure_column(
+            &conn,
+            "files",
+            "quick_hash",
+            "TEXT NOT NULL DEFAULT ''",
+        )?;
+        ensure_column(
+            &conn,
+            "files",
+            "missing_since",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
+        let _ = conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_files_fs_id ON files(workspace_id, fs_id)",
+            [],
+        );
 
         // Migrate shared user-level tables (ashtray, embedded_youtube, moodboards, moodboard_items, notes)
         // to drop workspace_id ON DELETE CASCADE so unwatching a workspace never wipes shared user data.

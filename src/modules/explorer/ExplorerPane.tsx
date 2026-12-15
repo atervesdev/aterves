@@ -12,6 +12,7 @@ import {
   Check,
   ArrowUp,
   X,
+  AlertTriangle,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import type {
@@ -62,6 +63,8 @@ interface ExplorerPaneProps {
   inspectorOpen: boolean;
   onToggleInspector: () => void;
   gitFileBadges?: Record<string, string>;
+  unlinkedCount?: number;
+  onOpenUnlinkedModal?: () => void;
 }
 
 function CategoryIcon({
@@ -107,6 +110,8 @@ export function ExplorerPane({
   inspectorOpen,
   onToggleInspector,
   gitFileBadges,
+  unlinkedCount = 0,
+  onOpenUnlinkedModal,
 }: ExplorerPaneProps) {
   const [query, setQuery] = useState("");
   const {
@@ -322,8 +327,23 @@ export function ExplorerPane({
           )}
         </div>
 
-        {/* Right: Inspector Toggle */}
-        <div className="flex items-center justify-end gap-1">
+        {/* Right: Unlinked Records Pill (when > 0) + Inspector Toggle */}
+        <div className="flex items-center justify-end gap-1.5">
+          {unlinkedCount > 0 && onOpenUnlinkedModal && (
+            <button
+              onClick={onOpenUnlinkedModal}
+              className="h-[26px] px-2 flex items-center gap-1.5 rounded-[2px] border font-mono-tech text-[10.5px] tracking-[0.04em] transition-colors cursor-pointer shrink-0 hover:opacity-90"
+              style={{
+                backgroundColor: "rgba(217, 119, 6, 0.10)",
+                borderColor: "rgba(217, 119, 6, 0.35)",
+                color: "#d97706",
+              }}
+              title="Some saved file records (tags/notes) lost their files on disk. Click to review and relink."
+            >
+              <AlertTriangle className="w-3 h-3 stroke-[1.6] shrink-0" />
+              <span>{unlinkedCount} unlinked</span>
+            </button>
+          )}
           <button
             onClick={onToggleInspector}
             className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"

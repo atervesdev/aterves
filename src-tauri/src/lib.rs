@@ -101,6 +101,10 @@ pub fn run() {
             modules::explorer::copy_item,
             modules::explorer::search_workspace_files,
             modules::explorer::read_workspace_file_preview,
+            modules::explorer::reconcile_workspace_files,
+            modules::explorer::relink_file_record,
+            modules::explorer::discard_unlinked_file_records,
+            modules::explorer::list_workspace_rel_paths,
             // Ashtray module
             modules::ashtray::list_ashtray,
             modules::ashtray::flick_to_ashtray,

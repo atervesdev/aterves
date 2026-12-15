@@ -155,3 +155,100 @@ export async function readWorkspaceFilePreview(
     maxBytes,
   });
 }
+
+export interface RelinkedRecord {
+  fileId: string;
+  workspaceId: string;
+  oldRelPath: string;
+  newRelPath: string;
+  matchedBy: "watcher_rename" | "fs_id" | "content_hash" | "manual" | string;
+}
+
+export interface RelinkCandidate {
+  workspaceId: string;
+  workspaceName: string;
+  relPath: string;
+  name: string;
+  matchKind: "fs_id" | "content_hash" | "same_name" | string;
+  crossWorkspace: boolean;
+}
+
+export interface UnlinkedFileRecord {
+  id: string;
+  workspaceId: string;
+  relPath: string;
+  name: string;
+  tags: string[];
+  note: string;
+  virtualFolder: string;
+  missingSince: number;
+  reason: "missing" | "ambiguous_duplicate" | "path_conflict" | string;
+  newlyMissing: boolean;
+  suggestions: RelinkCandidate[];
+}
+
+export interface ReconcileConflict {
+  fileId: string;
+  oldRelPath: string;
+  targetRelPath: string;
+  reason: string;
+}
+
+export interface ReconcileResult {
+  workspaceId: string;
+  relinked: RelinkedRecord[];
+  unlinked: UnlinkedFileRecord[];
+  conflicts: ReconcileConflict[];
+  prunedEmptyCount: number;
+}
+
+export interface WatcherRenameSummaryEvent {
+  workspaceId: string;
+  relinked: RelinkedRecord[];
+  conflicts: ReconcileConflict[];
+}
+
+export async function reconcileWorkspaceFiles(
+  workspaceId: string
+): Promise<ReconcileResult> {
+  if (!isTauriRuntime()) {
+    return {
+      workspaceId,
+      relinked: [],
+      unlinked: [],
+      conflicts: [],
+      prunedEmptyCount: 0,
+    };
+  }
+  return tauriInvoke<ReconcileResult>("reconcile_workspace_files", {
+    workspaceId,
+  });
+}
+
+export async function relinkFileRecord(
+  fileId: string,
+  targetWorkspaceId: string,
+  targetRelPath: string,
+  mergeIfExists = false
+): Promise<RelinkedRecord> {
+  return tauriInvoke<RelinkedRecord>("relink_file_record", {
+    fileId,
+    targetWorkspaceId,
+    targetRelPath,
+    mergeIfExists,
+  });
+}
+
+export async function discardUnlinkedFileRecords(
+  fileIds: string[]
+): Promise<number> {
+  if (!isTauriRuntime() || fileIds.length === 0) return 0;
+  return tauriInvoke<number>("discard_unlinked_file_records", { fileIds });
+}
+
+export async function listWorkspaceRelPaths(
+  workspaceId: string
+): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  return tauriInvoke<string[]>("list_workspace_rel_paths", { workspaceId });
+}

@@ -3,8 +3,12 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use notify::event::{ModifyKind, RenameMode};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::core::db::AppState;
+use crate::core::file_identity::apply_watcher_renames;
 
 struct DebounceState {
     pending: bool,
@@ -179,18 +183,54 @@ fn is_noisy_path(path: &Path) -> bool {
 }
 
 /// Watches a workspace directory recursively with trailing-edge debounce + max-wait ceiling,
-/// filtering noisy build/temp paths and recovering cleanly from OS watcher buffer overflows.
-pub fn start_watching(app: AppHandle, path: &str) -> Result<WatcherHandle, String> {
+/// filtering noisy build/temp paths, safely tracking live OS rename/move pairs in SQLite,
+/// and recovering cleanly from OS watcher buffer overflows.
+pub fn start_watching(
+    app: AppHandle,
+    workspace_id: String,
+    path: &str,
+) -> Result<WatcherHandle, String> {
     let watched = path.to_string();
     let watched_for_emit = watched.clone();
+    let workspace_root = PathBuf::from(&watched);
     let app_for_emit = app.clone();
+    let ws_id_for_emit = workspace_id;
 
-    // Trailing debounce: wait 450ms of quiet before emitting, with a 2000ms ceiling during
-    // long continuous copies so the UI refreshes gently without ever flooding.
+    let queued_renames: Arc<Mutex<Vec<(PathBuf, PathBuf)>>> = Arc::new(Mutex::new(Vec::new()));
+    let queued_for_debouncer = Arc::clone(&queued_renames);
+    let pending_from: Arc<Mutex<Option<(PathBuf, Instant)>>> = Arc::new(Mutex::new(None));
+
+    // Trailing debounce: wait 450ms of quiet before applying queued renames & emitting, with a 2000ms
+    // ceiling during long continuous copies so the UI refreshes gently without ever flooding.
     let debouncer = Debouncer::new(
         Duration::from_millis(450),
         Duration::from_millis(2000),
         move || {
+            let pairs: Vec<(PathBuf, PathBuf)> = queued_for_debouncer
+                .lock()
+                .map(|mut g| std::mem::take(&mut *g))
+                .unwrap_or_default();
+
+            if !pairs.is_empty() {
+                let summary_opt = {
+                    let state = app_for_emit.state::<AppState>();
+                    let res = state.db.lock().ok().map(|mut conn| {
+                        apply_watcher_renames(
+                            &mut conn,
+                            &ws_id_for_emit,
+                            &workspace_root,
+                            pairs,
+                        )
+                    });
+                    res
+                };
+                if let Some(summary) = summary_opt {
+                    if !summary.relinked.is_empty() || !summary.conflicts.is_empty() {
+                        let _ = app_for_emit.emit("atelier://files-reconciled", &summary);
+                    }
+                }
+            }
+
             let _ = app_for_emit.emit("atelier://workspace-changed", &watched_for_emit);
         },
     );
@@ -199,12 +239,54 @@ pub fn start_watching(app: AppHandle, path: &str) -> Result<WatcherHandle, Strin
     let mut watcher = notify::recommended_watcher(move |res: Result<Event, notify::Error>| {
         match res {
             Ok(event) => {
+                // Capture OS-level rename pairs without doing any DB/disk I/O on the callback thread
+                if let EventKind::Modify(ModifyKind::Name(mode)) = event.kind {
+                    match mode {
+                        RenameMode::Both if event.paths.len() >= 2 => {
+                            let old_p = event.paths[0].clone();
+                            let new_p = event.paths[1].clone();
+                            if !is_noisy_path(&old_p) && !is_noisy_path(&new_p) {
+                                if let Ok(mut q) = queued_renames.lock() {
+                                    q.push((old_p, new_p));
+                                }
+                            }
+                        }
+                        RenameMode::From if !event.paths.is_empty() => {
+                            let old_p = event.paths[0].clone();
+                            if !is_noisy_path(&old_p) {
+                                if let Ok(mut pf) = pending_from.lock() {
+                                    *pf = Some((old_p, Instant::now()));
+                                }
+                            }
+                        }
+                        RenameMode::To if !event.paths.is_empty() => {
+                            let new_p = event.paths[0].clone();
+                            let maybe_old = pending_from.lock().ok().and_then(|mut pf| {
+                                let taken = pf.take()?;
+                                if taken.1.elapsed() <= Duration::from_millis(750) {
+                                    Some(taken.0)
+                                } else {
+                                    None
+                                }
+                            });
+                            if let Some(old_p) = maybe_old {
+                                if !is_noisy_path(&old_p) && !is_noisy_path(&new_p) {
+                                    if let Ok(mut q) = queued_renames.lock() {
+                                        q.push((old_p, new_p));
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+
                 let relevant = matches!(
                     event.kind,
                     EventKind::Create(_)
                         | EventKind::Remove(_)
-                        | EventKind::Modify(notify::event::ModifyKind::Name(_))
-                        | EventKind::Modify(notify::event::ModifyKind::Data(_))
+                        | EventKind::Modify(ModifyKind::Name(_))
+                        | EventKind::Modify(ModifyKind::Data(_))
                         | EventKind::Any
                 );
                 if !relevant {

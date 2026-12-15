@@ -63,6 +63,7 @@ import { Button, Modal } from "./core/ui";
 import { HomePane } from "./modules/home/HomePane";
 import { hydrateHomeFromPreferences } from "./modules/home/api";
 import { ExplorerPane } from "./modules/explorer/ExplorerPane";
+import { UnlinkedRecordsModal } from "./modules/explorer/UnlinkedRecordsModal";
 import {
   openInBrowser,
   openWithDefault,
@@ -157,6 +158,7 @@ export function App() {
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
   const [newWorkspaceModalOpen, setNewWorkspaceModalOpen] = useState(false);
+  const [unlinkedModalOpen, setUnlinkedModalOpen] = useState(false);
   const [onboardingInitialStep, setOnboardingInitialStep] = useState<
     "root" | "workspace" | undefined
   >(undefined);
@@ -195,6 +197,14 @@ export function App() {
       setFocusedPane("primary");
     }
   }, [tabState.splitTabId]);
+
+  useEffect(() => {
+    const onOpenUnlinked = () => setUnlinkedModalOpen(true);
+    window.addEventListener("atelier:open-unlinked-modal", onOpenUnlinked);
+    return () => {
+      window.removeEventListener("atelier:open-unlinked-modal", onOpenUnlinked);
+    };
+  }, []);
 
   const activeTab = tabState.activeTab;
   const focusedTab =
@@ -1866,6 +1876,8 @@ export function App() {
             inspectorOpen={prefs.inspectorOpen}
             onToggleInspector={prefs.toggleInspector}
             gitFileBadges={gitFileBadges}
+            unlinkedCount={ws.unlinkedRecords.length}
+            onOpenUnlinkedModal={() => setUnlinkedModalOpen(true)}
           />
         );
     }
@@ -2321,6 +2333,18 @@ export function App() {
             await ws.createNewWorkspace(name);
           }}
           onClose={() => setNewWorkspaceModalOpen(false)}
+        />
+      )}
+
+      {unlinkedModalOpen && ws.activeWorkspace && (
+        <UnlinkedRecordsModal
+          workspaceId={ws.activeWorkspace.id}
+          workspaceName={ws.activeWorkspace.name}
+          records={ws.unlinkedRecords}
+          onClose={() => setUnlinkedModalOpen(false)}
+          onRescan={ws.reconcileActiveWorkspace}
+          onRelink={ws.relinkRecord}
+          onDiscard={ws.discardUnlinkedRecords}
         />
       )}
 

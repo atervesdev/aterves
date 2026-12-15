@@ -325,7 +325,7 @@ pub fn create_workspace(
         }
     };
 
-    if let Ok(handle) = start_watching(app, &dto.path) {
+    if let Ok(handle) = start_watching(app, dto.id.clone(), &dto.path) {
         if let Ok(mut guard) = state.watcher.lock() {
             *guard = Some(handle);
         }
@@ -386,7 +386,7 @@ pub async fn watch_workspace(app: AppHandle, workspace_id: String) -> Result<(),
         }
 
         let resolved_str = resolved.to_string_lossy().to_string();
-        let handle = start_watching(app.clone(), &resolved_str)?;
+        let handle = start_watching(app.clone(), workspace_id, &resolved_str)?;
         let mut guard = state.watcher.lock().map_err(|e| e.to_string())?;
         *guard = Some(handle);
         Ok(())

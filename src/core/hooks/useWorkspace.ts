@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauriRuntime } from "../ipc";
 import { MOCK_FOLDERS, MOCK_ITEMS, MOCK_WORKSPACES } from "../mockData";
-import { notifyError, notifySuccess } from "../notifications";
+import { notifyError, notifyInfo, notifySuccess, notifyWarning } from "../notifications";
 import type {
   AshtrayItem,
   AtelierRootStatus,
@@ -49,9 +49,14 @@ import {
 import { transferPcToWorkspace } from "../../modules/this-pc/api";
 import {
   copyItem,
+  discardUnlinkedFileRecords,
   listDirectory,
   listFolderTree,
   moveItem,
+  reconcileWorkspaceFiles,
+  relinkFileRecord,
+  type UnlinkedFileRecord,
+  type WatcherRenameSummaryEvent,
 } from "../../modules/explorer/api";
 import {
   burnAshtrayItem,
@@ -156,6 +161,7 @@ export function useWorkspace({
   const [selectedIds, setSelectedIdsState] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [fileClipboard, setFileClipboard] = useState<FileClipboardState | null>(null);
+  const [unlinkedRecords, setUnlinkedRecords] = useState<UnlinkedFileRecord[]>([]);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
 
   const selectedId = selectedIds.length > 0 ? selectedIds[selectedIds.length - 1] : null;
@@ -193,6 +199,9 @@ export function useWorkspace({
   const dirRefreshPendingRef = useRef<{ wsId: string; relDir: string } | null>(null);
   const fullRefreshSeqRef = useRef<number>(0);
   const batchMutationDepthRef = useRef<number>(0);
+  const reconcileBusyRef = useRef<boolean>(false);
+  const reconcilePendingWsRef = useRef<string | null>(null);
+  const reconcileTimerRef = useRef<number | null>(null);
 
   const runWithBatchGuard = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
     batchMutationDepthRef.current += 1;
@@ -476,13 +485,215 @@ export function useWorkspace({
     void watchWorkspace(activeWorkspaceId).catch(console.error);
   }, [hydrated, rootStatus.configured, activeWorkspaceId]);
 
+  // Reconcile externally moved/renamed/missing SQLite file records (single-flight, never blocks UI)
+  const runWorkspaceReconcile = useCallback(
+    async (
+      wsId: string,
+      opts?: { notifyIfExistingMissing?: boolean }
+    ) => {
+      if (!isTauriRuntime() || !wsId) return;
+      if (reconcileBusyRef.current) {
+        reconcilePendingWsRef.current = wsId;
+        return;
+      }
+
+      reconcileBusyRef.current = true;
+      let nextWs: string | null = wsId;
+      let notifyExisting = Boolean(opts?.notifyIfExistingMissing);
+
+      try {
+        while (nextWs) {
+          const currentWs = nextWs;
+          reconcilePendingWsRef.current = null;
+          try {
+            const res = await reconcileWorkspaceFiles(currentWs);
+            if (activeTargetRef.current.wsId !== currentWs) {
+              continue;
+            }
+            setUnlinkedRecords(res.unlinked);
+
+            if (res.relinked.length > 0) {
+              const { relDir } = activeTargetRef.current;
+              void refreshDirectoryAndTree(currentWs, relDir);
+              const detailLines = res.relinked
+                .slice(0, 12)
+                .map((r) => `${r.oldRelPath} -> ${r.newRelPath} (${r.matchedBy})`)
+                .join("\n");
+              notifyInfo(
+                `Reconnected ${res.relinked.length} externally moved file${
+                  res.relinked.length > 1 ? "s" : ""
+                }`,
+                {
+                  category: "files",
+                  source: "File Identity",
+                  workspaceId: currentWs,
+                  message: "Preserved original SQLite IDs, tags, and notes.",
+                  detail: detailLines,
+                  dedupeKey: `files-relinked:${currentWs}`,
+                }
+              );
+            }
+
+            if (res.conflicts.length > 0) {
+              const detailLines = res.conflicts
+                .slice(0, 12)
+                .map((c) => `${c.oldRelPath} -> ${c.targetRelPath}: ${c.reason}`)
+                .join("\n");
+              notifyWarning(
+                `${res.conflicts.length} file relink conflict${
+                  res.conflicts.length > 1 ? "s" : ""
+                } need review`,
+                {
+                  category: "files",
+                  source: "File Identity",
+                  workspaceId: currentWs,
+                  message:
+                    "Destination paths already had saved metadata so Atelier skipped overwriting.",
+                  detail: detailLines,
+                  dedupeKey: `unlinked-files:${currentWs}`,
+                  actions: [
+                    {
+                      label: "Review & Relink",
+                      accent: true,
+                      run: () => {
+                        window.dispatchEvent(new CustomEvent("atelier:open-unlinked-modal"));
+                      },
+                    },
+                  ],
+                }
+              );
+            } else if (res.unlinked.length > 0) {
+              const hasNewlyMissing = res.unlinked.some((u) => u.newlyMissing);
+              if (hasNewlyMissing || notifyExisting) {
+                const ambiguousCount = res.unlinked.filter(
+                  (u) => u.reason === "ambiguous_duplicate"
+                ).length;
+                const detailLines = res.unlinked
+                  .slice(0, 12)
+                  .map((u) => {
+                    const tagHint = u.tags.length > 0 ? ` [${u.tags.join(", ")}]` : "";
+                    return `${u.relPath}${tagHint} (${u.reason})`;
+                  })
+                  .join("\n");
+                notifyWarning(
+                  `${res.unlinked.length} unlinked file record${
+                    res.unlinked.length > 1 ? "s" : ""
+                  } in workspace`,
+                  {
+                    category: "files",
+                    source: "File Identity",
+                    workspaceId: currentWs,
+                    message:
+                      ambiguousCount > 0
+                        ? "Some files had identical duplicates or moved outside this workspace. Tags & notes are kept safe until you review."
+                        : "Files with saved tags or notes were moved or deleted outside Atelier. Metadata is preserved until you relink or discard.",
+                    detail: detailLines,
+                    dedupeKey: `unlinked-files:${currentWs}`,
+                    actions: [
+                      {
+                        label: "Review & Relink",
+                        accent: true,
+                        run: () => {
+                          window.dispatchEvent(new CustomEvent("atelier:open-unlinked-modal"));
+                        },
+                      },
+                    ],
+                  }
+                );
+              }
+            }
+          } catch (err) {
+            console.error("Workspace file reconciliation failed:", err);
+          }
+
+          notifyExisting = false;
+          nextWs = reconcilePendingWsRef.current;
+        }
+      } finally {
+        reconcileBusyRef.current = false;
+      }
+    },
+    [refreshDirectoryAndTree]
+  );
+
+  const scheduleWorkspaceReconcile = useCallback(
+    (wsId: string, delayMs = 350, notifyIfExistingMissing = false) => {
+      if (!isTauriRuntime() || !wsId) return;
+      if (reconcileTimerRef.current) {
+        window.clearTimeout(reconcileTimerRef.current);
+      }
+      reconcileTimerRef.current = window.setTimeout(() => {
+        reconcileTimerRef.current = null;
+        void runWorkspaceReconcile(wsId, { notifyIfExistingMissing });
+      }, delayMs);
+    },
+    [runWorkspaceReconcile]
+  );
+
+  const reconcileActiveWorkspace = useCallback(async () => {
+    if (!activeWorkspaceId) return;
+    await runWorkspaceReconcile(activeWorkspaceId, { notifyIfExistingMissing: false });
+  }, [activeWorkspaceId, runWorkspaceReconcile]);
+
+  const relinkRecord = useCallback(
+    async (
+      fileId: string,
+      targetWorkspaceId: string,
+      targetRelPath: string,
+      mergeIfExists = false
+    ) => {
+      const res = await relinkFileRecord(
+        fileId,
+        targetWorkspaceId,
+        targetRelPath,
+        mergeIfExists
+      );
+      notifySuccess(`Relinked ${res.oldRelPath} -> ${res.newRelPath}`, {
+        category: "files",
+        source: "File Identity",
+        workspaceId: targetWorkspaceId,
+      });
+      if (activeWorkspaceId) {
+        const { relDir } = activeTargetRef.current;
+        await Promise.all([
+          refreshDirectoryAndTree(activeWorkspaceId, relDir),
+          runWorkspaceReconcile(activeWorkspaceId, { notifyIfExistingMissing: false }),
+        ]);
+      }
+    },
+    [activeWorkspaceId, refreshDirectoryAndTree, runWorkspaceReconcile]
+  );
+
+  const discardUnlinkedRecords = useCallback(
+    async (fileIds: string[]) => {
+      if (fileIds.length === 0) return;
+      const count = await discardUnlinkedFileRecords(fileIds);
+      if (count > 0) {
+        notifyInfo(
+          `Discarded ${count} unlinked record${count > 1 ? "s" : ""}`,
+          {
+            category: "files",
+            source: "File Identity",
+            workspaceId: activeWorkspaceId,
+          }
+        );
+      }
+      if (activeWorkspaceId) {
+        await runWorkspaceReconcile(activeWorkspaceId, { notifyIfExistingMissing: false });
+      }
+    },
+    [activeWorkspaceId, runWorkspaceReconcile]
+  );
+
   // Full workspace hydration when active workspace changes; lightweight directory refresh on subfolder navigation
   const lastLoadedWsRef = useRef<string>("");
   useEffect(() => {
     if (!hydrated || !rootStatus.configured || !activeWorkspaceId || !isTauriRuntime()) return;
     if (lastLoadedWsRef.current !== activeWorkspaceId) {
       lastLoadedWsRef.current = activeWorkspaceId;
+      setUnlinkedRecords([]);
       void refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+      scheduleWorkspaceReconcile(activeWorkspaceId, 500, false);
     } else {
       void refreshDirectoryAndTree(activeWorkspaceId, activeRelDir);
     }
@@ -498,6 +709,7 @@ export function useWorkspace({
     refreshWorkspaceFiles,
     refreshDirectoryAndTree,
     scheduleAutoSort,
+    scheduleWorkspaceReconcile,
   ]);
 
   // Schedule settled automatic OS Intake sweep (Downloads/Screenshots/Pictures/etc. -> Library)
@@ -623,11 +835,13 @@ export function useWorkspace({
     [refreshLibraryCounts, refreshOsIntake]
   );
 
-  // Listen to live Rust filesystem watcher events (targeted single-flight refresh + disposal-safe)
+  // Listen to live Rust filesystem watcher events (targeted single-flight refresh + reconciliation)
   useEffect(() => {
     if (!isTauriRuntime() || !activeWorkspaceId) return;
     let disposed = false;
-    let unlisten: (() => void) | undefined;
+    let unlistenChanged: (() => void) | undefined;
+    let unlistenReconciled: (() => void) | undefined;
+
     void listen("atelier://workspace-changed", () => {
       // Skip mid-batch watcher refreshes while an in-app multi-item transfer is actively running;
       // the batch handler triggers a clean refresh when it completes.
@@ -637,6 +851,7 @@ export function useWorkspace({
       const { wsId, relDir } = activeTargetRef.current;
       if (wsId) {
         void refreshDirectoryAndTree(wsId, relDir);
+        scheduleWorkspaceReconcile(wsId, 550, false);
       }
       if (activeWorkspace?.autoSortEnabled) {
         scheduleAutoSort(activeWorkspaceId, 900);
@@ -645,18 +860,84 @@ export function useWorkspace({
       if (disposed) {
         fn();
       } else {
-        unlisten = fn;
+        unlistenChanged = fn;
       }
     });
+
+    void listen<WatcherRenameSummaryEvent>("atelier://files-reconciled", (event) => {
+      const summary = event.payload;
+      if (!summary || summary.workspaceId !== activeTargetRef.current.wsId) return;
+      if (summary.relinked.length > 0) {
+        const detailLines = summary.relinked
+          .slice(0, 12)
+          .map((r) => `${r.oldRelPath} -> ${r.newRelPath} (live watcher)`)
+          .join("\n");
+        notifyInfo(
+          `Tracked ${summary.relinked.length} external rename${
+            summary.relinked.length > 1 ? "s" : ""
+          }`,
+          {
+            category: "files",
+            source: "File Identity",
+            workspaceId: summary.workspaceId,
+            message: "Updated SQLite paths while preserving original IDs, tags, and notes.",
+            detail: detailLines,
+            dedupeKey: `files-relinked:${summary.workspaceId}`,
+          }
+        );
+      }
+      if (summary.conflicts.length > 0) {
+        const detailLines = summary.conflicts
+          .slice(0, 12)
+          .map((c) => `${c.oldRelPath} -> ${c.targetRelPath}: ${c.reason}`)
+          .join("\n");
+        notifyWarning(
+          `${summary.conflicts.length} external move conflict${
+            summary.conflicts.length > 1 ? "s" : ""
+          } skipped`,
+          {
+            category: "files",
+            source: "File Identity",
+            workspaceId: summary.workspaceId,
+            message:
+              "Destination already had saved metadata so Atelier refused to overwrite.",
+            detail: detailLines,
+            dedupeKey: `unlinked-files:${summary.workspaceId}`,
+            actions: [
+              {
+                label: "Review & Relink",
+                accent: true,
+                run: () => {
+                  window.dispatchEvent(new CustomEvent("atelier:open-unlinked-modal"));
+                },
+              },
+            ],
+          }
+        );
+      }
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlistenReconciled = fn;
+      }
+    });
+
     return () => {
       disposed = true;
-      unlisten?.();
+      unlistenChanged?.();
+      unlistenReconciled?.();
+      if (reconcileTimerRef.current) {
+        window.clearTimeout(reconcileTimerRef.current);
+        reconcileTimerRef.current = null;
+      }
     };
   }, [
     activeWorkspaceId,
     activeWorkspace?.autoSortEnabled,
     refreshDirectoryAndTree,
     scheduleAutoSort,
+    scheduleWorkspaceReconcile,
   ]);
 
   // Auto-probe media telemetry via ffprobe when selecting a media file with empty codec
@@ -1858,6 +2139,10 @@ export function useWorkspace({
     selectionAnchorId,
     selectedItem,
     fileClipboard,
+    unlinkedRecords,
+    reconcileActiveWorkspace,
+    relinkRecord,
+    discardUnlinkedRecords,
     copyItemsToClipboard,
     clearFileClipboard,
     pasteFileClipboard,
