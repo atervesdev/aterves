@@ -142,6 +142,8 @@ pub fn run() {
             modules::image_editor::inspect_image_exif,
             modules::image_editor::run_image_edit,
             modules::image_editor::split_image,
+            // Waifu2x AI Enlarge module
+            modules::waifu2x::run_waifu2x_job,
             // Smart Clipboard module
             modules::smart_clipboard::create_file_with_content,
             modules::smart_clipboard::save_clipboard_image,

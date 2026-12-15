@@ -25,6 +25,7 @@ function inferModuleIdFromPayload(p: JobProgressPayload): string {
   const id = (p.id ?? "").toLowerCase();
   const target = (p.targetFile ?? "").toLowerCase();
   if (id.startsWith("file-op-")) return "file-op";
+  if (id.startsWith("w2x-")) return "waifu2x";
   if (id.startsWith("yt") || target.includes("yt-dlp")) return "youtube";
   if (id.startsWith("img-edit") || id.startsWith("split")) return "image-editor";
   if (id.startsWith("dl-") || id.startsWith("clip")) return "smart-clipboard";

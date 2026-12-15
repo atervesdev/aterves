@@ -28,6 +28,7 @@ export function usePreferences() {
   const [ffmpegPath, setFfmpegPath] = useState<string>("");
   const [ffprobePath, setFfprobePath] = useState<string>("");
   const [ytDlpPath, setYtDlpPath] = useState<string>("");
+  const [waifu2xPath, setWaifu2xPath] = useState<string>("");
   const [wireguardPath, setWireguardPath] = useState<string>("");
   const [aiSettings, setAiSettings] = useState<AiSettingsConfig>(DEFAULT_AI_SETTINGS);
 
@@ -68,6 +69,7 @@ export function usePreferences() {
     if (prefs.ffmpegPath) setFfmpegPath(prefs.ffmpegPath);
     if (prefs.ffprobePath) setFfprobePath(prefs.ffprobePath);
     if (prefs.ytDlpPath) setYtDlpPath(prefs.ytDlpPath);
+    if (prefs.waifu2xPath) setWaifu2xPath(prefs.waifu2xPath);
     if (prefs.wireguardPath) setWireguardPath(prefs.wireguardPath);
     setAiSettings(parseAiSettingsFromPrefs(prefs));
   }, []);
@@ -201,11 +203,13 @@ export function usePreferences() {
     ffmpegPath,
     ffprobePath,
     ytDlpPath,
+    waifu2xPath,
     wireguardPath,
     aiSettings,
     setFfmpegPath,
     setFfprobePath,
     setYtDlpPath,
+    setWaifu2xPath,
     setWireguardPath,
     updateAiSettingsPersisted,
     applyLoadedPreferences,

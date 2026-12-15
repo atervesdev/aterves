@@ -10,6 +10,9 @@ export interface MediaToolsStatus {
   ytDlpFound: boolean;
   ytDlpPath: string;
   ytDlpVersion: string;
+  waifu2xFound: boolean;
+  waifu2xPath: string;
+  waifu2xModels: string[];
 }
 
 export interface ProbeResult {
@@ -65,6 +68,9 @@ export async function checkMediaTools(): Promise<MediaToolsStatus> {
       ytDlpFound: false,
       ytDlpPath: "yt-dlp",
       ytDlpVersion: "",
+      waifu2xFound: false,
+      waifu2xPath: "waifu2x-ncnn-vulkan",
+      waifu2xModels: [],
     };
   }
   return tauriInvoke<MediaToolsStatus>("check_media_tools");

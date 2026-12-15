@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
@@ -11,11 +11,15 @@ import {
   FlipVertical2,
   Grid2x2,
   Info,
+  Maximize2,
   Palette,
   RotateCcw,
   RotateCw,
   Scissors,
   ShieldOff,
+  Sparkles,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
@@ -52,10 +56,12 @@ type CropDragMode =
 interface ImageEditorPaneProps {
   t: Dictionary;
   item: WorkspaceItem;
+  isActive?: boolean;
   onClose: () => void;
   onOpenExternal: (path: string) => void;
   onExport: (request: ImageEditRequest) => void;
   onSplit: (request: SplitImageRequest) => void;
+  onOpenWaifu2x?: () => void;
   workspaceId?: string;
   onOpenSwatches?: () => void;
 }
@@ -68,19 +74,39 @@ function stemOf(filename: string): string {
 export function ImageEditorPane({
   t,
   item,
+  isActive = true,
   onClose,
   onOpenExternal,
   onExport,
   onSplit,
+  onOpenWaifu2x,
   workspaceId = "",
   onOpenSwatches,
 }: ImageEditorPaneProps) {
   const [tool, setTool] = useState<ToolTab>("export");
 
   // Image loading & dimensions
+  const stageRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const [natSize, setNatSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [copiedImg, setCopiedImg] = useState(false);
+
+  // Viewport zoom & pan
+  const MIN_ZOOM = 0.1;
+  const MAX_ZOOM = 16;
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [panDragging, setPanDragging] = useState(false);
+  const panDragRef = useRef<{
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+  } | null>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const panRef = useRef(pan);
+  panRef.current = pan;
 
   // Transform state (Mirror, Rotate, Crop / Trim)
   const [flipH, setFlipH] = useState(false);
@@ -140,7 +166,139 @@ export function ImageEditorPane({
     setExif(null);
     setResizeW("");
     setResizeH("");
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
   }, [item.path]);
+
+  const clampZoom = (val: number) =>
+    Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(val * 1000) / 1000));
+
+  const resetZoom = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const zoomAt = useCallback(
+    (rawNextZoom: number, clientX?: number, clientY?: number) => {
+      const prevZoom = zoomRef.current;
+      const nextZoom = clampZoom(rawNextZoom);
+      if (nextZoom === prevZoom) return;
+
+      if (Math.abs(nextZoom - 1) < 0.015 && ((prevZoom > 1 && nextZoom < 1) || (prevZoom < 1 && nextZoom > 1))) {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        return;
+      }
+
+      if (nextZoom <= 1) {
+        setZoom(nextZoom);
+        setPan({ x: 0, y: 0 });
+        return;
+      }
+
+      const stage = stageRef.current;
+      if (stage && clientX !== undefined && clientY !== undefined) {
+        const rect = stage.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = clientX - cx;
+        const dy = clientY - cy;
+        const ratio = nextZoom / prevZoom;
+        const prevPan = panRef.current;
+        setPan({
+          x: dx - (dx - prevPan.x) * ratio,
+          y: dy - (dy - prevPan.y) * ratio,
+        });
+      } else {
+        const ratio = nextZoom / prevZoom;
+        const prevPan = panRef.current;
+        setPan({ x: prevPan.x * ratio, y: prevPan.y * ratio });
+      }
+      setZoom(nextZoom);
+    },
+    []
+  );
+
+  const stepZoom = useCallback(
+    (factor: number) => {
+      zoomAt(zoomRef.current * factor);
+    },
+    [zoomAt]
+  );
+
+  // Ctrl + Scroll zoom (non-passive so WebView2 page zoom is prevented)
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      zoomAt(zoomRef.current * factor, e.clientX, e.clientY);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomAt]);
+
+  // Ctrl + "+" / Ctrl + "-" / Ctrl + 0 keyboard shortcuts
+  useEffect(() => {
+    if (!isActive) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const isZoomIn =
+        e.key === "+" ||
+        e.key === "=" ||
+        e.code === "Equal" ||
+        e.code === "NumpadAdd";
+      const isZoomOut =
+        e.key === "-" ||
+        e.key === "_" ||
+        e.code === "Minus" ||
+        e.code === "NumpadSubtract";
+      const isReset =
+        e.key === "0" || e.code === "Digit0" || e.code === "Numpad0";
+
+      if (isZoomIn) {
+        e.preventDefault();
+        e.stopPropagation();
+        stepZoom(1.25);
+      } else if (isZoomOut) {
+        e.preventDefault();
+        e.stopPropagation();
+        stepZoom(1 / 1.25);
+      } else if (isReset) {
+        e.preventDefault();
+        e.stopPropagation();
+        resetZoom();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [isActive, stepZoom, resetZoom]);
+
+  // Pointer drag panning
+  useEffect(() => {
+    if (!panDragging) return;
+    const onMove = (e: PointerEvent) => {
+      const drag = panDragRef.current;
+      if (!drag) return;
+      setPan({
+        x: drag.startPanX + (e.clientX - drag.startX),
+        y: drag.startPanY + (e.clientY - drag.startY),
+      });
+    };
+    const onUp = () => {
+      panDragRef.current = null;
+      setPanDragging(false);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [panDragging]);
 
   // Load EXIF via Rust ffprobe
   useEffect(() => {
@@ -557,8 +715,20 @@ export function ImageEditorPane({
           )}
         </div>
 
-        {/* Quick Top Actions: Copy Image, Mirror H/V, Rotate, Reset, External */}
+        {/* Quick Top Actions: Enlarge, Copy Image, Mirror H/V, Rotate, Reset, External */}
         <div className="flex items-center gap-1 shrink-0">
+          {onOpenWaifu2x && (
+            <button
+              onClick={onOpenWaifu2x}
+              className="h-7 px-2.5 rounded-[2px] flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+              style={{ color: "var(--accent)" }}
+              title="Enlarge with Waifu2x"
+            >
+              <Sparkles className="w-3.5 h-3.5 stroke-[1.35]" />
+              <span>Enlarge</span>
+            </button>
+          )}
+
           <button
             onClick={() => void handleCopyImage()}
             className="h-7 px-2.5 rounded-[2px] flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
@@ -627,6 +797,58 @@ export function ImageEditorPane({
 
           <span className="w-[1px] h-3.5 mx-1" style={{ backgroundColor: "var(--rule)" }} />
 
+          {/* Zoom Controls */}
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => stepZoom(1 / 1.25)}
+              disabled={zoom <= MIN_ZOOM}
+              className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
+              style={{ color: "var(--ink-muted)" }}
+              title="Zoom out (Ctrl + -)"
+            >
+              <ZoomOut className="w-3.5 h-3.5 stroke-[1.35]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={resetZoom}
+              className="h-7 min-w-[46px] px-1.5 flex items-center justify-center rounded-[2px] font-mono-tech text-[10.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{
+                color: zoom !== 1 ? "var(--accent)" : "var(--ink-secondary)",
+                backgroundColor: zoom !== 1 ? "var(--bg-active)" : "transparent",
+              }}
+              title="Reset zoom to Fit (Ctrl + 0)"
+            >
+              {zoom === 1 ? "Fit" : `${Math.round(zoom * 100)}%`}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => stepZoom(1.25)}
+              disabled={zoom >= MAX_ZOOM}
+              className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
+              style={{ color: "var(--ink-muted)" }}
+              title="Zoom in (Ctrl + +)"
+            >
+              <ZoomIn className="w-3.5 h-3.5 stroke-[1.35]" />
+            </button>
+
+            {zoom !== 1 && (
+              <button
+                type="button"
+                onClick={resetZoom}
+                className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{ color: "var(--ink-muted)" }}
+                title="Fit to view (Ctrl + 0)"
+              >
+                <Maximize2 className="w-3 h-3 stroke-[1.4]" />
+              </button>
+            )}
+          </div>
+
+          <span className="w-[1px] h-3.5 mx-1" style={{ backgroundColor: "var(--rule)" }} />
+
           <button
             onClick={() => onOpenExternal(item.path)}
             className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer"
@@ -641,12 +863,56 @@ export function ImageEditorPane({
       {/* Main Split: Interactive Canvas Stage | Right Tool Rail */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Interactive Canvas Stage */}
-        <div className="flex-1 flex items-center justify-center p-8 overflow-hidden relative select-none">
+        <div
+          ref={stageRef}
+          onPointerDown={(e) => {
+            if (e.button === 1 || (e.button === 0 && tool !== "crop" && zoom > 1)) {
+              e.preventDefault();
+              panDragRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                startPanX: pan.x,
+                startPanY: pan.y,
+              };
+              setPanDragging(true);
+            }
+          }}
+          onDoubleClick={(e) => {
+            if (tool === "crop") return;
+            if (zoom !== 1) {
+              resetZoom();
+            } else {
+              zoomAt(2, e.clientX, e.clientY);
+            }
+          }}
+          className="flex-1 flex items-center justify-center p-8 overflow-hidden relative select-none"
+          style={{
+            cursor: panDragging
+              ? "grabbing"
+              : tool !== "crop" && zoom > 1
+              ? "grab"
+              : "default",
+          }}
+        >
           <div
-            onPointerDown={(e) => startCropDrag("draw", e)}
+            onPointerDown={(e) => {
+              if (e.button === 0 && tool === "crop") {
+                startCropDrag("draw", e);
+              }
+            }}
             className="relative inline-flex items-center justify-center max-w-full max-h-full"
             style={{
-              cursor: tool === "crop" ? "crosshair" : "default",
+              cursor:
+                tool === "crop"
+                  ? "crosshair"
+                  : panDragging
+                  ? "grabbing"
+                  : zoom > 1
+                  ? "grab"
+                  : "default",
+              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+              transformOrigin: "center center",
+              transition: panDragging ? "none" : "transform 110ms ease-out",
             }}
           >
             {imgSrc ? (

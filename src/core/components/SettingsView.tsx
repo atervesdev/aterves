@@ -60,6 +60,8 @@ interface SettingsViewProps {
   onFfprobePathChange: (val: string) => void;
   ytDlpPath: string;
   onYtDlpPathChange: (val: string) => void;
+  waifu2xPath: string;
+  onWaifu2xPathChange: (val: string) => void;
   aiSettings: AiSettingsConfig;
   onUpdateAiSettings: (patch: Partial<AiSettingsConfig>) => void;
   rootDir: string | null;
@@ -153,6 +155,8 @@ export function SettingsView({
   onFfprobePathChange,
   ytDlpPath,
   onYtDlpPathChange,
+  waifu2xPath,
+  onWaifu2xPathChange,
   aiSettings,
   onUpdateAiSettings,
   rootDir,
@@ -415,6 +419,8 @@ export function SettingsView({
                 onFfprobePathChange={onFfprobePathChange}
                 ytDlpPath={ytDlpPath}
                 onYtDlpPathChange={onYtDlpPathChange}
+                waifu2xPath={waifu2xPath}
+                onWaifu2xPathChange={onWaifu2xPathChange}
               />
             )}
 

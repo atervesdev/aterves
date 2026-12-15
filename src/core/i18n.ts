@@ -89,6 +89,13 @@ export interface Dictionary {
   ctxMedia: string;
   ctxOpenFfmpegStudio: string;
   ctxOpenImageStudio: string;
+  ctxEnlarge: string;
+  ctxOpenWaifu2x: string;
+  ctxEnlarge2xAnime: string;
+  ctxEnlarge2xPhoto: string;
+  ctxEnlarge2xCunet: string;
+  ctxEnlarge4xAnime: string;
+  ctxDenoise1x: string;
   ctxCompress: string;
   ctxConvert: string;
   ctxCompressMedia: string;
@@ -426,6 +433,13 @@ export const dictionaries: Record<Locale, Dictionary> = {
     ctxMedia: "Media",
     ctxOpenFfmpegStudio: "FFmpeg Studio...",
     ctxOpenImageStudio: "Image Studio...",
+    ctxEnlarge: "Enlarge (Waifu2x)",
+    ctxOpenWaifu2x: "Waifu2x Enlarge...",
+    ctxEnlarge2xAnime: "2× Illustration",
+    ctxEnlarge2xPhoto: "2× Photo",
+    ctxEnlarge2xCunet: "2× General (CUNet)",
+    ctxEnlarge4xAnime: "4× Illustration",
+    ctxDenoise1x: "1× Denoise Only",
     ctxCompress: "Compress size",
     ctxConvert: "Convert to",
     ctxCompressMedia: "Compress Media (FFmpeg)",
@@ -744,6 +758,13 @@ export const dictionaries: Record<Locale, Dictionary> = {
     ctxMedia: "メディア",
     ctxOpenFfmpegStudio: "FFmpeg スタジオ...",
     ctxOpenImageStudio: "画像スタジオ...",
+    ctxEnlarge: "AI高解像度化 (Waifu2x)",
+    ctxOpenWaifu2x: "Waifu2x で拡大...",
+    ctxEnlarge2xAnime: "2× イラスト",
+    ctxEnlarge2xPhoto: "2× 写真",
+    ctxEnlarge2xCunet: "2× 汎用 (CUNet)",
+    ctxEnlarge4xAnime: "4× イラスト",
+    ctxDenoise1x: "1× ノイズ除去のみ",
     ctxCompress: "サイズ圧縮",
     ctxConvert: "形式を変換",
     ctxCompressMedia: "メディア圧縮 (FFmpeg)",

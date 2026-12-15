@@ -10,6 +10,7 @@ import { imageEditorModule } from "./image-editor";
 import { videoPlayerModule } from "./video-player";
 import { audioPlayerModule } from "./audio-player";
 import { mediaModule } from "./media";
+import { waifu2xModule } from "./waifu2x";
 import { notesModule } from "./notes";
 import { moodboardModule } from "./moodboard";
 import { youtubeModule } from "./youtube";
@@ -66,6 +67,7 @@ export function registerBuiltinModules(): void {
     videoPlayerModule,
     audioPlayerModule,
     mediaModule,
+    waifu2xModule,
     pdfReaderModule,
     docxViewerModule,
     compareModule,

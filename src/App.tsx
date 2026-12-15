@@ -7,6 +7,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { isTauriRuntime } from "./core/ipc";
 import { dictionaries } from "./core/i18n";
 import {
   dispatchModuleAction,
@@ -110,7 +112,7 @@ import { ExpensesPane } from "./modules/expenses";
 import { hydrateExpensePrefsFromPreferences } from "./modules/expenses/api";
 import { MiniAudioDeck } from "./modules/audio-player";
 import { getAudioDeckState, subscribeAudioDeck } from "./modules/audio-player/store";
-import { ComparePane } from "./modules/compare";
+import { ComparePane, setCompareItems } from "./modules/compare";
 import { TasksPane } from "./modules/tasks";
 import { StoragePane } from "./modules/storage";
 import { GitPane, getGitStatus, type GitStatusDto } from "./modules/git";
@@ -141,6 +143,7 @@ import {
   MEDIA_STUDIO_MODAL_ID,
   runQuickCompress,
 } from "./modules/media";
+import { WAIFU2X_MODAL_ID, type Waifu2xDoneEvent } from "./modules/waifu2x";
 
 export function App() {
   const [screen, setScreen] = useState<"onboarding" | "workspace" | "settings">(
@@ -891,6 +894,76 @@ export function App() {
     setScreen("workspace");
     tabState.openModuleTab("compare");
   }, [tabState.openModuleTab]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+
+    const toImageItem = (pathStr: string): WorkspaceItem => {
+      const existing = ws.items.find((it) => it.path === pathStr);
+      if (existing) return existing;
+      const normalized = pathStr.replace(/\\/g, "/");
+      const name = normalized.split("/").pop() || "image.png";
+      const dot = name.lastIndexOf(".");
+      const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "png";
+      return {
+        id: `w2x:${pathStr}`,
+        index: "00",
+        name,
+        ext,
+        category: "image",
+        path: pathStr,
+        relPath: name,
+        sizeBytes: 0,
+        sizeLabel: "",
+        modified: "",
+        tags: [],
+        note: "",
+      };
+    };
+
+    void listen<Waifu2xDoneEvent>("atelier://waifu2x-done", (event) => {
+      const payload = event.payload;
+      if (!payload?.outputPath) return;
+      const outItem = toImageItem(payload.outputPath);
+      const inItem = toImageItem(payload.inputPath);
+      notify({
+        level: "success",
+        category: "media",
+        source: "waifu2x",
+        title: `Enlarged ${payload.scale}× · ${outItem.name}`,
+        message: payload.model,
+        actions: [
+          {
+            label: "Compare",
+            accent: true,
+            run: () => {
+              setCompareItems(inItem, outItem);
+              openCompare();
+            },
+          },
+          {
+            label: "Open",
+            run: () => {
+              openInEditor(outItem);
+            },
+          },
+        ],
+      });
+    }).then((fn) => {
+      if (cancelled) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [openCompare, openInEditor, ws.items]);
 
   const openTasks = useCallback(() => {
     setScreen("workspace");
@@ -1976,6 +2049,8 @@ export function App() {
           onFfprobePathChange={prefs.setFfprobePath}
           ytDlpPath={prefs.ytDlpPath}
           onYtDlpPathChange={prefs.setYtDlpPath}
+          waifu2xPath={prefs.waifu2xPath}
+          onWaifu2xPathChange={prefs.setWaifu2xPath}
           aiSettings={prefs.aiSettings}
           onUpdateAiSettings={prefs.updateAiSettingsPersisted}
           rootDir={ws.rootStatus.rootDir}
@@ -2179,6 +2254,7 @@ export function App() {
                 onOpenInBrowser={(p) => void openInBrowser(p).catch(console.error)}
                 onOpenMediaStudio={(it) => openModal(MEDIA_STUDIO_MODAL_ID, { item: it })}
                 onOpenImageStudio={(it) => openModal(IMAGE_STUDIO_MODAL_ID, it)}
+                onOpenWaifu2x={(it) => openModal(WAIFU2X_MODAL_ID, [it])}
                 onUpdateMedia={ws.updateMedia}
                 onUpdateNote={ws.updateNote}
                 onAddTag={ws.addTag}

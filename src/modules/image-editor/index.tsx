@@ -8,6 +8,7 @@ import {
   type SplitImageRequest,
 } from "./api";
 import { ImageEditorPane } from "./ImageEditorPane";
+import { WAIFU2X_MODAL_ID } from "../waifu2x";
 
 async function executeImageEdit(req: ImageEditRequest, ctx: ModuleRuntimeContext) {
   if (!isTauriRuntime()) return;
@@ -58,7 +59,7 @@ export const imageEditorModule: AtelierModule = {
       "Zoom/pan image inspection with full-canvas workspace",
       "Crop, transform, filters, and non-destructive export",
     ],
-    shortcuts: ["Enter", "Esc"],
+    shortcuts: ["Enter", "Esc", "Ctrl + +", "Ctrl + -", "Ctrl + 0"],
     aiContext: "Inline image viewer and canvas editor for cropping, rotating, adjusting, and exporting images.",
   },
   hideInspectorWhenEditing: true,
@@ -80,14 +81,16 @@ export const imageEditorModule: AtelierModule = {
       ctx.openInEditor(item);
     }
   },
-  renderEditor: ({ item, t, onClose, ctx }) => (
+  renderEditor: ({ item, t, onClose, ctx, isActive }) => (
     <ImageEditorPane
       t={t}
       item={item}
+      isActive={isActive}
       onClose={onClose}
       onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}
       onExport={(req) => void executeImageEdit(req, ctx)}
       onSplit={(req) => void executeSplitImage(req, ctx)}
+      onOpenWaifu2x={() => ctx.openModal(WAIFU2X_MODAL_ID, [item])}
       workspaceId={ctx.activeWorkspaceId}
       onOpenSwatches={ctx.openSwatches}
     />

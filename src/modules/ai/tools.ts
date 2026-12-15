@@ -4,6 +4,7 @@ import { applyFileMetadataByPath, listWorkspaceTags } from "../metadata/api";
 import { createNote, listNotes } from "../notes/api";
 import { createFolder } from "../quick-create/api";
 import { runFfmpegJob } from "../media/api";
+import { runWaifu2xJob, type Waifu2xModelId } from "../waifu2x/api";
 import { createTask, listTasks } from "../tasks/api";
 import type { AiAttachment, AiToolCall, AiToolDefinition } from "./types";
 
@@ -238,6 +239,40 @@ export const ATELIER_AI_TOOLS: AiToolDefinition[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "enlarge_image_waifu2x",
+      description:
+        "Enlarge/upscale or denoise a workspace image to lossless PNG using waifu2x-ncnn-vulkan. ALWAYS call with confirmed=false first to show the plan to the user, and ONLY pass confirmed=true after the user explicitly confirms.",
+      parameters: {
+        type: "object",
+        properties: {
+          rel_path: { type: "string", description: "Relative path to the image file." },
+          scale: {
+            type: "integer",
+            enum: [1, 2, 4, 8],
+            description: "Upscale ratio (1 = denoise only with cunet, 2, 4, or 8; default 2).",
+          },
+          model: {
+            type: "string",
+            enum: ["anime", "cunet", "photo"],
+            description: "Model style: 'anime' (illustrations), 'cunet' (general / 1x denoise), or 'photo' (default 'anime').",
+          },
+          noise: {
+            type: "integer",
+            enum: [-1, 0, 1, 2, 3],
+            description: "Denoise level (-1=off, 0=low, 1=med, 2=high, 3=max; default 1).",
+          },
+          confirmed: {
+            type: "boolean",
+            description: "Must be false on initial call; set true ONLY after explicit user confirmation.",
+          },
+        },
+        required: ["rel_path"],
+      },
+    },
+  },
 ];
 
 export function buildAiToolsSystemAddendum(opts: {
@@ -256,7 +291,7 @@ export function buildAiToolsSystemAddendum(opts: {
     `Current local date/time: ${isoDate} ${isoTime} (${weekday}).`,
     `Active workspace: ${opts.workspaceName || "Untitled"}${opts.activeRelDir ? ` (current folder: ${opts.activeRelDir})` : " (root)"}.`,
     `Model multimodal/vision support: ${opts.supportsVision ? "YES" : "NO (do not attempt to inspect image/video pixels; skipping image/video tagging is fine)"}.`,
-    "You can call `search_files`, `read_file`, `list_workspace_tags`, `tag_file`, `search_notes`, `create_note`, `list_tasks`, `create_task`, `organize_virtual_folder`, and `run_ffmpeg_preset` (confirmation required) to assist in the active workspace.",
+    "You can call `search_files`, `read_file`, `list_workspace_tags`, `tag_file`, `search_notes`, `create_note`, `list_tasks`, `create_task`, `organize_virtual_folder`, `run_ffmpeg_preset` (confirmation required), and `enlarge_image_waifu2x` (confirmation required) to assist in the active workspace.",
     "For natural-language file searches (e.g. 'invoice from a week ago on Cloudflare'), convert relative dates using the current date above and broaden/retry search if an exact query returns nothing.",
     "When `search_files` finds matching files, summarize the useful details returned (path, modified date, tags, note/snippet) and briefly offer relevant next steps (such as reading/summarizing the contents or updating tags).",
     "When tagging files, reuse existing workspace tags when appropriate and write a concise, informative `note` alongside the tags.",
@@ -674,6 +709,60 @@ export async function executeAiToolCall(
         ok: true,
         summary: `Started FFmpeg ${preset} on ${preview.name}`,
         content: JSON.stringify({ started: true, file: preview.relPath, preset, outputFilename: `${stem}${cfg.suffix}` }),
+      };
+    }
+
+    if (call.name === "enlarge_image_waifu2x") {
+      const relPath = typeof args.rel_path === "string" ? args.rel_path.trim() : "";
+      const rawScale = typeof args.scale === "number" ? args.scale : 2;
+      const scale = ([1, 2, 4, 8].includes(rawScale) ? rawScale : 2) as 1 | 2 | 4 | 8;
+      const modelShort = typeof args.model === "string" ? args.model.trim().toLowerCase() : "anime";
+      const modelMap: Record<string, Waifu2xModelId> = {
+        anime: "models-upconv_7_anime_style_art_rgb",
+        cunet: "models-cunet",
+        photo: "models-upconv_7_photo",
+      };
+      const resolvedModel: Waifu2xModelId =
+        scale === 1 ? "models-cunet" : modelMap[modelShort] ?? "models-upconv_7_anime_style_art_rgb";
+      const rawNoise = typeof args.noise === "number" ? args.noise : 1;
+      const noise = ([-1, 0, 1, 2, 3].includes(rawNoise) ? rawNoise : 1) as -1 | 0 | 1 | 2 | 3;
+      const confirmed = normalizeBoolArg(args.confirmed, false);
+
+      if (!relPath) {
+        return { ok: false, summary: "Missing rel_path", content: JSON.stringify({ error: "rel_path is required" }) };
+      }
+      const preview = await readWorkspaceFilePreview(ctx.workspaceId, relPath, 512);
+      if (!confirmed) {
+        return {
+          ok: true,
+          summary: `Awaiting confirmation for Waifu2x (${scale}x, ${resolvedModel}) on ${preview.name}`,
+          content: JSON.stringify({
+            requiresConfirmation: true,
+            file: preview.relPath,
+            scale,
+            model: resolvedModel,
+            noise,
+            instruction:
+              "Ask the user to confirm enlarging this image with Waifu2x. Only call enlarge_image_waifu2x again with confirmed=true after they say yes.",
+          }),
+        };
+      }
+
+      await runWaifu2xJob({
+        inputPaths: [preview.path],
+        outputFilename: null,
+        scale,
+        noise,
+        model: resolvedModel,
+        tta: false,
+        tileSize: 0,
+        gpuId: null,
+      });
+      ctx.onWorkspaceMutated?.();
+      return {
+        ok: true,
+        summary: `Started Waifu2x ${scale}x enlarge on ${preview.name}`,
+        content: JSON.stringify({ started: true, file: preview.relPath, scale, model: resolvedModel, noise }),
       };
     }
 

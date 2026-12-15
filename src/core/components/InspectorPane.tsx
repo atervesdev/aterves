@@ -67,6 +67,7 @@ interface InspectorPaneProps {
   onOpenInBrowser: (path: string) => void;
   onOpenMediaStudio: (item: WorkspaceItem) => void;
   onOpenImageStudio: (item: WorkspaceItem) => void;
+  onOpenWaifu2x?: (item: WorkspaceItem) => void;
   onUpdateMedia: (id: string, patch: Partial<MediaSpecs>) => void;
   onUpdateNote: (id: string, note: string) => void;
   onAddTag: (id: string, tag: string) => void;
@@ -163,6 +164,7 @@ export function InspectorPane({
   onOpenInBrowser,
   onOpenMediaStudio,
   onOpenImageStudio,
+  onOpenWaifu2x,
   onUpdateMedia,
   onUpdateNote,
   onAddTag,
@@ -1008,6 +1010,22 @@ export function InspectorPane({
                   {t.ctxOpenImageStudio}
                 </span>
               </button>
+
+              {onOpenWaifu2x && (
+                <button
+                  onClick={() => onOpenWaifu2x(item)}
+                  className="atelier-btn atelier-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{
+                    borderColor: "var(--rule-strong)",
+                    color: "var(--ink-primary)",
+                  }}
+                >
+                  <span className="flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 stroke-[1.3]" style={{ color: "var(--accent)" }} />
+                    {t.ctxOpenWaifu2x}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
