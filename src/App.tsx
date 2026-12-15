@@ -71,6 +71,7 @@ import {
   openWithDefault,
   readWorkspaceFilePreview,
   revealInExplorer,
+  transferWorkspaceItem,
 } from "./modules/explorer/api";
 import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
 import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
@@ -2291,13 +2292,77 @@ export function App() {
           x={contextMenu.x}
           y={contextMenu.y}
           item={contextMenu.item}
-          actions={getContextActionsFor(
-            contextMenu.item ? "item" : "background",
-            contextMenu.item?.category,
-            contextMenu.item?.ext
-          )}
+          actions={(() => {
+            const actions = getContextActionsFor(
+              contextMenu.item ? "item" : "background",
+              contextMenu.item?.category,
+              contextMenu.item?.ext
+            );
+            if (!contextMenu.item || !ws.activeWorkspaceId) return actions;
+            const destinations = ws.workspaces.filter((w) => w.id !== ws.activeWorkspaceId);
+            if (destinations.length === 0) return actions;
+            return [
+              ...actions,
+              {
+                id: "transfer-to-workspace",
+                moduleId: "explorer",
+                label: "Transfer to workspace",
+                target: "item" as const,
+                group: "core" as const,
+                children: destinations.map((workspace) => ({
+                  id: `transfer-to-workspace:${workspace.id}`,
+                  moduleId: "explorer",
+                  label: `${workspace.name} · ${workspace.path}`,
+                  target: "item" as const,
+                  group: "core" as const,
+                })),
+              },
+            ];
+          })()}
           onClose={() => setContextMenu(null)}
-          onAction={(action, item) => dispatchModuleAction(action, item, moduleCtx)}
+          onAction={(action, item) => {
+            if (action.id.startsWith("transfer-to-workspace:")) {
+              const destinationId = action.id.slice("transfer-to-workspace:".length);
+              const destination = ws.workspaces.find((workspace) => workspace.id === destinationId);
+              const source = ws.activeWorkspace;
+              const selected = item && ws.selectedIds.includes(item.id) && ws.selectedIds.length > 1
+                ? ws.items.filter((candidate) => ws.selectedIds.includes(candidate.id))
+                : item ? [item] : [];
+              setContextMenu(null);
+              if (!source || !destination || selected.length === 0) return;
+              void (async () => {
+                let moved = 0;
+                const errors: string[] = [];
+                for (const candidate of selected) {
+                  try {
+                    await transferWorkspaceItem(source.id, candidate.relPath, destination.id);
+                    moved += 1;
+                  } catch (error) {
+                    errors.push(`${candidate.name}: ${String(error)}`);
+                  }
+                }
+                await moduleCtx.refreshWorkspace();
+                if (moved > 0) {
+                  notify({
+                    title: `Transferred ${moved} item${moved === 1 ? "" : "s"}`,
+                    message: `Moved to ${destination.name}${errors.length ? `; ${errors.length} failed` : ""}`,
+                    category: "files",
+                    source: "Explorer",
+                    workspaceId: source.id,
+                  });
+                }
+                if (errors.length > 0) {
+                  notifyError("Some items could not be transferred", errors.join("\n"), {
+                    category: "files",
+                    source: "Explorer",
+                    workspaceId: source.id,
+                  });
+                }
+              })();
+              return;
+            }
+            dispatchModuleAction(action, item, moduleCtx);
+          }}
         />
       )}
 

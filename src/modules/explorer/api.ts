@@ -125,6 +125,18 @@ export async function moveItem(
   });
 }
 
+export async function transferWorkspaceItem(
+  sourceWorkspaceId: string,
+  sourceRelPath: string,
+  targetWorkspaceId: string
+): Promise<string> {
+  return tauriInvoke<string>("transfer_workspace_item", {
+    sourceWorkspaceId,
+    sourceRelPath,
+    targetWorkspaceId,
+  });
+}
+
 export async function copyItem(
   workspaceId: string,
   sourceRelPath: string,

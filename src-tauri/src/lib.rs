@@ -98,6 +98,7 @@ pub fn run() {
             modules::explorer::rename_item,
             modules::explorer::batch_rename_items,
             modules::explorer::move_item,
+            modules::explorer::transfer_workspace_item,
             modules::explorer::copy_item,
             modules::explorer::search_workspace_files,
             modules::explorer::read_workspace_file_preview,

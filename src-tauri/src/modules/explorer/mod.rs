@@ -1533,6 +1533,81 @@ pub async fn move_item(
 }
 
 #[tauri::command]
+pub async fn transfer_workspace_item(
+    app: AppHandle,
+    source_workspace_id: String,
+    source_rel_path: String,
+    target_workspace_id: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if source_workspace_id == target_workspace_id {
+            return Err("Source and destination workspaces are the same".into());
+        }
+        let src_rel = source_rel_path.trim().trim_matches('/').replace('\\', "/");
+        if src_rel.is_empty() {
+            return Err("Invalid source path".into());
+        }
+        let state = app.state::<AppState>();
+        let (src_root, dst_root, src_virtual, dst_virtual) = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            (
+                get_workspace_root(&conn, &source_workspace_id)?,
+                get_workspace_root(&conn, &target_workspace_id)?,
+                is_virtual_workspace(&conn, &source_workspace_id),
+                is_virtual_workspace(&conn, &target_workspace_id),
+            )
+        };
+        if src_virtual || dst_virtual {
+            return Err("Transfers to or from virtual workspaces are not supported".into());
+        }
+        let src_full = safe_join_rel(&src_root, &src_rel)?;
+        if !src_full.exists() {
+            return Err("Source item does not exist".into());
+        }
+        let name = src_full.file_name().ok_or("Invalid source filename")?.to_string_lossy().to_string();
+        let dst_full = dst_root.join(&name);
+        if dst_full.exists() {
+            return Err(format!("An item named '{name}' already exists in the destination workspace"));
+        }
+
+        move_path_with_progress(&app, &src_full, &dst_full)?;
+        let dest_rel = name;
+        let fp = capture_fingerprint(&dst_full, true);
+        let mut conn = state.db.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let now = now_unix();
+        let records: Vec<(String, String, String, String, Option<String>)> = {
+            let mut stmt = tx.prepare("SELECT id, rel_path, tags_json, note, media_json FROM files WHERE workspace_id = ?1 AND (rel_path = ?2 OR rel_path LIKE ?3) ORDER BY LENGTH(rel_path)").map_err(|e| e.to_string())?;
+            let collected = stmt.query_map(params![&source_workspace_id, &src_rel, format!("{}/%", src_rel)], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))
+                .map_err(|e| e.to_string())?.filter_map(Result::ok).collect();
+            collected
+        };
+        for (_id, rel, tags, note, media) in &records {
+            let suffix = rel.strip_prefix(&src_rel).unwrap_or("");
+            let target_rel = format!("{dest_rel}{suffix}");
+            let path = safe_join_rel(&dst_root, &target_rel)?;
+            let child_fp = capture_fingerprint(&path, true);
+            let (fs_id, size_bytes, quick_hash) = child_fp.map(|f| (f.fs_id, f.size_bytes, f.quick_hash)).unwrap_or_default();
+            let id = new_id();
+            tx.execute("INSERT OR REPLACE INTO files(id, workspace_id, rel_path, tags_json, note, media_json, fs_id, size_bytes, quick_hash, missing_since, updated_at) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10)", params![id, &target_workspace_id, &target_rel, tags, note, media, fs_id, size_bytes, quick_hash, now]).map_err(|e| e.to_string())?;
+            let old_abs = safe_join_rel(&src_root, rel)?;
+            rewrite_related_file_paths(&tx, &source_workspace_id, &target_workspace_id, rel, &target_rel, &old_abs, &path);
+        }
+        tx.execute("DELETE FROM files WHERE workspace_id = ?1 AND (rel_path = ?2 OR rel_path LIKE ?3)", params![&source_workspace_id, &src_rel, format!("{}/%", src_rel)]).map_err(|e| e.to_string())?;
+        // Ensure a record exists for transferred files that were not indexed yet.
+        if records.is_empty() && !dst_full.is_dir() {
+            let category = classify_file(&dst_full.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default(), false);
+            let _ = ensure_file_record(&tx, &target_workspace_id, &dest_rel, category)?;
+            if let Some(ref f) = fp {
+                tx.execute("UPDATE files SET fs_id = ?1, size_bytes = ?2, quick_hash = ?3, updated_at = ?4 WHERE workspace_id = ?5 AND rel_path = ?6", params![&f.fs_id, f.size_bytes, &f.quick_hash, now, &target_workspace_id, &dest_rel]).map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(dest_rel)
+    }).await.map_err(|e| format!("workspace transfer task failed: {e}"))?
+}
+
+#[tauri::command]
 pub async fn copy_item(
     app: AppHandle,
     workspace_id: String,
