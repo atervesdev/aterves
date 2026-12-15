@@ -7,6 +7,7 @@ import type {
   ThemeMode,
 } from "../../theme";
 import { AtelierCursorGlyph } from "../AtelierCursor";
+import { Dropdown } from "../../ui";
 import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../../regional";
 
 interface AppearancePageProps {
@@ -673,29 +674,21 @@ export function AppearancePage({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
             Primary city / time zone
-            <select value={city} onChange={(e) => handlePrimaryCityChange(e.target.value as CityPreference)} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
-              {REGIONAL_CITIES.map((option) => <option key={option.id} value={option.id}>{option.name} · {option.timezone}</option>)}
-            </select>
+            <Dropdown<CityPreference> variant="field" size="md" value={city} options={REGIONAL_CITIES.map((option) => ({ value: option.id, label: `${option.name} / ${option.timezone}` }))} onChange={handlePrimaryCityChange} />
           </label>
           <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
             Secondary city on Home
-            <select value={homeComparisonCity} onChange={(e) => onHomeComparisonCityChange(e.target.value as CityPreference)} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
-              {REGIONAL_CITIES.filter((option) => option.id !== city).map((option) => <option key={option.id} value={option.id}>{option.name} · {option.timezone}</option>)}
-            </select>
+            <Dropdown<CityPreference> variant="field" size="md" value={homeComparisonCity} options={REGIONAL_CITIES.filter((option) => option.id !== city).map((option) => ({ value: option.id, label: `${option.name} / ${option.timezone}` }))} onChange={onHomeComparisonCityChange} />
           </label>
           {(["Primary currency · wallet default", "Second Home currency", "Third Home currency"] as const).map((label, slot) => (
             <label key={label} className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
               {label}
-              <select value={orderedHomeCurrencies[slot]} onChange={(e) => handleHomeCurrencySlotChange(slot, e.target.value as CurrencyPreference)} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
-                {REGIONAL_CURRENCIES.map((option) => <option key={option.code} value={option.code} disabled={orderedHomeCurrencies.some((selected, index) => selected === option.code && index !== slot)}>{option.code} · {option.name}</option>)}
-              </select>
+              <Dropdown<CurrencyPreference> variant="field" size="md" value={orderedHomeCurrencies[slot]} options={REGIONAL_CURRENCIES.map((option) => ({ value: option.code, label: `${option.code} / ${option.name}`, disabled: slot > 0 && orderedHomeCurrencies.some((selected, index) => selected === option.code && index !== slot) }))} onChange={(value) => handleHomeCurrencySlotChange(slot, value)} />
             </label>
           ))}
           <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
             Date format
-            <select value={dateFormat} onChange={(e) => onDateFormatChange(e.target.value as "system" | "mdy" | "dmy" | "ymd")} className="block w-full h-8 border rounded px-2 bg-[var(--bg-surface)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
-              <option value="system">Use city default</option><option value="mdy">MM/DD/YYYY</option><option value="dmy">DD/MM/YYYY</option><option value="ymd">YYYY-MM-DD</option>
-            </select>
+            <Dropdown<"system" | "mdy" | "dmy" | "ymd"> variant="field" size="md" value={dateFormat} options={[{ value: "system", label: "Use city default" }, { value: "mdy", label: "MM/DD/YYYY" }, { value: "dmy", label: "DD/MM/YYYY" }, { value: "ymd", label: "YYYY-MM-DD" }]} onChange={onDateFormatChange} />
           </label>
         </div>
       </section>
