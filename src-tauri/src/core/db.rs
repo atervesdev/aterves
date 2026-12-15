@@ -699,6 +699,14 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
                 updated_at INTEGER NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS docx_text_cache (
+                file_path TEXT PRIMARY KEY,
+                mtime INTEGER NOT NULL DEFAULT 0,
+                word_count INTEGER NOT NULL DEFAULT 0,
+                text_content TEXT NOT NULL DEFAULT '',
+                updated_at INTEGER NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS vault_meta (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 vault_id TEXT NOT NULL,

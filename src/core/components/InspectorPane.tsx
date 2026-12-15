@@ -11,6 +11,7 @@ import {
   Check,
   Pencil,
   FilePenLine,
+  Eye,
   Globe,
   StickyNote,
   FilePlus2,
@@ -882,8 +883,18 @@ export function InspectorPane({
                   }}
                 >
                   <span className="flex items-center gap-2">
-                    <FilePenLine className="w-3.5 h-3.5 stroke-[1.4]" />
-                    {t.ctxEditInAtelier}
+                    {item.ext.toLowerCase() === "docx" ||
+                    item.ext.toLowerCase() === "pdf" ? (
+                      <>
+                        <Eye className="w-3.5 h-3.5 stroke-[1.4]" />
+                        View in Atelier
+                      </>
+                    ) : (
+                      <>
+                        <FilePenLine className="w-3.5 h-3.5 stroke-[1.4]" />
+                        {t.ctxEditInAtelier}
+                      </>
+                    )}
                   </span>
                   <span className="font-mono-tech text-[9.5px] opacity-70">
                     ENTER

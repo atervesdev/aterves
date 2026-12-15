@@ -20,6 +20,7 @@ import { globalSearchModule } from "./global-search";
 import { focusModule } from "./focus";
 import { expensesModule } from "./expenses";
 import { pdfReaderModule } from "./pdf-reader";
+import { docxViewerModule } from "./docx-viewer";
 import { compareModule } from "./compare";
 import { archiveModule } from "./archive";
 import { tasksModule } from "./tasks";
@@ -66,6 +67,7 @@ export function registerBuiltinModules(): void {
     audioPlayerModule,
     mediaModule,
     pdfReaderModule,
+    docxViewerModule,
     compareModule,
     // Studio Tools (MOD.10 – MOD.13, MOD.15 – MOD.16, MOD.19 – MOD.20, MOD.24, MOD.27 – MOD.29)
     notesModule,

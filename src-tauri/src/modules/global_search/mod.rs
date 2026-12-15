@@ -245,12 +245,22 @@ pub fn global_search(
                     String::new()
                 };
 
-                // Check bounded text content (including cached PDF text) if still unmatched or to enrich snippet
-                if ((category == "text" || category == "code") || ext == "pdf")
+                // Check bounded text content (including cached PDF & DOCX text) if still unmatched or to enrich snippet
+                if ((category == "text" || category == "code") || ext == "pdf" || ext == "docx")
                     && (score == 0 || snippet.is_empty())
                 {
                     if ext == "pdf" {
                         if let Some(text) = crate::modules::pdf::extract_pdf_text_cached(&conn, &full_path, 32_000) {
+                            let content_score = score_text(&text, &tokens, 32, 20);
+                            if content_score > 0 {
+                                score += content_score;
+                                if snippet.is_empty() {
+                                    snippet = extract_snippet(&text, &tokens);
+                                }
+                            }
+                        }
+                    } else if ext == "docx" {
+                        if let Some(text) = crate::modules::docx::extract_docx_text_cached(&conn, &full_path, 32_000) {
                             let content_score = score_text(&text, &tokens, 32, 20);
                             if content_score > 0 {
                                 score += content_score;

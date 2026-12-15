@@ -1583,15 +1583,20 @@ pub fn search_workspace_files(
                 if !tok_hit
                     && include_content
                     && !is_dir
-                    && ((category == "text" || category == "code") || ext_lower == "pdf")
+                    && ((category == "text" || category == "code") || ext_lower == "pdf" || ext_lower == "docx")
                     && size_bytes > 0
-                    && (size_bytes <= MAX_CONTENT_SCAN_BYTES || ext_lower == "pdf")
+                    && (size_bytes <= MAX_CONTENT_SCAN_BYTES || ext_lower == "pdf" || ext_lower == "docx")
                     && content_reads < MAX_CONTENT_READS
                 {
                     if content_text.is_none() {
                         content_reads += 1;
                         if ext_lower == "pdf" {
                             if let Some(s) = crate::modules::pdf::extract_pdf_text_cached(&conn, &full_path, 48_000) {
+                                content_lower = Some(s.to_lowercase());
+                                content_text = Some(s);
+                            }
+                        } else if ext_lower == "docx" {
+                            if let Some(s) = crate::modules::docx::extract_docx_text_cached(&conn, &full_path, 48_000) {
                                 content_lower = Some(s.to_lowercase());
                                 content_text = Some(s);
                             }
@@ -1718,6 +1723,13 @@ pub fn read_workspace_file_preview(
 
     if ext_lower == "pdf" {
         if let Some(text) = crate::modules::pdf::extract_pdf_text_cached(&conn, &full, cap) {
+            if text.len() >= cap {
+                truncated = true;
+            }
+            content = Some(text);
+        }
+    } else if ext_lower == "docx" {
+        if let Some(text) = crate::modules::docx::extract_docx_text_cached(&conn, &full, cap) {
             if text.len() >= cap {
                 truncated = true;
             }

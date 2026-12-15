@@ -30,7 +30,7 @@ export const textEditorModule: AtelierModule = {
       accent: true,
       target: "item",
       categories: ["code", "text"],
-      excludeExtensions: ["csv", "tsv"],
+      excludeExtensions: ["csv", "tsv", "docx"],
       group: "core",
     },
   ],

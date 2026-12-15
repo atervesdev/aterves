@@ -201,6 +201,9 @@ pub fn run() {
             modules::pdf::extract_pdf_text,
             modules::pdf::extract_pdf_pages,
             modules::pdf::merge_pdf_files,
+            // DOCX Viewer module (MOD.34)
+            modules::docx::read_docx_base64,
+            modules::docx::extract_docx_info,
             // Archive Inspector & Zipper module (MOD.23)
             modules::archive::inspect_archive,
             modules::archive::extract_archive,

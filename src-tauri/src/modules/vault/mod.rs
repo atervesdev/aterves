@@ -919,6 +919,10 @@ fn infer_mime_and_kind(ext: &str) -> (&'static str, &'static str) {
         "bmp" => ("image/bmp", "image"),
         "svg" => ("image/svg+xml", "image"),
         "pdf" => ("application/pdf", "binary"),
+        "docx" => (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "binary",
+        ),
         "zip" => ("application/zip", "binary"),
         "p12" | "pfx" => ("application/x-pkcs12", "binary"),
         _ => ("application/octet-stream", "binary"),

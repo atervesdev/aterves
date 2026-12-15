@@ -1327,3 +1327,67 @@ body,
   transform-origin: 16.5px 16.5px;
   animation: atelier-cursor-spin 0.85s linear infinite;
 }
+
+/* ============================================================================
+   MOD.34 DOCX Viewer — Scoped Document Stage & Live Find Highlights
+   ============================================================================ */
+
+.atelier-docx-stage {
+  user-select: text;
+  -webkit-user-select: text;
+  min-height: 100%;
+  width: 100%;
+}
+
+.atelier-docx-stage > div > div[class$="-wrapper"] {
+  background: transparent !important;
+  padding: 24px 20px 48px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.atelier-docx-stage section[class*="atelier-docx"] {
+  background: #ffffff !important;
+  color: #111112;
+  border: 1px solid var(--rule-strong);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08) !important;
+  margin-bottom: 0 !important;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+}
+
+:root[data-theme="dark"] .atelier-docx-stage section[class*="atelier-docx"] {
+  box-shadow: 0 4px 22px rgba(0, 0, 0, 0.45) !important;
+}
+
+.atelier-docx-stage.is-flow section[class*="atelier-docx"] {
+  width: min(860px, calc(100% - 24px)) !important;
+  min-height: auto !important;
+  padding: 36px 44px !important;
+}
+
+.atelier-docx-stage section[class*="atelier-docx"] img {
+  max-width: 100%;
+  height: auto;
+}
+
+.atelier-docx-stage section[class*="atelier-docx"] a {
+  color: #1d4ed8;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.atelier-docx-stage mark.atelier-docx-find-hit {
+  background-color: rgba(250, 204, 21, 0.45);
+  color: #111112;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.atelier-docx-stage mark.atelier-docx-find-hit.is-current {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  outline: 2px solid var(--accent);
+}

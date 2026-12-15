@@ -4,6 +4,7 @@ pub mod ashtray;
 pub mod backup;
 pub mod bookmarks;
 pub mod clipboard_history;
+pub mod docx;
 pub mod downloads;
 pub mod expenses;
 pub mod explorer;
