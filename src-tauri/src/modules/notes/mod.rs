@@ -128,8 +128,16 @@ pub fn update_note(
         }).optional().map_err(|e| e.to_string())?;
     if let Some((workspace_id, old_title, old_content, old_pinned, old_color)) = old {
         if old_title != final_title || old_content != content {
-            conn.execute("INSERT INTO note_history (id, note_id, workspace_id, title, content, pinned, color, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", params![new_id(), id, workspace_id, old_title, old_content, old_pinned, old_color, now]).map_err(|e| format!("failed to save note history: {e}"))?;
-            conn.execute("DELETE FROM note_history WHERE id IN (SELECT id FROM note_history WHERE note_id = ?1 ORDER BY created_at DESC LIMIT -1 OFFSET 50)", params![id]).map_err(|e| e.to_string())?;
+            let latest_history: Option<i64> = conn.query_row(
+                "SELECT MAX(created_at) FROM note_history WHERE note_id=?1",
+                params![id],
+                |r| r.get(0),
+            ).optional().map_err(|e| e.to_string())?.flatten();
+            let within_edit_burst = latest_history.is_some_and(|ts| now.saturating_sub(ts) < 300);
+            if !within_edit_burst {
+                conn.execute("INSERT INTO note_history (id, note_id, workspace_id, title, content, pinned, color, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", params![new_id(), id, workspace_id, old_title, old_content, old_pinned, old_color, now]).map_err(|e| format!("failed to save note history: {e}"))?;
+                conn.execute("DELETE FROM note_history WHERE id IN (SELECT id FROM note_history WHERE note_id = ?1 ORDER BY created_at DESC LIMIT -1 OFFSET 50)", params![id]).map_err(|e| e.to_string())?;
+            }
         }
     }
     if let Some(c) = color.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
@@ -181,6 +189,23 @@ pub struct NoteHistoryDto { pub id: String, pub note_id: String, pub title: Stri
 #[tauri::command]
 pub fn list_note_history(state: State<'_, AppState>, note_id: String) -> Result<Vec<NoteHistoryDto>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
+    // Collapse rapid autosave snapshots into one baseline per five-minute editing burst.
+    let mut stmt = conn.prepare("SELECT id, created_at FROM note_history WHERE note_id=?1 ORDER BY created_at ASC").map_err(|e|e.to_string())?;
+    let rows = stmt.query_map(params![note_id], |r| Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?))).map_err(|e|e.to_string())?;
+    let mut redundant = Vec::new();
+    let mut last_kept: Option<i64> = None;
+    for row in rows {
+        let (id, timestamp) = row.map_err(|e|e.to_string())?;
+        if last_kept.is_some_and(|last| timestamp.saturating_sub(last) < 300) {
+            redundant.push(id);
+        } else {
+            last_kept = Some(timestamp);
+        }
+    }
+    drop(stmt);
+    for id in redundant {
+        conn.execute("DELETE FROM note_history WHERE id=?1", params![id]).map_err(|e|e.to_string())?;
+    }
     let mut stmt = conn.prepare("SELECT id, note_id, title, content, pinned, color, created_at FROM note_history WHERE note_id = ?1 ORDER BY created_at DESC").map_err(|e| e.to_string())?;
     let rows = stmt.query_map(params![note_id], |r| Ok(NoteHistoryDto { id:r.get(0)?, note_id:r.get(1)?, title:r.get(2)?, content:r.get(3)?, pinned:r.get::<_, i64>(4)? != 0, color:r.get(5)?, created_at:r.get(6)? })).map_err(|e| e.to_string())?;
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
