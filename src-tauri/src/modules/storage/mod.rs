@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::params;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::AppState;
 use crate::modules::explorer::classify_file;
@@ -199,67 +199,72 @@ fn walk_for_storage(
 }
 
 #[tauri::command]
-pub fn analyze_workspace_storage(
-    state: State<'_, AppState>,
+pub async fn analyze_workspace_storage(
+    app: AppHandle,
     workspace_id: String,
     include_ignored: Option<bool>,
 ) -> Result<StorageAnalysisDto, String> {
-    let root = get_ws_root(&state, &workspace_id)?;
-    let mut total_folders = 0usize;
-    let mut folder_totals: HashMap<String, (u64, usize)> = HashMap::new();
-    let mut cat_totals: HashMap<String, (u64, usize)> = HashMap::new();
-    let mut all_files: Vec<StorageFileStatDto> = Vec::new();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let root = get_ws_root(&state, &workspace_id)?;
+        let mut total_folders = 0usize;
+        let mut folder_totals: HashMap<String, (u64, usize)> = HashMap::new();
+        let mut cat_totals: HashMap<String, (u64, usize)> = HashMap::new();
+        let mut all_files: Vec<StorageFileStatDto> = Vec::new();
 
-    walk_for_storage(
-        &root,
-        &root,
-        0,
-        include_ignored.unwrap_or(false),
-        &mut total_folders,
-        &mut folder_totals,
-        &mut cat_totals,
-        &mut all_files,
-    );
+        walk_for_storage(
+            &root,
+            &root,
+            0,
+            include_ignored.unwrap_or(false),
+            &mut total_folders,
+            &mut folder_totals,
+            &mut cat_totals,
+            &mut all_files,
+        );
 
-    let total_files = all_files.len();
-    let total_bytes: u64 = all_files.iter().map(|f| f.bytes).sum();
-    let denom = if total_bytes == 0 { 1.0 } else { total_bytes as f64 };
+        let total_files = all_files.len();
+        let total_bytes: u64 = all_files.iter().map(|f| f.bytes).sum();
+        let denom = if total_bytes == 0 { 1.0 } else { total_bytes as f64 };
 
-    let mut folders: Vec<StorageFolderStatDto> = folder_totals
-        .into_iter()
-        .map(|(name, (bytes, file_count))| StorageFolderStatDto {
-            rel_path: if name == "(root)" { String::new() } else { name.clone() },
-            name,
-            bytes,
-            file_count,
-            share_pct: ((bytes as f64 / denom) * 1000.0).round() / 10.0,
+        let mut folders: Vec<StorageFolderStatDto> = folder_totals
+            .into_iter()
+            .map(|(name, (bytes, file_count))| StorageFolderStatDto {
+                rel_path: if name == "(root)" { String::new() } else { name.clone() },
+                name,
+                bytes,
+                file_count,
+                share_pct: ((bytes as f64 / denom) * 1000.0).round() / 10.0,
+            })
+            .collect();
+        folders.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+
+        let mut categories: Vec<StorageCategoryStatDto> = cat_totals
+            .into_iter()
+            .map(|(category, (bytes, file_count))| StorageCategoryStatDto {
+                category,
+                bytes,
+                file_count,
+                share_pct: ((bytes as f64 / denom) * 1000.0).round() / 10.0,
+            })
+            .collect();
+        categories.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+
+        all_files.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+        all_files.truncate(60);
+
+        Ok(StorageAnalysisDto {
+            workspace_id,
+            total_bytes,
+            total_files,
+            total_folders,
+            folders,
+            categories,
+            largest_files: all_files,
         })
-        .collect();
-    folders.sort_by(|a, b| b.bytes.cmp(&a.bytes));
-
-    let mut categories: Vec<StorageCategoryStatDto> = cat_totals
-        .into_iter()
-        .map(|(category, (bytes, file_count))| StorageCategoryStatDto {
-            category,
-            bytes,
-            file_count,
-            share_pct: ((bytes as f64 / denom) * 1000.0).round() / 10.0,
-        })
-        .collect();
-    categories.sort_by(|a, b| b.bytes.cmp(&a.bytes));
-
-    all_files.sort_by(|a, b| b.bytes.cmp(&a.bytes));
-    all_files.truncate(60);
-
-    Ok(StorageAnalysisDto {
-        workspace_id,
-        total_bytes,
-        total_files,
-        total_folders,
-        folders,
-        categories,
-        largest_files: all_files,
     })
+    .await
+    .map_err(|e| format!("storage analysis task failed: {e}"))?
 }
 
 fn sha256_file(path: &Path, partial_limit: Option<usize>) -> Result<String, String> {
@@ -347,67 +352,75 @@ fn collect_files_for_dupes(
 }
 
 #[tauri::command]
-pub fn find_workspace_duplicates(
-    state: State<'_, AppState>,
+pub async fn find_workspace_duplicates(
+    app: AppHandle,
     workspace_id: String,
     min_size_bytes: Option<u64>,
     include_ignored: Option<bool>,
 ) -> Result<Vec<DuplicateGroupDto>, String> {
-    let root = get_ws_root(&state, &workspace_id)?;
-    let min_bytes = min_size_bytes.unwrap_or(1024).max(1);
-    let mut by_size: HashMap<u64, Vec<DuplicateFileDto>> = HashMap::new();
-    let mut count = 0usize;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let root = get_ws_root(&state, &workspace_id)?;
+        let min_bytes = min_size_bytes.unwrap_or(1024).max(1);
+        let mut by_size: HashMap<u64, Vec<DuplicateFileDto>> = HashMap::new();
+        let mut count = 0usize;
 
-    collect_files_for_dupes(
-        &root,
-        &root,
-        0,
-        min_bytes,
-        include_ignored.unwrap_or(false),
-        &mut by_size,
-        &mut count,
-    );
+        collect_files_for_dupes(
+            &root,
+            &root,
+            0,
+            min_bytes,
+            include_ignored.unwrap_or(false),
+            &mut by_size,
+            &mut count,
+        );
 
-    let mut groups: Vec<DuplicateGroupDto> = Vec::new();
-    for (size_bytes, candidates) in by_size {
-        if candidates.len() < 2 {
-            continue;
-        }
-        // Fast pre-filter with first 8KB hash
-        let mut by_partial: HashMap<String, Vec<DuplicateFileDto>> = HashMap::new();
-        for c in candidates {
-            if let Ok(ph) = sha256_file(Path::new(&c.path), Some(8192)) {
-                by_partial.entry(ph).or_default().push(c);
-            }
-        }
-        // Full SHA-256 verification
-        for (_, partial_group) in by_partial {
-            if partial_group.len() < 2 {
+        let mut groups: Vec<DuplicateGroupDto> = Vec::new();
+        for (size_bytes, candidates) in by_size {
+            if candidates.len() < 2 {
                 continue;
             }
-            let mut by_full: HashMap<String, Vec<DuplicateFileDto>> = HashMap::new();
-            for c in partial_group {
-                if let Ok(fh) = sha256_file(Path::new(&c.path), None) {
-                    by_full.entry(fh).or_default().push(c);
+            let mut by_partial: HashMap<String, Vec<DuplicateFileDto>> = HashMap::new();
+            for c in candidates {
+                if let Ok(ph) = sha256_file(Path::new(&c.path), Some(8192)) {
+                    by_partial.entry(ph).or_default().push(c);
                 }
             }
-            for (hash, mut files) in by_full {
-                if files.len() < 2 {
+            for (_, partial_group) in by_partial {
+                if partial_group.len() < 2 {
                     continue;
                 }
-                files.sort_by(|a, b| a.rel_path.len().cmp(&b.rel_path.len()).then_with(|| a.rel_path.cmp(&b.rel_path)));
-                let wasted_bytes = size_bytes.saturating_mul((files.len() - 1) as u64);
-                groups.push(DuplicateGroupDto {
-                    hash,
-                    size_bytes,
-                    wasted_bytes,
-                    files,
-                });
+                let mut by_full: HashMap<String, Vec<DuplicateFileDto>> = HashMap::new();
+                for c in partial_group {
+                    if let Ok(fh) = sha256_file(Path::new(&c.path), None) {
+                        by_full.entry(fh).or_default().push(c);
+                    }
+                }
+                for (hash, mut files) in by_full {
+                    if files.len() < 2 {
+                        continue;
+                    }
+                    files.sort_by(|a, b| {
+                        a.rel_path
+                            .len()
+                            .cmp(&b.rel_path.len())
+                            .then_with(|| a.rel_path.cmp(&b.rel_path))
+                    });
+                    let wasted_bytes = size_bytes.saturating_mul((files.len() - 1) as u64);
+                    groups.push(DuplicateGroupDto {
+                        hash,
+                        size_bytes,
+                        wasted_bytes,
+                        files,
+                    });
+                }
             }
         }
-    }
 
-    groups.sort_by(|a, b| b.wasted_bytes.cmp(&a.wasted_bytes));
-    groups.truncate(120);
-    Ok(groups)
+        groups.sort_by(|a, b| b.wasted_bytes.cmp(&a.wasted_bytes));
+        groups.truncate(120);
+        Ok(groups)
+    })
+    .await
+    .map_err(|e| format!("duplicate scan task failed: {e}"))?
 }

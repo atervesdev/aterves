@@ -41,9 +41,9 @@ export async function saveFileMetadata(
   tags: string[],
   note: string,
   media: MediaSpecs | null
-): Promise<void> {
-  if (!isTauriRuntime()) return;
-  await tauriInvoke<void>("update_file_metadata", {
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<string>("update_file_metadata", {
     fileId,
     tags,
     note,

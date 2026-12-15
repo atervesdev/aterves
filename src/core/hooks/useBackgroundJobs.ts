@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { isTauriRuntime } from "../ipc";
+import { isTauriRuntime, tauriInvoke } from "../ipc";
 import type { BackgroundJob } from "../types";
 import type { JobProgressPayload } from "../../modules/media/api";
 import {
@@ -24,6 +24,7 @@ interface BackendNotificationPayload {
 function inferModuleIdFromPayload(p: JobProgressPayload): string {
   const id = (p.id ?? "").toLowerCase();
   const target = (p.targetFile ?? "").toLowerCase();
+  if (id.startsWith("file-op-")) return "file-op";
   if (id.startsWith("yt") || target.includes("yt-dlp")) return "youtube";
   if (id.startsWith("img-edit") || id.startsWith("split")) return "image-editor";
   if (id.startsWith("dl-") || id.startsWith("clip")) return "smart-clipboard";
@@ -48,14 +49,28 @@ export function useBackgroundJobs(onJobDone: () => void) {
     void listen<JobProgressPayload>("atelier://job-progress", (event) => {
       const p = event.payload;
       const moduleId = inferModuleIdFromPayload(p);
+      const isFileOp = p.id.startsWith("file-op-");
       upsertLiveJob({
         id: p.id,
         moduleId,
-        label: p.status === "running" ? "Processing" : p.status,
+        label:
+          p.status === "running"
+            ? isFileOp
+              ? "Transferring"
+              : "Processing"
+            : p.status,
         targetFile: p.targetFile,
         progress: p.progress,
         status: p.status,
         detail: p.detail ?? undefined,
+        cancellable: isFileOp && p.status === "running",
+        onCancel: isFileOp
+          ? () => {
+              void tauriInvoke<boolean>("cancel_file_operation", { jobId: p.id }).catch(
+                console.error
+              );
+            }
+          : undefined,
       });
       if (p.status === "done") {
         onJobDoneRef.current();

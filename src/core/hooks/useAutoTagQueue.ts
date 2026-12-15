@@ -142,9 +142,10 @@ export function useAutoTagQueue({
     });
   }, [workspaceId]);
 
-  // Listen to live filesystem watcher events with a 1.5s settle debounce
+  // Listen to live filesystem watcher events with a 2s settle debounce (disposal-safe)
   useEffect(() => {
     if (!isTauriRuntime() || !workspaceId || !autoTagEnabled) return;
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     let timer: number | null = null;
 
@@ -153,12 +154,17 @@ export function useAutoTagQueue({
       timer = window.setTimeout(() => {
         timer = null;
         setScanNonce((n) => n + 1);
-      }, 1500);
+      }, 2000);
     }).then((fn) => {
-      unlisten = fn;
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
     });
 
     return () => {
+      disposed = true;
       if (timer !== null) window.clearTimeout(timer);
       unlisten?.();
     };

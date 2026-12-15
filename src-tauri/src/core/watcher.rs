@@ -1,44 +1,224 @@
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tauri::{AppHandle, Emitter};
 
+struct DebounceState {
+    pending: bool,
+    first_event: Option<Instant>,
+    last_event: Option<Instant>,
+    stopped: bool,
+}
+
+struct Debouncer {
+    state: Arc<(Mutex<DebounceState>, Condvar)>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Debouncer {
+    fn new<F>(debounce: Duration, max_wait: Duration, mut on_fire: F) -> Self
+    where
+        F: FnMut() + Send + 'static,
+    {
+        let shared = Arc::new((
+            Mutex::new(DebounceState {
+                pending: false,
+                first_event: None,
+                last_event: None,
+                stopped: false,
+            }),
+            Condvar::new(),
+        ));
+
+        let shared_thread = Arc::clone(&shared);
+        let handle = thread::spawn(move || {
+            let (lock, cvar) = &*shared_thread;
+            let mut guard = match lock.lock() {
+                Ok(g) => g,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+
+            loop {
+                while !guard.pending && !guard.stopped {
+                    guard = match cvar.wait(guard) {
+                        Ok(g) => g,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                }
+
+                if guard.stopped {
+                    break;
+                }
+
+                let now = Instant::now();
+                let quiet_deadline = guard
+                    .last_event
+                    .map(|t| t + debounce)
+                    .unwrap_or(now);
+                let max_deadline = guard
+                    .first_event
+                    .map(|t| t + max_wait)
+                    .unwrap_or(now);
+                let target = quiet_deadline.min(max_deadline);
+
+                if now >= target {
+                    guard.pending = false;
+                    guard.first_event = None;
+                    guard.last_event = None;
+                    drop(guard);
+
+                    on_fire();
+
+                    guard = match lock.lock() {
+                        Ok(g) => g,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                } else {
+                    let wait_for = target.saturating_duration_since(now);
+                    let (next_guard, _) = match cvar.wait_timeout(guard, wait_for) {
+                        Ok(res) => res,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                    guard = next_guard;
+                }
+            }
+        });
+
+        Self {
+            state: shared,
+            thread: Some(handle),
+        }
+    }
+
+    fn trigger_handle(&self) -> Arc<(Mutex<DebounceState>, Condvar)> {
+        Arc::clone(&self.state)
+    }
+}
+
+fn trigger_debouncer(shared: &(Mutex<DebounceState>, Condvar)) {
+    let (lock, cvar) = shared;
+    let mut guard = match lock.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    if guard.stopped {
+        return;
+    }
+    let now = Instant::now();
+    if !guard.pending {
+        guard.first_event = Some(now);
+    }
+    guard.pending = true;
+    guard.last_event = Some(now);
+    cvar.notify_one();
+}
+
+impl Drop for Debouncer {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.state;
+        if let Ok(mut guard) = lock.lock() {
+            guard.stopped = true;
+            guard.pending = false;
+            cvar.notify_all();
+        }
+        if let Some(handle) = self.thread.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
 pub struct WatcherHandle {
+    // Drop `_watcher` before `_debouncer` so OS callbacks stop before shutting down the thread
     _watcher: RecommendedWatcher,
+    _debouncer: Debouncer,
 }
 
-fn current_millis() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+fn is_noisy_path(path: &Path) -> bool {
+    for comp in path.components() {
+        if let Component::Normal(part) = comp {
+            let name = part.to_string_lossy();
+            let lower = name.to_lowercase();
+            if matches!(
+                lower.as_str(),
+                ".git"
+                    | "node_modules"
+                    | "target"
+                    | ".atelier"
+                    | "__pycache__"
+                    | ".next"
+                    | ".nuxt"
+                    | ".venv"
+                    | "venv"
+                    | ".cache"
+            ) {
+                return true;
+            }
+        }
+    }
+
+    if let Some(fname) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) {
+        if fname.starts_with(".atelier_batch_")
+            || fname.starts_with(".atelier_tmp_rename_")
+            || fname.starts_with("~$")
+            || fname == "thumbs.db"
+            || fname == "desktop.ini"
+            || fname.ends_with(".tmp")
+            || fname.ends_with(".part")
+            || fname.ends_with(".crdownload")
+            || fname.ends_with(".opdownload")
+            || fname.ends_with(".download")
+        {
+            return true;
+        }
+    }
+
+    false
 }
 
+/// Watches a workspace directory recursively with trailing-edge debounce + max-wait ceiling,
+/// filtering noisy build/temp paths and recovering cleanly from OS watcher buffer overflows.
 pub fn start_watching(app: AppHandle, path: &str) -> Result<WatcherHandle, String> {
-    let last_emit = Arc::new(AtomicU64::new(0));
     let watched = path.to_string();
-    let watched_for_cb = watched.clone();
+    let watched_for_emit = watched.clone();
+    let app_for_emit = app.clone();
+
+    // Trailing debounce: wait 450ms of quiet before emitting, with a 2000ms ceiling during
+    // long continuous copies so the UI refreshes gently without ever flooding.
+    let debouncer = Debouncer::new(
+        Duration::from_millis(450),
+        Duration::from_millis(2000),
+        move || {
+            let _ = app_for_emit.emit("atelier://workspace-changed", &watched_for_emit);
+        },
+    );
+    let trigger = debouncer.trigger_handle();
 
     let mut watcher = notify::recommended_watcher(move |res: Result<Event, notify::Error>| {
-        if let Ok(event) = res {
-            let relevant = matches!(
-                event.kind,
-                EventKind::Create(_)
-                    | EventKind::Remove(_)
-                    | EventKind::Modify(notify::event::ModifyKind::Name(_))
-                    | EventKind::Modify(notify::event::ModifyKind::Data(_))
-            );
-            if !relevant {
-                return;
+        match res {
+            Ok(event) => {
+                let relevant = matches!(
+                    event.kind,
+                    EventKind::Create(_)
+                        | EventKind::Remove(_)
+                        | EventKind::Modify(notify::event::ModifyKind::Name(_))
+                        | EventKind::Modify(notify::event::ModifyKind::Data(_))
+                        | EventKind::Any
+                );
+                if !relevant {
+                    return;
+                }
+                if !event.paths.is_empty() && event.paths.iter().all(|p| is_noisy_path(p)) {
+                    return;
+                }
+                trigger_debouncer(&trigger);
             }
-            let now = current_millis();
-            let prev = last_emit.load(Ordering::Relaxed);
-            if now.saturating_sub(prev) >= 220 {
-                last_emit.store(now, Ordering::Relaxed);
-                let _ = app.emit("atelier://workspace-changed", &watched_for_cb);
+            Err(_) => {
+                // On Windows, huge external copies can overflow ReadDirectoryChangesW's buffer.
+                // Schedule a single debounced rescan instead of silently dropping the update.
+                trigger_debouncer(&trigger);
             }
         }
     })
@@ -50,11 +230,12 @@ pub fn start_watching(app: AppHandle, path: &str) -> Result<WatcherHandle, Strin
 
     Ok(WatcherHandle {
         _watcher: watcher,
+        _debouncer: debouncer,
     })
 }
 
 /// Watches multiple directories non-recursively (used for OS Intake drop zones)
-/// and emits a throttled Tauri event whenever files are created, renamed, or written.
+/// and emits a trailing-debounced Tauri event whenever files are created, renamed, or written.
 pub fn start_watching_many_non_recursive(
     app: AppHandle,
     paths: &[PathBuf],
@@ -65,23 +246,35 @@ pub fn start_watching_many_non_recursive(
         return Ok(None);
     }
 
-    let last_emit = Arc::new(AtomicU64::new(0));
+    let app_for_emit = app.clone();
+    let debouncer = Debouncer::new(
+        Duration::from_millis(650),
+        Duration::from_millis(2500),
+        move || {
+            let _ = app_for_emit.emit(event_name, ());
+        },
+    );
+    let trigger = debouncer.trigger_handle();
+
     let mut watcher = notify::recommended_watcher(move |res: Result<Event, notify::Error>| {
-        if let Ok(event) = res {
-            let relevant = matches!(
-                event.kind,
-                EventKind::Create(_)
-                    | EventKind::Modify(notify::event::ModifyKind::Name(_))
-                    | EventKind::Modify(notify::event::ModifyKind::Data(_))
-            );
-            if !relevant {
-                return;
+        match res {
+            Ok(event) => {
+                let relevant = matches!(
+                    event.kind,
+                    EventKind::Create(_)
+                        | EventKind::Modify(notify::event::ModifyKind::Name(_))
+                        | EventKind::Modify(notify::event::ModifyKind::Data(_))
+                );
+                if !relevant {
+                    return;
+                }
+                if !event.paths.is_empty() && event.paths.iter().all(|p| is_noisy_path(p)) {
+                    return;
+                }
+                trigger_debouncer(&trigger);
             }
-            let now = current_millis();
-            let prev = last_emit.load(Ordering::Relaxed);
-            if now.saturating_sub(prev) >= 450 {
-                last_emit.store(now, Ordering::Relaxed);
-                let _ = app.emit(event_name, ());
+            Err(_) => {
+                trigger_debouncer(&trigger);
             }
         }
     })
@@ -100,5 +293,6 @@ pub fn start_watching_many_non_recursive(
 
     Ok(Some(WatcherHandle {
         _watcher: watcher,
+        _debouncer: debouncer,
     }))
 }

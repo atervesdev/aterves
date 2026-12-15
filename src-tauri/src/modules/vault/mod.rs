@@ -16,7 +16,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
 use crate::core::db::{new_id, now_unix, resolve_stored_path, AppState};
@@ -1392,7 +1392,19 @@ pub fn vault_get_status(state: State<'_, AppState>) -> Result<VaultStatusDto, St
 }
 
 #[tauri::command]
-pub fn vault_setup(
+pub async fn vault_setup(
+    app: AppHandle,
+    master_password: String,
+) -> Result<VaultRecoveryKitDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        vault_setup_sync(state, master_password)
+    })
+    .await
+    .map_err(|e| format!("vault setup task failed: {e}"))?
+}
+
+fn vault_setup_sync(
     state: State<'_, AppState>,
     master_password: String,
 ) -> Result<VaultRecoveryKitDto, String> {
@@ -1467,26 +1479,36 @@ pub fn vault_setup(
 }
 
 #[tauri::command]
-pub fn vault_unlock(
-    state: State<'_, AppState>,
+pub async fn vault_unlock(
+    app: AppHandle,
     master_password: String,
 ) -> Result<VaultStatusDto, String> {
-    check_rate_limit(&state)?;
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let Some(meta) = load_vault_meta(&conn)? else {
-        return Err("Vault is not set up yet.".into());
-    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        check_rate_limit(&state)?;
+        let meta = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            let Some(meta) = load_vault_meta(&conn)? else {
+                return Err("Vault is not set up yet.".into());
+            };
+            meta
+        };
 
-    match unwrap_dek_with_password(&meta, &master_password) {
-        Ok(dek) => {
-            record_auth_success(&state, dek);
-            build_status(&state, &conn)
+        // Run Argon2id KDF WITHOUT holding the SQLite lock
+        match unwrap_dek_with_password(&meta, &master_password) {
+            Ok(dek) => {
+                record_auth_success(&state, dek);
+                let conn = state.db.lock().map_err(|e| e.to_string())?;
+                build_status(&state, &conn)
+            }
+            Err(e) => {
+                record_auth_failure(&state);
+                Err(e)
+            }
         }
-        Err(e) => {
-            record_auth_failure(&state);
-            Err(e)
-        }
-    }
+    })
+    .await
+    .map_err(|e| format!("vault unlock task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1512,7 +1534,20 @@ pub fn vault_touch(state: State<'_, AppState>) -> Result<VaultStatusDto, String>
 }
 
 #[tauri::command]
-pub fn vault_recover_with_code(
+pub async fn vault_recover_with_code(
+    app: AppHandle,
+    recovery_code: String,
+    new_master_password: String,
+) -> Result<VaultStatusDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        vault_recover_with_code_sync(state, recovery_code, new_master_password)
+    })
+    .await
+    .map_err(|e| format!("vault recovery task failed: {e}"))?
+}
+
+fn vault_recover_with_code_sync(
     state: State<'_, AppState>,
     recovery_code: String,
     new_master_password: String,
@@ -1667,7 +1702,20 @@ pub fn vault_regenerate_recovery_keys(
 }
 
 #[tauri::command]
-pub fn vault_change_master_password(
+pub async fn vault_change_master_password(
+    app: AppHandle,
+    current_master_password: String,
+    new_master_password: String,
+) -> Result<VaultStatusDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        vault_change_master_password_sync(state, current_master_password, new_master_password)
+    })
+    .await
+    .map_err(|e| format!("vault password change task failed: {e}"))?
+}
+
+fn vault_change_master_password_sync(
     state: State<'_, AppState>,
     current_master_password: String,
     new_master_password: String,
@@ -1752,7 +1800,19 @@ pub fn vault_save_recovery_kit_file(dest_path: String, content: String) -> Resul
 }
 
 #[tauri::command]
-pub fn vault_wipe(
+pub async fn vault_wipe(
+    app: AppHandle,
+    confirmation: String,
+) -> Result<VaultStatusDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        vault_wipe_sync(state, confirmation)
+    })
+    .await
+    .map_err(|e| format!("vault wipe task failed: {e}"))?
+}
+
+fn vault_wipe_sync(
     state: State<'_, AppState>,
     confirmation: String,
 ) -> Result<VaultStatusDto, String> {
@@ -2176,8 +2236,8 @@ pub fn vault_delete_item(state: State<'_, AppState>, id: String) -> Result<(), S
 }
 
 #[tauri::command]
-pub fn vault_import_file(
-    state: State<'_, AppState>,
+pub async fn vault_import_file(
+    app: AppHandle,
     source_path: String,
     workspace_id: Option<String>,
     folder_id: Option<String>,
@@ -2186,77 +2246,88 @@ pub fn vault_import_file(
     tags: Option<Vec<String>>,
     delete_original: Option<bool>,
 ) -> Result<VaultItemDto, String> {
-    let src = PathBuf::from(source_path.trim());
-    if !src.is_file() {
-        return Err("Source file does not exist.".into());
-    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let src = PathBuf::from(source_path.trim());
+        if !src.is_file() {
+            return Err("Source file does not exist.".into());
+        }
 
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+        // Briefly lock DB to verify unlocked DEK, then drop lock BEFORE encrypting the file
+        let dek = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            require_dek(&state, &conn)?
+        };
 
-    let file_name = src
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "file".into());
-    let file_ext = src
-        .extension()
-        .map(|s| s.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
-    let (mime_type, _) = infer_mime_and_kind(&file_ext);
+        let file_name = src
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "file".into());
+        let file_ext = src
+            .extension()
+            .map(|s| s.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        let (mime_type, _) = infer_mime_and_kind(&file_ext);
 
-    let id = new_id();
-    let blob_name = format!("{id}.enc");
-    let blob_abs = vault_files_dir(&state).join(&blob_name);
-    let blob_rel = format!(".atelier/vault_files/{blob_name}");
+        let id = new_id();
+        let blob_name = format!("{id}.enc");
+        let blob_abs = vault_files_dir(&state).join(&blob_name);
+        let blob_rel = format!(".atelier/vault_files/{blob_name}");
 
-    let in_file = File::open(&src).map_err(|e| format!("failed to open source file: {e}"))?;
-    let (orig_size, sha256) = encrypt_reader_to_blob(in_file, &blob_abs, &*dek, &id)?;
+        let in_file = File::open(&src).map_err(|e| format!("failed to open source file: {e}"))?;
+        let (orig_size, sha256) = encrypt_reader_to_blob(in_file, &blob_abs, &*dek, &id)?;
 
-    let now = now_unix();
-    let ws_id = workspace_id.unwrap_or_default().trim().to_string();
-    let display_title = title
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| file_name.clone());
+        let now = now_unix();
+        let ws_id = workspace_id.unwrap_or_default().trim().to_string();
+        let display_title = title
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| file_name.clone());
 
-    let payload = VaultItemPayload {
-        title: display_title,
-        folder_id: folder_id.unwrap_or_default().trim().to_string(),
-        file_name,
-        file_ext,
-        mime_type: mime_type.to_string(),
-        original_size_bytes: orig_size,
-        sha256,
-        notes: notes.unwrap_or_default(),
-        tags: tags.unwrap_or_default(),
-        ..Default::default()
-    };
+        let payload = VaultItemPayload {
+            title: display_title,
+            folder_id: folder_id.unwrap_or_default().trim().to_string(),
+            file_name,
+            file_ext,
+            mime_type: mime_type.to_string(),
+            original_size_bytes: orig_size,
+            sha256,
+            notes: notes.unwrap_or_default(),
+            tags: tags.unwrap_or_default(),
+            ..Default::default()
+        };
 
-    let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &id, "file", &payload)?;
+        let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &id, "file", &payload)?;
 
-    if let Err(e) = conn.execute(
-        "INSERT INTO vault_items (id, item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at)
-         VALUES (?1, 'file', ?2, 0, ?3, ?4, ?5, ?6, ?7, ?7)",
-        params![id, ws_id, blob_rel, orig_size as i64, nonce_b64, ct_b64, now],
-    ) {
-        let _ = fs::remove_file(&blob_abs);
-        return Err(format!("failed to save encrypted file record: {e}"));
-    }
+        {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            if let Err(e) = conn.execute(
+                "INSERT INTO vault_items (id, item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at)
+                 VALUES (?1, 'file', ?2, 0, ?3, ?4, ?5, ?6, ?7, ?7)",
+                params![id, ws_id, blob_rel, orig_size as i64, nonce_b64, ct_b64, now],
+            ) {
+                let _ = fs::remove_file(&blob_abs);
+                return Err(format!("failed to save encrypted file record: {e}"));
+            }
+        }
 
-    if delete_original.unwrap_or(false) {
-        let _ = fs::remove_file(&src);
-    }
+        if delete_original.unwrap_or(false) {
+            let _ = fs::remove_file(&src);
+        }
 
-    Ok(VaultItemDto {
-        id,
-        item_type: "file".into(),
-        workspace_id: ws_id,
-        pinned: false,
-        blob_size_bytes: orig_size,
-        payload,
-        created_at: now,
-        updated_at: now,
+        Ok(VaultItemDto {
+            id,
+            item_type: "file".into(),
+            workspace_id: ws_id,
+            pinned: false,
+            blob_size_bytes: orig_size,
+            payload,
+            created_at: now,
+            updated_at: now,
+        })
     })
+    .await
+    .map_err(|e| format!("vault import task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -2341,121 +2412,129 @@ pub fn vault_create_text_file(
 }
 
 #[tauri::command]
-pub fn vault_read_file_preview(
-    state: State<'_, AppState>,
+pub async fn vault_read_file_preview(
+    app: AppHandle,
     id: String,
 ) -> Result<VaultFilePreviewDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (dek, row) = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            let dek = require_dek(&state, &conn)?;
+            let row: Option<(String, String, i64, String, i64, String, String, i64, i64)> = conn
+                .query_row(
+                    "SELECT item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at
+                     FROM vault_items WHERE id = ?1",
+                    params![id],
+                    |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                            r.get(6)?,
+                            r.get(7)?,
+                            r.get(8)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(|e| e.to_string())?;
+            (dek, row)
+        };
 
-    let row: Option<(String, String, i64, String, i64, String, String, i64, i64)> = conn
-        .query_row(
-            "SELECT item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at
-             FROM vault_items WHERE id = ?1",
-            params![id],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                    r.get(7)?,
-                    r.get(8)?,
-                ))
-            },
-        )
-        .optional()
-        .map_err(|e| e.to_string())?;
+        let Some((item_type, ws_id, pinned, blob_rel, blob_sz, nonce_b64, ct_b64, created_at, updated_at)) = row else {
+            return Err("Vault file not found.".into());
+        };
+        if item_type != "file" || blob_rel.trim().is_empty() {
+            return Err("Item is not an encrypted file.".into());
+        }
 
-    let Some((item_type, ws_id, pinned, blob_rel, blob_sz, nonce_b64, ct_b64, created_at, updated_at)) = row else {
-        return Err("Vault file not found.".into());
-    };
-    if item_type != "file" || blob_rel.trim().is_empty() {
-        return Err("Item is not an encrypted file.".into());
-    }
-
-    let item = decrypt_item_row(
-        &*dek,
-        id.clone(),
-        item_type,
-        ws_id,
-        pinned != 0,
-        blob_sz.max(0) as u64,
-        &nonce_b64,
-        &ct_b64,
-        created_at,
-        updated_at,
-    )?;
-
-    let blob_abs = resolve_stored_path(&blob_rel);
-    let (inferred_mime, inferred_kind) = infer_mime_and_kind(&item.payload.file_ext);
-    let mime = if item.payload.mime_type.is_empty() {
-        inferred_mime.to_string()
-    } else {
-        item.payload.mime_type.clone()
-    };
-
-    if inferred_kind == "image" && item.payload.original_size_bytes <= MAX_IMAGE_PREVIEW_BYTES {
-        let mut buf = Vec::new();
-        decrypt_blob_to_writer(
-            &blob_abs,
-            &mut buf,
+        let item = decrypt_item_row(
             &*dek,
-            &id,
-            Some(MAX_IMAGE_PREVIEW_BYTES),
+            id.clone(),
+            item_type,
+            ws_id,
+            pinned != 0,
+            blob_sz.max(0) as u64,
+            &nonce_b64,
+            &ct_b64,
+            created_at,
+            updated_at,
         )?;
-        let data_url = format!("data:{};base64,{}", mime, BASE64.encode(&buf));
-        return Ok(VaultFilePreviewDto {
-            kind: "image".into(),
+
+        let blob_abs = resolve_stored_path(&blob_rel);
+        let (inferred_mime, inferred_kind) = infer_mime_and_kind(&item.payload.file_ext);
+        let mime = if item.payload.mime_type.is_empty() {
+            inferred_mime.to_string()
+        } else {
+            item.payload.mime_type.clone()
+        };
+
+        if inferred_kind == "image" && item.payload.original_size_bytes <= MAX_IMAGE_PREVIEW_BYTES {
+            let mut buf = Vec::new();
+            decrypt_blob_to_writer(
+                &blob_abs,
+                &mut buf,
+                &*dek,
+                &id,
+                Some(MAX_IMAGE_PREVIEW_BYTES),
+            )?;
+            let data_url = format!("data:{};base64,{}", mime, BASE64.encode(&buf));
+            return Ok(VaultFilePreviewDto {
+                kind: "image".into(),
+                file_name: item.payload.file_name,
+                file_ext: item.payload.file_ext,
+                mime_type: mime,
+                original_size_bytes: item.payload.original_size_bytes,
+                sha256: item.payload.sha256,
+                text_content: None,
+                image_data_url: Some(data_url),
+            });
+        }
+
+        if item.payload.original_size_bytes <= MAX_TEXT_PREVIEW_BYTES
+            && (inferred_kind == "text" || item.payload.file_name.starts_with('.'))
+        {
+            let mut buf = Vec::new();
+            decrypt_blob_to_writer(
+                &blob_abs,
+                &mut buf,
+                &*dek,
+                &id,
+                Some(MAX_TEXT_PREVIEW_BYTES),
+            )?;
+            if is_probably_utf8_text(&buf) {
+                let text =
+                    String::from_utf8(buf).map_err(|_| "UTF-8 decode failed".to_string())?;
+                return Ok(VaultFilePreviewDto {
+                    kind: "text".into(),
+                    file_name: item.payload.file_name,
+                    file_ext: item.payload.file_ext,
+                    mime_type: mime,
+                    original_size_bytes: item.payload.original_size_bytes,
+                    sha256: item.payload.sha256,
+                    text_content: Some(text),
+                    image_data_url: None,
+                });
+            }
+        }
+
+        Ok(VaultFilePreviewDto {
+            kind: "binary".into(),
             file_name: item.payload.file_name,
             file_ext: item.payload.file_ext,
             mime_type: mime,
             original_size_bytes: item.payload.original_size_bytes,
             sha256: item.payload.sha256,
             text_content: None,
-            image_data_url: Some(data_url),
-        });
-    }
-
-    if item.payload.original_size_bytes <= MAX_TEXT_PREVIEW_BYTES
-        && (inferred_kind == "text" || item.payload.file_name.starts_with('.'))
-    {
-        let mut buf = Vec::new();
-        decrypt_blob_to_writer(
-            &blob_abs,
-            &mut buf,
-            &*dek,
-            &id,
-            Some(MAX_TEXT_PREVIEW_BYTES),
-        )?;
-        if is_probably_utf8_text(&buf) {
-            let text = String::from_utf8(buf).map_err(|_| "UTF-8 decode failed".to_string())?;
-            return Ok(VaultFilePreviewDto {
-                kind: "text".into(),
-                file_name: item.payload.file_name,
-                file_ext: item.payload.file_ext,
-                mime_type: mime,
-                original_size_bytes: item.payload.original_size_bytes,
-                sha256: item.payload.sha256,
-                text_content: Some(text),
-                image_data_url: None,
-            });
-        }
-    }
-
-    Ok(VaultFilePreviewDto {
-        kind: "binary".into(),
-        file_name: item.payload.file_name,
-        file_ext: item.payload.file_ext,
-        mime_type: mime,
-        original_size_bytes: item.payload.original_size_bytes,
-        sha256: item.payload.sha256,
-        text_content: None,
-        image_data_url: None,
+            image_data_url: None,
+        })
     })
+    .await
+    .map_err(|e| format!("vault preview task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -2531,42 +2610,49 @@ pub fn vault_update_text_file_content(
 }
 
 #[tauri::command]
-pub fn vault_export_file(
-    state: State<'_, AppState>,
+pub async fn vault_export_file(
+    app: AppHandle,
     id: String,
     dest_path: String,
 ) -> Result<u64, String> {
-    let dest = PathBuf::from(dest_path.trim());
-    if dest.as_os_str().is_empty() {
-        return Err("Destination path is empty.".into());
-    }
-
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
-
-    let blob_rel: Option<String> = conn
-        .query_row(
-            "SELECT blob_rel_path FROM vault_items WHERE id = ?1 AND item_type = 'file'",
-            params![id],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|e| e.to_string())?;
-
-    let Some(rel) = blob_rel.filter(|s| !s.trim().is_empty()) else {
-        return Err("Vault file not found.".into());
-    };
-    let blob_abs = resolve_stored_path(&rel);
-
-    if let Some(parent) = dest.parent() {
-        if !parent.as_os_str().is_empty() {
-            let _ = fs::create_dir_all(parent);
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let dest = PathBuf::from(dest_path.trim());
+        if dest.as_os_str().is_empty() {
+            return Err("Destination path is empty.".into());
         }
-    }
-    let out_file =
-        File::create(&dest).map_err(|e| format!("failed to create export file: {e}"))?;
-    let writer = BufWriter::new(out_file);
-    decrypt_blob_to_writer(&blob_abs, writer, &*dek, &id, None)
+
+        // Briefly lock DB to get DEK + blob path, then drop lock BEFORE decrypting to disk
+        let (dek, rel) = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            let dek = require_dek(&state, &conn)?;
+            let blob_rel: Option<String> = conn
+                .query_row(
+                    "SELECT blob_rel_path FROM vault_items WHERE id = ?1 AND item_type = 'file'",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| e.to_string())?;
+            let Some(rel) = blob_rel.filter(|s| !s.trim().is_empty()) else {
+                return Err("Vault file not found.".into());
+            };
+            (dek, rel)
+        };
+
+        let blob_abs = resolve_stored_path(&rel);
+        if let Some(parent) = dest.parent() {
+            if !parent.as_os_str().is_empty() {
+                let _ = fs::create_dir_all(parent);
+            }
+        }
+        let out_file =
+            File::create(&dest).map_err(|e| format!("failed to create export file: {e}"))?;
+        let writer = BufWriter::new(out_file);
+        decrypt_blob_to_writer(&blob_abs, writer, &*dek, &id, None)
+    })
+    .await
+    .map_err(|e| format!("vault export task failed: {e}"))?
 }
 
 #[tauri::command]

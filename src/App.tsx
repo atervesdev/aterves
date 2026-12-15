@@ -310,22 +310,25 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [vpnStatus?.connectionState, vpnOpen]);
 
-  // Refresh lightweight Git status for active workspace (StatusBar pill + Explorer badges)
+  // Refresh lightweight Git status for active workspace (debounced so rapid file bursts don't spam git)
   useEffect(() => {
     if (!ws.activeWorkspaceId || screen !== "workspace") {
       setGitStatus(null);
       return;
     }
     let cancelled = false;
-    void getGitStatus(ws.activeWorkspaceId)
-      .then((st) => {
-        if (!cancelled) setGitStatus(st);
-      })
-      .catch(() => {
-        if (!cancelled) setGitStatus(null);
-      });
+    const timer = window.setTimeout(() => {
+      void getGitStatus(ws.activeWorkspaceId)
+        .then((st) => {
+          if (!cancelled) setGitStatus(st);
+        })
+        .catch(() => {
+          if (!cancelled) setGitStatus(null);
+        });
+    }, 800);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [ws.activeWorkspaceId, ws.items.length, screen]);
 
@@ -503,27 +506,29 @@ export function App() {
       }
       if (!ws.activeWorkspaceId) return;
       void (async () => {
-        for (const it of items) {
-          try {
-            await transferPcToWorkspace(
-              it.path,
-              ws.activeWorkspaceId,
-              targetRelDir,
-              copyMode,
-              "rename"
-            );
-          } catch (err) {
-            console.error("Failed to drop item into workspace folder:", err);
-            notifyError(`Failed to transfer "${it.name}"`, err, {
-              category: "files",
-              source: "Drag & Drop",
-            });
+        await ws.runWithBatchGuard(async () => {
+          for (const it of items) {
+            try {
+              await transferPcToWorkspace(
+                it.path,
+                ws.activeWorkspaceId,
+                targetRelDir,
+                copyMode,
+                "rename"
+              );
+            } catch (err) {
+              console.error("Failed to drop item into workspace folder:", err);
+              notifyError(`Failed to transfer "${it.name}"`, err, {
+                category: "files",
+                source: "Drag & Drop",
+              });
+            }
           }
-        }
+        });
         if (!copyMode) {
           tabState.closeTabsForPaths(items.map((it) => it.path));
         }
-        await ws.refreshCurrent();
+        await ws.refreshDirectoryAndTree(ws.activeWorkspaceId, ws.activeRelDir);
         if (meta.sourceKind === "library") ws.bumpLibrary();
         if (meta.sourceKind === "this-pc") bumpThisPc();
       })();
@@ -562,44 +567,52 @@ export function App() {
     },
     onDropLibraryFolder: (items, bucket, targetRelDir, copyMode, meta) => {
       void (async () => {
-        for (const it of items) {
-          try {
-            await transferPathToLibraryDir(it.path, bucket, targetRelDir, copyMode, "rename");
-          } catch (err) {
-            console.error("Failed to drop item into library subfolder:", err);
-            notifyError(`Failed to transfer "${it.name}"`, err, {
-              category: "files",
-              source: "Drag & Drop",
-            });
+        await ws.runWithBatchGuard(async () => {
+          for (const it of items) {
+            try {
+              await transferPathToLibraryDir(it.path, bucket, targetRelDir, copyMode, "rename");
+            } catch (err) {
+              console.error("Failed to drop item into library subfolder:", err);
+              notifyError(`Failed to transfer "${it.name}"`, err, {
+                category: "files",
+                source: "Drag & Drop",
+              });
+            }
           }
-        }
+        });
         if (!copyMode) {
           tabState.closeTabsForPaths(items.map((it) => it.path));
         }
         ws.bumpLibrary();
-        if (meta.sourceKind === "workspace") await ws.refreshCurrent();
+        if (meta.sourceKind === "workspace" && ws.activeWorkspaceId) {
+          await ws.refreshDirectoryAndTree(ws.activeWorkspaceId, ws.activeRelDir);
+        }
         if (meta.sourceKind === "this-pc") bumpThisPc();
       })();
     },
     onDropPcFolder: (items, targetDirPath, copyMode, meta) => {
       void (async () => {
-        for (const it of items) {
-          try {
-            await transferPathToPcDir(it.path, targetDirPath, copyMode, "rename");
-          } catch (err) {
-            console.error("Failed to drop item into PC folder:", err);
-            notifyError(`Failed to transfer "${it.name}"`, err, {
-              category: "files",
-              source: "Drag & Drop",
-            });
+        await ws.runWithBatchGuard(async () => {
+          for (const it of items) {
+            try {
+              await transferPathToPcDir(it.path, targetDirPath, copyMode, "rename");
+            } catch (err) {
+              console.error("Failed to drop item into PC folder:", err);
+              notifyError(`Failed to transfer "${it.name}"`, err, {
+                category: "files",
+                source: "Drag & Drop",
+              });
+            }
           }
-        }
+        });
         if (!copyMode) {
           tabState.closeTabsForPaths(items.map((it) => it.path));
         }
         bumpThisPc();
         if (meta.sourceKind === "library") ws.bumpLibrary();
-        if (meta.sourceKind === "workspace") await ws.refreshCurrent();
+        if (meta.sourceKind === "workspace" && ws.activeWorkspaceId) {
+          await ws.refreshDirectoryAndTree(ws.activeWorkspaceId, ws.activeRelDir);
+        }
       })();
     },
     onDropVault: (items, copyMode, meta) => {

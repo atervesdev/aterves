@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { renderAsync } from "docx-preview";
 import {
   AlignJustify,
@@ -20,6 +21,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type { ModuleEditorProps } from "../../core/types";
+import { isTauriRuntime } from "../../core/ipc";
 import { Button } from "../../core/ui";
 import { openWithDefault } from "../explorer/api";
 import { extractDocxInfo, readDocxBase64, type DocxInfo } from "./api";
@@ -228,9 +230,23 @@ export function DocxViewerPane({
 
     void (async () => {
       try {
-        const b64 = await readDocxBase64(item.path);
+        let buf: ArrayBuffer;
+        if (isTauriRuntime()) {
+          try {
+            const res = await fetch(convertFileSrc(item.path));
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            buf = await res.arrayBuffer();
+          } catch {
+            const b64 = await readDocxBase64(item.path);
+            if (cancelled) return;
+            buf = base64ToArrayBuffer(b64);
+          }
+        } else {
+          const b64 = await readDocxBase64(item.path);
+          if (cancelled) return;
+          buf = base64ToArrayBuffer(b64);
+        }
         if (cancelled) return;
-        const buf = base64ToArrayBuffer(b64);
         setRawBuffer(buf);
         setLoading(false);
 

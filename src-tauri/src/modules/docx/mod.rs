@@ -6,7 +6,7 @@ use std::time::UNIX_EPOCH;
 use base64::Engine;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager};
 use zip::ZipArchive;
 
 use crate::core::db::{now_unix, AppState};
@@ -297,46 +297,55 @@ pub fn extract_docx_text_cached(conn: &Connection, path: &Path, max_chars: usize
 }
 
 #[tauri::command]
-pub fn read_docx_base64(path: String) -> Result<String, String> {
-    let p = Path::new(&path);
-    if !p.is_file() {
-        return Err("DOCX file not found".into());
-    }
-    let meta = fs::metadata(p).map_err(|e| format!("failed to stat DOCX: {e}"))?;
-    if meta.len() > 100 * 1024 * 1024 {
-        return Err("DOCX exceeds 100 MB inline limit".into());
-    }
-    let bytes = fs::read(p).map_err(|e| format!("failed to read DOCX: {e}"))?;
-    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+pub async fn read_docx_base64(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = Path::new(&path);
+        if !p.is_file() {
+            return Err("DOCX file not found".into());
+        }
+        let meta = fs::metadata(p).map_err(|e| format!("failed to stat DOCX: {e}"))?;
+        if meta.len() > 100 * 1024 * 1024 {
+            return Err("DOCX exceeds 100 MB inline limit".into());
+        }
+        let bytes = fs::read(p).map_err(|e| format!("failed to read DOCX: {e}"))?;
+        Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+    })
+    .await
+    .map_err(|e| format!("DOCX read task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn extract_docx_info(
-    state: State<'_, AppState>,
+pub async fn extract_docx_info(
+    app: AppHandle,
     path: String,
 ) -> Result<DocxInfoDto, String> {
-    let p = Path::new(&path);
-    if !p.is_file() {
-        return Err("DOCX file not found".into());
-    }
-    let info = parse_docx_file(p)?;
-    let mtime = file_mtime_unix(p);
-    let stored: String = info.text.chars().take(120_000).collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let p = Path::new(&path);
+        if !p.is_file() {
+            return Err("DOCX file not found".into());
+        }
+        let info = parse_docx_file(p)?;
+        let mtime = file_mtime_unix(p);
+        let stored: String = info.text.chars().take(120_000).collect();
 
-    if let Ok(conn) = state.db.lock() {
-        let _ = conn.execute(
-            "INSERT INTO docx_text_cache (file_path, mtime, word_count, text_content, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(file_path) DO UPDATE SET
-               mtime = excluded.mtime,
-               word_count = excluded.word_count,
-               text_content = excluded.text_content,
-               updated_at = excluded.updated_at",
-            params![&path, mtime, info.word_count as i64, &stored, now_unix()],
-        );
-    }
+        if let Ok(conn) = state.db.lock() {
+            let _ = conn.execute(
+                "INSERT INTO docx_text_cache (file_path, mtime, word_count, text_content, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(file_path) DO UPDATE SET
+                   mtime = excluded.mtime,
+                   word_count = excluded.word_count,
+                   text_content = excluded.text_content,
+                   updated_at = excluded.updated_at",
+                params![&path, mtime, info.word_count as i64, &stored, now_unix()],
+            );
+        }
 
-    Ok(info)
+        Ok(info)
+    })
+    .await
+    .map_err(|e| format!("DOCX extract task failed: {e}"))?
 }
 
 #[cfg(test)]

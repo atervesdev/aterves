@@ -88,7 +88,13 @@ fn entry_basename(path: &str) -> String {
 }
 
 #[tauri::command]
-pub fn inspect_archive(path: String) -> Result<ArchiveInspectResultDto, String> {
+pub async fn inspect_archive(path: String) -> Result<ArchiveInspectResultDto, String> {
+    tauri::async_runtime::spawn_blocking(move || inspect_archive_sync(path))
+        .await
+        .map_err(|e| format!("archive inspect task failed: {e}"))?
+}
+
+fn inspect_archive_sync(path: String) -> Result<ArchiveInspectResultDto, String> {
     let p = Path::new(&path);
     if !p.is_file() {
         return Err("archive file not found".into());
@@ -222,7 +228,20 @@ pub fn inspect_archive(path: String) -> Result<ArchiveInspectResultDto, String> 
 }
 
 #[tauri::command]
-pub fn extract_archive(
+pub async fn extract_archive(
+    path: String,
+    dest_dir: Option<String>,
+    selected_entries: Option<Vec<String>>,
+    create_subfolder: Option<bool>,
+) -> Result<ArchiveExtractResultDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        extract_archive_sync(path, dest_dir, selected_entries, create_subfolder)
+    })
+    .await
+    .map_err(|e| format!("archive extract task failed: {e}"))?
+}
+
+fn extract_archive_sync(
     path: String,
     dest_dir: Option<String>,
     selected_entries: Option<Vec<String>>,
@@ -400,33 +419,75 @@ fn write_path_to_zip(
     options: SimpleFileOptions,
     count: &mut usize,
 ) -> Result<(), String> {
-    if src.is_dir() {
-        let dir_entry = if archive_prefix.ends_with('/') {
-            archive_prefix.to_string()
-        } else {
-            format!("{archive_prefix}/")
-        };
-        zip.add_directory(&dir_entry, options)
-            .map_err(|e| format!("failed to add dir to zip: {e}"))?;
-        for entry in fs::read_dir(src).map_err(|e| format!("failed to read dir: {e}"))? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let child = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
-            let child_prefix = format!("{dir_entry}{name}");
-            write_path_to_zip(zip, &child, &child_prefix, options, count)?;
-        }
-    } else if src.is_file() {
+    let root_meta =
+        fs::symlink_metadata(src).map_err(|e| format!("failed to inspect source: {e}"))?;
+    if root_meta.file_type().is_symlink() {
+        return Ok(());
+    }
+
+    if root_meta.is_file() {
         zip.start_file(archive_prefix, options)
             .map_err(|e| format!("failed to start zip entry: {e}"))?;
         let mut f = File::open(src).map_err(|e| format!("failed to read source file: {e}"))?;
         io::copy(&mut f, zip).map_err(|e| format!("failed to write zip entry: {e}"))?;
         *count += 1;
+        return Ok(());
+    }
+
+    if !root_meta.is_dir() {
+        return Ok(());
+    }
+
+    let mut stack: Vec<(PathBuf, String)> = vec![(src.to_path_buf(), archive_prefix.to_string())];
+    while let Some((cur_dir, prefix)) = stack.pop() {
+        let dir_entry = if prefix.ends_with('/') {
+            prefix
+        } else {
+            format!("{prefix}/")
+        };
+        zip.add_directory(&dir_entry, options)
+            .map_err(|e| format!("failed to add dir to zip: {e}"))?;
+
+        for entry in fs::read_dir(&cur_dir).map_err(|e| format!("failed to read dir: {e}"))? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_symlink() {
+                continue;
+            }
+            let child = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            let child_prefix = format!("{dir_entry}{name}");
+            if ft.is_dir() {
+                stack.push((child, child_prefix));
+            } else if ft.is_file() {
+                zip.start_file(&child_prefix, options)
+                    .map_err(|e| format!("failed to start zip entry: {e}"))?;
+                let mut f = File::open(&child)
+                    .map_err(|e| format!("failed to read source file: {e}"))?;
+                io::copy(&mut f, zip).map_err(|e| format!("failed to write zip entry: {e}"))?;
+                *count += 1;
+            }
+        }
     }
     Ok(())
 }
 
 #[tauri::command]
-pub fn compress_to_zip(
+pub async fn compress_to_zip(
+    source_paths: Vec<String>,
+    dest_dir: Option<String>,
+    archive_name: Option<String>,
+) -> Result<ArchiveCompressResultDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        compress_to_zip_sync(source_paths, dest_dir, archive_name)
+    })
+    .await
+    .map_err(|e| format!("archive compress task failed: {e}"))?
+}
+
+fn compress_to_zip_sync(
     source_paths: Vec<String>,
     dest_dir: Option<String>,
     archive_name: Option<String>,

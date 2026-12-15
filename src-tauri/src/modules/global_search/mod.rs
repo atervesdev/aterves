@@ -4,7 +4,7 @@ use std::path::Path;
 
 use rusqlite::params;
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::AppState;
 use crate::modules::explorer::classify_file;
@@ -111,6 +111,9 @@ fn walk_workspace_files(
         let Ok(ft) = entry.file_type() else {
             continue;
         };
+        if ft.is_symlink() {
+            continue;
+        }
         if ft.is_dir() {
             walk_workspace_files(root, &path, depth + 1, out);
         } else if ft.is_file() {
@@ -128,7 +131,23 @@ fn walk_workspace_files(
 }
 
 #[tauri::command]
-pub fn global_search(
+pub async fn global_search(
+    app: AppHandle,
+    query: String,
+    scope: Option<String>,
+    active_workspace_id: Option<String>,
+    kinds: Option<Vec<String>>,
+    limit: Option<usize>,
+) -> Result<Vec<GlobalSearchHitDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        global_search_sync(state, query, scope, active_workspace_id, kinds, limit)
+    })
+    .await
+    .map_err(|e| format!("global search task failed: {e}"))?
+}
+
+fn global_search_sync(
     state: State<'_, AppState>,
     query: String,
     scope: Option<String>,

@@ -183,6 +183,26 @@ export function useWorkspace({
   const osIntakeBusyRef = useRef<boolean>(false);
   const probedIdsRef = useRef<Set<string>>(new Set());
 
+  // Single-flight coalescing & batch-mutation guards to prevent refresh storms
+  const activeTargetRef = useRef<{ wsId: string; relDir: string }>({
+    wsId: "",
+    relDir: "",
+  });
+  activeTargetRef.current = { wsId: activeWorkspaceId, relDir: activeRelDir };
+  const dirRefreshInFlightRef = useRef<boolean>(false);
+  const dirRefreshPendingRef = useRef<{ wsId: string; relDir: string } | null>(null);
+  const fullRefreshSeqRef = useRef<number>(0);
+  const batchMutationDepthRef = useRef<number>(0);
+
+  const runWithBatchGuard = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
+    batchMutationDepthRef.current += 1;
+    try {
+      return await fn();
+    } finally {
+      batchMutationDepthRef.current = Math.max(0, batchMutationDepthRef.current - 1);
+    }
+  }, []);
+
   const refreshLibraryCounts = useCallback(async () => {
     if (!isTauriRuntime()) return;
     try {
@@ -209,8 +229,56 @@ export function useWorkspace({
     void refreshOsIntake();
   }, [refreshLibraryCounts, refreshOsIntake]);
 
+  // Lightweight single-flight refresh for filesystem watcher events & folder navigation:
+  // only reloads the active directory listing + folder tree (never scans OS Downloads or unrelated tables).
+  const refreshDirectoryAndTree = useCallback(async (wsId: string, relDir: string) => {
+    if (!isTauriRuntime() || !wsId) return;
+    if (dirRefreshInFlightRef.current) {
+      dirRefreshPendingRef.current = { wsId, relDir };
+      return;
+    }
+
+    dirRefreshInFlightRef.current = true;
+    let nextTarget: { wsId: string; relDir: string } | null = { wsId, relDir };
+
+    try {
+      while (nextTarget) {
+        const current = nextTarget;
+        dirRefreshPendingRef.current = null;
+
+        try {
+          const [dirItems, tree] = await Promise.all([
+            listDirectory(current.wsId, current.relDir),
+            listFolderTree(current.wsId),
+          ]);
+
+          // Discard stale response if user switched workspace or folder while in flight
+          if (
+            activeTargetRef.current.wsId === current.wsId &&
+            activeTargetRef.current.relDir === current.relDir
+          ) {
+            setItems(dirItems);
+            setFolderTree(tree);
+            const validIds = new Set(dirItems.map((it) => it.id));
+            setSelectedIdsState((prev) => {
+              const next = prev.filter((id) => validIds.has(id));
+              return next.length === prev.length ? prev : next;
+            });
+          }
+        } catch (err) {
+          console.error("Failed to refresh directory:", err);
+        }
+
+        nextTarget = dirRefreshPendingRef.current;
+      }
+    } finally {
+      dirRefreshInFlightRef.current = false;
+    }
+  }, []);
+
   const refreshWorkspaceFiles = useCallback(async (wsId: string, relDir: string) => {
     if (!isTauriRuntime() || !wsId) return;
+    const seq = ++fullRefreshSeqRef.current;
     try {
       const [dirItems, tree, ash, yt, boards, wsNotes, wsAiChats, dlSnap, libCounts] =
         await Promise.all([
@@ -229,6 +297,14 @@ export function useWorkspace({
             videos: 0,
           })),
         ]);
+      // Ignore superseded full refresh results
+      if (seq !== fullRefreshSeqRef.current) return;
+      if (
+        activeTargetRef.current.wsId !== wsId ||
+        activeTargetRef.current.relDir !== relDir
+      ) {
+        return;
+      }
       setItems(dirItems);
       setFolderTree(tree);
       setAshtrayItems(ash);
@@ -363,7 +439,8 @@ export function useWorkspace({
           .then((res) => {
             if (res.movedCount > 0) {
               setLibraryRevision((v) => v + 1);
-              void refreshWorkspaceFiles(wsId, activeRelDir);
+              void refreshDirectoryAndTree(wsId, activeTargetRef.current.relDir);
+              void refreshLibraryCounts();
               notifySuccess(
                 `Auto-sorted ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} to Library`,
                 {
@@ -390,14 +467,25 @@ export function useWorkspace({
           });
       }, delayMs);
     },
-    [activeRelDir, refreshWorkspaceFiles]
+    [refreshDirectoryAndTree, refreshLibraryCounts]
   );
 
-  // Watch & load directory whenever active workspace or relDir changes
+  // Start recursive OS watcher only when active workspace changes (NOT on every subfolder navigation)
   useEffect(() => {
     if (!hydrated || !rootStatus.configured || !activeWorkspaceId || !isTauriRuntime()) return;
     void watchWorkspace(activeWorkspaceId).catch(console.error);
-    void refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+  }, [hydrated, rootStatus.configured, activeWorkspaceId]);
+
+  // Full workspace hydration when active workspace changes; lightweight directory refresh on subfolder navigation
+  const lastLoadedWsRef = useRef<string>("");
+  useEffect(() => {
+    if (!hydrated || !rootStatus.configured || !activeWorkspaceId || !isTauriRuntime()) return;
+    if (lastLoadedWsRef.current !== activeWorkspaceId) {
+      lastLoadedWsRef.current = activeWorkspaceId;
+      void refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+    } else {
+      void refreshDirectoryAndTree(activeWorkspaceId, activeRelDir);
+    }
     if (activeWorkspace?.autoSortEnabled) {
       scheduleAutoSort(activeWorkspaceId, 900);
     }
@@ -408,6 +496,7 @@ export function useWorkspace({
     activeRelDir,
     activeWorkspace?.autoSortEnabled,
     refreshWorkspaceFiles,
+    refreshDirectoryAndTree,
     scheduleAutoSort,
   ]);
 
@@ -479,16 +568,22 @@ export function useWorkspace({
     };
   }, [hydrated, rootStatus.configured, rootStatus.rootDir, scheduleOsIntakeAutoSweep]);
 
-  // Listen to Rust OS Intake non-recursive watcher events
+  // Listen to Rust OS Intake non-recursive watcher events (disposal-safe)
   useEffect(() => {
     if (!hydrated || !rootStatus.configured || !isTauriRuntime()) return;
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     void listen("atelier://os-intake-changed", () => {
       scheduleOsIntakeAutoSweep(850);
     }).then((fn) => {
-      unlisten = fn;
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
     });
     return () => {
+      disposed = true;
       unlisten?.();
       if (osIntakeTimerRef.current) {
         window.clearTimeout(osIntakeTimerRef.current);
@@ -528,26 +623,39 @@ export function useWorkspace({
     [refreshLibraryCounts, refreshOsIntake]
   );
 
-  // Listen to live Rust filesystem watcher events
+  // Listen to live Rust filesystem watcher events (targeted single-flight refresh + disposal-safe)
   useEffect(() => {
     if (!isTauriRuntime() || !activeWorkspaceId) return;
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     void listen("atelier://workspace-changed", () => {
-      void refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+      // Skip mid-batch watcher refreshes while an in-app multi-item transfer is actively running;
+      // the batch handler triggers a clean refresh when it completes.
+      if (batchMutationDepthRef.current > 0) {
+        return;
+      }
+      const { wsId, relDir } = activeTargetRef.current;
+      if (wsId) {
+        void refreshDirectoryAndTree(wsId, relDir);
+      }
       if (activeWorkspace?.autoSortEnabled) {
-        scheduleAutoSort(activeWorkspaceId, 750);
+        scheduleAutoSort(activeWorkspaceId, 900);
       }
     }).then((fn) => {
-      unlisten = fn;
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
     });
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, [
     activeWorkspaceId,
-    activeRelDir,
     activeWorkspace?.autoSortEnabled,
-    refreshWorkspaceFiles,
+    refreshDirectoryAndTree,
     scheduleAutoSort,
   ]);
 
@@ -671,16 +779,29 @@ export function useWorkspace({
   const persistFileMeta = useCallback((item: WorkspaceItem, immediate = false) => {
     if (!isTauriRuntime()) return;
     const run = () => {
-      void saveFileMetadata(item.id, item.tags, item.note, item.media ?? null).catch(
-        (err) => {
+      void saveFileMetadata(item.id, item.tags, item.note, item.media ?? null)
+        .then((persistedId) => {
+          // If a lazily-indexed item was materialized into SQLite, seamlessly swap its ID in state
+          if (persistedId && persistedId !== item.id) {
+            setItems((prev) =>
+              prev.map((it) => (it.id === item.id ? { ...it, id: persistedId } : it))
+            );
+            setSelectedIdsState((prev) =>
+              prev.includes(item.id)
+                ? prev.map((id) => (id === item.id ? persistedId : id))
+                : prev
+            );
+            setSelectionAnchorId((prev) => (prev === item.id ? persistedId : prev));
+          }
+        })
+        .catch((err) => {
           console.error(err);
           notifyError("Failed to save file metadata", err, {
             category: "files",
             source: "Metadata",
             message: item.name,
           });
-        }
-      );
+        });
     };
     if (metaSaveTimer.current) {
       window.clearTimeout(metaSaveTimer.current);
@@ -776,19 +897,21 @@ export function useWorkspace({
 
       if (isTauriRuntime()) {
         let flickedCount = 0;
-        for (const item of targets) {
-          try {
-            await flickToAshtray(activeWorkspaceId, item.relPath);
-            flickedCount += 1;
-          } catch (err) {
-            console.error("Failed to flick to ashtray:", err);
-            notifyError(`Failed to flick "${item.name}" to Ashtray`, err, {
-              category: "files",
-              source: "MOD.05 Ashtray",
-              workspaceId: activeWorkspaceId,
-            });
+        await runWithBatchGuard(async () => {
+          for (const item of targets) {
+            try {
+              await flickToAshtray(activeWorkspaceId, item.relPath);
+              flickedCount += 1;
+            } catch (err) {
+              console.error("Failed to flick to ashtray:", err);
+              notifyError(`Failed to flick "${item.name}" to Ashtray`, err, {
+                category: "files",
+                source: "MOD.05 Ashtray",
+                workspaceId: activeWorkspaceId,
+              });
+            }
           }
-        }
+        });
         if (flickedCount > 0) {
           notifySuccess(
             flickedCount === 1
@@ -843,49 +966,51 @@ export function useWorkspace({
       let changed = false;
 
       if (isTauriRuntime()) {
-        for (const item of targets) {
-          const parentRel = item.relPath.includes("/")
-            ? item.relPath.slice(0, item.relPath.lastIndexOf("/"))
-            : "";
-          if (!copyMode && parentRel === targetRelDir) continue;
-          if (
-            item.category === "folder" &&
-            (targetRelDir === item.relPath ||
-              targetRelDir.startsWith(`${item.relPath}/`))
-          ) {
-            continue;
-          }
-          try {
-            if (copyMode) {
-              await copyItem(activeWorkspaceId, item.relPath, targetRelDir);
-            } else {
-              await moveItem(activeWorkspaceId, item.relPath, targetRelDir);
-              movedIds.add(item.id);
+        await runWithBatchGuard(async () => {
+          for (const item of targets) {
+            const parentRel = item.relPath.includes("/")
+              ? item.relPath.slice(0, item.relPath.lastIndexOf("/"))
+              : "";
+            if (!copyMode && parentRel === targetRelDir) continue;
+            if (
+              item.category === "folder" &&
+              (targetRelDir === item.relPath ||
+                targetRelDir.startsWith(`${item.relPath}/`))
+            ) {
+              continue;
             }
-            changed = true;
-          } catch (err) {
-            console.error(copyMode ? "Copy failed:" : "Move failed:", err);
-            notifyError(
-              `${copyMode ? "Copy" : "Move"} failed: ${item.name}`,
-              err,
-              {
-                category: "files",
-                source: "MOD.01 Explorer",
-                workspaceId: activeWorkspaceId,
+            try {
+              if (copyMode) {
+                await copyItem(activeWorkspaceId, item.relPath, targetRelDir);
+              } else {
+                await moveItem(activeWorkspaceId, item.relPath, targetRelDir);
+                movedIds.add(item.id);
               }
-            );
+              changed = true;
+            } catch (err) {
+              console.error(copyMode ? "Copy failed:" : "Move failed:", err);
+              notifyError(
+                `${copyMode ? "Copy" : "Move"} failed: ${item.name}`,
+                err,
+                {
+                  category: "files",
+                  source: "MOD.01 Explorer",
+                  workspaceId: activeWorkspaceId,
+                }
+              );
+            }
           }
-        }
+        });
         if (movedIds.size > 0) {
           setSelectedIdsState((prev) => prev.filter((id) => !movedIds.has(id)));
           if (editingItemId && movedIds.has(editingItemId)) setEditingItemId(null);
         }
         if (changed) {
-          await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+          await refreshDirectoryAndTree(activeWorkspaceId, activeRelDir);
         }
       }
     },
-    [activeWorkspaceId, activeRelDir, editingItemId, refreshWorkspaceFiles]
+    [activeWorkspaceId, activeRelDir, editingItemId, refreshDirectoryAndTree, runWithBatchGuard]
   );
 
   const moveOrCopyItem = useCallback(
@@ -942,29 +1067,32 @@ export function useWorkspace({
     // Cross-pane paste (from Library, This PC, or another workspace) into active workspace
     if (!isTauriRuntime()) return false;
     let okCount = 0;
-    for (const item of fileClipboard.items) {
-      try {
-        const res = await transferPcToWorkspace(
-          item.path,
-          activeWorkspaceId,
-          activeRelDir,
-          isCopy,
-          "rename"
-        );
-        if (res.status === "ok") okCount += 1;
-      } catch (err) {
-        console.error("Cross-pane paste failed:", err);
-        notifyError(`Failed to paste "${item.name}"`, err, {
-          category: "files",
-          source: "Explorer",
-          workspaceId: activeWorkspaceId,
-        });
+    await runWithBatchGuard(async () => {
+      for (const item of fileClipboard.items) {
+        try {
+          const res = await transferPcToWorkspace(
+            item.path,
+            activeWorkspaceId,
+            activeRelDir,
+            isCopy,
+            "rename"
+          );
+          if (res.status === "ok") okCount += 1;
+        } catch (err) {
+          console.error("Cross-pane paste failed:", err);
+          notifyError(`Failed to paste "${item.name}"`, err, {
+            category: "files",
+            source: "Explorer",
+            workspaceId: activeWorkspaceId,
+          });
+        }
       }
-    }
+    });
     if (okCount > 0) {
-      await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+      await refreshDirectoryAndTree(activeWorkspaceId, activeRelDir);
       if (fileClipboard.sourceKind === "library") {
         setLibraryRevision((v) => v + 1);
+        void refreshLibraryCounts();
       }
       if (!isCopy) {
         setFileClipboard(null);
@@ -980,7 +1108,15 @@ export function useWorkspace({
       return true;
     }
     return false;
-  }, [fileClipboard, activeWorkspaceId, activeRelDir, moveOrCopyItems, refreshWorkspaceFiles]);
+  }, [
+    fileClipboard,
+    activeWorkspaceId,
+    activeRelDir,
+    moveOrCopyItems,
+    refreshDirectoryAndTree,
+    refreshLibraryCounts,
+    runWithBatchGuard,
+  ]);
 
   const retrieveAshtray = useCallback(
     async (ashtrayId: string) => {
@@ -1556,39 +1692,49 @@ export function useWorkspace({
       if (!activeWorkspaceId || targets.length === 0 || !isTauriRuntime()) return;
       const movedIds = new Set<string>();
       let changed = false;
-      for (const item of targets) {
-        try {
-          await moveWorkspaceItemToLibrary(
-            activeWorkspaceId,
-            item.relPath,
-            bucket ?? null,
-            copyMode
-          );
-          if (!copyMode) movedIds.add(item.id);
-          changed = true;
-        } catch (err) {
-          console.error("Failed to move/copy item to Library:", err);
-          notifyError(
-            `Failed to ${copyMode ? "copy" : "move"} "${item.name}" to Library`,
-            err,
-            {
-              category: "files",
-              source: "MOD.30 Library",
-              workspaceId: activeWorkspaceId,
-            }
-          );
+      await runWithBatchGuard(async () => {
+        for (const item of targets) {
+          try {
+            await moveWorkspaceItemToLibrary(
+              activeWorkspaceId,
+              item.relPath,
+              bucket ?? null,
+              copyMode
+            );
+            if (!copyMode) movedIds.add(item.id);
+            changed = true;
+          } catch (err) {
+            console.error("Failed to move/copy item to Library:", err);
+            notifyError(
+              `Failed to ${copyMode ? "copy" : "move"} "${item.name}" to Library`,
+              err,
+              {
+                category: "files",
+                source: "MOD.30 Library",
+                workspaceId: activeWorkspaceId,
+              }
+            );
+          }
         }
-      }
+      });
       if (movedIds.size > 0) {
         setSelectedIdsState((prev) => prev.filter((id) => !movedIds.has(id)));
         if (editingItemId && movedIds.has(editingItemId)) setEditingItemId(null);
       }
       if (changed) {
         setLibraryRevision((v) => v + 1);
-        await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+        await refreshDirectoryAndTree(activeWorkspaceId, activeRelDir);
+        void refreshLibraryCounts();
       }
     },
-    [activeWorkspaceId, activeRelDir, editingItemId, refreshWorkspaceFiles]
+    [
+      activeWorkspaceId,
+      activeRelDir,
+      editingItemId,
+      refreshDirectoryAndTree,
+      refreshLibraryCounts,
+      runWithBatchGuard,
+    ]
   );
 
   const changeWorkspaceOrganizationMode = useCallback(
@@ -1719,6 +1865,8 @@ export function useWorkspace({
     setEditingItemId,
     editingItem,
     refreshCurrent,
+    refreshDirectoryAndTree,
+    runWithBatchGuard,
     selectWorkspace,
     navigateToDir,
     navigateUp,

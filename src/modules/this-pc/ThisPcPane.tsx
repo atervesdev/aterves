@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
   ArrowRight,
@@ -40,7 +39,6 @@ import {
   X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
-import { isTauriRuntime } from "../../core/ipc";
 import { resolveEditorModule } from "../../core/registry";
 import type {
   ContextAction,
@@ -53,6 +51,7 @@ import type {
 } from "../../core/types";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
 import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
+import { useVirtualGrid } from "../../core/hooks/useVirtualGrid";
 import type { DragStartMeta } from "../../core/hooks/useDragAndDrop";
 import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
 import {
@@ -61,6 +60,7 @@ import {
   ExplorerCommandStrip,
   FloatingSelectionDock,
   getIconGridConfig,
+  ImageThumbnailTile,
   isIconGridView,
   VideoThumbnailTile,
 } from "../../core/components/ExplorerCommandStrip";
@@ -687,12 +687,31 @@ export function ThisPcPane({
     dragState.dropRelDir?.replace(/\//g, "\\").toLowerCase() ===
       entry.path.replace(/\//g, "\\").toLowerCase();
 
+  const vGrid = useVirtualGrid({
+    containerRef,
+    itemCount: currentPath ? filteredItems.length : 0,
+    viewMode,
+    topOffset: viewMode === "details" ? 28 : 0,
+  });
+
+  const visibleItems = useMemo(
+    () => filteredItems.slice(vGrid.startIndex, vGrid.endIndex),
+    [filteredItems, vGrid.startIndex, vGrid.endIndex]
+  );
+
   const { marqueeRect, handleContainerPointerDown, handleContainerClick } =
     useMarqueeSelect<string>({
       containerRef,
       selectedKeys: selection.selectedKeys,
       anchorKey: selection.anchorKey,
       onSelectKeys: selection.setSelection,
+      virtualHitTest: vGrid.virtualized
+        ? (rect) =>
+            vGrid
+              .getHitIndicesForViewportRect(rect)
+              .map((idx) => filteredItems[idx]?.path)
+              .filter((k): k is string => Boolean(k))
+        : undefined,
       enabled:
         Boolean(currentPath) &&
         !renamingPath &&
@@ -2172,8 +2191,14 @@ export function ThisPcPane({
               </button>
             </div>
 
-            <div className="px-2 py-1.5 space-y-[1px]">
-              {filteredItems.map((entry) => {
+            <div
+              className="px-2 space-y-[1px]"
+              style={{
+                paddingTop: 6 + vGrid.topSpacerPx,
+                paddingBottom: 6 + vGrid.bottomSpacerPx,
+              }}
+            >
+              {visibleItems.map((entry) => {
                 const selected = selection.selectedSet.has(entry.path);
                 const isRenaming = renamingPath === entry.path;
                 const isCut = isEntryCut(entry);
@@ -2281,8 +2306,14 @@ export function ThisPcPane({
           </div>
         ) : viewMode === "list" ? (
           /* ---------------- LIST VIEW (compact dense rows) ---------------- */
-          <div className="px-3 py-2.5 space-y-[1px]">
-            {filteredItems.map((entry) => {
+          <div
+            className="px-3 space-y-[1px]"
+            style={{
+              paddingTop: 10 + vGrid.topSpacerPx,
+              paddingBottom: 10 + vGrid.bottomSpacerPx,
+            }}
+          >
+            {visibleItems.map((entry) => {
               const selected = selection.selectedSet.has(entry.path);
               const isRenaming = renamingPath === entry.path;
               const isCut = isEntryCut(entry);
@@ -2368,8 +2399,16 @@ export function ThisPcPane({
           </div>
         ) : viewMode === "small" ? (
           /* ---------------- SMALL ICONS VIEW ---------------- */
-          <div className="p-3.5 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5">
-            {filteredItems.map((entry) => {
+          <div
+            className="px-3.5 grid gap-1.5"
+            style={{
+              gridTemplateColumns:
+                vGrid.gridTemplateColumns ?? "repeat(auto-fill, minmax(170px, 1fr))",
+              paddingTop: 14 + vGrid.topSpacerPx,
+              paddingBottom: 14 + vGrid.bottomSpacerPx,
+            }}
+          >
+            {visibleItems.map((entry) => {
               const selected = selection.selectedSet.has(entry.path);
               const isRenaming = renamingPath === entry.path;
               const isCut = isEntryCut(entry);
@@ -2456,12 +2495,15 @@ export function ThisPcPane({
         ) : isIconGrid ? (
           /* ---------------- MEDIUM / LARGE / EXTRA LARGE ICONS VIEW ---------------- */
           <div
-            className="p-4 grid gap-3"
+            className="px-4 grid gap-3"
             style={{
-              gridTemplateColumns: `repeat(auto-fill, minmax(${gridConfig.minCol}px, 1fr))`,
+              gridTemplateColumns:
+                vGrid.gridTemplateColumns ?? `repeat(auto-fill, minmax(${gridConfig.minCol}px, 1fr))`,
+              paddingTop: 16 + vGrid.topSpacerPx,
+              paddingBottom: 16 + vGrid.bottomSpacerPx,
             }}
           >
-            {filteredItems.map((entry) => {
+            {visibleItems.map((entry) => {
               const selected = selection.selectedSet.has(entry.path);
               const isRenaming = renamingPath === entry.path;
               const isCut = isEntryCut(entry);
@@ -2469,8 +2511,6 @@ export function ThisPcPane({
               const isFolderDrop = isFolderDropTarget(entry);
               const isImage = !entry.isDir && entry.category === "image";
               const isVideo = !entry.isDir && entry.category === "video";
-              const thumbUrl =
-                isImage && isTauriRuntime() ? convertFileSrc(entry.path) : null;
 
               return (
                 <div
@@ -2512,14 +2552,8 @@ export function ThisPcPane({
                       backgroundColor: "var(--bg-surface)",
                     }}
                   >
-                    {thumbUrl ? (
-                      <img
-                        src={thumbUrl}
-                        alt={entry.name}
-                        loading="lazy"
-                        draggable={false}
-                        className="w-full h-full object-cover pointer-events-none"
-                      />
+                    {isImage ? (
+                      <ImageThumbnailTile item={entry} iconCls={gridConfig.iconCls} />
                     ) : isVideo ? (
                       <VideoThumbnailTile item={entry} iconCls={gridConfig.iconCls} />
                     ) : (

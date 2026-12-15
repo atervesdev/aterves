@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { useMemo, useRef, useState } from "react";
 import {
   Folder,
   FileCode2,
@@ -15,7 +14,6 @@ import {
   X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
-import { isTauriRuntime } from "../../core/ipc";
 import type {
   DragState,
   FileCategory,
@@ -23,11 +21,14 @@ import type {
   WorkspaceItem,
 } from "../../core/types";
 import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
+import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
+import { useVirtualGrid } from "../../core/hooks/useVirtualGrid";
 import {
   compareExplorerItems,
   EXPLORER_FILTER_OPTIONS,
   ExplorerCommandStrip,
   getIconGridConfig,
+  ImageThumbnailTile,
   isIconGridView,
   VideoThumbnailTile,
 } from "../../core/components/ExplorerCommandStrip";
@@ -61,13 +62,6 @@ interface ExplorerPaneProps {
   inspectorOpen: boolean;
   onToggleInspector: () => void;
   gitFileBadges?: Record<string, string>;
-}
-
-interface MarqueeRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
 }
 
 function CategoryIcon({
@@ -127,17 +121,8 @@ export function ExplorerPane({
     setViewMode,
   } = useExplorerDisplayPrefs("explorer");
   const [copiedPath, setCopiedPath] = useState(false);
-  const [marqueeRect, setMarqueeRect] = useState<MarqueeRect | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const suppressNextClickRef = useRef(false);
-  const marqueeSessionRef = useRef<{
-    startX: number;
-    startY: number;
-    additive: boolean;
-    initialIds: string[];
-    active: boolean;
-  } | null>(null);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const draggedIdSet = useMemo(
@@ -173,100 +158,33 @@ export function ExplorerPane({
     return [...matched].sort((a, b) => compareExplorerItems(a, b, sortBy, sortDir));
   }, [items, query, categoryFilter, sortBy, sortDir]);
 
-  useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => {
-      const session = marqueeSessionRef.current;
-      if (!session) return;
+  const vGrid = useVirtualGrid({
+    containerRef,
+    itemCount: filtered.length,
+    viewMode,
+    topOffset: viewMode === "details" ? 28 : 0,
+  });
 
-      const dx = e.clientX - session.startX;
-      const dy = e.clientY - session.startY;
-      if (!session.active && Math.hypot(dx, dy) < 4) return;
+  const visibleItems = useMemo(
+    () => filtered.slice(vGrid.startIndex, vGrid.endIndex),
+    [filtered, vGrid.startIndex, vGrid.endIndex]
+  );
 
-      session.active = true;
-      suppressNextClickRef.current = true;
-
-      const left = Math.min(session.startX, e.clientX);
-      const top = Math.min(session.startY, e.clientY);
-      const right = Math.max(session.startX, e.clientX);
-      const bottom = Math.max(session.startY, e.clientY);
-      setMarqueeRect({
-        left,
-        top,
-        width: right - left,
-        height: bottom - top,
-      });
-
-      const container = containerRef.current;
-      if (!container) return;
-
-      const hitIds: string[] = [];
-      const nodes = container.querySelectorAll<HTMLElement>("[data-explorer-item-id]");
-      for (const el of nodes) {
-        const r = el.getBoundingClientRect();
-        const intersects = !(
-          r.right < left ||
-          r.left > right ||
-          r.bottom < top ||
-          r.top > bottom
-        );
-        if (intersects) {
-          const id = el.dataset.explorerItemId;
-          if (id) hitIds.push(id);
-        }
-      }
-
-      if (session.additive) {
-        const merged = Array.from(new Set([...session.initialIds, ...hitIds]));
-        onSelectIds(merged, hitIds[hitIds.length - 1] ?? selectionAnchorId);
-      } else {
-        onSelectIds(hitIds, hitIds[0] ?? null);
-      }
-    };
-
-    const onPointerUp = () => {
-      if (!marqueeSessionRef.current) return;
-      marqueeSessionRef.current = null;
-      setMarqueeRect(null);
-    };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && marqueeSessionRef.current) {
-        marqueeSessionRef.current = null;
-        setMarqueeRect(null);
-      }
-    };
-
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [onSelectIds, selectionAnchorId]);
-
-  const handleContainerPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
-    const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest("[data-explorer-item-id]")) return;
-
-    marqueeSessionRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      additive: e.ctrlKey || e.metaKey || e.shiftKey,
-      initialIds: selectedIds,
-      active: false,
-    };
-  };
-
-  const handleContainerClick = () => {
-    if (suppressNextClickRef.current) {
-      suppressNextClickRef.current = false;
-      return;
-    }
-    onSelectIds([], null);
-  };
+  const { marqueeRect, handleContainerPointerDown, handleContainerClick } =
+    useMarqueeSelect<string>({
+      containerRef,
+      selectedKeys: selectedIds,
+      anchorKey: selectionAnchorId,
+      onSelectKeys: onSelectIds,
+      itemAttr: "data-explorer-item-id",
+      virtualHitTest: vGrid.virtualized
+        ? (rect) =>
+            vGrid
+              .getHitIndicesForViewportRect(rect)
+              .map((idx) => filtered[idx]?.id)
+              .filter((id): id is string => Boolean(id))
+        : undefined,
+    });
 
   const handleItemClick = (e: React.MouseEvent, item: WorkspaceItem) => {
     e.stopPropagation();
@@ -580,8 +498,14 @@ export function ExplorerPane({
               </button>
             </div>
 
-            <div className="px-2 py-1.5 space-y-[1px]">
-              {filtered.map((item) => {
+            <div
+              className="px-2 space-y-[1px]"
+              style={{
+                paddingTop: 6 + vGrid.topSpacerPx,
+                paddingBottom: 6 + vGrid.bottomSpacerPx,
+              }}
+            >
+              {visibleItems.map((item) => {
                 const selected = selectedSet.has(item.id);
                 const isDraggingThis = draggedIdSet.has(item.id);
                 const isCut = isItemCut(item);
@@ -697,8 +621,14 @@ export function ExplorerPane({
           </div>
         ) : viewMode === "list" ? (
           /* LIST VIEW (compact dense rows, icon + name) */
-          <div className="px-3 py-2.5 space-y-[1px]">
-            {filtered.map((item) => {
+          <div
+            className="px-3 space-y-[1px]"
+            style={{
+              paddingTop: 10 + vGrid.topSpacerPx,
+              paddingBottom: 10 + vGrid.bottomSpacerPx,
+            }}
+          >
+            {visibleItems.map((item) => {
               const selected = selectedSet.has(item.id);
               const isDraggingThis = draggedIdSet.has(item.id);
               const isCut = isItemCut(item);
@@ -768,8 +698,15 @@ export function ExplorerPane({
           </div>
         ) : viewMode === "small" ? (
           /* SMALL ICONS VIEW */
-          <div className="p-3.5 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5">
-            {filtered.map((item) => {
+          <div
+            className="px-3.5 grid gap-1.5"
+            style={{
+              gridTemplateColumns: vGrid.gridTemplateColumns,
+              paddingTop: 14 + vGrid.topSpacerPx,
+              paddingBottom: 14 + vGrid.bottomSpacerPx,
+            }}
+          >
+            {visibleItems.map((item) => {
               const selected = selectedSet.has(item.id);
               const isDraggingThis = draggedIdSet.has(item.id);
               const isCut = isItemCut(item);
@@ -829,12 +766,14 @@ export function ExplorerPane({
         ) : isIconGrid ? (
           /* MEDIUM / LARGE / EXTRA LARGE ICONS VIEW */
           <div
-            className="p-4 grid gap-3"
+            className="px-4 grid gap-3"
             style={{
-              gridTemplateColumns: `repeat(auto-fill, minmax(${gridConfig.minCol}px, 1fr))`,
+              gridTemplateColumns: vGrid.gridTemplateColumns,
+              paddingTop: 16 + vGrid.topSpacerPx,
+              paddingBottom: 16 + vGrid.bottomSpacerPx,
             }}
           >
-            {filtered.map((item) => {
+            {visibleItems.map((item) => {
               const selected = selectedSet.has(item.id);
               const isDraggingThis = draggedIdSet.has(item.id);
               const isCut = isItemCut(item);
@@ -842,10 +781,6 @@ export function ExplorerPane({
                 item.category === "folder" &&
                 dragState?.dropKind === "folder" &&
                 dragState.dropRelDir === item.relPath;
-              const thumbUrl =
-                item.category === "image" && isTauriRuntime()
-                  ? convertFileSrc(item.path)
-                  : null;
 
               return (
                 <div
@@ -879,13 +814,10 @@ export function ExplorerPane({
                       backgroundColor: "var(--bg-surface)",
                     }}
                   >
-                    {thumbUrl ? (
-                      <img
-                        src={thumbUrl}
-                        alt={item.name}
-                        loading="lazy"
-                        draggable={false}
-                        className="w-full h-full object-cover pointer-events-none"
+                    {item.category === "image" ? (
+                      <ImageThumbnailTile
+                        item={item}
+                        iconCls={gridConfig.iconCls}
                       />
                     ) : item.category === "video" ? (
                       <VideoThumbnailTile

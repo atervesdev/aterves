@@ -3,12 +3,12 @@ use std::fs;
 
 use rusqlite::params;
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::{now_unix, AppState};
 use crate::modules::explorer::{
     classify_file, ensure_file_record, format_modified, format_size, get_workspace_root,
-    safe_join_rel, walk_workspace_entries, MediaSpecsDto,
+    make_lazy_file_id, parse_lazy_file_id, safe_join_rel, walk_workspace_entries, MediaSpecsDto,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -34,8 +34,19 @@ pub fn update_file_metadata(
     tags: Vec<String>,
     note: String,
     media: Option<MediaSpecsDto>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let resolved_id = if let Some((ws_id, rel_path)) = parse_lazy_file_id(&file_id) {
+        let ext_lower = std::path::Path::new(rel_path)
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_else(|| "file".to_string());
+        let category = classify_file(&ext_lower, false);
+        ensure_file_record(&conn, ws_id, rel_path, category)?.0
+    } else {
+        file_id
+    };
+
     let tags_json = serde_json::to_string(&tags).map_err(|e| e.to_string())?;
     let media_json = match media {
         Some(m) => Some(serde_json::to_string(&m).map_err(|e| e.to_string())?),
@@ -49,7 +60,7 @@ pub fn update_file_metadata(
              SET tags_json = ?1, note = ?2, media_json = ?3, updated_at = ?4,
                  ai_tag_status = 'done', ai_tag_error = '', ai_tag_updated_at = ?4
              WHERE id = ?5",
-            params![tags_json, note, media_json, now, file_id],
+            params![tags_json, note, media_json, now, &resolved_id],
         )
         .map_err(|e| format!("failed to persist file metadata: {e}"))?;
     } else {
@@ -57,12 +68,12 @@ pub fn update_file_metadata(
             "UPDATE files
              SET tags_json = ?1, note = ?2, media_json = ?3, updated_at = ?4
              WHERE id = ?5",
-            params![tags_json, note, media_json, now, file_id],
+            params![tags_json, note, media_json, now, &resolved_id],
         )
         .map_err(|e| format!("failed to persist file metadata: {e}"))?;
     }
 
-    Ok(())
+    Ok(resolved_id)
 }
 
 #[tauri::command]
@@ -269,159 +280,163 @@ fn is_ignored_auto_tag_filename(name: &str) -> bool {
 }
 
 #[tauri::command]
-pub fn list_auto_tag_candidates(
-    state: State<'_, AppState>,
+pub async fn list_auto_tag_candidates(
+    app: AppHandle,
     workspace_id: String,
     include_code: bool,
     supports_vision: bool,
 ) -> Result<AutoTagQueueSnapshotDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let root = get_workspace_root(&conn, &workspace_id)?;
-    if !root.is_dir() {
-        return Ok(AutoTagQueueSnapshotDto {
-            pending: Vec::new(),
-            failed_count: 0,
-            skipped_count: 0,
-            done_count: 0,
-        });
-    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
 
-    // Load all existing files metadata & AI tag states in one query
-    let mut meta_map: HashMap<String, (String, Vec<String>, String, String, String, i64)> =
-        HashMap::new();
-    {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, rel_path, tags_json, note, ai_tag_status, ai_tag_error, ai_tag_attempts
-                 FROM files WHERE workspace_id = ?1",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map(params![&workspace_id], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, String>(4)?,
-                    row.get::<_, String>(5)?,
-                    row.get::<_, i64>(6)?,
-                ))
-            })
-            .map_err(|e| e.to_string())?;
-        for r in rows.flatten() {
-            let tags: Vec<String> = serde_json::from_str(&r.2).unwrap_or_default();
-            meta_map.insert(r.1, (r.0, tags, r.3, r.4, r.5, r.6));
-        }
-    }
+        // 1. Read workspace root & existing file rows under lock, then drop lock before walking disk
+        let (root, meta_map) = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            let root = get_workspace_root(&conn, &workspace_id)?;
+            if !root.is_dir() {
+                return Ok(AutoTagQueueSnapshotDto {
+                    pending: Vec::new(),
+                    failed_count: 0,
+                    skipped_count: 0,
+                    done_count: 0,
+                });
+            }
 
-    let mut walked = Vec::new();
-    walk_workspace_entries(&root, &root, "", 8, 5_000, &mut walked);
-
-    let mut pending: Vec<AutoTagCandidateDto> = Vec::new();
-    let mut failed_count = 0usize;
-    let mut skipped_count = 0usize;
-    let mut done_count = 0usize;
-
-    for (name, rel_path, full_path, is_dir) in walked {
-        if is_dir || is_ignored_auto_tag_filename(&name) {
-            continue;
-        }
-        let Ok(fs_meta) = fs::metadata(&full_path) else {
-            continue;
+            let mut meta_map: HashMap<String, (String, Vec<String>, String, String, String, i64)> =
+                HashMap::new();
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, rel_path, tags_json, note, ai_tag_status, ai_tag_error, ai_tag_attempts
+                     FROM files WHERE workspace_id = ?1",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(params![&workspace_id], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
+                        row.get::<_, i64>(6)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            for r in rows.flatten() {
+                let tags: Vec<String> = serde_json::from_str(&r.2).unwrap_or_default();
+                meta_map.insert(r.1, (r.0, tags, r.3, r.4, r.5, r.6));
+            }
+            (root, meta_map)
         };
-        let ext_lower = full_path
-            .extension()
-            .map(|e| e.to_string_lossy().to_lowercase())
-            .unwrap_or_else(|| "file".to_string());
-        let category = classify_file(&ext_lower, false);
 
-        // Skip video always; skip audio; skip code unless include_code is enabled; skip image if !supports_vision
-        if category == "video" || category == "audio" {
-            continue;
-        }
-        if category == "code" && !include_code {
-            continue;
-        }
+        // 2. Walk disk WITHOUT holding SQLite lock
+        let mut walked = Vec::new();
+        walk_workspace_entries(&root, &root, "", 8, 5_000, &mut walked);
 
-        if let Some((existing_id, tags, note, status, error, attempts)) = meta_map.get(&rel_path) {
-            if !tags.is_empty() || status == "done" {
-                done_count += 1;
+        let mut pending: Vec<AutoTagCandidateDto> = Vec::new();
+        let mut failed_count = 0usize;
+        let mut skipped_count = 0usize;
+        let mut done_count = 0usize;
+
+        for (name, rel_path, full_path, is_dir) in walked {
+            if is_dir || is_ignored_auto_tag_filename(&name) {
                 continue;
             }
-            if status == "failed" {
-                failed_count += 1;
+            let Ok(fs_meta) = fs::metadata(&full_path) else {
+                continue;
+            };
+            let ext_lower = full_path
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_else(|| "file".to_string());
+            let category = classify_file(&ext_lower, false);
+
+            if category == "video" || category == "audio" {
                 continue;
             }
-            if status == "skipped" {
-                // If model gained vision support, allow previously vision-skipped images to become eligible again
-                let was_vision_skip = category == "image"
-                    && supports_vision
-                    && error.to_lowercase().contains("vision");
-                if !was_vision_skip {
+            if category == "code" && !include_code {
+                continue;
+            }
+
+            if let Some((existing_id, tags, note, status, error, attempts)) = meta_map.get(&rel_path) {
+                if !tags.is_empty() || status == "done" {
+                    done_count += 1;
+                    continue;
+                }
+                if status == "failed" {
+                    failed_count += 1;
+                    continue;
+                }
+                if status == "skipped" {
+                    let was_vision_skip = category == "image"
+                        && supports_vision
+                        && error.to_lowercase().contains("vision");
+                    if !was_vision_skip {
+                        skipped_count += 1;
+                        continue;
+                    }
+                }
+                if category == "image" && !supports_vision {
                     skipped_count += 1;
                     continue;
                 }
+                if attempts >= &3 {
+                    failed_count += 1;
+                    continue;
+                }
+                let size_bytes = fs_meta.len();
+                pending.push(AutoTagCandidateDto {
+                    id: existing_id.clone(),
+                    name,
+                    ext: ext_lower.to_uppercase(),
+                    category: category.to_string(),
+                    path: full_path.to_string_lossy().to_string(),
+                    rel_path,
+                    size_bytes,
+                    size_label: format_size(size_bytes, false),
+                    modified: format_modified(&fs_meta),
+                    tags: tags.clone(),
+                    note: note.clone(),
+                    ai_tag_status: status.clone(),
+                    ai_tag_attempts: *attempts,
+                });
+            } else {
+                if category == "image" && !supports_vision {
+                    skipped_count += 1;
+                    continue;
+                }
+                let id = make_lazy_file_id(&workspace_id, &rel_path);
+                let size_bytes = fs_meta.len();
+                pending.push(AutoTagCandidateDto {
+                    id,
+                    name,
+                    ext: ext_lower.to_uppercase(),
+                    category: category.to_string(),
+                    path: full_path.to_string_lossy().to_string(),
+                    rel_path,
+                    size_bytes,
+                    size_label: format_size(size_bytes, false),
+                    modified: format_modified(&fs_meta),
+                    tags: Vec::new(),
+                    note: String::new(),
+                    ai_tag_status: "none".to_string(),
+                    ai_tag_attempts: 0,
+                });
             }
-            if category == "image" && !supports_vision {
-                skipped_count += 1;
-                continue;
-            }
-            if attempts >= &3 {
-                failed_count += 1;
-                continue;
-            }
-            let size_bytes = fs_meta.len();
-            pending.push(AutoTagCandidateDto {
-                id: existing_id.clone(),
-                name,
-                ext: ext_lower.to_uppercase(),
-                category: category.to_string(),
-                path: full_path.to_string_lossy().to_string(),
-                rel_path,
-                size_bytes,
-                size_label: format_size(size_bytes, false),
-                modified: format_modified(&fs_meta),
-                tags: tags.clone(),
-                note: note.clone(),
-                ai_tag_status: status.clone(),
-                ai_tag_attempts: *attempts,
-            });
-        } else {
-            if category == "image" && !supports_vision {
-                skipped_count += 1;
-                continue;
-            }
-            let (id, tags, note, _media) =
-                ensure_file_record(&conn, &workspace_id, &rel_path, category)?;
-            let size_bytes = fs_meta.len();
-            pending.push(AutoTagCandidateDto {
-                id,
-                name,
-                ext: ext_lower.to_uppercase(),
-                category: category.to_string(),
-                path: full_path.to_string_lossy().to_string(),
-                rel_path,
-                size_bytes,
-                size_label: format_size(size_bytes, false),
-                modified: format_modified(&fs_meta),
-                tags,
-                note,
-                ai_tag_status: "none".to_string(),
-                ai_tag_attempts: 0,
-            });
         }
-    }
 
-    // Most recently modified files first so newly added files are tagged promptly
-    pending.sort_by(|a, b| b.modified.cmp(&a.modified));
+        pending.sort_by(|a, b| b.modified.cmp(&a.modified));
 
-    Ok(AutoTagQueueSnapshotDto {
-        pending,
-        failed_count,
-        skipped_count,
-        done_count,
+        Ok(AutoTagQueueSnapshotDto {
+            pending,
+            failed_count,
+            skipped_count,
+            done_count,
+        })
     })
+    .await
+    .map_err(|e| format!("auto-tag scan task failed: {e}"))?
 }
 
 #[tauri::command]

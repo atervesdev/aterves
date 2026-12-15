@@ -7,6 +7,7 @@ import {
   Filter,
   Grid2x2,
   Grid3x3,
+  Image as ImageIcon,
   LayoutGrid,
   List,
   Play,
@@ -17,6 +18,7 @@ import {
 import type { ExplorerViewMode, FileCategory } from "../types";
 import { Dropdown, type DropdownOption } from "../ui";
 import { useVideoThumbnail } from "../../modules/video-player/thumbnails";
+import { useImageThumbnail, type ImageThumbItem } from "../hooks/useImageThumbnail";
 
 export type ExplorerFilterValue = "all" | FileCategory | "tagged";
 export type ExplorerSortValue = "name" | "modified" | "size" | "type";
@@ -372,6 +374,58 @@ export function VideoThumbnailTile({
         >
           {item.media.duration}
         </span>
+      )}
+    </div>
+  );
+}
+
+export function ImageThumbnailTile({
+  item,
+  iconCls,
+}: {
+  item: ImageThumbItem & { name: string };
+  iconCls: string;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || visible) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "160px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  const thumbUrl = useImageThumbnail(item, visible);
+
+  return (
+    <div
+      ref={hostRef}
+      className="relative w-full h-full flex items-center justify-center overflow-hidden"
+    >
+      {thumbUrl ? (
+        <img
+          src={thumbUrl}
+          alt={item.name}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          className="w-full h-full object-cover pointer-events-none"
+        />
+      ) : (
+        <ImageIcon
+          style={{ color: "var(--ink-muted)" }}
+          className={`${iconCls} stroke-[1.2] shrink-0`}
+        />
       )}
     </div>
   );

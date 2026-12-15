@@ -33,6 +33,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            // Core file operation cancellation
+            core::fs_ops::cancel_file_operation,
             // Preferences module
             modules::preferences::get_preferences,
             modules::preferences::set_preference,
@@ -130,6 +132,7 @@ pub fn run() {
             modules::media::run_ffmpeg_job,
             modules::media::run_image_job,
             modules::media::get_video_thumbnail,
+            modules::media::get_image_thumbnail,
             modules::media::save_video_frame,
             // Image Editor Page module
             modules::image_editor::inspect_image_exif,

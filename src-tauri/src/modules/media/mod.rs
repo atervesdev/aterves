@@ -9,13 +9,15 @@ use std::time::UNIX_EPOCH;
 use base64::Engine;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Semaphore;
 
 use crate::core::binaries::{check_tools, resolve_binary, MediaToolsStatusDto};
 use crate::core::db::{now_unix, AppState};
 use crate::core::fs_ops::unique_path_in_dir;
-use crate::modules::explorer::{format_size, MediaSpecsDto};
+use crate::modules::explorer::{
+    classify_file, ensure_file_record, format_size, parse_lazy_file_id, MediaSpecsDto,
+};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -259,35 +261,56 @@ fn build_output_path(input_path: &str, output_filename: &str) -> Result<PathBuf,
 }
 
 #[tauri::command]
-pub fn check_media_tools(state: State<'_, AppState>) -> Result<MediaToolsStatusDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    Ok(check_tools(&conn))
+pub async fn check_media_tools(app: AppHandle) -> Result<MediaToolsStatusDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        Ok(check_tools(&conn))
+    })
+    .await
+    .map_err(|e| format!("media tool check failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn probe_media(
-    state: State<'_, AppState>,
+pub async fn probe_media(
+    app: AppHandle,
     file_id: String,
     path: String,
 ) -> Result<ProbeResultDto, String> {
-    let ffprobe_bin = {
-        let conn = state.db.lock().map_err(|e| e.to_string())?;
-        resolve_binary(&conn, "ffprobePath", "ffprobe")
-    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let ffprobe_bin = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            resolve_binary(&conn, "ffprobePath", "ffprobe")
+        };
 
-    let result = probe_internal(&ffprobe_bin, &path)?;
+        let result = probe_internal(&ffprobe_bin, &path)?;
 
-    // Cache probed telemetry into SQLite `files.media_json`
-    if let Ok(conn) = state.db.lock() {
-        if let Ok(media_json) = serde_json::to_string(&result.media) {
-            let _ = conn.execute(
-                "UPDATE files SET media_json = ?1, updated_at = ?2 WHERE id = ?3",
-                params![media_json, now_unix(), file_id],
-            );
+        if let Ok(conn) = state.db.lock() {
+            let resolved_id = if let Some((ws_id, rel_path)) = parse_lazy_file_id(&file_id) {
+                let ext_lower = Path::new(rel_path)
+                    .extension()
+                    .map(|e| e.to_string_lossy().to_lowercase())
+                    .unwrap_or_else(|| "file".to_string());
+                let category = classify_file(&ext_lower, false);
+                ensure_file_record(&conn, ws_id, rel_path, category)
+                    .map(|r| r.0)
+                    .unwrap_or_else(|_| file_id.clone())
+            } else {
+                file_id.clone()
+            };
+            if let Ok(media_json) = serde_json::to_string(&result.media) {
+                let _ = conn.execute(
+                    "UPDATE files SET media_json = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![media_json, now_unix(), resolved_id],
+                );
+            }
         }
-    }
 
-    Ok(result)
+        Ok(result)
+    })
+    .await
+    .map_err(|e| format!("probe media task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -878,6 +901,154 @@ pub async fn get_video_thumbnail(
     })
     .await
     .map_err(|e| format!("thumbnail task failed: {e}"))?
+}
+
+fn run_image_thumb_tool(
+    magick_bin: &str,
+    ffmpeg_bin: &str,
+    input: &str,
+    out_path: &Path,
+) -> Result<bool, String> {
+    // 1. Try ImageMagick (`magick`) first for proper EXIF auto-orient + fast thumbnailing
+    let mut magick = Command::new(magick_bin);
+    magick
+        .args([
+            &format!("{input}[0]"),
+            "-auto-orient",
+            "-thumbnail",
+            "360x360>",
+            "-strip",
+            "-quality",
+            "80",
+        ])
+        .arg(out_path);
+    #[cfg(target_os = "windows")]
+    magick.creation_flags(CREATE_NO_WINDOW);
+
+    if let Ok(out) = magick.output() {
+        if out.status.success() && fs::metadata(out_path).map(|m| m.len() > 0).unwrap_or(false) {
+            return Ok(true);
+        }
+    }
+
+    // 2. Fallback to FFmpeg scale filter
+    let mut ff = Command::new(ffmpeg_bin);
+    ff.args([
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        input,
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=360:360:force_original_aspect_ratio=decrease",
+        "-q:v",
+        "5",
+        "-f",
+        "image2",
+    ])
+    .arg(out_path);
+    #[cfg(target_os = "windows")]
+    ff.creation_flags(CREATE_NO_WINDOW);
+
+    if let Ok(out) = ff.output() {
+        if out.status.success() && fs::metadata(out_path).map(|m| m.len() > 0).unwrap_or(false) {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+#[tauri::command]
+pub async fn get_image_thumbnail(
+    app: AppHandle,
+    path: String,
+) -> Result<String, String> {
+    let path_for_meta = path.clone();
+    let (size, mtime, ext_lower) = tokio::task::spawn_blocking(move || -> Result<(u64, u64, String), String> {
+        let src_path = Path::new(&path_for_meta);
+        let meta = fs::metadata(src_path).map_err(|e| format!("file not found: {e}"))?;
+        if !meta.is_file() {
+            return Err("target is not a file".into());
+        }
+        let size = meta.len();
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let ext_lower = src_path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        Ok((size, mtime, ext_lower))
+    })
+    .await
+    .map_err(|e| format!("image metadata task failed: {e}"))??;
+
+    // Small images, SVGs, and animated GIFs are already cheap to display directly
+    if ext_lower == "svg" || ext_lower == "gif" || size <= 250 * 1024 {
+        return Ok(path);
+    }
+
+    let state = app.state::<AppState>();
+    let key = fnv1a_64_hex(&format!("img|{path}|{size}|{mtime}"));
+    let thumbs_dir = state.current_app_data_dir().join("thumbs");
+    let cache_path = thumbs_dir.join(format!("img_{key}.jpg"));
+
+    if fs::metadata(&cache_path)
+        .map(|m| m.len() > 0)
+        .unwrap_or(false)
+    {
+        return Ok(cache_path.to_string_lossy().to_string());
+    }
+
+    let _permit = thumb_semaphore()
+        .acquire()
+        .await
+        .map_err(|e| format!("thumbnail queue error: {e}"))?;
+
+    if fs::metadata(&cache_path)
+        .map(|m| m.len() > 0)
+        .unwrap_or(false)
+    {
+        return Ok(cache_path.to_string_lossy().to_string());
+    }
+
+    let (magick_bin, ffmpeg_bin) = {
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        (
+            resolve_binary(&conn, "magickPath", "magick"),
+            resolve_binary(&conn, "ffmpegPath", "ffmpeg"),
+        )
+    };
+
+    let tmp_path = thumbs_dir.join(format!("img_{key}.{}.tmp.jpg", now_unix()));
+    let cache_path_clone = cache_path.clone();
+
+    tokio::task::spawn_blocking(move || -> Result<String, String> {
+        fs::create_dir_all(&thumbs_dir)
+            .map_err(|e| format!("failed to create thumbs cache dir: {e}"))?;
+
+        let ok = run_image_thumb_tool(&magick_bin, &ffmpeg_bin, &path, &tmp_path)?;
+        if !ok {
+            let _ = fs::remove_file(&tmp_path);
+            return Err("thumb_unavailable".into());
+        }
+
+        if fs::rename(&tmp_path, &cache_path_clone).is_err() {
+            let _ = fs::copy(&tmp_path, &cache_path_clone);
+            let _ = fs::remove_file(&tmp_path);
+        }
+
+        Ok(cache_path_clone.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("image thumbnail task failed: {e}"))?
 }
 
 #[tauri::command]

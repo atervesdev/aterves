@@ -3,7 +3,7 @@ use std::process::Command;
 
 use rusqlite::params;
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::AppState;
 
@@ -87,11 +87,23 @@ fn run_git(cwd: &PathBuf, args: &[&str]) -> Result<(bool, String, String), Strin
 }
 
 #[tauri::command]
-pub fn get_git_status(
-    state: State<'_, AppState>,
+pub async fn get_git_status(
+    app: AppHandle,
     workspace_id: String,
 ) -> Result<GitStatusDto, String> {
-    let root = get_ws_root(&state, &workspace_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        get_git_status_sync(&state, workspace_id)
+    })
+    .await
+    .map_err(|e| format!("git status task failed: {e}"))?
+}
+
+fn get_git_status_sync(
+    state: &State<'_, AppState>,
+    workspace_id: String,
+) -> Result<GitStatusDto, String> {
+    let root = get_ws_root(state, &workspace_id)?;
     let res = run_git(&root, &["status", "--porcelain=v1", "-b", "-uall"]);
     let (ok, stdout, _) = match res {
         Ok(v) => v,
@@ -215,13 +227,27 @@ pub fn get_git_status(
 }
 
 #[tauri::command]
-pub fn get_git_diff(
-    state: State<'_, AppState>,
+pub async fn get_git_diff(
+    app: AppHandle,
     workspace_id: String,
     rel_path: Option<String>,
     staged: Option<bool>,
 ) -> Result<String, String> {
-    let root = get_ws_root(&state, &workspace_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        get_git_diff_sync(&state, workspace_id, rel_path, staged)
+    })
+    .await
+    .map_err(|e| format!("git diff task failed: {e}"))?
+}
+
+fn get_git_diff_sync(
+    state: &State<'_, AppState>,
+    workspace_id: String,
+    rel_path: Option<String>,
+    staged: Option<bool>,
+) -> Result<String, String> {
+    let root = get_ws_root(state, &workspace_id)?;
     let mut args: Vec<&str> = vec!["diff"];
     if staged.unwrap_or(false) {
         args.push("--cached");
@@ -265,12 +291,25 @@ pub fn get_git_diff(
 }
 
 #[tauri::command]
-pub fn get_git_log(
-    state: State<'_, AppState>,
+pub async fn get_git_log(
+    app: AppHandle,
     workspace_id: String,
     limit: Option<usize>,
 ) -> Result<Vec<GitCommitDto>, String> {
-    let root = get_ws_root(&state, &workspace_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        get_git_log_sync(&state, workspace_id, limit)
+    })
+    .await
+    .map_err(|e| format!("git log task failed: {e}"))?
+}
+
+fn get_git_log_sync(
+    state: &State<'_, AppState>,
+    workspace_id: String,
+    limit: Option<usize>,
+) -> Result<Vec<GitCommitDto>, String> {
+    let root = get_ws_root(state, &workspace_id)?;
     let lim = limit.unwrap_or(30).clamp(5, 100).to_string();
     let (ok, stdout, _) = run_git(
         &root,
@@ -302,11 +341,23 @@ pub fn get_git_log(
 }
 
 #[tauri::command]
-pub fn list_git_stashes(
-    state: State<'_, AppState>,
+pub async fn list_git_stashes(
+    app: AppHandle,
     workspace_id: String,
 ) -> Result<Vec<GitStashDto>, String> {
-    let root = get_ws_root(&state, &workspace_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        list_git_stashes_sync(&state, workspace_id)
+    })
+    .await
+    .map_err(|e| format!("git stash list task failed: {e}"))?
+}
+
+fn list_git_stashes_sync(
+    state: &State<'_, AppState>,
+    workspace_id: String,
+) -> Result<Vec<GitStashDto>, String> {
+    let root = get_ws_root(state, &workspace_id)?;
     let (ok, stdout, _) = run_git(
         &root,
         &["stash", "list", "--pretty=format:%gd%x1f%ad%x1f%gs", "--date=short"],
@@ -329,12 +380,25 @@ pub fn list_git_stashes(
 }
 
 #[tauri::command]
-pub fn get_git_stash_diff(
-    state: State<'_, AppState>,
+pub async fn get_git_stash_diff(
+    app: AppHandle,
     workspace_id: String,
     stash_ref: String,
 ) -> Result<String, String> {
-    let root = get_ws_root(&state, &workspace_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        get_git_stash_diff_sync(&state, workspace_id, stash_ref)
+    })
+    .await
+    .map_err(|e| format!("git stash diff task failed: {e}"))?
+}
+
+fn get_git_stash_diff_sync(
+    state: &State<'_, AppState>,
+    workspace_id: String,
+    stash_ref: String,
+) -> Result<String, String> {
+    let root = get_ws_root(state, &workspace_id)?;
     let cleaned = stash_ref.trim();
     if !cleaned.starts_with("stash@{") {
         return Err("invalid stash ref".into());

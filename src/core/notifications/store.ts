@@ -35,6 +35,8 @@ export interface LiveJobEntry {
   progress: number;
   status: "running" | "done" | "error";
   detail?: string;
+  cancellable?: boolean;
+  onCancel?: () => void;
   startedAt: number;
   updatedAt: number;
 }
@@ -428,6 +430,9 @@ export function inferCategoryFromModule(moduleId: string, targetFile?: string): 
   if (m.includes("clipboard")) {
     return { category: "downloads", source: "MOD.04 Clipboard" };
   }
+  if (m.includes("file-op") || m === "files") {
+    return { category: "files", source: "File Transfer" };
+  }
   if (m.includes("vpn")) {
     return { category: "vpn", source: "MOD.33 VPN" };
   }
@@ -483,6 +488,8 @@ export function upsertLiveJob(job: {
   progress: number;
   status: "running" | "done" | "error";
   detail?: string;
+  cancellable?: boolean;
+  onCancel?: () => void;
 }): void {
   const { category, source } = inferCategoryFromModule(job.moduleId, job.targetFile);
   const now = Date.now();
@@ -499,6 +506,8 @@ export function upsertLiveJob(job: {
       progress: Math.max(0, Math.min(100, Math.round(job.progress))),
       status: "running",
       detail: job.detail,
+      cancellable: job.cancellable ?? existing?.cancellable,
+      onCancel: job.onCancel ?? existing?.onCancel,
       startedAt: existing?.startedAt ?? now,
       updatedAt: now,
     };

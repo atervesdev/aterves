@@ -4,7 +4,7 @@ use std::path::Path;
 
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, Manager};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -100,165 +100,174 @@ fn query_rows_as_json(
 }
 
 #[tauri::command]
-pub fn export_workspace_backup(
-    state: State<'_, AppState>,
+pub async fn export_workspace_backup(
+    app: AppHandle,
     workspace_id: Option<String>,
     dest_path: String,
     format: Option<String>,
 ) -> Result<BackupExportResultDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let ws_opt = workspace_id
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-    let ws_ref = ws_opt.as_deref();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (counts, bundle) = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            let ws_opt = workspace_id
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let ws_ref = ws_opt.as_deref();
 
-    let workspaces = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, name, jp_label, path, memo, created_at, auto_tag_enabled, organization_mode FROM workspaces WHERE id = ?1", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, name, jp_label, path, memo, created_at, auto_tag_enabled, organization_mode FROM workspaces", None)?
-    };
-
-    let files = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, rel_path, tags_json, note, media_json, updated_at, virtual_folder FROM files WHERE workspace_id = ?1", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, rel_path, tags_json, note, media_json, updated_at, virtual_folder FROM files", None)?
-    };
-
-    let virtual_folders = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, path, created_at FROM virtual_folders WHERE workspace_id = ?1", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, path, created_at FROM virtual_folders", None)?
-    };
-
-    let notes = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, title, content, pinned, color, created_at, updated_at FROM notes WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, title, content, pinned, color, created_at, updated_at FROM notes", None)?
-    };
-
-    let moodboards = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, name, pan_x, pan_y, zoom, created_at, updated_at FROM moodboards WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, name, pan_x, pan_y, zoom, created_at, updated_at FROM moodboards", None)?
-    };
-
-    let moodboard_items = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, board_id, workspace_id, kind, title, content, asset_path, ext, size_bytes, x, y, width, height, z_index, meta_json, created_at, updated_at FROM moodboard_items WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, board_id, workspace_id, kind, title, content, asset_path, ext, size_bytes, x, y, width, height, z_index, meta_json, created_at, updated_at FROM moodboard_items", None)?
-    };
-
-    let embedded_youtube = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, video_id, url, title, note, created_at FROM embedded_youtube WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, video_id, url, title, note, created_at FROM embedded_youtube", None)?
-    };
-
-    let tasks = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, title, description, status, priority, due_date, tags_json, position, created_at, updated_at FROM tasks WHERE workspace_id = ?1", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, title, description, status, priority, due_date, tags_json, position, created_at, updated_at FROM tasks", None)?
-    };
-
-    let color_palettes = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, name, source_file, swatches_json, note, created_at, updated_at FROM color_palettes WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, name, source_file, swatches_json, note, created_at, updated_at FROM color_palettes", None)?
-    };
-
-    let bookmarks = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at FROM bookmarks WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at FROM bookmarks", None)?
-    };
-
-    let focus_sessions = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, mode, label, duration_sec, completed_sec, completed, started_at, ended_at FROM focus_sessions WHERE workspace_id = ?1", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, mode, label, duration_sec, completed_sec, completed, started_at, ended_at FROM focus_sessions", None)?
-    };
-
-    let expense_wallets = query_rows_as_json(&conn, "SELECT id, name, wallet_type, currency, initial_balance, note, archived, created_at, updated_at FROM expense_wallets", None)?;
-    let expenses = if ws_ref.is_some() {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, wallet_id, transfer_to_wallet_id, kind, amount, currency, category, title, vendor, date, payment_method, recurring, tags_json, note, receipt_path, receipt_workspace_id, created_at, updated_at FROM expenses WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
-    } else {
-        query_rows_as_json(&conn, "SELECT id, workspace_id, wallet_id, transfer_to_wallet_id, kind, amount, currency, category, title, vendor, date, payment_method, recurring, tags_json, note, receipt_path, receipt_workspace_id, created_at, updated_at FROM expenses", None)?
-    };
-    let expense_budgets = query_rows_as_json(&conn, "SELECT id, scope, month, category, amount, currency, updated_at FROM expense_budgets", None)?;
-
-    let counts = BackupCountsDto {
-        workspaces: workspaces.len(),
-        files: files.len(),
-        notes: notes.len(),
-        moodboards: moodboards.len(),
-        moodboard_items: moodboard_items.len(),
-        youtube: embedded_youtube.len(),
-        tasks: tasks.len(),
-        palettes: color_palettes.len(),
-        bookmarks: bookmarks.len(),
-        focus_sessions: focus_sessions.len(),
-        expenses: expenses.len(),
-    };
-
-    let bundle = BackupBundle {
-        schema_version: 2,
-        exported_at: now_unix(),
-        scope: ws_opt.unwrap_or_else(|| "all".into()),
-        workspaces,
-        files,
-        virtual_folders,
-        notes,
-        moodboards,
-        moodboard_items,
-        embedded_youtube,
-        tasks,
-        color_palettes,
-        bookmarks,
-        focus_sessions,
-        expense_wallets,
-        expenses,
-        expense_budgets,
-    };
-
-    let json_pretty =
-        serde_json::to_string_pretty(&bundle).map_err(|e| format!("JSON serialize error: {e}"))?;
-
-    let fmt = format
-        .unwrap_or_else(|| {
-            if dest_path.to_lowercase().ends_with(".zip") {
-                "zip".into()
+            let workspaces = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, name, jp_label, path, memo, created_at, auto_tag_enabled, organization_mode FROM workspaces WHERE id = ?1", ws_ref)?
             } else {
-                "json".into()
-            }
+                query_rows_as_json(&conn, "SELECT id, name, jp_label, path, memo, created_at, auto_tag_enabled, organization_mode FROM workspaces", None)?
+            };
+
+            let files = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, rel_path, tags_json, note, media_json, updated_at, virtual_folder FROM files WHERE workspace_id = ?1", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, rel_path, tags_json, note, media_json, updated_at, virtual_folder FROM files", None)?
+            };
+
+            let virtual_folders = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, path, created_at FROM virtual_folders WHERE workspace_id = ?1", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, path, created_at FROM virtual_folders", None)?
+            };
+
+            let notes = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, title, content, pinned, color, created_at, updated_at FROM notes WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, title, content, pinned, color, created_at, updated_at FROM notes", None)?
+            };
+
+            let moodboards = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, name, pan_x, pan_y, zoom, created_at, updated_at FROM moodboards WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, name, pan_x, pan_y, zoom, created_at, updated_at FROM moodboards", None)?
+            };
+
+            let moodboard_items = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, board_id, workspace_id, kind, title, content, asset_path, ext, size_bytes, x, y, width, height, z_index, meta_json, created_at, updated_at FROM moodboard_items WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, board_id, workspace_id, kind, title, content, asset_path, ext, size_bytes, x, y, width, height, z_index, meta_json, created_at, updated_at FROM moodboard_items", None)?
+            };
+
+            let embedded_youtube = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, video_id, url, title, note, created_at FROM embedded_youtube WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, video_id, url, title, note, created_at FROM embedded_youtube", None)?
+            };
+
+            let tasks = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, title, description, status, priority, due_date, tags_json, position, created_at, updated_at FROM tasks WHERE workspace_id = ?1", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, title, description, status, priority, due_date, tags_json, position, created_at, updated_at FROM tasks", None)?
+            };
+
+            let color_palettes = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, name, source_file, swatches_json, note, created_at, updated_at FROM color_palettes WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, name, source_file, swatches_json, note, created_at, updated_at FROM color_palettes", None)?
+            };
+
+            let bookmarks = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at FROM bookmarks WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at FROM bookmarks", None)?
+            };
+
+            let focus_sessions = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, mode, label, duration_sec, completed_sec, completed, started_at, ended_at FROM focus_sessions WHERE workspace_id = ?1", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, mode, label, duration_sec, completed_sec, completed, started_at, ended_at FROM focus_sessions", None)?
+            };
+
+            let expense_wallets = query_rows_as_json(&conn, "SELECT id, name, wallet_type, currency, initial_balance, note, archived, created_at, updated_at FROM expense_wallets", None)?;
+            let expenses = if ws_ref.is_some() {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, wallet_id, transfer_to_wallet_id, kind, amount, currency, category, title, vendor, date, payment_method, recurring, tags_json, note, receipt_path, receipt_workspace_id, created_at, updated_at FROM expenses WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
+            } else {
+                query_rows_as_json(&conn, "SELECT id, workspace_id, wallet_id, transfer_to_wallet_id, kind, amount, currency, category, title, vendor, date, payment_method, recurring, tags_json, note, receipt_path, receipt_workspace_id, created_at, updated_at FROM expenses", None)?
+            };
+            let expense_budgets = query_rows_as_json(&conn, "SELECT id, scope, month, category, amount, currency, updated_at FROM expense_budgets", None)?;
+
+            let counts = BackupCountsDto {
+                workspaces: workspaces.len(),
+                files: files.len(),
+                notes: notes.len(),
+                moodboards: moodboards.len(),
+                moodboard_items: moodboard_items.len(),
+                youtube: embedded_youtube.len(),
+                tasks: tasks.len(),
+                palettes: color_palettes.len(),
+                bookmarks: bookmarks.len(),
+                focus_sessions: focus_sessions.len(),
+                expenses: expenses.len(),
+            };
+
+            let bundle = BackupBundle {
+                schema_version: 2,
+                exported_at: now_unix(),
+                scope: ws_opt.unwrap_or_else(|| "all".into()),
+                workspaces,
+                files,
+                virtual_folders,
+                notes,
+                moodboards,
+                moodboard_items,
+                embedded_youtube,
+                tasks,
+                color_palettes,
+                bookmarks,
+                focus_sessions,
+                expense_wallets,
+                expenses,
+                expense_budgets,
+            };
+            (counts, bundle)
+        };
+
+        // Serialize and write backup file WITHOUT holding the DB lock
+        let json_pretty =
+            serde_json::to_string_pretty(&bundle).map_err(|e| format!("JSON serialize error: {e}"))?;
+
+        let fmt = format
+            .unwrap_or_else(|| {
+                if dest_path.to_lowercase().ends_with(".zip") {
+                    "zip".into()
+                } else {
+                    "json".into()
+                }
+            })
+            .to_lowercase();
+
+        let out_path = Path::new(&dest_path);
+        if let Some(parent) = out_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+
+        if fmt == "zip" {
+            let file = File::create(out_path).map_err(|e| format!("failed to create zip: {e}"))?;
+            let mut zip = ZipWriter::new(file);
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            zip.start_file("atelier-backup.json", opts)
+                .map_err(|e| e.to_string())?;
+            zip.write_all(json_pretty.as_bytes())
+                .map_err(|e| e.to_string())?;
+            zip.finish().map_err(|e| e.to_string())?;
+        } else {
+            fs::write(out_path, json_pretty.as_bytes())
+                .map_err(|e| format!("failed to write backup file: {e}"))?;
+        }
+
+        let size_bytes = fs::metadata(out_path).map(|m| m.len()).unwrap_or(0);
+        Ok(BackupExportResultDto {
+            path: dest_path,
+            format: fmt,
+            size_bytes,
+            counts,
         })
-        .to_lowercase();
-
-    let out_path = Path::new(&dest_path);
-    if let Some(parent) = out_path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-
-    if fmt == "zip" {
-        let file = File::create(out_path).map_err(|e| format!("failed to create zip: {e}"))?;
-        let mut zip = ZipWriter::new(file);
-        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-        zip.start_file("atelier-backup.json", opts)
-            .map_err(|e| e.to_string())?;
-        zip.write_all(json_pretty.as_bytes())
-            .map_err(|e| e.to_string())?;
-        zip.finish().map_err(|e| e.to_string())?;
-    } else {
-        fs::write(out_path, json_pretty.as_bytes())
-            .map_err(|e| format!("failed to write backup file: {e}"))?;
-    }
-
-    let size_bytes = fs::metadata(out_path).map(|m| m.len()).unwrap_or(0);
-    Ok(BackupExportResultDto {
-        path: dest_path,
-        format: fmt,
-        size_bytes,
-        counts,
     })
+    .await
+    .map_err(|e| format!("backup export task failed: {e}"))?
 }
 
 fn s_val(v: &serde_json::Value, key: &str) -> String {
@@ -277,8 +286,20 @@ fn f_val(v: &serde_json::Value, key: &str, default: f64) -> f64 {
 }
 
 #[tauri::command]
-pub fn import_workspace_backup(
-    state: State<'_, AppState>,
+pub async fn import_workspace_backup(
+    app: AppHandle,
+    source_path: String,
+) -> Result<BackupCountsDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        import_workspace_backup_sync(state, source_path)
+    })
+    .await
+    .map_err(|e| format!("backup import task failed: {e}"))?
+}
+
+fn import_workspace_backup_sync(
+    state: tauri::State<'_, AppState>,
     source_path: String,
 ) -> Result<BackupCountsDto, String> {
     let p = Path::new(&source_path);

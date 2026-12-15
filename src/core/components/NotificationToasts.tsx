@@ -217,6 +217,20 @@ export function NotificationToasts() {
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <span style={{ color: "var(--ink-muted)" }}>{job.progress}%</span>
+              {job.cancellable && job.onCancel && (
+                <button
+                  type="button"
+                  onClick={() => job.onCancel?.()}
+                  className="h-4 px-1.5 rounded-[2px] border text-[8.5px] tracking-[0.08em] uppercase hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{
+                    borderColor: "var(--accent)",
+                    color: "var(--accent)",
+                  }}
+                  title="Cancel operation"
+                >
+                  CANCEL
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => dismissLiveJob(job.id)}

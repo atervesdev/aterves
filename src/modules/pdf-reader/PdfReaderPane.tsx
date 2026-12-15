@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import * as pdfjsLib from "pdfjs-dist";
 import {
   ChevronLeft,
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import type { ModuleEditorProps } from "../../core/types";
+import { isTauriRuntime } from "../../core/ipc";
 import { Button, Input } from "../../core/ui";
 import {
   extractPdfPages,
@@ -148,11 +150,27 @@ export function PdfReaderPane({
 
     void (async () => {
       try {
-        const b64 = await readPdfBase64(item.path);
-        if (cancelled) return;
-        const data = base64ToUint8Array(b64);
-        const task = pdfjsLib.getDocument({ data });
-        const doc = await task.promise;
+        let doc: pdfjsLib.PDFDocumentProxy;
+        if (isTauriRuntime()) {
+          try {
+            const task = pdfjsLib.getDocument({
+              url: convertFileSrc(item.path),
+              disableAutoFetch: false,
+            });
+            doc = await task.promise;
+          } catch {
+            // Graceful fallback to IPC base64 if asset protocol is blocked
+            const b64 = await readPdfBase64(item.path);
+            if (cancelled) return;
+            const data = base64ToUint8Array(b64);
+            doc = await pdfjsLib.getDocument({ data }).promise;
+          }
+        } else {
+          const b64 = await readPdfBase64(item.path);
+          if (cancelled) return;
+          const data = base64ToUint8Array(b64);
+          doc = await pdfjsLib.getDocument({ data }).promise;
+        }
         if (cancelled) {
           void (doc as unknown as { destroy?: () => Promise<void> }).destroy?.();
           return;

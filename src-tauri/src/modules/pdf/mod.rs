@@ -7,7 +7,7 @@ use base64::Engine;
 use lopdf::{Bookmark, Document, Object, ObjectId};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager};
 
 use crate::core::db::{now_unix, AppState};
 use crate::core::fs_ops::unique_path_in_dir;
@@ -100,51 +100,60 @@ pub fn extract_pdf_text_cached(conn: &Connection, path: &Path, max_chars: usize)
 }
 
 #[tauri::command]
-pub fn read_pdf_base64(path: String) -> Result<String, String> {
-    let p = Path::new(&path);
-    if !p.is_file() {
-        return Err("PDF file not found".into());
-    }
-    let meta = fs::metadata(p).map_err(|e| format!("failed to stat PDF: {e}"))?;
-    if meta.len() > 120 * 1024 * 1024 {
-        return Err("PDF exceeds 120 MB inline limit".into());
-    }
-    let bytes = fs::read(p).map_err(|e| format!("failed to read PDF: {e}"))?;
-    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+pub async fn read_pdf_base64(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = Path::new(&path);
+        if !p.is_file() {
+            return Err("PDF file not found".into());
+        }
+        let meta = fs::metadata(p).map_err(|e| format!("failed to stat PDF: {e}"))?;
+        if meta.len() > 120 * 1024 * 1024 {
+            return Err("PDF exceeds 120 MB inline limit".into());
+        }
+        let bytes = fs::read(p).map_err(|e| format!("failed to read PDF: {e}"))?;
+        Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+    })
+    .await
+    .map_err(|e| format!("PDF read task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn extract_pdf_text(
-    state: State<'_, AppState>,
+pub async fn extract_pdf_text(
+    app: AppHandle,
     path: String,
 ) -> Result<PdfTextResultDto, String> {
-    let p = Path::new(&path);
-    if !p.is_file() {
-        return Err("PDF file not found".into());
-    }
-    let doc = Document::load(p).map_err(|e| format!("failed to parse PDF: {e}"))?;
-    let (page_count, pages, full) = extract_pages_text_from_doc(&doc);
-    let mtime = file_mtime_unix(p);
-    let stored: String = full.chars().take(120_000).collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let p = Path::new(&path);
+        if !p.is_file() {
+            return Err("PDF file not found".into());
+        }
+        let doc = Document::load(p).map_err(|e| format!("failed to parse PDF: {e}"))?;
+        let (page_count, pages, full) = extract_pages_text_from_doc(&doc);
+        let mtime = file_mtime_unix(p);
+        let stored: String = full.chars().take(120_000).collect();
 
-    if let Ok(conn) = state.db.lock() {
-        let _ = conn.execute(
-            "INSERT INTO pdf_text_cache (file_path, mtime, page_count, text_content, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(file_path) DO UPDATE SET
-               mtime = excluded.mtime,
-               page_count = excluded.page_count,
-               text_content = excluded.text_content,
-               updated_at = excluded.updated_at",
-            params![&path, mtime, page_count as i64, &stored, now_unix()],
-        );
-    }
+        if let Ok(conn) = state.db.lock() {
+            let _ = conn.execute(
+                "INSERT INTO pdf_text_cache (file_path, mtime, page_count, text_content, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(file_path) DO UPDATE SET
+                   mtime = excluded.mtime,
+                   page_count = excluded.page_count,
+                   text_content = excluded.text_content,
+                   updated_at = excluded.updated_at",
+                params![&path, mtime, page_count as i64, &stored, now_unix()],
+            );
+        }
 
-    Ok(PdfTextResultDto {
-        page_count,
-        text: full,
-        pages,
+        Ok(PdfTextResultDto {
+            page_count,
+            text: full,
+            pages,
+        })
     })
+    .await
+    .map_err(|e| format!("PDF extract task failed: {e}"))?
 }
 
 fn parse_page_spec(spec: &str, max_page: u32) -> Result<HashSet<u32>, String> {
@@ -188,7 +197,19 @@ fn parse_page_spec(spec: &str, max_page: u32) -> Result<HashSet<u32>, String> {
 }
 
 #[tauri::command]
-pub fn extract_pdf_pages(
+pub async fn extract_pdf_pages(
+    source_path: String,
+    pages_spec: String,
+    output_name: Option<String>,
+) -> Result<PdfOperationResultDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        extract_pdf_pages_sync(source_path, pages_spec, output_name)
+    })
+    .await
+    .map_err(|e| format!("PDF page extract task failed: {e}"))?
+}
+
+fn extract_pdf_pages_sync(
     source_path: String,
     pages_spec: String,
     output_name: Option<String>,
@@ -246,7 +267,19 @@ pub fn extract_pdf_pages(
 }
 
 #[tauri::command]
-pub fn merge_pdf_files(
+pub async fn merge_pdf_files(
+    source_paths: Vec<String>,
+    output_dir: Option<String>,
+    output_name: Option<String>,
+) -> Result<PdfOperationResultDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        merge_pdf_files_sync(source_paths, output_dir, output_name)
+    })
+    .await
+    .map_err(|e| format!("PDF merge task failed: {e}"))?
+}
+
+fn merge_pdf_files_sync(
     source_paths: Vec<String>,
     output_dir: Option<String>,
     output_name: Option<String>,

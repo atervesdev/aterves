@@ -3,7 +3,7 @@ use std::path::Path;
 
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::{
     canonicalize_dir, new_id, now_unix, require_active_root_dir, resolve_stored_path,
@@ -167,62 +167,79 @@ pub fn inspect_atelier_root_candidate(path: String) -> Result<RootCandidateInfoD
 }
 
 #[tauri::command]
-pub fn configure_atelier_root(
-    state: State<'_, AppState>,
+pub async fn configure_atelier_root(
+    app: AppHandle,
     root_path: String,
     migrate_legacy: Option<bool>,
 ) -> Result<AtelierRootStatusDto, String> {
-    let root = state.configure_root(&root_path, migrate_legacy.unwrap_or(false))?;
-    Ok(AtelierRootStatusDto {
-        configured: true,
-        root_dir: Some(root.to_string_lossy().to_string()),
-        configured_hint: Some(root.to_string_lossy().to_string()),
-        missing_on_disk: false,
-        has_legacy_appdata: state.has_legacy_appdata(),
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let root = state.configure_root(&root_path, migrate_legacy.unwrap_or(false))?;
+        Ok(AtelierRootStatusDto {
+            configured: true,
+            root_dir: Some(root.to_string_lossy().to_string()),
+            configured_hint: Some(root.to_string_lossy().to_string()),
+            missing_on_disk: false,
+            has_legacy_appdata: state.has_legacy_appdata(),
+        })
     })
+    .await
+    .map_err(|e| format!("configure root task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceDto>, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, name, jp_label, path, memo, auto_tag_enabled, organization_mode, auto_sort_enabled
-             FROM workspaces ORDER BY created_at ASC",
-        )
-        .map_err(|e| format!("failed to query workspaces: {e}"))?;
+pub async fn list_workspaces(app: AppHandle) -> Result<Vec<WorkspaceDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let raw_rows: Vec<(String, String, String, String, String, i64, String, i64)> = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, name, jp_label, path, memo, auto_tag_enabled, organization_mode, auto_sort_enabled
+                     FROM workspaces ORDER BY created_at ASC",
+                )
+                .map_err(|e| format!("failed to query workspaces: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, i64>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, Option<i64>>(7)?.unwrap_or(0),
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            rows.filter_map(Result::ok).collect()
+        };
 
-    let rows = stmt
-        .query_map([], |row| {
-            let stored_path: String = row.get(3)?;
+        let mut list = Vec::new();
+        for (id, name, jp_label, stored_path, memo, raw_flag, raw_mode, raw_sort) in raw_rows {
             let resolved = resolve_stored_path(&stored_path);
-            let raw_flag: i64 = row.get(5)?;
-            let raw_mode: String = row.get(6)?;
-            let raw_sort: i64 = row.get::<_, Option<i64>>(7)?.unwrap_or(0);
+            if !is_managed_workspace_path(&resolved) {
+                continue;
+            }
             let is_project = detect_project_folder(&resolved);
-            Ok(WorkspaceDto {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                jp_label: row.get(2)?,
+            list.push(WorkspaceDto {
+                id,
+                name,
+                jp_label,
                 item_count: count_root_items(&resolved),
                 is_project_folder: is_project,
                 auto_tag_enabled: resolve_auto_tag_enabled(raw_flag, is_project),
                 auto_sort_enabled: raw_sort != 0,
                 organization_mode: normalize_organization_mode(&raw_mode),
                 path: resolved.to_string_lossy().to_string(),
-                memo: row.get(4)?,
-            })
-        })
-        .map_err(|e| e.to_string())?;
-
-    let mut list = Vec::new();
-    for r in rows {
-        let dto = r.map_err(|e| e.to_string())?;
-        if is_managed_workspace_path(Path::new(&dto.path)) {
-            list.push(dto);
+                memo,
+            });
         }
-    }
-    Ok(list)
+        Ok(list)
+    })
+    .await
+    .map_err(|e| format!("list workspaces task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -350,31 +367,32 @@ pub fn add_workspace(
 }
 
 #[tauri::command]
-pub fn watch_workspace(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    workspace_id: String,
-) -> Result<(), String> {
-    let stored_path: String = {
-        let conn = state.db.lock().map_err(|e| e.to_string())?;
-        conn.query_row(
-            "SELECT path FROM workspaces WHERE id = ?1",
-            params![&workspace_id],
-            |row| row.get(0),
-        )
-        .map_err(|e| format!("workspace not found: {e}"))?
-    };
+pub async fn watch_workspace(app: AppHandle, workspace_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let stored_path: String = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            conn.query_row(
+                "SELECT path FROM workspaces WHERE id = ?1",
+                params![&workspace_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| format!("workspace not found: {e}"))?
+        };
 
-    let resolved = resolve_stored_path(&stored_path);
-    if !resolved.is_dir() {
-        return Err("Workspace folder no longer exists on disk".into());
-    }
+        let resolved = resolve_stored_path(&stored_path);
+        if !resolved.is_dir() {
+            return Err("Workspace folder no longer exists on disk".into());
+        }
 
-    let resolved_str = resolved.to_string_lossy().to_string();
-    let handle = start_watching(app, &resolved_str)?;
-    let mut guard = state.watcher.lock().map_err(|e| e.to_string())?;
-    *guard = Some(handle);
-    Ok(())
+        let resolved_str = resolved.to_string_lossy().to_string();
+        let handle = start_watching(app.clone(), &resolved_str)?;
+        let mut guard = state.watcher.lock().map_err(|e| e.to_string())?;
+        *guard = Some(handle);
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("watch workspace task failed: {e}"))?
 }
 
 #[tauri::command]

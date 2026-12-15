@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Instant;
 
@@ -179,6 +180,7 @@ pub struct AppState {
     pub root_dir: Mutex<Option<PathBuf>>,
     pub app_data_dir: Mutex<PathBuf>,
     pub ai_cancellations: Mutex<HashMap<String, Arc<Notify>>>,
+    pub file_op_cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub vault: Mutex<VaultRuntimeState>,
     pub vpn: Mutex<VpnRuntimeState>,
 }
@@ -208,6 +210,7 @@ impl AppState {
                     root_dir: Mutex::new(Some(root)),
                     app_data_dir: Mutex::new(app_data_dir),
                     ai_cancellations: Mutex::new(HashMap::new()),
+                    file_op_cancellations: Mutex::new(HashMap::new()),
                     vault: Mutex::new(VaultRuntimeState::default()),
                     vpn: Mutex::new(VpnRuntimeState::default()),
                 });
@@ -228,9 +231,34 @@ impl AppState {
             root_dir: Mutex::new(None),
             app_data_dir: Mutex::new(bootstrap_dir),
             ai_cancellations: Mutex::new(HashMap::new()),
+            file_op_cancellations: Mutex::new(HashMap::new()),
             vault: Mutex::new(VaultRuntimeState::default()),
             vpn: Mutex::new(VpnRuntimeState::default()),
         })
+    }
+
+    pub fn register_file_op(&self, job_id: &str) -> Arc<AtomicBool> {
+        let flag = Arc::new(AtomicBool::new(false));
+        if let Ok(mut map) = self.file_op_cancellations.lock() {
+            map.insert(job_id.to_string(), Arc::clone(&flag));
+        }
+        flag
+    }
+
+    pub fn finish_file_op(&self, job_id: &str) {
+        if let Ok(mut map) = self.file_op_cancellations.lock() {
+            map.remove(job_id);
+        }
+    }
+
+    pub fn cancel_file_op(&self, job_id: &str) -> bool {
+        if let Ok(map) = self.file_op_cancellations.lock() {
+            if let Some(flag) = map.get(job_id) {
+                flag.store(true, Ordering::Relaxed);
+                return true;
+            }
+        }
+        false
     }
 
     pub fn current_app_data_dir(&self) -> PathBuf {
@@ -409,6 +437,10 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
         conn.execute_batch(
             "
             PRAGMA journal_mode = WAL;
+            PRAGMA synchronous = NORMAL;
+            PRAGMA busy_timeout = 5000;
+            PRAGMA temp_store = MEMORY;
+            PRAGMA cache_size = -16000;
             PRAGMA foreign_keys = ON;
 
             CREATE TABLE IF NOT EXISTS preferences (
