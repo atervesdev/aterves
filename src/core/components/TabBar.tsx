@@ -4,7 +4,6 @@ import {
   Bookmark,
   Calculator,
   CheckSquare,
-  Columns2,
   Download,
   FileCode,
   FileText,
@@ -42,11 +41,7 @@ interface TabBarProps {
   workspaceName: string;
   tabs: WorkspaceTab[];
   activeTabId: string;
-  splitTabId?: string | null;
   onActivate: (tabId: string) => void;
-  onOpenSplit?: (tabId?: string) => void;
-  onCloseSplit?: () => void;
-  onSwapSplit?: () => void;
   onClose: (tabId: string) => void;
   onCloseOthers: (tabId: string) => void;
   onCloseToRight: (tabId: string) => void;
@@ -196,11 +191,7 @@ export function TabBar({
   workspaceName,
   tabs,
   activeTabId,
-  splitTabId,
   onActivate,
-  onOpenSplit,
-  onCloseSplit,
-  onSwapSplit,
   onClose,
   onCloseOthers,
   onCloseToRight,
@@ -255,7 +246,6 @@ export function TabBar({
       >
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
-          const isSplit = Boolean(splitTabId && tab.id === splitTabId);
           const Icon = getTabIcon(tab);
           const label = getTabLabel(tab, workspaceName, t);
           const tooltip = getTabTitleTooltip(tab, workspaceName, t);
@@ -287,8 +277,8 @@ export function TabBar({
                 color: isActive ? "var(--ink-primary)" : "var(--ink-muted)",
               }}
             >
-              {/* Top accent bar for active / split tab */}
-              {(isActive || isSplit) && (
+              {/* Top accent bar for active tab */}
+              {isActive && (
                 <span
                   className="absolute top-0 left-0 right-0 h-[2px]"
                   style={{
@@ -362,39 +352,6 @@ export function TabBar({
         </button>
       </div>
 
-      {/* Split-Pane Toggle Button */}
-      {onOpenSplit && tabs.length > 1 && (
-        <div
-          className="shrink-0 flex items-center border-l px-1 gap-0.5"
-          style={{ borderColor: "var(--rule)" }}
-        >
-          <button
-            type="button"
-            onClick={() => (splitTabId ? onCloseSplit?.() : onOpenSplit())}
-            title={splitTabId ? "Close Split Pane (Ctrl+\\)" : "Split Tab Side-by-Side (Ctrl+\\)"}
-            className="h-6 px-1.5 rounded-[2px] flex items-center gap-1 hover:bg-[var(--bg-hover)] cursor-pointer font-mono-tech text-[9.5px]"
-            style={{
-              color: splitTabId ? "var(--accent)" : "var(--ink-muted)",
-              backgroundColor: splitTabId ? "var(--accent-soft)" : "transparent",
-            }}
-          >
-            <Columns2 className="w-3.5 h-3.5 stroke-[1.4]" />
-            {splitTabId && <span>SPLIT</span>}
-          </button>
-          {splitTabId && onSwapSplit && (
-            <button
-              type="button"
-              onClick={onSwapSplit}
-              title="Swap Left & Right Panes"
-              className="h-6 px-1 rounded-[2px] hover:bg-[var(--bg-hover)] cursor-pointer font-mono-tech text-[9.5px]"
-              style={{ color: "var(--ink-muted)" }}
-            >
-              ⇄
-            </button>
-          )}
-        </div>
-      )}
-
       {/* Tab Context Menu */}
       {menu && (
         <div
@@ -427,34 +384,7 @@ export function TabBar({
                 <span>Pin Tab</span>
               </>
             )}
-          </button>
-
-          {onOpenSplit && (
-            <button
-              type="button"
-              disabled={menu.tab.id === activeTabId && !splitTabId}
-              onClick={() => {
-                if (splitTabId === menu.tab.id) {
-                  onCloseSplit?.();
-                } else {
-                  onOpenSplit(menu.tab.id);
-                }
-                setMenu(null);
-              }}
-              className="w-full px-3 py-1.5 text-left text-[11.5px] font-light flex items-center justify-between gap-2 hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              <span className="flex items-center gap-2">
-                <Columns2 className="w-3 h-3 stroke-[1.4]" />
-                <span>{splitTabId === menu.tab.id ? "Close Split Pane" : "Open in Split Pane"}</span>
-              </span>
-              <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
-                Ctrl+\
-              </span>
-            </button>
-          )}
-
-          <div
+          </button><div
             className="my-1 border-t"
             style={{ borderColor: "var(--rule)" }}
           />

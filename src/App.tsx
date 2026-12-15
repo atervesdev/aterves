@@ -191,15 +191,8 @@ export function App() {
   const tabState = useTabs(ws.activeWorkspaceId, ws.hydrated);
   applyLoadedTabsRef.current = tabState.applyLoadedTabs;
 
-  const [focusedPane, setFocusedPane] = useState<"primary" | "split">("primary");
   const [thisPcRevision, setThisPcRevision] = useState(0);
   const bumpThisPc = useCallback(() => setThisPcRevision((v) => v + 1), []);
-
-  useEffect(() => {
-    if (!tabState.splitTabId) {
-      setFocusedPane("primary");
-    }
-  }, [tabState.splitTabId]);
 
   useEffect(() => {
     const onOpenUnlinked = () => setUnlinkedModalOpen(true);
@@ -210,10 +203,7 @@ export function App() {
   }, []);
 
   const activeTab = tabState.activeTab;
-  const focusedTab =
-    tabState.splitTabId && focusedPane === "split" && tabState.splitTab
-      ? tabState.splitTab
-      : activeTab;
+  const focusedTab = activeTab;
   const explorerOpen = focusedTab?.kind === "explorer";
   const homeOpen = activeTab?.kind === "home";
   const aiOpen = activeTab?.kind === "ai";
@@ -1360,15 +1350,6 @@ export function App() {
           tabState.activateTabByIndex(Number(e.key));
           return;
         }
-        if (!e.shiftKey && e.key === "\\") {
-          e.preventDefault();
-          if (tabState.splitTabId) {
-            tabState.closeSplitPane();
-          } else {
-            tabState.openInSplitPane();
-          }
-          return;
-        }
       }
 
       const targetEl = e.target as HTMLElement | null;
@@ -1467,8 +1448,6 @@ export function App() {
       vpnConnected: vpnStatus?.connectionState === "connected",
       onOpenVpn: openVpn,
       onDisconnectVpn: disconnectVpn,
-      onToggleSplitPane: () =>
-        tabState.splitTabId ? tabState.closeSplitPane() : tabState.openInSplitPane(),
       onOpenSettings: openSettings,
       onEmptyAshtray: () => void ws.emptyAshtray(),
       onRefreshWorkspace: () => void ws.refreshCurrent(),
@@ -2174,11 +2153,7 @@ export function App() {
               workspaceName={ws.activeWorkspace.name}
               tabs={tabState.tabs}
               activeTabId={tabState.activeTabId}
-              splitTabId={tabState.splitTabId}
               onActivate={tabState.activateTab}
-              onOpenSplit={tabState.openInSplitPane}
-              onCloseSplit={tabState.closeSplitPane}
-              onSwapSplit={tabState.swapSplitPanes}
               onClose={requestCloseTab}
               onCloseOthers={tabState.closeOtherTabs}
               onCloseToRight={tabState.closeTabsToRight}
@@ -2191,45 +2166,17 @@ export function App() {
               <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
                 {tabState.tabs.map((tab) => {
                   const isActive = tab.id === tabState.activeTabId;
-                  const isSplit = Boolean(tabState.splitTabId && tab.id === tabState.splitTabId);
                   const shortcutsBlocked =
                     screen !== "workspace" ||
                     paletteOpen ||
                     Boolean(activeModal) ||
                     Boolean(pendingCloseTabId);
-                  const paneKeyboardActive =
-                    !shortcutsBlocked &&
-                    (tabState.splitTabId
-                      ? (isActive && focusedPane === "primary") ||
-                        (isSplit && focusedPane === "split")
-                      : isActive);
                   return (
                     <div
                       key={tab.id}
-                      onPointerDownCapture={() => {
-                        if (isSplit) setFocusedPane("split");
-                        else if (isActive) setFocusedPane("primary");
-                      }}
-                      onFocusCapture={() => {
-                        if (isSplit) setFocusedPane("split");
-                        else if (isActive) setFocusedPane("primary");
-                      }}
-                      className={
-                        isActive
-                          ? "flex-1 flex min-w-0 min-h-0 overflow-hidden"
-                          : isSplit
-                          ? "flex-1 flex min-w-0 min-h-0 overflow-hidden border-l"
-                          : "hidden"
-                      }
-                      style={
-                        isSplit
-                          ? { borderColor: "var(--rule-strong)", order: 2 }
-                          : isActive
-                          ? { order: 1 }
-                          : undefined
-                      }
+                      className={isActive ? "flex-1 flex min-w-0 min-h-0 overflow-hidden" : "hidden"}
                     >
-                      {renderTabPane(tab, paneKeyboardActive)}
+                      {renderTabPane(tab, !shortcutsBlocked && isActive)}
                     </div>
                   );
                 })}

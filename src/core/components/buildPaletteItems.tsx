@@ -8,7 +8,6 @@ import {
   Calculator,
   CheckSquare,
   ClipboardList,
-  Columns2,
   Command,
   FileCode2,
   FileText,
@@ -156,7 +155,6 @@ export interface BuildPaletteParams {
   vpnConnected?: boolean;
   onOpenVpn: () => void;
   onDisconnectVpn?: () => void;
-  onToggleSplitPane: () => void;
   onOpenSettings: (page?: SettingsPageId) => void;
   onEmptyAshtray: () => void;
   onRefreshWorkspace: () => void;
@@ -504,18 +502,6 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       shortcut: "ctrl+shift+v",
       icon: <ClipboardList className={ICON_CLS} />,
       run: () => p.moduleCtx.openModal(CLIPBOARD_HISTORY_MODAL_ID),
-    });
-
-    result.push({
-      id: "cmd:toggle-split-pane",
-      section: "commands",
-      filterKind: "command",
-      label: "Toggle Split-Pane Tabs",
-      subLabel: "Pin a second tab side-by-side",
-      keywords: ["split", "pane", "side", "tabs", "dual"],
-      shortcut: "ctrl+\\",
-      icon: <Columns2 className={ICON_CLS} />,
-      run: () => p.onToggleSplitPane(),
     });
 
     result.push({

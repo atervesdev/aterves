@@ -50,7 +50,7 @@ Instead of being a monolithic file manager, Atelier is designed around **tiny, i
 ### Stage 6+ — Studio & Power-User Modules *(Completed: `MOD.06` – `MOD.29`)*
 - **Local AI (`MOD.13`)**: Ollama & OpenAI-compatible chat with streaming, vision, auto-tagging, and studio tool calling
 - **Inline Editors & Media (`MOD.06`–`MOD.09`, `MOD.14`, `MOD.17`, `MOD.21`–`MOD.22`)**: CodeMirror 6 + Markdown Live Preview, CSV Editor, Image Editor, FFmpeg Studio, Video Player, Audio Player + Mini-Deck, PDF Reader (with text search, extract & merge), Side-by-Side Text/Image Compare
-- **Workspace Power Tools (`MOD.01`, `MOD.04`, `MOD.18`, `MOD.23`, `MOD.25`–`MOD.26`)**: Batch Rename, Clipboard History, Unified Global Search, Archive Inspector & Zipper, Storage & SHA-256 Duplicate Inspector, Lightweight Git Integration, Split-Pane Tabs, and Portable Metadata Backup/Restore
+- **Workspace Power Tools (`MOD.01`, `MOD.04`, `MOD.18`, `MOD.23`, `MOD.25`–`MOD.26`)**: Batch Rename, Clipboard History, Unified Global Search, Archive Inspector & Zipper, Storage & SHA-256 Duplicate Inspector, Lightweight Git Integration, and Portable Metadata Backup/Restore
 - **Creative Studio Suite (`MOD.10`–`MOD.12`, `MOD.15`–`MOD.16`, `MOD.19`–`MOD.20`, `MOD.24`, `MOD.27`–`MOD.29`)**: Notes + Floating Stickies, Moodboard, Embedded YouTube, Downloads Inbox, Calculator, Focus Timer, Expense Ledger with Wallets, Tasks/Kanban + `TODO.md` Sync, Color Swatch Vault, Reference Bookmarks & Web Clippings, and Offline Dev Utility Belt
 - **System & Security Modules (`MOD.30`–`MOD.33`)**: Shared Library + OS Intake (`MOD.30`), E2EE Vault (`MOD.31`), This PC / Local Drives (`MOD.32`), and WireGuard VPN Controller (`MOD.33` — see [vpn.md](./vpn.md) for current status and items not yet implemented)
 
@@ -60,5 +60,5 @@ Instead of being a monolithic file manager, Atelier is designed around **tiny, i
 
 ## Resolved Decisions
 - [x] **UI Design & Visual Style** — *Tokyo Indie Zine × Quiet Speakeasy × Monospace Craft* (see `docs/design-system.md`)
-- [x] **Layout & Navigation Ergonomics** — Multi-tab + Split-Pane Tabs, collapsible Sidebar, Command Palette (`Ctrl+K`), Unified Global Search (`Ctrl+Shift+F`), Editorial Home Overview
+- [x] **Layout & Navigation Ergonomics** — Multi-tab Navigation, collapsible Sidebar, Command Palette (`Ctrl+K`), Unified Global Search (`Ctrl+Shift+F`), Editorial Home Overview
 - [x] **Database Schema** — Local SQLite in `%LOCALAPPDATA%` with portable `.atelier.json` / `.zip` export & import

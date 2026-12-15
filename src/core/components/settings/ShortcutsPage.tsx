@@ -3,7 +3,6 @@ const SHORTCUTS = [
   { keys: "Ctrl + Shift + F", action: "Open Unified Global Search (Files, PDFs, Notes, Tasks, Bookmarks, Moodboard, YouTube, Ledger)" },
   { keys: "Ctrl + V", action: "Smart Clipboard (paste files, text, image, URL, or YouTube)" },
   { keys: "Ctrl + Shift + V", action: "Open searchable Clipboard History modal (recent text, code, URLs, images)" },
-  { keys: "Ctrl + \\", action: "Toggle Split-Pane Tabs (pin a second tab side-by-side)" },
   { keys: "Alt + U", action: "Open Dev & Creator Utility Belt (JSON/YAML, Regex, Base64/JWT, UUIDv7, Timestamps)" },
   { keys: "Ctrl + N", action: "Create new file in current folder" },
   { keys: "Ctrl + Shift + N", action: "Create new folder in current folder" },

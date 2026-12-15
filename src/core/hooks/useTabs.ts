@@ -11,7 +11,6 @@ export type ModuleTabKind = Exclude<WorkspaceTabKind, "home" | "explorer" | "edi
 interface WorkspaceTabBucket {
   tabs: WorkspaceTab[];
   activeTabId: string;
-  splitTabId?: string | null;
   history: string[];
 }
 
@@ -101,16 +100,6 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) ?? tabs[0] ?? null,
     [tabs, activeTabId]
-  );
-  const splitTabId =
-    currentBucket.splitTabId &&
-    currentBucket.splitTabId !== activeTabId &&
-    tabs.some((t) => t.id === currentBucket.splitTabId)
-      ? currentBucket.splitTabId
-      : null;
-  const splitTab = useMemo(
-    () => (splitTabId ? tabs.find((t) => t.id === splitTabId) ?? null : null),
-    [tabs, splitTabId]
   );
 
   // Ensure active workspace always has an initialized bucket in state
@@ -619,53 +608,12 @@ export function useTabs(activeWorkspaceId: string, hydrated: boolean) {
     [mutateActiveBucket]
   );
 
-  const openInSplitPane = useCallback(
-    (tabId?: string) => {
-      mutateActiveBucket((bucket) => {
-        const targetId =
-          tabId && tabId !== bucket.activeTabId
-            ? tabId
-            : bucket.tabs.find((t) => t.id !== bucket.activeTabId)?.id ?? null;
-        if (!targetId) return bucket;
-        if (bucket.splitTabId === targetId) {
-          return { ...bucket, splitTabId: null };
-        }
-        return { ...bucket, splitTabId: targetId };
-      });
-    },
-    [mutateActiveBucket]
-  );
-
-  const closeSplitPane = useCallback(() => {
-    mutateActiveBucket((bucket) => {
-      if (!bucket.splitTabId) return bucket;
-      return { ...bucket, splitTabId: null };
-    });
-  }, [mutateActiveBucket]);
-
-  const swapSplitPanes = useCallback(() => {
-    mutateActiveBucket((bucket) => {
-      if (!bucket.splitTabId || bucket.splitTabId === bucket.activeTabId) return bucket;
-      return {
-        ...bucket,
-        activeTabId: bucket.splitTabId,
-        splitTabId: bucket.activeTabId,
-        history: pushHistory(bucket.history, bucket.splitTabId),
-      };
-    });
-  }, [mutateActiveBucket]);
-
   return {
     tabs,
     activeTabId,
     activeTab,
-    splitTabId,
-    splitTab,
     applyLoadedTabs,
     activateTab,
-    openInSplitPane,
-    closeSplitPane,
-    swapSplitPanes,
     openHomeTab,
     openExplorerTab,
     openEditorTab,
