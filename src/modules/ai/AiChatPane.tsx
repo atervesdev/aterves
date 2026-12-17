@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import {
@@ -117,6 +117,25 @@ interface AiChatPaneProps {
   onRevealWorkspaceFile?: (relPath: string) => void;
   isActive?: boolean;
   onFocusAiTab?: (chatId: string) => void;
+}
+
+class ChatHistoryBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Failed to render saved AI chat history:", error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <div className="px-4 py-3 rounded-lg border text-xs" style={{ borderColor: "var(--chat-border)", color: "var(--chat-ink-muted)" }}>Some saved messages could not be displayed. The rest of Atelier is still available.</div>;
+    }
+    return this.props.children;
+  }
 }
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
@@ -687,6 +706,8 @@ export function AiChatPane({
   const [toolsEnabled, setToolsEnabled] = useState(true);
   const [modelCaps, setModelCaps] = useState<AiModelCapabilities | null>(null);
   const activeStreamIdRef = useRef<string | null>(null);
+  const cancelRequestedRef = useRef(false);
+  const requestInFlightRef = useRef(false);
   const activeChatIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -798,16 +819,44 @@ export function AiChatPane({
     if (!activeChat) {
       setMessages([]);
       setChatModel(aiSettings.defaultModel);
+      setLoadingMessages(false);
       return;
     }
 
     setChatModel(activeChat.model || aiSettings.defaultModel);
 
     let cancelled = false;
+    setMessages([]);
     setLoadingMessages(true);
     void listAiMessages(activeChat.id)
       .then((rows) => {
-        if (!cancelled) setMessages(rows);
+        if (!cancelled) {
+          // Normalize the complete IPC payload before it reaches message renderers.
+          // Older database rows or partially migrated data may omit fields that the
+          // UI assumes are strings/numbers.
+          const asString = (value: unknown) => typeof value === "string" ? value : "";
+          const safeRows: AiMessageDto[] = Array.isArray(rows)
+            ? rows.flatMap((row, index) => {
+                if (!row || typeof row !== "object" || typeof row.id !== "string" || typeof row.content !== "string") return [];
+                const role = row.role === "user" || row.role === "system" || row.role === "tool" ? row.role : "assistant";
+                return [{
+                  id: row.id || `history-${index}`,
+                  chatId: asString(row.chatId) || activeChat.id,
+                  role,
+                  content: row.content,
+                  reasoning: asString(row.reasoning),
+                  attachmentsJson: asString(row.attachmentsJson),
+                  model: asString(row.model),
+                  usageJson: asString(row.usageJson),
+                  toolCallsJson: asString(row.toolCallsJson),
+                  toolCallId: asString(row.toolCallId),
+                  toolName: asString(row.toolName),
+                  createdAt: typeof row.createdAt === "number" && Number.isFinite(row.createdAt) ? row.createdAt : 0,
+                }];
+              })
+            : [];
+          setMessages(safeRows);
+        }
       })
       .catch((err) => {
         console.error("Failed to load AI messages:", err);
@@ -958,13 +1007,19 @@ export function AiChatPane({
 
       const sysPrompt = overrideSystem ?? systemPrompt;
       const genParams = overrideParams ?? params;
+      activeStreamIdRef.current = null;
+      cancelRequestedRef.current = false;
+      setStreaming(true);
+      setStreamError(null);
 
+      try {
       const caps = await inspectAiModel(
         aiSettings.baseUrl,
         aiSettings.apiKey,
         aiSettings.providerMode,
         targetModel
       );
+      if (cancelRequestedRef.current) return;
       const supportsVision = caps.vision;
       const useTools = Boolean(toolsEnabled && workspaceId);
 
@@ -1018,24 +1073,23 @@ export function AiChatPane({
         workingMessages.push(toInputMessage(m));
       }
 
-      setStreaming(true);
-      setStreamError(null);
       setActiveToolStatus(null);
 
       const MAX_TOOL_ROUNDS = 6;
       let finalAssistantText = "";
       let wasAborted = false;
 
-      try {
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
           const streamId = `stream-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
           activeStreamIdRef.current = streamId;
+          if (cancelRequestedRef.current) { wasAborted = true; break; }
           pendingContentRef.current = "";
           pendingReasoningRef.current = "";
           setStreamingContent("");
           setStreamingReasoning("");
           setActiveToolStatus(null);
 
+          requestInFlightRef.current = true;
           const done = await streamAiChat(
             {
               streamId,
@@ -1060,6 +1114,8 @@ export function AiChatPane({
               }
             }
           );
+          requestInFlightRef.current = false;
+          activeStreamIdRef.current = null;
 
           flushStreamBuffers();
           wasAborted = done.aborted;
@@ -1092,12 +1148,14 @@ export function AiChatPane({
             const pendingImageAttachments: AiAttachment[] = [];
 
             for (const tc of toolCalls) {
+              if (cancelRequestedRef.current) { wasAborted = true; break; }
               setActiveToolStatus(`Running ${formatToolLabel(tc.name)}…`);
               const res = await executeAiToolCall(tc, {
                 workspaceId,
                 supportsVision,
                 onWorkspaceMutated,
               });
+              if (cancelRequestedRef.current) { wasAborted = true; break; }
               try {
                 const parsedTool = JSON.parse(res.content);
                 if (parsedTool && typeof parsedTool.error === "string") {
@@ -1247,6 +1305,8 @@ export function AiChatPane({
               : undefined,
         });
       } finally {
+        requestInFlightRef.current = false;
+        cancelRequestedRef.current = false;
         flushStreamBuffers();
         pendingContentRef.current = "";
         pendingReasoningRef.current = "";
@@ -1275,8 +1335,11 @@ export function AiChatPane({
   );
 
   const handleStopStream = () => {
-    if (activeStreamIdRef.current) {
-      void cancelAiStream(activeStreamIdRef.current);
+    cancelRequestedRef.current = true;
+    if (requestInFlightRef.current && activeStreamIdRef.current) {
+      void cancelAiStream(activeStreamIdRef.current).catch((err) => {
+        console.error("Failed to stop AI generation:", err);
+      });
     }
   };
 
@@ -2033,6 +2096,7 @@ export function AiChatPane({
                 )}
               </div>
             ) : (
+              <ChatHistoryBoundary key={activeChat?.id ?? "no-chat"}>
               <div className="space-y-7">
                 {messages.map((msg) => {
                   if (msg.role === "tool") {
@@ -2588,6 +2652,7 @@ export function AiChatPane({
                   </div>
                 )}
               </div>
+              </ChatHistoryBoundary>
             )}
           </div>
         </div>

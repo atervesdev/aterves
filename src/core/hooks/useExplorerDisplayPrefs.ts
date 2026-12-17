@@ -194,6 +194,13 @@ function parseStore(raw: string): PersistedDisplayPrefsMap | null {
         scopes[key] = sanitizeScopeEntry(rawScopes[key], key === "explorer");
       }
     }
+    // Custom Library buckets use dynamic scopes such as "library-Software".
+    // Keep their validated display settings when hydrating the preference map.
+    for (const [key, value] of Object.entries(rawScopes)) {
+      if (key.startsWith("library-") && key.length > "library-".length && !(key in DEFAULT_SCOPE_PREFS)) {
+        scopes[key as ExplorerDisplayScope] = sanitizeScopeEntry(value, false);
+      }
+    }
     const ashtray = parsed.ashtray
       ? sanitizeAshtrayEntry(parsed.ashtray)
       : undefined;
@@ -270,8 +277,13 @@ export function hydrateExplorerDisplayPrefs(
 
 function resolveScopePrefs(scope: ExplorerDisplayScope): ExplorerDisplayPrefs {
   const store = getStore();
+  const defaults =
+    DEFAULT_SCOPE_PREFS[scope] ??
+    (scope.startsWith("library-")
+      ? DEFAULT_SCOPE_PREFS["library-documents"]
+      : DEFAULT_SCOPE_PREFS.explorer);
   return {
-    ...DEFAULT_SCOPE_PREFS[scope],
+    ...defaults,
     ...(store.scopes[scope] ?? {}),
   };
 }

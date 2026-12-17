@@ -7,12 +7,12 @@ use std::time::Instant;
 
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
-use tokio::sync::Notify;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::fs_ops::copy_path_recursive;
 use super::watcher::WatcherHandle;
+use tokio::sync::Notify;
 
 static ACTIVE_ROOT_DIR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
 
@@ -181,6 +181,7 @@ pub struct VpnRuntimeState {
 pub struct AppState {
     pub db: Mutex<Connection>,
     pub watcher: Mutex<Option<WatcherHandle>>,
+    pub library_watcher: Mutex<Option<WatcherHandle>>,
     pub intake_watcher: Mutex<Option<WatcherHandle>>,
     pub bootstrap_dir: PathBuf,
     pub root_dir: Mutex<Option<PathBuf>>,
@@ -211,6 +212,7 @@ impl AppState {
                 return Ok(Self {
                     db: Mutex::new(conn),
                     watcher: Mutex::new(None),
+                    library_watcher: Mutex::new(None),
                     intake_watcher: Mutex::new(None),
                     bootstrap_dir,
                     root_dir: Mutex::new(Some(root)),
@@ -232,6 +234,7 @@ impl AppState {
         Ok(Self {
             db: Mutex::new(conn),
             watcher: Mutex::new(None),
+            library_watcher: Mutex::new(None),
             intake_watcher: Mutex::new(None),
             bootstrap_dir: bootstrap_dir.clone(),
             root_dir: Mutex::new(None),
@@ -345,6 +348,9 @@ impl AppState {
         }
         if let Ok(mut iw) = self.intake_watcher.lock() {
             *iw = None;
+        }
+        if let Ok(mut lw) = self.library_watcher.lock() {
+            *lw = None;
         }
         // Swap DB connection and paths atomically
         {

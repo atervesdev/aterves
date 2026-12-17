@@ -378,3 +378,33 @@ pub fn start_watching_many_non_recursive(
         _debouncer: debouncer,
     }))
 }
+
+/// Watches a Library tree recursively and emits one debounced refresh event for filesystem changes.
+pub fn start_library_watching(app: AppHandle, path: &str) -> Result<WatcherHandle, String> {
+    let app_for_emit = app.clone();
+    let debouncer = Debouncer::new(
+        Duration::from_millis(450),
+        Duration::from_millis(2000),
+        move || {
+            let _ = app_for_emit.emit("atelier://library-changed", ());
+        },
+    );
+    let trigger = debouncer.trigger_handle();
+    let mut watcher = notify::recommended_watcher(move |res: Result<Event, notify::Error>| {
+        match res {
+            Ok(event) => {
+                let relevant = matches!(event.kind,
+                    EventKind::Create(_) | EventKind::Remove(_) |
+                    EventKind::Modify(ModifyKind::Name(_)) | EventKind::Modify(ModifyKind::Data(_)) |
+                    EventKind::Any);
+                if relevant && (event.paths.is_empty() || event.paths.iter().any(|p| !is_noisy_path(p))) {
+                    trigger_debouncer(&trigger);
+                }
+            }
+            Err(_) => trigger_debouncer(&trigger),
+        }
+    }).map_err(|e| format!("failed to initialize Library watcher: {e}"))?;
+    watcher.watch(Path::new(path), RecursiveMode::Recursive)
+        .map_err(|e| format!("failed to watch Library directory: {e}"))?;
+    Ok(WatcherHandle { _watcher: watcher, _debouncer: debouncer })
+}

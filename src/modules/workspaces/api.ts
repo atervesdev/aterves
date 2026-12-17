@@ -95,6 +95,11 @@ export async function watchWorkspace(workspaceId: string): Promise<void> {
   await tauriInvoke<void>("watch_workspace", { workspaceId });
 }
 
+export async function watchLibrary(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await tauriInvoke<void>("watch_library");
+}
+
 export async function updateWorkspaceMemo(
   workspaceId: string,
   memo: string

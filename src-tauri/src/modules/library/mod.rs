@@ -54,6 +54,8 @@ pub struct LibraryCountsDto {
     pub pictures: usize,
     pub audio: usize,
     pub videos: usize,
+    #[serde(flatten)]
+    pub custom: HashMap<String, usize>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -254,14 +256,33 @@ pub async fn list_library_counts() -> Result<LibraryCountsDto, String> {
                 pictures: 0,
                 audio: 0,
                 videos: 0,
+                custom: HashMap::new(),
             });
         };
         let lib = root.join("Library");
+        let mut custom = HashMap::new();
+        if let Ok(entries) = fs::read_dir(&lib) {
+            for entry in entries.filter_map(Result::ok) {
+                let path = entry.path();
+                if !path.is_dir() {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_string();
+                if ["documents", "pictures", "audio", "videos"]
+                    .iter()
+                    .any(|built_in| name.eq_ignore_ascii_case(built_in))
+                {
+                    continue;
+                }
+                custom.insert(name, count_bucket_entries(&path));
+            }
+        }
         Ok(LibraryCountsDto {
             documents: count_bucket_entries(&lib.join("Documents")),
             pictures: count_bucket_entries(&lib.join("Pictures")),
             audio: count_bucket_entries(&lib.join("Audio")),
             videos: count_bucket_entries(&lib.join("Videos")),
+            custom,
         })
     })
     .await

@@ -55,6 +55,7 @@ pub fn run() {
             modules::workspaces::create_workspace,
             modules::workspaces::add_workspace,
             modules::workspaces::watch_workspace,
+            modules::workspaces::watch_library,
             modules::workspaces::update_workspace_memo,
             modules::workspaces::set_workspace_auto_tag,
             modules::workspaces::set_workspace_auto_sort,

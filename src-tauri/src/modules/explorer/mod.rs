@@ -1696,6 +1696,8 @@ pub async fn copy_item(
 #[serde(rename_all = "camelCase")]
 pub struct SearchWorkspaceFilesRequest {
     pub workspace_id: String,
+    pub root_path: Option<String>,
+    pub library_bucket: Option<String>,
     pub query: Option<String>,
     pub category: Option<String>,
     pub extensions: Option<Vec<String>>,
@@ -1829,35 +1831,45 @@ pub async fn search_workspace_files(
         let state = app.state::<AppState>();
         let (root, meta_map) = {
             let conn = state.db.lock().map_err(|e| e.to_string())?;
-            let root = get_workspace_root(&conn, &request.workspace_id)?;
+            let workspace_root = if request.library_bucket.is_some() {
+                PathBuf::new()
+            } else {
+                get_workspace_root(&conn, &request.workspace_id)?
+            };
+            let scan_root = if let Some(bucket) = request.library_bucket.as_deref() {
+                crate::modules::library::resolve_bucket_root(bucket)?.1
+            } else {
+                workspace_root
+            };
+            let root = if let Some(relative) = request.root_path.as_deref().filter(|p| !p.trim().is_empty()) {
+                safe_join_rel(&scan_root, relative)?
+            } else { scan_root };
             if !root.is_dir() {
                 return Ok(Vec::new());
             }
 
             let mut meta_map: std::collections::HashMap<String, (String, Vec<String>, String)> =
                 std::collections::HashMap::new();
-            let mut stmt = conn
-                .prepare("SELECT id, rel_path, tags_json, note FROM files WHERE workspace_id = ?1")
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map(params![&request.workspace_id], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                    ))
-                })
-                .map_err(|e| e.to_string())?;
-            for r in rows.flatten() {
-                let tags: Vec<String> = serde_json::from_str(&r.2).unwrap_or_default();
-                meta_map.insert(r.1, (r.0, tags, r.3));
+            if request.library_bucket.is_none() {
+                let mut stmt = conn
+                    .prepare("SELECT id, rel_path, tags_json, note FROM files WHERE workspace_id = ?1")
+                    .map_err(|e| e.to_string())?;
+                let rows = stmt
+                    .query_map(params![&request.workspace_id], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?))
+                    })
+                    .map_err(|e| e.to_string())?;
+                for r in rows.flatten() {
+                    let tags: Vec<String> = serde_json::from_str(&r.2).unwrap_or_default();
+                    meta_map.insert(r.1, (r.0, tags, r.3));
+                }
             }
             (root, meta_map)
         };
 
+        let root_prefix = request.root_path.as_deref().unwrap_or("").trim_matches(|c| c == '/' || c == '\\').to_string();
         let mut walked: Vec<(String, String, PathBuf, bool)> = Vec::new();
-        walk_workspace_entries(&root, &root, "", 10, 12_000, &mut walked);
+        walk_workspace_entries(&root, &root, &root_prefix, 32, 50_000, &mut walked);
 
         let tokens: Vec<String> = request
             .query
@@ -1865,7 +1877,7 @@ pub async fn search_workspace_files(
             .unwrap_or("")
             .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
             .map(|s| s.trim().to_lowercase())
-            .filter(|s| s.len() >= 2)
+            .filter(|s| !s.is_empty())
             .collect();
 
         let want_category = request
@@ -2124,6 +2136,7 @@ pub async fn search_workspace_files(
         for c in candidates {
             let id = match c.id {
                 Some(existing) => existing,
+                None if request.library_bucket.is_some() => format!("library:{}:{}", request.library_bucket.as_deref().unwrap_or_default(), c.rel_path),
                 None => ensure_file_record(&conn, &request.workspace_id, &c.rel_path, c.category)?.0,
             };
             hits.push(WorkspaceSearchHitDto {

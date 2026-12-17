@@ -9,7 +9,7 @@ use crate::core::db::{
     canonicalize_dir, new_id, now_unix, read_bootstrap_config, require_active_root_dir,
     resolve_stored_path, to_stored_relative_path, write_bootstrap_roots, AppState,
 };
-use crate::core::watcher::start_watching;
+use crate::core::watcher::{start_library_watching, start_watching};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -359,7 +359,7 @@ pub fn create_workspace(
         }
     };
 
-    if let Ok(handle) = start_watching(app, dto.id.clone(), &dto.path) {
+    if let Ok(handle) = start_watching(app.clone(), dto.id.clone(), &dto.path) {
         if let Ok(mut guard) = state.watcher.lock() {
             *guard = Some(handle);
         }
@@ -427,6 +427,20 @@ pub async fn watch_workspace(app: AppHandle, workspace_id: String) -> Result<(),
     })
     .await
     .map_err(|e| format!("watch workspace task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn watch_library(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let library_path = require_active_root_dir()?.join("Library");
+        fs::create_dir_all(&library_path).map_err(|e| format!("failed to prepare Library root: {e}"))?;
+        let mut guard = state.library_watcher.lock().map_err(|e| e.to_string())?;
+        if guard.is_none() {
+            *guard = Some(start_library_watching(app.clone(), &library_path.to_string_lossy())?);
+        }
+        Ok(())
+    }).await.map_err(|e| format!("Library watcher task failed: {e}"))?
 }
 
 #[tauri::command]

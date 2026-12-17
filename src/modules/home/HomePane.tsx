@@ -41,7 +41,6 @@ import {
   saveTempUnit,
   subscribeHomePreferences,
   toDisplayTemp,
-  type CityWeatherDto,
   type CurrencyCode,
   type HomeCurrencyDto,
   type HomeWeatherDto,

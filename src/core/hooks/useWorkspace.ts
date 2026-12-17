@@ -34,6 +34,7 @@ import {
   setWorkspaceOrganizationMode,
   updateWorkspaceMemo,
   watchWorkspace,
+  watchLibrary,
 } from "../../modules/workspaces/api";
 import {
   getOsIntakeStatus,
@@ -489,6 +490,11 @@ export function useWorkspace({
     void watchWorkspace(activeWorkspaceId).catch(console.error);
   }, [hydrated, rootStatus.configured, activeWorkspaceId]);
 
+  useEffect(() => {
+    if (!hydrated || !rootStatus.configured || !isTauriRuntime()) return;
+    void watchLibrary().catch(console.error);
+  }, [hydrated, rootStatus.configured, rootStatus.rootDir]);
+
   // Reconcile externally moved/renamed/missing SQLite file records (single-flight, never blocks UI)
   const runWorkspaceReconcile = useCallback(
     async (
@@ -943,6 +949,23 @@ export function useWorkspace({
     scheduleAutoSort,
     scheduleWorkspaceReconcile,
   ]);
+
+  useEffect(() => {
+    if (!isTauriRuntime() || !rootStatus.configured) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen("atelier://library-changed", () => {
+      setLibraryRevision((v) => v + 1);
+      void refreshLibraryCounts();
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [rootStatus.configured, refreshLibraryCounts]);
 
   // Auto-probe media telemetry via ffprobe when selecting a media file with empty codec
   useEffect(() => {

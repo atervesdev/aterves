@@ -614,7 +614,7 @@ export function Sidebar({
       onClick: () => onOpenLibraryBucket("videos"),
       icon: Film,
     },
-    ...libraryFolders.filter((name) => !["documents", "pictures", "audio", "videos"].includes(name.toLowerCase())).map((name) => ({ key: `library-${name}`, bucket: name, active: activeLibraryBucket === name, count: 0, label: name, onClick: () => onOpenLibraryBucket(name), icon: Folder })),
+    ...libraryFolders.filter((name) => !["documents", "pictures", "audio", "videos"].includes(name.toLowerCase())).map((name) => ({ key: `library-${name}`, bucket: name, active: activeLibraryBucket === name, count: libraryCounts[name] ?? 0, label: name, onClick: () => onOpenLibraryBucket(name), icon: Folder })),
   ];
 
   // Categorized secondary modules (collapsible in expanded sidebar, flyout in icon rail)

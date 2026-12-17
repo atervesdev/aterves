@@ -233,8 +233,9 @@ export function App() {
   const addLibraryFolder = useCallback(async (name: string) => {
     const folder = await createLibraryRootFolder(name);
     setLibraryFolders((current) => current.includes(folder) ? current : [...current, folder].sort());
+    ws.bumpLibrary();
     return folder;
-  }, []);
+  }, [ws.bumpLibrary]);
   const calculatorOpen = activeTab?.kind === "calculator";
   const focusOpen = activeTab?.kind === "focus";
   const expensesOpen = activeTab?.kind === "expenses";
@@ -1939,6 +1940,7 @@ export function App() {
           <ExplorerPane
             t={t}
             bilingual={prefs.bilingual}
+            workspaceId={ws.activeWorkspace.id}
             workspaceName={ws.activeWorkspace.name}
             workspaceJpLabel={ws.activeWorkspace.jpLabel}
             currentFullPath={ws.currentFullPath}

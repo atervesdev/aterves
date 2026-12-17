@@ -294,7 +294,13 @@ export function parseAiAttachments(jsonStr: string): AiAttachment[] {
   if (!jsonStr) return [];
   try {
     const parsed = JSON.parse(jsonStr);
-    return Array.isArray(parsed) ? (parsed as AiAttachment[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item): AiAttachment[] => {
+      if (!item || typeof item !== "object") return [];
+      const kind = item.kind === "image" ? "image" : item.kind === "file" ? "file" : null;
+      if (!kind || typeof item.name !== "string" || typeof item.path !== "string" || !item.path) return [];
+      return [{ kind, name: item.name, path: item.path }];
+    });
   } catch {
     return [];
   }
@@ -304,7 +310,14 @@ export function parseAiUsage(jsonStr: string): AiUsageInfo {
   if (!jsonStr) return {};
   try {
     const parsed = JSON.parse(jsonStr);
-    return parsed && typeof parsed === "object" ? (parsed as AiUsageInfo) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const safeNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : undefined;
+    return {
+      promptTokens: safeNumber(parsed.promptTokens),
+      completionTokens: safeNumber(parsed.completionTokens),
+      totalTokens: safeNumber(parsed.totalTokens),
+      tokensPerSec: safeNumber(parsed.tokensPerSec),
+    };
   } catch {
     return {};
   }
@@ -314,7 +327,16 @@ export function parseAiToolCalls(jsonStr?: string): AiToolCall[] {
   if (!jsonStr) return [];
   try {
     const parsed = JSON.parse(jsonStr);
-    return Array.isArray(parsed) ? (parsed as AiToolCall[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item, index): AiToolCall[] => {
+      if (!item || typeof item !== "object") return [];
+      if (typeof item.name !== "string") return [];
+      return [{
+        id: typeof item.id === "string" && item.id ? item.id : `tool-call-${index}`,
+        name: item.name,
+        arguments: typeof item.arguments === "string" ? item.arguments : "",
+      }];
+    });
   } catch {
     return [];
   }

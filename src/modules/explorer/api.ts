@@ -3,6 +3,8 @@ import type { FileCategory, FolderNode, MediaSpecs, WorkspaceItem } from "../../
 
 export interface SearchWorkspaceFilesParams {
   workspaceId: string;
+  rootPath?: string;
+  libraryBucket?: string;
   query?: string;
   category?: FileCategory;
   extensions?: string[];

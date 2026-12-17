@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Folder,
   FileCode2,
@@ -21,6 +21,7 @@ import type {
   FileClipboardState,
   WorkspaceItem,
 } from "../../core/types";
+import { revealInExplorer, searchWorkspaceFiles, type WorkspaceSearchHit } from "./api";
 import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
 import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
 import { useVirtualGrid } from "../../core/hooks/useVirtualGrid";
@@ -66,6 +67,7 @@ interface ExplorerPaneProps {
   gitFileBadges?: Record<string, string>;
   unlinkedCount?: number;
   onOpenUnlinkedModal?: () => void;
+  workspaceId: string;
 }
 
 function CategoryIcon({
@@ -114,8 +116,24 @@ export function ExplorerPane({
   gitFileBadges,
   unlinkedCount = 0,
   onOpenUnlinkedModal,
+  workspaceId,
 }: ExplorerPaneProps) {
   const [query, setQuery] = useState("");
+  const [deepResults, setDeepResults] = useState<WorkspaceSearchHit[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) { setDeepResults(null); setSearching(false); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      void searchWorkspaceFiles({ workspaceId, rootPath: activeRelDir, query: q, includeContent: true, limit: 60 })
+        .then((hits) => { if (!cancelled) setDeepResults(hits); })
+        .catch((err) => { console.error("Workspace search failed:", err); if (!cancelled) setDeepResults([]); })
+        .finally(() => { if (!cancelled) setSearching(false); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [query, workspaceId, activeRelDir]);
   const {
     categoryFilter,
     setCategoryFilter,
@@ -450,7 +468,21 @@ export function ExplorerPane({
             bilingual={bilingual}
           />
         )}
-        {filtered.length === 0 ? (
+        {query.trim() ? (
+          <div className="p-4 space-y-1">
+            {searching && <div className="px-2 py-3 text-xs opacity-60">Searching folders…</div>}
+            {(deepResults ?? []).map((hit) => (
+              <div key={hit.path} className="flex items-center gap-2 rounded px-2 py-2 hover:bg-[var(--bg-hover)]">
+                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenItem({ id: hit.id, index: "SEARCH", name: hit.name, ext: hit.ext, category: hit.category, path: hit.path, relPath: hit.relPath, sizeBytes: hit.sizeBytes, sizeLabel: hit.sizeLabel, modified: hit.modified, tags: hit.tags, note: hit.note })}>
+                  <span className="block truncate text-xs">{hit.name}</span>
+                  <span className="block truncate text-[10px] opacity-60">{hit.relPath}{hit.snippet ? ` · ${hit.snippet}` : ""}</span>
+                </button>
+                <button type="button" className="shrink-0 text-[10px] opacity-70 hover:opacity-100" onClick={() => void revealInExplorer(hit.path)}>Open file location</button>
+              </div>
+            ))}
+            {!searching && deepResults?.length === 0 && <div className="px-2 py-4 text-xs opacity-60">No matches found.</div>}
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center p-10 gap-4">
             <ZineEmptyArt variant="explorer" compact />
             {items.length > 0 && (categoryFilter !== "all" || query.trim() !== "") && (

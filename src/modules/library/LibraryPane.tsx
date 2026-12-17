@@ -63,6 +63,8 @@ import {
   openInTerminal,
   openWithDefault,
   revealInExplorer,
+  searchWorkspaceFiles,
+  type WorkspaceSearchHit,
 } from "../explorer/api";
 import { BatchRenameModal } from "../explorer/BatchRenameModal";
 import { NewFileModal } from "../quick-create/NewFileModal";
@@ -244,6 +246,9 @@ export function LibraryPane({
   const [currentDir, setCurrentDir] = useState("");
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [query, setQuery] = useState("");
+  const [deepResults, setDeepResults] = useState<WorkspaceSearchHit[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const {
     categoryFilter,
     setCategoryFilter,
@@ -277,6 +282,7 @@ export function LibraryPane({
   const containerRef = useRef<HTMLDivElement>(null);
   const selection = useMultiSelect<string>();
   const noticeTimerRef = useRef<number | null>(null);
+  const loadGenerationRef = useRef(0);
 
   const flashNotice = useCallback((msg: string) => {
     setStatusNotice(msg);
@@ -287,24 +293,47 @@ export function LibraryPane({
   }, []);
 
   const loadBucket = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
     setRefreshing(true);
     try {
       const snap = await listLibraryBucket(bucket, relDir);
+      if (generation !== loadGenerationRef.current) return;
       setCurrentDir(snap.currentDir);
       setItems(snap.items);
     } catch (err) {
+      if (generation !== loadGenerationRef.current) return;
       console.error("Failed to list library bucket:", err);
       if (relDir) {
         setRelDir("");
       }
     } finally {
-      setRefreshing(false);
+      if (generation === loadGenerationRef.current) setRefreshing(false);
     }
   }, [bucket, relDir]);
 
   useEffect(() => {
     void loadBucket();
-  }, [loadBucket, revision]);
+  }, [loadBucket, revision, refreshNonce]);
+
+  // A filter can reduce a long, scrolled list to only a few rows. Return the
+  // pane to the top when the filter or search changes so those rows stay visible.
+  useEffect(() => {
+    if (containerRef.current) containerRef.current.scrollTop = 0;
+  }, [categoryFilter, query, bucket]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) { setDeepResults(null); setSearching(false); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      void searchWorkspaceFiles({ workspaceId: activeWorkspaceId, libraryBucket: bucket, rootPath: relDir, query: q, includeContent: true, limit: 60 })
+        .then((hits) => { if (!cancelled) setDeepResults(hits); })
+        .catch((err) => { console.error("Library search failed:", err); if (!cancelled) setDeepResults([]); })
+        .finally(() => { if (!cancelled) setSearching(false); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [query, activeWorkspaceId, bucket, relDir]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1536,7 +1565,13 @@ export function LibraryPane({
       {/* File Explorer Command Strip: Filter | Search | Sort + Dir | View */}
       <ExplorerCommandStrip
         filterValue={categoryFilter}
-        onFilterChange={setCategoryFilter}
+        onFilterChange={(value) => {
+          setCategoryFilter(value);
+          if (value === "all") {
+            setQuery("");
+            setRefreshNonce((n) => n + 1);
+          }
+        }}
         filterOptions={BASE_FILTER_OPTIONS}
         sortBy={sortBy}
         onSortByChange={setSortBy}
@@ -1650,7 +1685,21 @@ export function LibraryPane({
           setContextMenu({ x: e.clientX, y: e.clientY, item: null });
         }}
       >
-        {filtered.length === 0 ? (
+        {query.trim() ? (
+          <div className="space-y-1 px-4 py-3">
+            {searching && <div className="px-2 py-3 text-xs opacity-60">Searching folders…</div>}
+            {(deepResults ?? []).map((hit) => (
+              <div key={hit.path} className="flex items-center gap-2 rounded px-2 py-2 hover:bg-[var(--bg-hover)]">
+                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenInAtelier(toPseudoWorkspaceItem({ name: hit.name, ext: hit.ext, category: hit.category, path: hit.path, relPath: hit.relPath, isDir: hit.category === "folder", sizeBytes: hit.sizeBytes, sizeLabel: hit.sizeLabel, modified: hit.modified, modifiedUnix: 0, bucket }))}>
+                  <span className="block truncate text-xs">{hit.name}</span>
+                  <span className="block truncate text-[10px] opacity-60">{hit.relPath}{hit.snippet ? ` · ${hit.snippet}` : ""}</span>
+                </button>
+                <button type="button" className="shrink-0 text-[10px] opacity-70 hover:opacity-100" onClick={() => void revealInExplorer(hit.path)}>Open file location</button>
+              </div>
+            ))}
+            {!searching && deepResults?.length === 0 && <div className="px-2 py-4 text-xs opacity-60">No matches found.</div>}
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center px-8 gap-5 text-center select-none">
             <ZineEmptyArt
               variant="downloads"
@@ -1672,6 +1721,7 @@ export function LibraryPane({
                 onClick={() => {
                   setQuery("");
                   setCategoryFilter("all");
+                  setRefreshNonce((n) => n + 1);
                 }}
                 className="h-7 px-3 rounded-[2px] border text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                 style={{

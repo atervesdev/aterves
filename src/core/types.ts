@@ -63,6 +63,7 @@ export interface LibraryCounts {
   pictures: number;
   audio: number;
   videos: number;
+  [bucket: string]: number;
 }
 
 export interface AtelierRootStatus {

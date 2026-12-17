@@ -1016,10 +1016,10 @@ pub async fn ai_inspect_model(
 
 #[tauri::command]
 pub fn ai_cancel_stream(state: State<'_, AppState>, stream_id: String) -> Result<(), String> {
-    let map = state.ai_cancellations.lock().map_err(|e| e.to_string())?;
-    if let Some(notify) = map.get(&stream_id) {
-        notify.notify_waiters();
-    }
+    let mut map = state.ai_cancellations.lock().map_err(|e| e.to_string())?;
+    let cancelled = map.entry(stream_id).or_insert_with(|| Arc::new(Notify::new()));
+    // `notify_one` retains one permit when the stream has not started waiting yet.
+    cancelled.notify_one();
     Ok(())
 }
 
@@ -1029,16 +1029,15 @@ pub async fn ai_stream_chat(
     request: AiStreamChatRequest,
     on_event: Channel<AiStreamEventPayload>,
 ) -> Result<AiStreamDonePayload, String> {
-    let cancel_notify = Arc::new(Notify::new());
-    {
+    let cancel_flag = {
         let mut map = state.ai_cancellations.lock().map_err(|e| e.to_string())?;
-        map.insert(request.stream_id.clone(), Arc::clone(&cancel_notify));
-    }
+        Arc::clone(map.entry(request.stream_id.clone()).or_insert_with(|| Arc::new(Notify::new())))
+    };
 
     let result = if request.provider_mode == "ollama" {
-        run_ollama_native_stream(&on_event, &request, Arc::clone(&cancel_notify)).await
+        run_ollama_native_stream(&on_event, &request, Arc::clone(&cancel_flag)).await
     } else {
-        run_openai_compat_stream(&on_event, &request, Arc::clone(&cancel_notify)).await
+        run_openai_compat_stream(&on_event, &request, Arc::clone(&cancel_flag)).await
     };
 
     {
