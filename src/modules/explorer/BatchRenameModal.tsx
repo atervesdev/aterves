@@ -257,7 +257,12 @@ export function BatchRenameModal({
   };
 
   return (
-    <Modal title={`${t.batchRenameTitle || "Batch Rename"} (${items.length})`} size="2xl" onClose={onClose}>
+    <Modal
+      title={`${t.batchRenameTitle || "Batch Rename"} (${items.length})`}
+      size="2xl"
+      className="max-w-[min(96vw,1100px)]"
+      onClose={onClose}
+    >
       <div className="p-4 space-y-4 flex flex-col">
         {/* Quick Presets */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -457,7 +462,7 @@ export function BatchRenameModal({
           style={{ borderColor: "var(--rule)" }}
         >
           <div
-            className="grid grid-cols-[28px_1fr_20px_1fr] items-center px-2.5 py-1.5 border-b font-mono-tech text-[9.5px] tracking-[0.12em] sticky top-0"
+            className="grid grid-cols-[28px_minmax(0,1fr)_24px_minmax(0,1fr)] items-center px-2.5 py-1.5 border-b font-mono-tech text-[9.5px] tracking-[0.12em] sticky top-0"
             style={{
               backgroundColor: "var(--bg-surface)",
               borderColor: "var(--rule)",
@@ -473,13 +478,13 @@ export function BatchRenameModal({
             <div
               key={r.item.id}
               onClick={() => toggleRow(r.item.id)}
-              className="grid grid-cols-[28px_1fr_20px_1fr] items-center px-2.5 py-1.5 border-b last:border-b-0 font-mono-tech text-[11px] hover:bg-[var(--bg-hover)] cursor-pointer"
+              className="grid grid-cols-[28px_minmax(0,1fr)_24px_minmax(0,1fr)] items-start px-2.5 py-1.5 border-b last:border-b-0 font-mono-tech text-[11px] hover:bg-[var(--bg-hover)] cursor-pointer"
               style={{
                 borderColor: "var(--rule)",
                 opacity: r.included ? 1 : 0.45,
               }}
             >
-              <span className="flex items-center justify-center">
+              <span className="flex items-center justify-center pt-0.5">
                 <input
                   type="checkbox"
                   checked={r.included}
@@ -487,13 +492,18 @@ export function BatchRenameModal({
                   className="accent-[var(--accent)] pointer-events-none"
                 />
               </span>
-              <span className="truncate pr-2" style={{ color: "var(--ink-muted)" }}>
+              <span
+                className="min-w-0 whitespace-normal break-words pr-2 leading-relaxed"
+                title={r.item.name}
+                style={{ color: "var(--ink-muted)" }}
+              >
                 {r.item.name}
               </span>
-              <ArrowRight className="w-3 h-3 shrink-0" style={{ color: "var(--ink-faint)" }} />
-              <div className="flex items-center gap-1.5 min-w-0">
+              <ArrowRight className="w-3 h-3 shrink-0 mt-0.5" style={{ color: "var(--ink-faint)" }} />
+              <div className="flex items-start gap-1.5 min-w-0">
                 <span
-                  className="truncate"
+                  className="min-w-0 flex-1 whitespace-normal break-words leading-relaxed"
+                  title={r.newName}
                   style={{
                     color: r.error
                       ? "var(--accent)"

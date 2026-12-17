@@ -38,7 +38,7 @@ interface DownloadsPaneProps {
   downloadsDir: string;
   items: DownloadItem[];
   activeWorkspaceName: string;
-  activeRelDir: string;
+  onOpenDestination: (relPath: string) => void;
   onRefresh: () => Promise<void>;
   onMoveToWorkspace: (
     item: DownloadItem,
@@ -92,7 +92,7 @@ export function DownloadsPane({
   downloadsDir,
   items,
   activeWorkspaceName,
-  activeRelDir,
+  onOpenDestination,
   onRefresh,
   onMoveToWorkspace,
   onCopyToWorkspace,
@@ -159,9 +159,7 @@ export function DownloadsPane({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isActive, orderedPaths, selection, conflictPrompt]);
 
-  const targetLabel = activeRelDir
-    ? `${activeWorkspaceName}/${activeRelDir}`
-    : activeWorkspaceName;
+  const targetLabel = activeWorkspaceName;
 
   const flashNotice = (msg: string) => {
     setStatusNotice(msg);
@@ -204,6 +202,7 @@ export function DownloadsPane({
     let transferred = 0;
     let skipped = 0;
     let lastLabel = "";
+    let lastRelPath: string | null = null;
 
     try {
       for (let i = 0; i < targets.length; i++) {
@@ -253,17 +252,20 @@ export function DownloadsPane({
           if (retryRes?.status === "ok") {
             transferred++;
             lastLabel = retryRes.relPath?.split("/").pop() || item.name;
+            lastRelPath = retryRes.relPath ?? null;
           }
         } else if (res?.status === "ok") {
           transferred++;
           lastLabel = res.relPath?.split("/").pop() || item.name;
+          lastRelPath = res.relPath ?? null;
         }
       }
 
       if (transferred > 0) {
         const verb = copyMode ? "Copied" : "Moved";
         if (transferred === 1 && targets.length === 1) {
-          flashNotice(`${verb} "${lastLabel}" → ${targetLabel}`);
+          if (lastRelPath) onOpenDestination(lastRelPath);
+          flashNotice(`${verb} "${lastLabel}" → ${lastRelPath || targetLabel}`);
         } else {
           const skipSuffix = skipped > 0 ? ` (${skipped} skipped)` : "";
           flashNotice(`${verb} ${transferred} items → ${targetLabel}${skipSuffix}`);

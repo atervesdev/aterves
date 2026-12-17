@@ -108,7 +108,7 @@ export interface AshtrayItem {
   tags: string[];
   note: string;
   deletedAt: string;
-  sourceKind?: "workspace" | "moodboard" | "downloads" | "library" | "youtube" | "note";
+  sourceKind?: "workspace" | "moodboard" | "downloads" | "library" | "library_root" | "youtube" | "note";
   moodboardId?: string | null;
   moodboardName?: string | null;
   libraryBucket?: LibraryBucket | null;

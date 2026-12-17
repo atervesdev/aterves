@@ -47,6 +47,7 @@ import type {
 } from "../types";
 import { savePreference } from "../../modules/preferences/api";
 import { SidebarStreetMark } from "./ZineArt";
+import { Button, Input, Modal } from "../ui";
 
 interface SidebarProps {
   t: Dictionary;
@@ -387,6 +388,26 @@ export function Sidebar({
   onToggleCollapse,
   dragState,
 }: SidebarProps) {
+  const [newLibraryOpen, setNewLibraryOpen] = useState(false);
+  const [newLibraryName, setNewLibraryName] = useState("");
+  const [creatingLibrary, setCreatingLibrary] = useState(false);
+  const [libraryCreateError, setLibraryCreateError] = useState<string | null>(null);
+
+  const createLibraryFolder = async () => {
+    const name = newLibraryName.trim();
+    if (!name || creatingLibrary) return;
+    setCreatingLibrary(true);
+    setLibraryCreateError(null);
+    try {
+      await onAddLibraryFolder(name);
+      setNewLibraryOpen(false);
+      setNewLibraryName("");
+    } catch (error) {
+      setLibraryCreateError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCreatingLibrary(false);
+    }
+  };
   const [wsOpen, setWsOpen] = useState(false);
   const [treeExpanded, setTreeExpanded] = useState(true);
   const [openCategories, setOpenCategories] =
@@ -1366,7 +1387,7 @@ export function Sidebar({
                     </span>
                   )}
                 </div>
-                <button type="button" title="Add Library folder" onClick={() => { const name = window.prompt("New Library folder name"); if (name?.trim()) void onAddLibraryFolder(name.trim()); }} className="w-5 h-5 rounded hover:bg-[var(--bg-hover)] flex items-center justify-center" style={{ color: "var(--ink-muted)" }}><Plus className="w-3 h-3" /></button>
+                <button type="button" title="Add Library folder" onClick={() => { setNewLibraryName(""); setLibraryCreateError(null); setNewLibraryOpen(true); }} className="w-5 h-5 rounded hover:bg-[var(--bg-hover)] flex items-center justify-center" style={{ color: "var(--ink-muted)" }}><Plus className="w-3 h-3" /></button>
               </div>
 
               {libraryItems.map((item) => {
@@ -1598,6 +1619,18 @@ export function Sidebar({
           </div>
         </div>
       </aside>
+      {newLibraryOpen && (
+        <Modal title="New Library folder" size="sm" onClose={() => !creatingLibrary && setNewLibraryOpen(false)}>
+          <form className="p-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void createLibraryFolder(); }}>
+            <Input autoFocus value={newLibraryName} onChange={(event) => setNewLibraryName(event.target.value)} placeholder="Folder name" aria-label="Library folder name" />
+            {libraryCreateError && <p className="text-xs" style={{ color: "var(--accent)" }}>{libraryCreateError}</p>}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" type="button" onClick={() => setNewLibraryOpen(false)}>{t.newFileCancel}</Button>
+              <Button variant="primary" type="submit" disabled={!newLibraryName.trim() || creatingLibrary}>{creatingLibrary ? "Creating…" : "Create folder"}</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {/* Collapsed Rail Category Flyout Portal */}
       {collapsed &&

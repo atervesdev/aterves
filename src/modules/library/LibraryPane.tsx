@@ -24,6 +24,7 @@ import {
   Search,
   SlidersHorizontal,
   Terminal,
+  Trash2,
   X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
@@ -58,6 +59,7 @@ import {
   type FileConflictChoice,
 } from "../../core/components/FileConflictModal";
 import { ZineEmptyArt } from "../../core/components/ZineArt";
+import { Button, Modal } from "../../core/ui";
 import {
   openInBrowser,
   openInTerminal,
@@ -106,6 +108,7 @@ interface LibraryPaneProps {
   ) => void;
   onMoveToVault?: (items: WorkspaceItem[], copyMode?: boolean) => void;
   onLibraryMutated: () => void;
+  onRemoveCustomLibrary?: () => Promise<void>;
   onWorkspaceMutated: () => Promise<void>;
   onThisPcMutated?: () => void;
   onOpenInAtelier: (item: WorkspaceItem) => void;
@@ -226,6 +229,7 @@ export function LibraryPane({
   onStartDrag,
   onMoveToVault,
   onLibraryMutated,
+  onRemoveCustomLibrary,
   onWorkspaceMutated,
   onThisPcMutated,
   onOpenInAtelier,
@@ -267,6 +271,9 @@ export function LibraryPane({
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [newFileModalOpen, setNewFileModalOpen] = useState(false);
+  const [confirmRemoveLibrary, setConfirmRemoveLibrary] = useState(false);
+  const [removingLibrary, setRemovingLibrary] = useState(false);
+  const [removeLibraryError, setRemoveLibraryError] = useState<string | null>(null);
   const [batchRenameItemsList, setBatchRenameItemsList] = useState<LibraryItem[] | null>(
     null
   );
@@ -1278,6 +1285,21 @@ export function LibraryPane({
   };
 
   const breadcrumbs = relDir ? relDir.split("/").filter(Boolean) : [];
+  const isCustomLibrary = !["documents", "pictures", "audio", "videos"].includes(bucket.toLowerCase());
+
+  const removeCustomLibrary = async () => {
+    if (!onRemoveCustomLibrary || removingLibrary) return;
+    setRemovingLibrary(true);
+    setRemoveLibraryError(null);
+    try {
+      await onRemoveCustomLibrary();
+      setConfirmRemoveLibrary(false);
+    } catch (error) {
+      setRemoveLibraryError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRemovingLibrary(false);
+    }
+  };
 
   return (
     <main
@@ -1332,6 +1354,18 @@ export function LibraryPane({
             >
               {items.length}
             </span>
+            {isCustomLibrary && onRemoveCustomLibrary && (
+              <button
+                type="button"
+                onClick={() => { setRemoveLibraryError(null); setConfirmRemoveLibrary(true); }}
+                className="h-6 px-2 rounded-[2px] border flex items-center gap-1.5 text-[10.5px] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                style={{ borderColor: "var(--rule-strong)", color: "var(--ink-muted)" }}
+                title="Remove this custom Library"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Remove Library</span>
+              </button>
+            )}
           </div>
 
           <div
@@ -1694,7 +1728,12 @@ export function LibraryPane({
                   <span className="block truncate text-xs">{hit.name}</span>
                   <span className="block truncate text-[10px] opacity-60">{hit.relPath}{hit.snippet ? ` · ${hit.snippet}` : ""}</span>
                 </button>
-                <button type="button" className="shrink-0 text-[10px] opacity-70 hover:opacity-100" onClick={() => void revealInExplorer(hit.path)}>Open file location</button>
+                <button type="button" className="shrink-0 text-[10px] opacity-70 hover:opacity-100" onClick={() => {
+                  const parentRel = hit.relPath.replace(/\\/g, "/").split("/").slice(0, -1).join("/");
+                  setRelDir(parentRel);
+                  setQuery("");
+                  selection.clearSelection();
+                }}>Open file location</button>
               </div>
             ))}
             {!searching && deepResults?.length === 0 && <div className="px-2 py-4 text-xs opacity-60">No matches found.</div>}
@@ -2334,6 +2373,23 @@ export function LibraryPane({
           </div>
         ) : null}
       </div>
+      {confirmRemoveLibrary && (
+        <Modal title="Remove custom Library" size="md" onClose={() => !removingLibrary && setConfirmRemoveLibrary(false)}>
+          <div className="p-4 space-y-3">
+            <p className="text-[12px] leading-relaxed" style={{ color: "var(--ink-secondary)" }}>
+              Move <strong>{meta.title}</strong> to the Ashtray? The entire Library, including every file and subfolder, will stay together as one entry. Restoring it brings the Library and all its contents back.
+            </p>
+            {removeLibraryError && <p className="text-xs" style={{ color: "var(--accent)" }}>{removeLibraryError}</p>}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setConfirmRemoveLibrary(false)} disabled={removingLibrary}>{t.newFileCancel}</Button>
+              <Button variant="danger" onClick={() => void removeCustomLibrary()} disabled={removingLibrary}>
+                <Trash2 className="w-3 h-3" />
+                <span>{removingLibrary ? "Moving to Ashtray…" : "Move Library to Ashtray"}</span>
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* Floating Multi-select Batch Action Dock (zero layout shift) */}
       <FloatingSelectionDock

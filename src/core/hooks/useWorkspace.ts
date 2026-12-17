@@ -1948,19 +1948,22 @@ export function useWorkspace({
       conflictStrategy: DownloadConflictStrategy = "ask"
     ): Promise<TransferDownloadResult | null> => {
       if (!activeWorkspaceId || !isTauriRuntime()) return null;
+      const targetRelDir = "";
       const result = await transferDownloadToWorkspace(
         item.path,
         activeWorkspaceId,
-        activeRelDir,
+        targetRelDir,
         copyMode,
         conflictStrategy
       );
       if (result.status === "ok") {
-        await refreshWorkspaceFiles(activeWorkspaceId, activeRelDir);
+        const destinationRelDir = result.relPath?.split("/").slice(0, -1).join("/") ?? targetRelDir;
+        setActiveRelDir(destinationRelDir);
+        await refreshWorkspaceFiles(activeWorkspaceId, destinationRelDir);
       }
       return result;
     },
-    [activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]
+    [activeWorkspaceId, refreshWorkspaceFiles]
   );
 
   const flickDownloadToAsh = useCallback(

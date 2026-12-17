@@ -21,7 +21,7 @@ import type {
   FileClipboardState,
   WorkspaceItem,
 } from "../../core/types";
-import { revealInExplorer, searchWorkspaceFiles, type WorkspaceSearchHit } from "./api";
+import { searchWorkspaceFiles, type WorkspaceSearchHit } from "./api";
 import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
 import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
 import { useVirtualGrid } from "../../core/hooks/useVirtualGrid";
@@ -53,6 +53,7 @@ interface ExplorerPaneProps {
   fileClipboard: FileClipboardState | null;
   onSelectIds: (ids: string[], anchorId?: string | null) => void;
   onOpenItem: (item: WorkspaceItem) => void;
+  onOpenFileLocation: (item: WorkspaceItem) => void;
   onNavigateUp: () => void;
   onContextMenu: (e: React.MouseEvent, item: WorkspaceItem | null) => void;
   onRefresh: () => void;
@@ -106,6 +107,7 @@ export function ExplorerPane({
   fileClipboard,
   onSelectIds,
   onOpenItem,
+  onOpenFileLocation,
   onNavigateUp,
   onContextMenu,
   onRefresh,
@@ -477,7 +479,7 @@ export function ExplorerPane({
                   <span className="block truncate text-xs">{hit.name}</span>
                   <span className="block truncate text-[10px] opacity-60">{hit.relPath}{hit.snippet ? ` · ${hit.snippet}` : ""}</span>
                 </button>
-                <button type="button" className="shrink-0 text-[10px] opacity-70 hover:opacity-100" onClick={() => void revealInExplorer(hit.path)}>Open file location</button>
+                <button type="button" className="shrink-0 text-[10px] opacity-70 hover:opacity-100" onClick={() => onOpenFileLocation({ id: hit.id, index: "SEARCH", name: hit.name, ext: hit.ext, category: hit.category, path: hit.path, relPath: hit.relPath, sizeBytes: hit.sizeBytes, sizeLabel: hit.sizeLabel, modified: hit.modified, tags: hit.tags, note: hit.note })}>Open file location</button>
               </div>
             ))}
             {!searching && deepResults?.length === 0 && <div className="px-2 py-4 text-xs opacity-60">No matches found.</div>}

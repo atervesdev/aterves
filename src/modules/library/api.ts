@@ -93,6 +93,14 @@ export async function createLibraryRootFolder(name: string): Promise<string> {
   return tauriInvoke<string>("create_library_root_folder", { name });
 }
 
+export async function removeCustomLibraryFolder(name: string, activeWorkspaceId?: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await tauriInvoke<void>("remove_custom_library_folder", {
+    name,
+    activeWorkspaceId: activeWorkspaceId ?? null,
+  });
+}
+
 export async function listLibraryBucket(
   bucket: LibraryBucket,
   relDir = ""

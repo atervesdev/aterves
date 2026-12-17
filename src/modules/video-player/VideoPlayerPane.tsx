@@ -146,7 +146,8 @@ export function VideoPlayerPane({
   // Track fullscreen changes
   useEffect(() => {
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const fullscreen = Boolean(document.fullscreenElement);
+      setIsFullscreen(fullscreen);
     };
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);

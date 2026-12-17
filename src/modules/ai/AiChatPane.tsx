@@ -1229,8 +1229,11 @@ export function AiChatPane({
                 .replace(/\s+/g, " ")
                 .trim()
                 .slice(0, 110);
-              const awayFromAi = !isActiveRef.current || document.hidden;
-              notifySuccess("AI response ready", {
+              const awayFromAi =
+                !isActiveRef.current ||
+                document.hidden ||
+                activeChatIdRef.current !== chat.id;
+              if (awayFromAi) notifySuccess("AI response ready", {
                 category: "ai",
                 source: `MOD.13 AI · ${targetModel}`,
                 workspaceId,

@@ -166,6 +166,57 @@ pub fn create_library_root_folder(name: String) -> Result<String, String> {
     Ok(clean)
 }
 
+#[tauri::command]
+pub async fn remove_custom_library_folder(
+    app: AppHandle,
+    name: String,
+    active_workspace_id: Option<String>,
+) -> Result<(), String> {
+    let (_, clean) = bucket_dir_name(&name)?;
+    if ["documents", "pictures", "audio", "videos"]
+        .iter()
+        .any(|core| core.eq_ignore_ascii_case(&clean))
+    {
+        return Err("Core Library folders cannot be removed".into());
+    }
+
+    let root = require_active_root_dir()?.join("Library");
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|e| format!("failed to locate Library root: {e}"))?;
+    let target = root.join(&clean);
+    let metadata = fs::symlink_metadata(&target)
+        .map_err(|e| format!("failed to locate custom Library folder: {e}"))?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err("Target is not a custom Library folder".into());
+    }
+    let canonical_target = target
+        .canonicalize()
+        .map_err(|e| format!("failed to resolve custom Library folder: {e}"))?;
+    if canonical_target.parent() != Some(canonical_root.as_path()) {
+        return Err("Custom Library folder must be directly inside Library".into());
+    }
+    let ash_id = new_id();
+    let state = app.state::<AppState>();
+    let trash_dir = state.current_app_data_dir().join("ashtray").join(&ash_id);
+    let trash_target = trash_dir.join(&clean);
+    move_path_cross_device(&canonical_target, &trash_target)?;
+    let trash_path = to_stored_relative_path(&trash_target);
+    let deleted_at = now_unix();
+    let workspace_id = active_workspace_id.unwrap_or_default();
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO ashtray(
+            id, file_id, workspace_id, original_rel_path, name, ext, category,
+            size_bytes, size_label, trash_path, tags_json, note, media_json, deleted_at,
+            source_kind, library_bucket
+         ) VALUES(?1, ?2, ?3, '', ?4, 'library', 'folder', 0, '—', ?5, '[]', '', NULL, ?6, 'library_root', ?7)",
+        params![&ash_id, new_id(), workspace_id, &clean, &trash_path, deleted_at, &clean],
+    )
+    .map_err(|e| format!("failed to record removed Library folder in Ashtray: {e}"))?;
+    Ok(())
+}
+
 fn is_ignored_entry(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower.starts_with('.')

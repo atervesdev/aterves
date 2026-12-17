@@ -111,7 +111,7 @@ import {
 import { hydrateFocusFromPreferences } from "./modules/focus/store";
 import { ExpensesPane } from "./modules/expenses";
 import { createExpenseWallet, hydrateExpensePrefsFromPreferences, saveExpenseDisplayCurrency } from "./modules/expenses/api";
-import { createLibraryRootFolder, listLibraryFolders } from "./modules/library/api";
+import { createLibraryRootFolder, listLibraryFolders, removeCustomLibraryFolder } from "./modules/library/api";
 import { MiniAudioDeck } from "./modules/audio-player";
 import { getAudioDeckState, subscribeAudioDeck } from "./modules/audio-player/store";
 import { ComparePane, setCompareItems } from "./modules/compare";
@@ -236,6 +236,20 @@ export function App() {
     ws.bumpLibrary();
     return folder;
   }, [ws.bumpLibrary]);
+  const removeLibraryFolder = useCallback(async (name: string) => {
+    await removeCustomLibraryFolder(name, ws.activeWorkspaceId);
+    setLibraryFolders((current) => current.filter((folder) => folder.toLowerCase() !== name.toLowerCase()));
+    const deletedTabs = tabState.tabs.filter(
+      (tab) => tab.kind === "library-custom" && tab.libraryFolder?.toLowerCase() === name.toLowerCase()
+    );
+    for (const tab of deletedTabs) tabState.closeTab(tab.id, { force: true });
+    if (activeTab?.kind === "library-custom" && activeTab.libraryFolder?.toLowerCase() === name.toLowerCase()) {
+      setScreen("workspace");
+      tabState.openExplorerTab("");
+    }
+    await ws.refreshCurrent();
+    ws.bumpLibrary();
+  }, [activeTab, tabState.tabs, tabState.closeTab, tabState.openExplorerTab, ws.activeWorkspaceId, ws.bumpLibrary, ws.refreshCurrent, setScreen]);
   const calculatorOpen = activeTab?.kind === "calculator";
   const focusOpen = activeTab?.kind === "focus";
   const expensesOpen = activeTab?.kind === "expenses";
@@ -1679,7 +1693,12 @@ export function App() {
             downloadsDir={ws.downloadsDir}
             items={ws.downloadItems}
             activeWorkspaceName={ws.activeWorkspace.name}
-            activeRelDir={ws.activeRelDir}
+            onOpenDestination={(relPath) => {
+              const parentRel = relPath.replace(/\\/g, "/").split("/").slice(0, -1).join("/");
+              navigateToDir(parentRel);
+              setScreen("workspace");
+              tabState.openExplorerTab(parentRel);
+            }}
             onRefresh={ws.refreshDownloads}
             onMoveToWorkspace={(item, strategy) =>
               ws.transferDownload(item, false, strategy)
@@ -1771,7 +1790,7 @@ export function App() {
       }
       case "library-custom": {
         const bucket = tab.libraryFolder ?? "";
-        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAtelier={openItem} onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} isActive={isActive} />;
+        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAtelier={openItem} onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} isActive={isActive} />;
       }
       case "calculator":
         return (
@@ -1910,11 +1929,19 @@ export function App() {
             bilingual={prefs.bilingual}
             items={ws.ashtrayItems}
             workspaces={ws.workspaces}
-            onRetrieve={(id) => void ws.retrieveAshtray(id)}
+            onRetrieve={async (id) => {
+              const item = ws.ashtrayItems.find((entry) => entry.id === id);
+              await ws.retrieveAshtray(id);
+              if (item?.sourceKind === "library_root") {
+                const folders = await listLibraryFolders();
+                setLibraryFolders(folders);
+                ws.bumpLibrary();
+              }
+            }}
             onRetrieveToMoodboard={(id) => void ws.retrieveAshtrayToBoard(id)}
             onRetrieveToWorkspace={(id) => void ws.retrieveAshtrayToWs(id)}
             onBurn={(id) => void ws.burnAshtray(id)}
-            onClearAll={() => void ws.emptyAshtray()}
+            onClearAll={() => ws.emptyAshtray()}
             isActive={isActive}
           />
         );
@@ -1951,6 +1978,9 @@ export function App() {
             fileClipboard={ws.fileClipboard}
             onSelectIds={ws.setSelectedIds}
             onOpenItem={openItem}
+            onOpenFileLocation={(item) => {
+              locateWorkspaceRelPath(item.relPath);
+            }}
             onNavigateUp={navigateUp}
             onRefresh={() => void ws.refreshCurrent()}
             onContextMenu={(e, item) => {

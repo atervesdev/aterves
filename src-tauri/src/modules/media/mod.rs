@@ -612,7 +612,6 @@ pub fn run_image_job(
         let conn = state.db.lock().map_err(|e| e.to_string())?;
         resolve_binary(&conn, "ffmpegPath", "ffmpeg")
     };
-
     let output_path = build_output_path(&request.input_path, &request.output_filename)?;
     let output_str = output_path.to_string_lossy().to_string();
     let job_id = format!("IMG-{}", now_unix());
@@ -844,7 +843,8 @@ pub async fn get_video_thumbnail(
         .map(|d| d.as_secs())
         .unwrap_or(0);
 
-    let key = fnv1a_64_hex(&format!("{path}|{size}|{mtime}"));
+    // Version the cache key so older first-second thumbnails are regenerated.
+    let key = fnv1a_64_hex(&format!("v2|{path}|{size}|{mtime}"));
     let thumbs_dir = state.current_app_data_dir().join("thumbs");
     let cache_path = thumbs_dir.join(format!("{key}.jpg"));
 
@@ -872,6 +872,10 @@ pub async fn get_video_thumbnail(
         let conn = state.db.lock().map_err(|e| e.to_string())?;
         resolve_binary(&conn, "ffmpegPath", "ffmpeg")
     };
+    let ffprobe_bin = {
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        resolve_binary(&conn, "ffprobePath", "ffprobe")
+    };
 
     let tmp_path = thumbs_dir.join(format!("{key}.{}.tmp.jpg", now_unix()));
     let cache_path_clone = cache_path.clone();
@@ -880,11 +884,19 @@ pub async fn get_video_thumbnail(
         fs::create_dir_all(&thumbs_dir)
             .map_err(|e| format!("failed to create thumbs cache dir: {e}"))?;
 
-        let ok_1s = run_ffmpeg_thumb(&ffmpeg_bin, &path, "00:00:01", &tmp_path)?;
-        let ok = if ok_1s {
-            true
+        let duration = Command::new(&ffprobe_bin)
+            .args(["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", &path])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+            .and_then(|out| out.trim().parse::<f64>().ok())
+            .filter(|duration| duration.is_finite() && *duration > 0.0);
+        let seek = duration.map(|duration| format!("{:.3}", duration * 0.25));
+        let ok = if let Some(seek) = seek.as_deref() {
+            run_ffmpeg_thumb(&ffmpeg_bin, &path, seek, &tmp_path)?
         } else {
-            run_ffmpeg_thumb(&ffmpeg_bin, &path, "0", &tmp_path)?
+            run_ffmpeg_thumb(&ffmpeg_bin, &path, "00:00:01", &tmp_path)?
         };
 
         if !ok {

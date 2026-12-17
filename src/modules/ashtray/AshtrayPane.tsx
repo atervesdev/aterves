@@ -53,7 +53,7 @@ interface AshtrayPaneProps {
   onRetrieveToMoodboard: (id: string) => void;
   onRetrieveToWorkspace: (id: string) => void;
   onBurn: (id: string) => void;
-  onClearAll: () => void;
+  onClearAll: () => Promise<void> | void;
   isActive?: boolean;
 }
 
@@ -210,6 +210,7 @@ export function AshtrayPane({
   const [confirmBurnId, setConfirmBurnId] = useState<string | null>(null);
   const [confirmBatchBurn, setConfirmBatchBurn] = useState(false);
   const [burningAll, setBurningAll] = useState(false);
+  const [optimisticallyCleared, setOptimisticallyCleared] = useState(false);
   const burnTimersRef = useRef<number[]>([]);
   const [query, setQuery] = useState("");
   const {
@@ -244,7 +245,7 @@ export function AshtrayPane({
     }
     if (item.sourceKind === "youtube") return "YouTube library";
     if (item.sourceKind === "note") return "Notes";
-    if (item.sourceKind === "library") {
+    if (item.sourceKind === "library" || item.sourceKind === "library_root") {
       const b = item.libraryBucket;
       return b ? `Library / ${b[0].toUpperCase()}${b.slice(1)}` : "Library";
     }
@@ -253,7 +254,7 @@ export function AshtrayPane({
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matched = items.filter((item) => {
+    const matched = (optimisticallyCleared ? [] : items).filter((item) => {
       const src = item.sourceKind === "moodboard" ? "moodboard" : "workspace";
       if (sourceFilter !== "all" && src !== sourceFilter) return false;
       if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
@@ -288,7 +289,7 @@ export function AshtrayPane({
       if (dateCmp !== 0) return dateCmp * dir;
       return a.id.localeCompare(b.id, undefined, { numeric: true }) * dir;
     });
-  }, [items, query, sourceFilter, categoryFilter, sortBy, sortDir, workspaceNameMap, t.ashtrayMoodboardBadge]);
+  }, [items, optimisticallyCleared, query, sourceFilter, categoryFilter, sortBy, sortDir, workspaceNameMap, t.ashtrayMoodboardBadge]);
 
   const orderedIds = useMemo(() => filteredItems.map((it) => it.id), [filteredItems]);
   const selectedItems = useMemo(
@@ -363,15 +364,12 @@ export function AshtrayPane({
     setConfirmBatchBurn(false);
     selection.clearSelection();
     setBurningAll(true);
-
-    // Let the centered stylized flame animation play before committing the clear
-    const commitTimer = window.setTimeout(() => {
-      onClearAll();
-    }, 1550);
+    setOptimisticallyCleared(true);
+    void Promise.resolve(onClearAll()).catch(() => setOptimisticallyCleared(false));
     const finishTimer = window.setTimeout(() => {
       setBurningAll(false);
-    }, 2080);
-    burnTimersRef.current.push(commitTimer, finishTimer);
+    }, 550);
+    burnTimersRef.current.push(finishTimer);
   };
 
   const hasActiveFilter =

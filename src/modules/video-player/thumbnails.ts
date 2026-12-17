@@ -59,7 +59,7 @@ function captureViaCanvasFallback(assetUrl: string): Promise<string | null> {
 
     video.onloadedmetadata = () => {
       const dur = Number.isFinite(video.duration) ? video.duration : 0;
-      const targetTime = dur > 1.2 ? 1 : dur > 0 ? Math.min(dur * 0.1, 0.5) : 0;
+      const targetTime = dur > 0 ? dur * 0.25 : 0;
       try {
         video.currentTime = targetTime;
       } catch {

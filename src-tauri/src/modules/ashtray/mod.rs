@@ -353,7 +353,7 @@ pub async fn retrieve_from_ashtray(
                 )
                 .map_err(|e| format!("ashtray item not found: {e}"))?;
 
-            let ws_root_opt = if row.8 == "library" && !row.9.is_empty() || row.8 == "youtube" || row.8 == "note" {
+            let ws_root_opt = if (row.8 == "library" && !row.9.is_empty()) || row.8 == "library_root" || row.8 == "youtube" || row.8 == "note" {
                 None
             } else {
                 Some(get_workspace_root(&conn, &row.1)?)
@@ -392,14 +392,44 @@ pub async fn retrieve_from_ashtray(
             return Err("Stored ashtray file is missing from disk".into());
         }
 
-        if source_kind == "library" && !library_bucket.is_empty() {
-            let bucket_dir_name = match library_bucket.as_str() {
-                "documents" => "Documents",
-                "pictures" => "Pictures",
-                "audio" => "Audio",
-                "videos" => "Videos",
-                _ => return Err("Unknown library bucket".into()),
+        if source_kind == "library_root" && !library_bucket.is_empty() {
+            let (_, bucket_dir_name) = crate::modules::library::bucket_dir_name(&library_bucket)?;
+            if ["documents", "pictures", "audio", "videos"]
+                .iter()
+                .any(|core| core.eq_ignore_ascii_case(&bucket_dir_name))
+            {
+                return Err("Core Library folders cannot be restored from a removed-folder entry".into());
+            }
+            let library_parent = require_active_root_dir()?.join("Library");
+            fs::create_dir_all(&library_parent)
+                .map_err(|e| format!("failed to prepare Library root: {e}"))?;
+            let archived_folder_is_empty = fs::read_dir(&trash_path)
+                .map_err(|e| format!("failed to inspect archived Library folder: {e}"))?
+                .next()
+                .is_none();
+            let existing_folder = library_parent.join(&bucket_dir_name);
+            let restored_name = if existing_folder.is_dir() && archived_folder_is_empty {
+                if let Some(ash_dir) = trash_path.parent() {
+                    let _ = fs::remove_dir_all(ash_dir);
+                }
+                bucket_dir_name
+            } else {
+                let (restored_name, destination) = crate::modules::library::
+                    unique_numbered_path_in_dir(&library_parent, &bucket_dir_name);
+                move_path_cross_device(&trash_path, &destination)?;
+                if let Some(ash_dir) = trash_path.parent() {
+                    let _ = fs::remove_dir(ash_dir);
+                }
+                restored_name
             };
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            conn.execute("DELETE FROM ashtray WHERE id = ?1", params![&ashtray_id])
+                .map_err(|e| format!("failed to remove ashtray row: {e}"))?;
+            return Ok(format!("Library/{restored_name}"));
+        }
+
+        if source_kind == "library" && !library_bucket.is_empty() {
+            let (_, bucket_dir_name) = crate::modules::library::bucket_dir_name(&library_bucket)?;
             let lib_root = require_active_root_dir()?.join("Library").join(bucket_dir_name);
             let parent_rel = Path::new(&original_rel_path)
                 .parent()

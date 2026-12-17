@@ -65,6 +65,7 @@ pub fn run() {
             modules::library::list_library_counts,
             modules::library::list_library_folders,
             modules::library::create_library_root_folder,
+            modules::library::remove_custom_library_folder,
             modules::library::list_library_bucket,
             modules::library::create_library_folder,
             modules::library::create_library_file,

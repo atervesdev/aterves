@@ -689,6 +689,7 @@ let lastSeenPointer: { x: number; y: number; valid: boolean } = {
 export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProps) {
   const enabled = mode !== "system";
   const baseScale = mode === "atelier-large" ? 1.28 : 1;
+  const [portalTarget, setPortalTarget] = useState<HTMLElement>(() => document.body);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const visibleRef = useRef(false);
@@ -703,6 +704,27 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
 
   const [kind, setKind] = useState<CursorKind>("default");
   const [pressed, setPressed] = useState(false);
+
+  // Fullscreen content is rendered in the browser's top layer. Keep Atelier's
+  // software cursor inside that subtree so it remains above the video surface.
+  useEffect(() => {
+    const updatePortalTarget = () => {
+      setPortalTarget(document.fullscreenElement as HTMLElement | null ?? document.body);
+    };
+    document.addEventListener("fullscreenchange", updatePortalTarget);
+    updatePortalTarget();
+    return () => document.removeEventListener("fullscreenchange", updatePortalTarget);
+  }, []);
+
+  // Moving the portal remounts its node. Restore its last known position so the
+  // cursor does not disappear until the user moves the pointer again.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!enabled || !el || !lastSeenPointer.valid) return;
+    el.style.transform = `translate3d(${lastSeenPointer.x}px, ${lastSeenPointer.y}px, 0)`;
+    el.style.opacity = "1";
+    el.style.visibility = "visible";
+  }, [enabled, portalTarget]);
 
   // Passively remember pointer coords while in system mode so toggling back is instant
   useEffect(() => {
@@ -996,6 +1018,6 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
         <AtelierCursorGlyph kind={effectiveKind} />
       </div>
     </div>,
-    document.body
+    portalTarget
   );
 }
