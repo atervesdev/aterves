@@ -24,6 +24,12 @@ interface EmbeddedYoutubePaneProps {
   onOpenExternal: (url: string) => void;
 }
 
+interface Playlist { id: string; name: string; itemIds: string[] }
+const PLAYLISTS_KEY = "atelier:youtube:playlists:v1";
+const GRID_KEY = "atelier:youtube:grid:v1";
+function readPlaylists(): Playlist[] { try { const value = JSON.parse(localStorage.getItem(PLAYLISTS_KEY) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } }
+function pauseOtherEmbeds(active: HTMLIFrameElement) { document.querySelectorAll<HTMLIFrameElement>('iframe[src*="youtube-nocookie.com/embed/"]').forEach((frame) => { if (frame !== active) frame.contentWindow?.postMessage(JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*"); }); }
+
 function YoutubeEmbedRow({
   item,
   t,
@@ -31,6 +37,8 @@ function YoutubeEmbedRow({
   onRemove,
   onDownload,
   onOpenExternal,
+  draggable = false,
+  onDragStart,
 }: {
   item: EmbeddedYoutubeItem;
   t: Dictionary;
@@ -38,12 +46,16 @@ function YoutubeEmbedRow({
   onRemove: (id: string) => void;
   onDownload: (url: string, format: "mp4" | "mp3") => void;
   onOpenExternal: (url: string) => void;
+  draggable?: boolean;
+  onDragStart?: () => void;
 }) {
   const [title, setTitle] = useState(item.title);
   const [note, setNote] = useState(item.note);
 
   return (
     <article
+      draggable={draggable}
+      onDragStart={onDragStart}
       className="border rounded-[2px] overflow-hidden flex flex-col"
       style={{
         backgroundColor: "var(--bg-surface)",
@@ -59,6 +71,7 @@ function YoutubeEmbedRow({
           loading="lazy"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
+          onPointerDown={(event) => pauseOtherEmbeds(event.currentTarget)}
         />
       </div>
 
@@ -171,6 +184,12 @@ export function EmbeddedYoutubePane({
   onDownload,
   onOpenExternal,
 }: EmbeddedYoutubePaneProps) {
+  const [gridMode, setGridMode] = useState<"many" | "few" | "big">(() => (localStorage.getItem(GRID_KEY) as "many" | "few" | "big") || "few");
+  const [playlists, setPlaylists] = useState<Playlist[]>(readPlaylists);
+  const [playlistName, setPlaylistName] = useState("");
+  const [activePlaylist, setActivePlaylist] = useState("");
+  const [playlistCopy, setPlaylistCopy] = useState(false);
+  const [draggedVideo, setDraggedVideo] = useState<string | null>(null);
   const [quickUrl, setQuickUrl] = useState("");
   const [quickTitle, setQuickTitle] = useState("");
   const [showAddBar, setShowAddBar] = useState(false);
@@ -188,6 +207,15 @@ export function EmbeddedYoutubePane({
   };
 
   const quickVid = extractYoutubeVideoId(quickUrl);
+  const savePlaylists = (next: Playlist[]) => { setPlaylists(next); localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(next)); };
+  const visibleItems = activePlaylist ? items.filter((item) => playlists.find((list) => list.id === activePlaylist)?.itemIds.includes(item.id)) : items;
+  const assignToPlaylist = (listId: string) => {
+    if (!draggedVideo) return;
+    const next = playlists.map((list) => list.id === listId
+      ? { ...list, itemIds: [...new Set([...list.itemIds, draggedVideo])] }
+      : playlistCopy ? list : { ...list, itemIds: list.itemIds.filter((id) => id !== draggedVideo) });
+    savePlaylists(next); setDraggedVideo(null);
+  };
 
   return (
     <main
@@ -277,6 +305,18 @@ export function EmbeddedYoutubePane({
         </form>
       )}
 
+      <div className="px-6 py-2 border-b flex flex-wrap items-center gap-2" style={{ borderColor: "var(--rule)" }}>
+        <select className="h-7 px-2 border bg-[var(--bg-elevated)] text-xs" value={activePlaylist} onChange={(e) => setActivePlaylist(e.target.value)}>
+          <option value="">All videos</option>{playlists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
+        </select>
+        <input className="h-7 px-2 border bg-[var(--bg-elevated)] text-xs" placeholder="New playlist" value={playlistName} onChange={(e) => setPlaylistName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && playlistName.trim()) { savePlaylists([...playlists, { id: `playlist-${Date.now()}`, name: playlistName.trim(), itemIds: [] }]); setPlaylistName(""); } }} />
+        <button className="h-7 px-2 border text-xs" onClick={() => { if (!playlistName.trim()) return; savePlaylists([...playlists, { id: `playlist-${Date.now()}`, name: playlistName.trim(), itemIds: [] }]); setPlaylistName(""); }}>Create playlist</button>
+        <label className="text-[10px] flex items-center gap-1"><input type="checkbox" checked={playlistCopy} onChange={(e) => setPlaylistCopy(e.target.checked)} />Copy membership when dragging</label>
+        {activePlaylist && <button className="h-7 px-2 border text-xs" onClick={() => { savePlaylists(playlists.filter((list) => list.id !== activePlaylist)); setActivePlaylist(""); }}>Delete playlist</button>}
+        <span className="text-[10px] opacity-60">Drag a video card onto the playlist selector to group it.</span>
+        {playlists.map((list) => <button key={list.id} className="h-7 px-2 border text-xs" onClick={() => setActivePlaylist(list.id)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); assignToPlaylist(list.id); }}>{list.name} · {list.itemIds.length}</button>)}
+      </div>
+
       {/* Body: Straight YouTube Embeds List */}
       {items.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center px-8 text-center">
@@ -289,8 +329,9 @@ export function EmbeddedYoutubePane({
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {items.map((item) => (
+          <div className="flex justify-end gap-1 mb-3">{(["many", "few", "big"] as const).map((mode) => <button key={mode} onClick={() => { setGridMode(mode); localStorage.setItem(GRID_KEY, mode); }} className={`h-6 px-2 border text-[10px] ${gridMode === mode ? "bg-[var(--bg-active)]" : ""}`}>{mode}</button>)}</div>
+          <div className={`grid gap-4 ${gridMode === "many" ? "grid-cols-1 md:grid-cols-3 xl:grid-cols-4" : gridMode === "big" ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"}`}>
+            {visibleItems.map((item) => (
               <YoutubeEmbedRow
                 key={item.id}
                 item={item}
@@ -299,6 +340,8 @@ export function EmbeddedYoutubePane({
                 onRemove={onRemove}
                 onDownload={onDownload}
                 onOpenExternal={onOpenExternal}
+                draggable
+                onDragStart={() => setDraggedVideo(item.id)}
               />
             ))}
           </div>

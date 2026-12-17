@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Eye, EyeOff, RefreshCw, RotateCcw, Sparkles, User } from "lucide-react";
+import { Check, ChevronDown, Eye, EyeOff, RefreshCw, RotateCcw, Sparkles, User, Plus, Trash2 } from "lucide-react";
 import { fetchAiModels } from "../../../modules/ai/api";
 import {
   AI_PROVIDER_PRESETS,
@@ -10,6 +10,7 @@ import {
   type AiProviderMode,
   type AiSettingsConfig,
 } from "../../../modules/ai/types";
+import { ATELIER_AI_TOOLS } from "../../../modules/ai/tools";
 
 interface AiPageProps {
   aiSettings: AiSettingsConfig;
@@ -105,6 +106,8 @@ function formatSizeBytes(bytes?: number | null): string {
 }
 
 export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
+  const [presetName, setPresetName] = useState("");
+  const [editingPresetId, setEditingPresetId] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const modelMenuRef = useRef<HTMLDivElement>(null);
@@ -178,6 +181,18 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
   };
 
   const p = aiSettings.defaultParams;
+  const saveCurrentPreset = () => {
+    const name = presetName.trim();
+    if (!name) return;
+    const id = editingPresetId || `preset-${Date.now()}`;
+    const preset = { id, name, params: { ...p } };
+    const next = editingPresetId
+      ? aiSettings.parameterPresets.map((item) => item.id === id ? preset : item)
+      : [...aiSettings.parameterPresets, preset];
+    onUpdateAiSettings({ parameterPresets: next, defaultPresetId: id });
+    setPresetName("");
+    setEditingPresetId("");
+  };
 
   return (
     <div className="space-y-6">
@@ -864,6 +879,16 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
         </div>
       </section>
 
+      <section className="p-4 border rounded-[2px] space-y-3" style={{ borderColor: "var(--rule)", backgroundColor: "var(--bg-surface)" }}>
+        <div className="font-mono-tech text-[11px] uppercase tracking-[0.14em]">AI TOOL ACCESS</div>
+        <p className="text-xs" style={{ color: "var(--ink-muted)" }}>Enabled tools are sent with AI requests when the chat Tools switch is on.</p>
+        {ATELIER_AI_TOOLS.map((tool) => {
+          const name = tool.function.name;
+          const enabled = aiSettings.enabledTools.includes(name);
+          return <label key={name} className="flex items-center justify-between gap-3 py-2 border-t" style={{ borderColor: "var(--rule)" }}><span><span className="block text-xs">{name}</span><span className="text-[10px]" style={{ color: "var(--ink-muted)" }}>{tool.function.description}</span></span><input type="checkbox" checked={enabled} onChange={(e) => onUpdateAiSettings({ enabledTools: e.target.checked ? [...aiSettings.enabledTools, name] : aiSettings.enabledTools.filter((item) => item !== name) })}/></label>;
+        })}
+      </section>
+
       {/* Default Generation Parameters */}
       <section
         className="p-4 border rounded-[2px] space-y-4"
@@ -877,7 +902,7 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
             className="font-mono-tech text-[11px] uppercase tracking-[0.14em]"
             style={{ color: "var(--ink-primary)" }}
           >
-            DEFAULT GENERATION PARAMETERS
+            PARAMETER PRESETS
           </span>
           <button
             type="button"
@@ -897,7 +922,17 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
           </button>
         </div>
 
-        {/* Qwen 3.5 Official Presets */}
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="h-8 px-2 border rounded-[2px] bg-[var(--bg-elevated)] text-xs" value="" onChange={(e) => { const preset = aiSettings.parameterPresets.find((item) => item.id === e.target.value); if (preset) onUpdateAiSettings({ defaultParams: preset.params, defaultPresetId: preset.id }); }}>
+            <option value="">Choose saved preset</option>
+            {aiSettings.parameterPresets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}{preset.id === aiSettings.defaultPresetId ? " (default)" : ""}</option>)}
+          </select>
+          <input className="h-8 px-2 border rounded-[2px] bg-[var(--bg-elevated)] text-xs" placeholder="Preset name" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+          <button type="button" onClick={saveCurrentPreset} disabled={!presetName.trim()} className="h-8 px-2 border rounded-[2px] text-xs disabled:opacity-40"><Plus className="inline w-3 h-3 mr-1"/>{editingPresetId ? "Update preset" : "Save current"}</button>
+          {aiSettings.parameterPresets.map((preset) => <span key={preset.id} className="inline-flex items-center gap-1 text-xs border rounded px-1.5 py-1">{preset.name}<button title="Set as default" onClick={() => onUpdateAiSettings({ defaultPresetId: preset.id, defaultParams: preset.params })}>★</button><button title="Edit preset" onClick={() => { setPresetName(preset.name); setEditingPresetId(preset.id); onUpdateAiSettings({ defaultParams: preset.params, defaultPresetId: preset.id }); }}>✎</button><button title="Delete preset" onClick={() => onUpdateAiSettings({ parameterPresets: aiSettings.parameterPresets.filter((item) => item.id !== preset.id), defaultPresetId: aiSettings.defaultPresetId === preset.id ? "" : aiSettings.defaultPresetId })}><Trash2 className="w-3 h-3"/></button></span>)}
+        </div>
+
+        {/* Built-in sampling presets */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <span

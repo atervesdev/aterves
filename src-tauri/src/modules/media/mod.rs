@@ -145,6 +145,11 @@ fn probe_internal(ffprobe_bin: &str, path: &str) -> Result<ProbeResultDto, Strin
     let audio_stream = streams
         .iter()
         .find(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("audio"));
+    let subtitle_tracks = streams.iter().filter(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("subtitle")).map(|s| {
+        let lang = s.get("tags").and_then(|t| t.get("language")).and_then(|v| v.as_str()).unwrap_or("und");
+        let codec = s.get("codec_name").and_then(|v| v.as_str()).unwrap_or("subtitle");
+        format!("{} ({})", lang, codec)
+    }).collect::<Vec<_>>();
 
     let v_codec = video_stream
         .and_then(|s| s.get("codec_name"))
@@ -182,6 +187,12 @@ fn probe_internal(ffprobe_bin: &str, path: &str) -> Result<ProbeResultDto, Strin
         .and_then(|v| v.as_str())
         .and_then(|s| s.parse::<f64>().ok())
         .map(|hz| format!("{:.1} kHz", hz / 1000.0));
+    let audio = audio_stream.map(|stream| {
+        let codec = stream.get("codec_name").and_then(|v| v.as_str()).unwrap_or("audio");
+        let channels = stream.get("channels").and_then(|v| v.as_u64()).map(|n| format!(" · {n} ch")).unwrap_or_default();
+        format!("{}{}", codec.to_uppercase(), channels)
+    });
+    let format = format_obj.and_then(|f| f.get("format_name")).and_then(|v| v.as_str()).map(str::to_string);
 
     let duration_sec = format_obj
         .and_then(|f| f.get("duration"))
@@ -209,6 +220,9 @@ fn probe_internal(ffprobe_bin: &str, path: &str) -> Result<ProbeResultDto, Strin
 
     Ok(ProbeResultDto {
         media: MediaSpecsDto {
+            format,
+            audio,
+            subtitle_tracks,
             resolution,
             codec,
             fps,

@@ -45,6 +45,7 @@ interface VideoPlayerPaneProps {
   onConvertMp4: (item: WorkspaceItem) => void;
   onFrameCaptured: () => void;
   isActive?: boolean;
+  subtitleFiles?: WorkspaceItem[];
 }
 
 function formatTime(seconds: number): string {
@@ -79,6 +80,7 @@ export function VideoPlayerPane({
   onConvertMp4,
   onFrameCaptured,
   isActive = true,
+  subtitleFiles = [],
 }: VideoPlayerPaneProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -101,6 +103,27 @@ export function VideoPlayerPane({
     null
   );
   const [isScrubbing, setIsScrubbing] = useState(false);
+  const [subtitleUrl, setSubtitleUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setSubtitleUrl(null);
+    const stem = (path: string) => path.replace(/\\/g, "/").replace(/\.[^.]+$/, "").toLowerCase();
+    const match = subtitleFiles.find((file) => ["srt", "vtt"].includes(file.ext.toLowerCase()) && stem(file.relPath) === stem(item.relPath));
+    if (!match) return;
+    void (async () => {
+      try {
+        const response = await fetch(convertFileSrc(match.path));
+        if (!response.ok) throw new Error(`Subtitle file could not be read (${response.status})`);
+        let text = await response.text();
+        if (match.ext.toLowerCase() === "srt") text = `WEBVTT\n\n${text.replace(/^\uFEFF?\s*\d+\s*\r?\n/gm, "").replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2")}`;
+        objectUrl = URL.createObjectURL(new Blob([text], { type: "text/vtt" }));
+        if (!cancelled) setSubtitleUrl(objectUrl);
+      } catch (err) { console.info("[video-player] subtitle load failed:", err); }
+    })();
+    return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [item.id, item.relPath, subtitleFiles]);
 
   const srcUrl = useMemo(
     () => (isTauriRuntime() ? convertFileSrc(item.path) : ""),
@@ -546,6 +569,7 @@ export function VideoPlayerPane({
                 if (v.videoWidth && v.videoHeight) {
                   setVideoSize({ w: v.videoWidth, h: v.videoHeight });
                 }
+                if (isActive) void v.play().catch((err) => console.info("[video-player] autoplay unavailable:", err));
               }}
               onTimeUpdate={(e) => {
                 const v = e.currentTarget;
@@ -569,7 +593,9 @@ export function VideoPlayerPane({
                 );
               }}
               className="w-full h-full object-contain cursor-pointer"
-            />
+            >
+              {subtitleUrl && <track kind="subtitles" src={subtitleUrl} srcLang="en" label="Subtitles" default />}
+            </video>
 
             {/* Subtle center play badge when paused */}
             {!playing && (

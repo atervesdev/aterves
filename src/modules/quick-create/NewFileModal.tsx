@@ -3,6 +3,7 @@ import type { Dictionary } from "../../core/i18n";
 import { Button, Dropdown, Input, Modal } from "../../core/ui";
 
 const USUAL_FORMATS = [
+  { ext: "", label: "No extension" },
   { ext: ".txt", label: "Text" },
   { ext: ".md", label: "Markdown" },
   { ext: ".py", label: "Python" },
@@ -25,7 +26,7 @@ interface NewFileModalProps {
 /**
  * Resolves final filename:
  * - If user includes an extension (e.g. `notes.txt`, `app.rs`, `.env`), keep it as typed.
- * - Otherwise append the selected dropdown format (e.g. `main` + `.py` -> `main.py`).
+ * - Otherwise append the selected dropdown format; the explicit no-extension option preserves the name.
  */
 function resolveFilename(rawInput: string, selectedFormat: string): {
   filename: string;
@@ -52,7 +53,7 @@ function resolveFilename(rawInput: string, selectedFormat: string): {
 
 export function NewFileModal({ t, onClose, onCreate }: NewFileModalProps) {
   const [name, setName] = useState("");
-  const [format, setFormat] = useState<string>(".py");
+  const [format, setFormat] = useState<string>("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {

@@ -105,6 +105,9 @@ export interface AiSettingsConfig {
   includeAtelierContext: boolean;
   autoTagIncludeCode: boolean;
   defaultParams: AiGenParams;
+  enabledTools: string[];
+  parameterPresets: Array<{ id: string; name: string; params: AiGenParams }>;
+  defaultPresetId: string;
 }
 
 export const DEFAULT_AI_SETTINGS: AiSettingsConfig = {
@@ -121,6 +124,9 @@ export const DEFAULT_AI_SETTINGS: AiSettingsConfig = {
   includeAtelierContext: false,
   autoTagIncludeCode: false,
   defaultParams: { ...DEFAULT_AI_GEN_PARAMS },
+  enabledTools: [],
+  parameterPresets: [],
+  defaultPresetId: "",
 };
 
 export function composeEffectiveSystemPrompt(
@@ -365,5 +371,8 @@ export function parseAiSettingsFromPrefs(prefs: Record<string, string>): AiSetti
     includeAtelierContext: prefs.aiIncludeAtelierContext === "true",
     autoTagIncludeCode: prefs.aiAutoTagIncludeCode === "true",
     defaultParams: parseAiParams(prefs.aiDefaultParams || "", DEFAULT_AI_GEN_PARAMS),
+    enabledTools: (() => { try { const value = JSON.parse(prefs.aiEnabledTools || "[]"); return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : []; } catch { return []; } })(),
+    parameterPresets: (() => { try { const value = JSON.parse(prefs.aiParameterPresets || "[]"); return Array.isArray(value) ? value.filter((x) => x && typeof x.id === "string" && typeof x.name === "string" && x.params).map((x) => ({ id: x.id, name: x.name, params: parseAiParams(JSON.stringify(x.params)) })) : []; } catch { return []; } })(),
+    defaultPresetId: prefs.aiDefaultPresetId || "",
   };
 }

@@ -1099,7 +1099,7 @@ export function AiChatPane({
               model: targetModel,
               messages: workingMessages,
               params: genParams,
-              tools: useTools ? ATELIER_AI_TOOLS : [],
+              tools: useTools ? ATELIER_AI_TOOLS.filter((tool) => aiSettings.enabledTools.includes(tool.function.name)) : [],
             },
             (payload: AiStreamEventPayload) => {
               if (!payload || payload.streamId !== activeStreamIdRef.current) return;

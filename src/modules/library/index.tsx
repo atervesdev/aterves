@@ -1,5 +1,47 @@
-import type { AtelierModule } from "../../core/types";
-import { moveWorkspaceItemToLibrary } from "./api";
+import { useState } from "react";
+import type { AtelierModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
+import { Button, Modal } from "../../core/ui";
+import { listLibraryFolders, moveWorkspaceItemToLibrary } from "./api";
+
+let pendingTransfer: { item: WorkspaceItem; ctx: ModuleRuntimeContext; copy: boolean } | null = null;
+let openTransferModal: (() => void) | null = null;
+
+function LibraryTransferModal() {
+  const [open, setOpen] = useState(false);
+  const [folders, setFolders] = useState<string[]>(["Documents", "Pictures", "Audio", "Videos"]);
+  const [destination, setDestination] = useState("Documents");
+  const [copy, setCopy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  openTransferModal = () => {
+    setError("");
+    setOpen(true);
+    void listLibraryFolders().then((value) => {
+      setFolders(value);
+      setDestination((current) => value.includes(current) ? current : value[0] ?? "Documents");
+    }).catch((err) => setError(String(err)));
+  };
+  const close = () => { if (!busy) { setOpen(false); pendingTransfer = null; } };
+  const submit = async () => {
+    const pending = pendingTransfer;
+    if (!pending || !destination) return;
+    setBusy(true); setError("");
+    try {
+      const result = await moveWorkspaceItemToLibrary(pending.ctx.activeWorkspaceId!, pending.item.relPath, destination, copy);
+      await pending.ctx.refreshWorkspace();
+      pending.ctx.notify({ level: "success", title: copy ? "Copied to Library" : "Moved to Library", message: `${pending.item.name} → ${result.bucket}/${result.finalName}`, category: "files", source: "Explorer", workspaceId: pending.ctx.activeWorkspaceId! });
+      setOpen(false); pendingTransfer = null;
+    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    finally { setBusy(false); }
+  };
+  return open ? <Modal title="Transfer to Library" size="sm" onClose={close}><div className="p-5 space-y-4">
+    <p className="text-xs" style={{ color: "var(--ink-muted)" }}>{pendingTransfer?.item.name}</p>
+          <label className="block text-xs">Destination<select className="mt-1 w-full h-9 px-2 border rounded bg-[var(--bg-elevated)]" value={destination} onChange={(e) => setDestination(e.target.value)}>{folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}</select></label>
+    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)}/>Copy and keep original</label>
+    {error && <p className="text-xs" style={{ color: "var(--accent)" }}>{error}</p>}
+    <div className="flex justify-end gap-2"><Button variant="ghost" onClick={close} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={busy || !destination}>{busy ? "Transferring…" : copy ? "Copy" : "Move"}</Button></div>
+  </div></Modal> : null;
+}
 
 export const libraryModule: AtelierModule = {
   id: "library",
@@ -26,18 +68,48 @@ export const libraryModule: AtelierModule = {
       moduleId: "library",
       label: "Send to Shared Library",
       target: "item",
-      categories: ["image", "video", "audio", "text"],
+      categories: ["image", "video", "audio", "text", "code"],
+      group: "core",
+    },
+    {
+      id: "library:copy-auto",
+      moduleId: "library",
+      label: "Copy to Shared Library",
+      target: "item",
+      categories: ["image", "video", "audio", "text", "code"],
+      group: "core",
+    },
+    {
+      id: "library:transfer-folder",
+      moduleId: "library",
+      label: "Send Folder to Shared Library",
+      target: "item",
+      categories: ["folder"],
       group: "core",
     },
   ],
+  renderModal: (_ctx) => <LibraryTransferModal />,
   async onAction(action, item, ctx) {
-    if (action.id === "library:send-auto" && item && ctx.activeWorkspaceId) {
+    if ((action.id === "library:send-auto" || action.id === "library:copy-auto") && item && ctx.activeWorkspaceId) {
+      if (item.category === "folder") {
+        pendingTransfer = { item, ctx, copy: action.id === "library:copy-auto" };
+        openTransferModal?.();
+        return;
+      }
       try {
-        await moveWorkspaceItemToLibrary(ctx.activeWorkspaceId, item.relPath, null, false);
+        await moveWorkspaceItemToLibrary(ctx.activeWorkspaceId, item.relPath, null, action.id === "library:copy-auto");
         await ctx.refreshWorkspace();
+        ctx.notify({ level: "success", title: action.id === "library:copy-auto" ? "Copied to Library" : "Moved to Library", message: item.name, category: "files", source: "Explorer", workspaceId: ctx.activeWorkspaceId });
       } catch (err) {
-        console.error("Failed to send item to Library:", err);
+        if (action.id === "library:send-auto") {
+          pendingTransfer = { item, ctx, copy: false };
+          openTransferModal?.();
+        } else {
+          pendingTransfer = { item, ctx, copy: true };
+          openTransferModal?.();
+        }
       }
     }
+    if (action.id === "library:transfer-folder" && item && ctx.activeWorkspaceId) { pendingTransfer = { item, ctx, copy: false }; openTransferModal?.(); }
   },
 };

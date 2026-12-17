@@ -13,6 +13,9 @@ export type ExplorerViewMode =
   | "details";
 
 export interface MediaSpecs {
+  format?: string;
+  audio?: string;
+  subtitleTracks?: string[];
   resolution?: string;
   codec: string;
   fps?: string;

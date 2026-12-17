@@ -874,6 +874,15 @@ export function InspectorPane({
             </div>
           )}
 
+          {item.category === "video" && (
+            <div className="pt-3 border-t grid grid-cols-2 gap-3" style={{ borderColor: "var(--rule)" }}>
+              <div><div className="text-[9.5px] tracking-[0.12em] mb-1" style={{ color: "var(--ink-faint)" }}>CONTAINER</div><div className="font-mono-tech text-[11px]" style={{ color: "var(--ink-primary)" }}>{item.media?.format || item.ext.toUpperCase()}</div></div>
+              <div><div className="text-[9.5px] tracking-[0.12em] mb-1" style={{ color: "var(--ink-faint)" }}>FILE SIZE</div><div className="font-mono-tech text-[11px]" style={{ color: "var(--ink-primary)" }}>{item.sizeLabel}</div></div>
+              <div><div className="text-[9.5px] tracking-[0.12em] mb-1" style={{ color: "var(--ink-faint)" }}>AUDIO</div><div className="font-mono-tech text-[11px]" style={{ color: "var(--ink-primary)" }}>{item.media?.audio || item.media?.codec || "—"}</div></div>
+              <div><div className="text-[9.5px] tracking-[0.12em] mb-1" style={{ color: "var(--ink-faint)" }}>SUBTITLES</div><div className="font-mono-tech text-[11px]" style={{ color: "var(--ink-primary)" }}>{item.media?.subtitleTracks?.join(", ") || "None detected"}</div></div>
+            </div>
+          )}
+
           {/* Text / Code Quick Open in Atelier Editor (+ Browser for HTML) */}
           {!editingMeta &&
             (item.category === "code" || item.category === "text") && (

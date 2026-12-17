@@ -27,6 +27,12 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaSpecsDto {
+    #[serde(default)]
+    pub format: Option<String>,
+    #[serde(default)]
+    pub audio: Option<String>,
+    #[serde(default)]
+    pub subtitle_tracks: Vec<String>,
     pub resolution: Option<String>,
     pub codec: String,
     pub fps: Option<String>,
@@ -253,6 +259,9 @@ pub fn ensure_file_record(
 fn default_media_placeholder(category: &str) -> Option<MediaSpecsDto> {
     match category {
         "video" | "audio" | "image" => Some(MediaSpecsDto {
+            format: None,
+            audio: None,
+            subtitle_tracks: Vec::new(),
             resolution: if category == "audio" { None } else { Some(String::new()) },
             codec: String::new(),
             fps: if category == "video" { Some(String::new()) } else { None },

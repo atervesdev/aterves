@@ -438,7 +438,11 @@ pub async fn retrieve_from_ashtray(
             let dest_dir = safe_join_rel(&lib_root, &parent_rel)?;
             fs::create_dir_all(&dest_dir)
                 .map_err(|e| format!("failed to recreate library folder: {e}"))?;
-            let (final_name, final_dest) = unique_path_in_dir(&dest_dir, &name, "restored");
+            if dest_dir.join(&name).exists() {
+                return Err(format!("Restore conflict: '{}' already exists at its original Library path. Rename or move the existing item, then retry.", name));
+            }
+            let final_name = name.clone();
+            let final_dest = dest_dir.join(&final_name);
             let final_rel = normalize_rel_path(&parent_rel, &final_name);
 
             move_path_cross_device(&trash_path, &final_dest)?;
@@ -460,7 +464,12 @@ pub async fn retrieve_from_ashtray(
         fs::create_dir_all(&dest_dir)
             .map_err(|e| format!("failed to recreate parent folder: {e}"))?;
 
-        let (final_name, final_dest) = unique_path_in_dir(&dest_dir, &name, "restored");
+        if dest_dir.join(&name).exists() {
+            return Err(format!("Restore conflict: '{}' already exists at the original path. Rename or move the existing item, then retry.", name));
+        }
+
+        let final_name = name.clone();
+        let final_dest = dest_dir.join(&final_name);
         let final_rel = normalize_rel_path(&parent_rel, &final_name);
 
         move_path_cross_device(&trash_path, &final_dest)?;

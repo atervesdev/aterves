@@ -161,7 +161,6 @@ export function App() {
   } | null>(null);
   const [externalDossier, setExternalDossier] = useState<{ ownerTabId: string; item: WorkspaceItem | null } | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal | null>(null);
-  const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
   const [newWorkspaceModalOpen, setNewWorkspaceModalOpen] = useState(false);
   const [unlinkedModalOpen, setUnlinkedModalOpen] = useState(false);
@@ -1546,15 +1545,6 @@ export function App() {
 
   const activeEditorModule = resolveEditorModule(editingItem);
   const quickActions = getQuickActions();
-  const hasLeftSubPanel =
-    aiOpen || calculatorOpen || vaultOpen || (notesOpen && ws.notes.length > 0);
-
-  useEffect(() => {
-    setSidebarOverride(null);
-  }, [hasLeftSubPanel]);
-
-  const sidebarCollapsed = sidebarOverride ?? hasLeftSubPanel;
-
   const showInspector =
     prefs.inspectorOpen &&
     !homeOpen &&
@@ -1901,9 +1891,10 @@ export function App() {
             onRemove={(id) => void ws.removeYoutubeItem(id)}
             onDownload={(url, format) => {
               if (!ws.activeWorkspace) return;
+              const downloadDir = format === "mp3" ? "Library/Audio" : ws.activeRelDir;
               void downloadYoutubeVideo(
                 ws.activeWorkspace.id,
-                ws.activeRelDir,
+                downloadDir,
                 url,
                 format
               ).catch((err) => {
@@ -1917,6 +1908,7 @@ export function App() {
                   detail: typeof err === "string" ? err : String(err),
                 });
               });
+              if (format === "mp3") window.setTimeout(() => ws.bumpLibrary(), 3000);
             }}
             onOpenExternal={(url) => void openInBrowser(url).catch(console.error)}
           />
@@ -2244,10 +2236,8 @@ export function App() {
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}
             onOpenExplorer={openExplorer}
-            collapsed={sidebarCollapsed}
-            onToggleCollapse={() =>
-              setSidebarOverride((prev) => !(prev ?? hasLeftSubPanel))
-            }
+            collapsed={prefs.sidebarCollapsed}
+            onToggleCollapse={prefs.toggleSidebarCollapsed}
             dragState={dragState}
           />
 

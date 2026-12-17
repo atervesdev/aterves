@@ -32,6 +32,7 @@ export function usePreferences() {
   const [dateFormat, setDateFormat] = useState<"system" | "mdy" | "dmy" | "ymd">("system");
   const [bilingual, setBilingual] = useState<boolean>(true);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [ffmpegPath, setFfmpegPath] = useState<string>("");
   const [ffprobePath, setFfprobePath] = useState<string>("");
   const [ytDlpPath, setYtDlpPath] = useState<string>("");
@@ -89,6 +90,7 @@ export function usePreferences() {
     if (prefs.inspectorOpen === "true" || prefs.inspectorOpen === "false") {
       setInspectorOpen(prefs.inspectorOpen === "true");
     }
+    if (prefs.sidebarCollapsed === "true" || prefs.sidebarCollapsed === "false") setSidebarCollapsed(prefs.sidebarCollapsed === "true");
     if (prefs.ffmpegPath) setFfmpegPath(prefs.ffmpegPath);
     if (prefs.ffprobePath) setFfprobePath(prefs.ffprobePath);
     if (prefs.ytDlpPath) setYtDlpPath(prefs.ytDlpPath);
@@ -177,6 +179,14 @@ export function usePreferences() {
     });
   }, []);
 
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      void savePreference("sidebarCollapsed", String(next));
+      return next;
+    });
+  }, []);
+
   const updateAiSettingsPersisted = useCallback((patch: Partial<AiSettingsConfig>) => {
     setAiSettings((prev) => {
       const next: AiSettingsConfig = {
@@ -222,6 +232,9 @@ export function usePreferences() {
       if (patch.defaultParams !== undefined) {
         void savePreference("aiDefaultParams", JSON.stringify(next.defaultParams));
       }
+      if (patch.enabledTools !== undefined) void savePreference("aiEnabledTools", JSON.stringify(next.enabledTools));
+      if (patch.parameterPresets !== undefined) void savePreference("aiParameterPresets", JSON.stringify(next.parameterPresets));
+      if (patch.defaultPresetId !== undefined) void savePreference("aiDefaultPresetId", next.defaultPresetId);
       return next;
     });
   }, []);
@@ -242,6 +255,8 @@ export function usePreferences() {
     dateFormat,
     bilingual,
     inspectorOpen,
+    sidebarCollapsed,
+    toggleSidebarCollapsed,
     ffmpegPath,
     ffprobePath,
     ytDlpPath,

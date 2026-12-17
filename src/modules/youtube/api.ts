@@ -95,5 +95,5 @@ export function getYoutubeThumbnail(videoId: string): string {
 }
 
 export function getYoutubeEmbedUrl(videoId: string): string {
-  return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`;
+  return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`;
 }
