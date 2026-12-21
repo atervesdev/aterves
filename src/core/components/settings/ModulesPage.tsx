@@ -1,10 +1,29 @@
-import { useState } from "react";
-import { Check, ChevronDown, ChevronRight, Copy, Sparkles } from "lucide-react";
-import { buildAtelierModulesContext, getModules } from "../../registry";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { Check, ChevronDown, ChevronRight, Copy, FolderPlus, PackagePlus, RotateCw, Search, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
+import {
+  buildAtelierModulesContext,
+  getDisabledModuleIds,
+  getModulesSnapshot,
+  setModuleEnabled,
+  subscribeModules,
+} from "../../registry";
+import {
+  inspectPluginPackage,
+  installPluginFromDir,
+  reloadExternalPlugin,
+  uninstallExternalPlugin,
+  type PluginManifestDto,
+} from "../../pluginLoader";
+import { isTauriRuntime } from "../../ipc";
+import { resolvePluginIcon } from "../../pluginIcons";
 import type { AtelierModule, ModuleCategory } from "../../types";
+import { Button, Modal } from "../../ui";
+import { savePreference } from "../../../modules/preferences/api";
 
 interface ModulesPageProps {
   bilingual: boolean;
+  onPluginDisabled?: (pluginId: string) => void;
 }
 
 const CATEGORY_GROUPS: {
@@ -12,28 +31,126 @@ const CATEGORY_GROUPS: {
   label: string;
   jpLabel: string;
 }[] = [
-  { id: "workspace", label: "CORE WORKSPACE", jpLabel: "基本領域" },
+  { id: "workspace", label: "WORKSPACE", jpLabel: "基本領域" },
   { id: "editors", label: "EDITORS & MEDIA", jpLabel: "編集・変換" },
   { id: "studio", label: "STUDIO TOOLS", jpLabel: "制作道具" },
 ];
 
-export function ModulesPage({ bilingual }: ModulesPageProps) {
-  const modules = getModules();
+type PluginFilter = "all" | "external" | "builtin" | "core" | "disabled";
+
+export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
+  const modules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [copiedContext, setCopiedContext] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filter, setFilter] = useState<PluginFilter>("all");
+  const [installError, setInstallError] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
+  const [pendingInstall, setPendingInstall] = useState<{
+    sourcePath: string;
+    manifest: PluginManifestDto;
+  } | null>(null);
+
+  const pickAndInspectPlugin = async (mode: "folder" | "archive") => {
+    if (!isTauriRuntime()) return;
+    setInstallError(null);
+    try {
+      const selected =
+        mode === "folder"
+          ? await openDialog({
+              directory: true,
+              multiple: false,
+              title: "Select Atelier Plugin Folder (with manifest.json)",
+            })
+          : await openDialog({
+              directory: false,
+              multiple: false,
+              title: "Select .atelier-plugin or .zip Package",
+              filters: [
+                { name: "Atelier Plugin", extensions: ["atelier-plugin", "zip"] },
+              ],
+            });
+      if (!selected || typeof selected !== "string") return;
+      const manifest = await inspectPluginPackage(selected);
+      setPendingInstall({ sourcePath: selected, manifest });
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const confirmInstallPlugin = async () => {
+    if (!pendingInstall) return;
+    setInstallError(null);
+    setInstalling(true);
+    try {
+      await installPluginFromDir(pendingInstall.sourcePath);
+      setPendingInstall(null);
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstalling(false);
+    }
+  };
+
+  const handleReloadPlugin = async (pluginId: string) => {
+    setInstallError(null);
+    try {
+      await reloadExternalPlugin(pluginId);
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleUninstallPlugin = async (pluginId: string) => {
+    setInstallError(null);
+    try {
+      onPluginDisabled?.(pluginId);
+      await uninstallExternalPlugin(pluginId);
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const aiContextPreview = buildAtelierModulesContext();
 
+  const filteredModules = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return modules.filter((m) => {
+      if (filter === "external" && !m.isExternal) return false;
+      if (filter === "builtin" && (m.core || m.isExternal)) return false;
+      if (filter === "core" && !m.core) return false;
+      if (filter === "disabled" && m.enabled) return false;
+      if (!q) return true;
+      return (
+        m.name.toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q) ||
+        (m.jpName && m.jpName.toLowerCase().includes(q)) ||
+        (m.docs?.summary && m.docs.summary.toLowerCase().includes(q))
+      );
+    });
+  }, [modules, searchQuery, filter]);
+
+  const externalItems = filteredModules.filter((m) => m.isExternal);
+  const builtinFiltered = filteredModules.filter((m) => !m.isExternal);
+
   const grouped: {
-    id: ModuleCategory;
+    id: string;
     label: string;
     jpLabel: string;
     items: AtelierModule[];
-  }[] = CATEGORY_GROUPS.map((g) => ({
-    ...g,
-    items: modules.filter((m) => (m.category ?? "workspace") === g.id),
-  })).filter((g) => g.items.length > 0);
+  }[] = [
+    ...(externalItems.length > 0
+      ? [{ id: "external", label: "INSTALLED PLUGINS", jpLabel: "外部プラグイン", items: externalItems }]
+      : []),
+    ...CATEGORY_GROUPS.map((g) => ({
+      ...g,
+      items: builtinFiltered.filter((m) => (m.category ?? "workspace") === g.id),
+    })).filter((g) => g.items.length > 0),
+  ];
+
+  const enabledCount = modules.filter((m) => m.enabled).length;
+  const externalCount = modules.filter((m) => m.isExternal).length;
 
   const handleCopyContext = () => {
     void navigator.clipboard?.writeText(aiContextPreview);
@@ -43,11 +160,105 @@ export function ModulesPage({ bilingual }: ModulesPageProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[12px] font-light" style={{ color: "var(--ink-muted)" }}>
-          Registered feature modules loaded by Atelier Core ({modules.length} active). Click any module to inspect its docs and AI context.
+          {enabledCount} active of {modules.length} plugins{externalCount > 0 ? ` (${externalCount} installed)` : ""}. Toggle optional plugins or install from <code className="font-mono-tech text-[11px]">.atelier/plugins</code>.
         </p>
+        {isTauriRuntime() && (
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={installing}
+              onClick={() => void pickAndInspectPlugin("archive")}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-[2px] font-mono-tech text-[10px] tracking-[0.08em] uppercase hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-50"
+              style={{
+                borderColor: "var(--rule)",
+                color: "var(--ink-primary)",
+                backgroundColor: "var(--bg-surface)",
+              }}
+            >
+              <PackagePlus className="w-3 h-3 stroke-[1.35]" />
+              Install Package
+            </button>
+            <button
+              type="button"
+              disabled={installing}
+              onClick={() => void pickAndInspectPlugin("folder")}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-[2px] font-mono-tech text-[10px] tracking-[0.08em] uppercase hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-50"
+              style={{
+                borderColor: "var(--rule)",
+                color: "var(--ink-primary)",
+                backgroundColor: "var(--bg-surface)",
+              }}
+            >
+              <FolderPlus className="w-3 h-3 stroke-[1.35]" />
+              Install Folder
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* Search & Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search
+            className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            style={{ color: "var(--ink-faint)" }}
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search plugins..."
+            className="w-full h-8 pl-8 pr-3 border rounded-[2px] text-[12px] font-light outline-none"
+            style={{
+              borderColor: "var(--rule)",
+              backgroundColor: "var(--bg-surface)",
+              color: "var(--ink-primary)",
+            }}
+          />
+        </div>
+        <div className="flex items-center gap-1">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "builtin", label: "Optional" },
+              { id: "external", label: "Installed" },
+              { id: "core", label: "Core" },
+              { id: "disabled", label: "Off" },
+            ] as const
+          ).map((tab) => {
+            const active = filter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className="h-8 px-2.5 border rounded-[2px] font-mono-tech text-[9.5px] uppercase tracking-[0.08em] transition-colors cursor-pointer"
+                style={{
+                  borderColor: active ? "var(--accent)" : "var(--rule)",
+                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
+                  color: active ? "var(--accent)" : "var(--ink-muted)",
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {installError && (
+        <div
+          className="px-3 py-2 border rounded-[2px] text-[11.5px] font-light"
+          style={{
+            borderColor: "var(--danger, #e5484d)",
+            color: "var(--danger, #e5484d)",
+            backgroundColor: "var(--bg-surface)",
+          }}
+        >
+          {installError}
+        </div>
+      )}
 
       {grouped.map((group) => (
         <section key={group.id} className="space-y-2">
@@ -72,7 +283,7 @@ export function ModulesPage({ bilingual }: ModulesPageProps) {
               className="font-mono-tech text-[9.5px]"
               style={{ color: "var(--ink-faint)" }}
             >
-              {String(group.items.length).padStart(2, "0")} MODULES
+              {group.items.filter((i) => i.enabled).length} / {group.items.length} ACTIVE
             </span>
           </div>
 
@@ -113,18 +324,35 @@ export function ModulesPage({ bilingual }: ModulesPageProps) {
                             style={{ color: "var(--ink-faint)" }}
                           />
                         )}
-                        <span
-                          className="font-mono-tech text-[10px] shrink-0"
-                          style={{ color: "var(--accent)" }}
-                        >
-                          {mod.code}
-                        </span>
+                        {(() => {
+                          const Icon = resolvePluginIcon(
+                            mod.tab?.icon ?? mod.sidebar?.icon
+                          );
+                          return (
+                            <Icon
+                              className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                              style={{
+                                color: mod.enabled
+                                  ? "var(--accent)"
+                                  : "var(--ink-faint)",
+                              }}
+                            />
+                          );
+                        })()}
                         <span
                           className="text-[13px] font-normal truncate"
                           style={{ color: "var(--ink-primary)" }}
                         >
                           {mod.name}
                         </span>
+                        {mod.version && (
+                          <span
+                            className="font-mono-tech text-[9.5px] shrink-0"
+                            style={{ color: "var(--ink-faint)" }}
+                          >
+                            v{mod.version}
+                          </span>
+                        )}
                         {bilingual && mod.jpName && (
                           <span
                             className="text-[11px] font-extralight truncate"
@@ -148,19 +376,118 @@ export function ModulesPage({ bilingual }: ModulesPageProps) {
                             {cap}
                           </span>
                         ))}
-                        <span
-                          className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px]"
-                          style={{
-                            backgroundColor: mod.enabled
-                              ? "var(--bg-active)"
-                              : "transparent",
-                            color: mod.enabled
-                              ? "var(--ink-secondary)"
-                              : "var(--ink-faint)",
-                          }}
-                        >
-                          {mod.enabled ? "ON" : "OFF"}
-                        </span>
+                        {mod.core && (
+                          <span
+                            className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px] border"
+                            style={{
+                              borderColor: "var(--rule)",
+                              color: "var(--ink-faint)",
+                            }}
+                          >
+                            CORE
+                          </span>
+                        )}
+                        {mod.isExternal && (
+                          <>
+                            <span
+                              className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px] border"
+                              style={{
+                                borderColor: "var(--accent)",
+                                color: "var(--accent)",
+                              }}
+                            >
+                              PLUGIN
+                            </span>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              title="Reload plugin"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleReloadPlugin(mod.id);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  void handleReloadPlugin(mod.id);
+                                }
+                              }}
+                              className="p-1 rounded-[2px] hover:bg-[var(--bg-active)] cursor-pointer"
+                              style={{ color: "var(--ink-faint)" }}
+                            >
+                              <RotateCw className="w-3 h-3 stroke-[1.35]" />
+                            </span>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              title="Uninstall plugin"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleUninstallPlugin(mod.id);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  void handleUninstallPlugin(mod.id);
+                                }
+                              }}
+                              className="p-1 rounded-[2px] hover:bg-[var(--bg-active)] cursor-pointer"
+                              style={{ color: "var(--ink-faint)" }}
+                            >
+                              <Trash2 className="w-3 h-3 stroke-[1.35]" />
+                            </span>
+                          </>
+                        )}
+                        {mod.core ? (
+                          <span
+                            className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px]"
+                            style={{
+                              backgroundColor: "var(--bg-active)",
+                              color: "var(--ink-secondary)",
+                            }}
+                          >
+                            ON
+                          </span>
+                        ) : (
+                          <span
+                            role="switch"
+                            aria-checked={mod.enabled}
+                            aria-label={`Toggle ${mod.name}`}
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const next = !mod.enabled;
+                              setModuleEnabled(mod.id, next);
+                              void savePreference("disabledPlugins", JSON.stringify(getDisabledModuleIds()));
+                              if (!next) onPluginDisabled?.(mod.id);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const next = !mod.enabled;
+                                setModuleEnabled(mod.id, next);
+                                void savePreference("disabledPlugins", JSON.stringify(getDisabledModuleIds()));
+                                if (!next) onPluginDisabled?.(mod.id);
+                              }
+                            }}
+                            className="relative inline-flex items-center w-8 h-4 rounded-full border cursor-pointer transition-colors shrink-0"
+                            style={{
+                              borderColor: mod.enabled ? "var(--accent)" : "var(--rule-strong)",
+                              backgroundColor: mod.enabled ? "var(--accent)" : "var(--bg-elevated)",
+                            }}
+                          >
+                            <span
+                              className="inline-block w-2.5 h-2.5 rounded-full transition-transform"
+                              style={{
+                                backgroundColor: mod.enabled ? "var(--accent-ink, #fff)" : "var(--ink-faint)",
+                                transform: mod.enabled ? "translateX(16px)" : "translateX(2px)",
+                              }}
+                            />
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -288,7 +615,7 @@ export function ModulesPage({ bilingual }: ModulesPageProps) {
               className="font-mono-tech text-[10.5px] uppercase tracking-[0.14em]"
               style={{ color: "var(--ink-primary)" }}
             >
-              AI MODULES CONTEXT MANIFEST
+              AI PLUGINS CONTEXT MANIFEST
             </span>
             <span
               className="font-mono-tech text-[9.5px]"
@@ -329,6 +656,105 @@ export function ModulesPage({ bilingual }: ModulesPageProps) {
           </pre>
         )}
       </section>
+      {pendingInstall && (
+        <Modal
+          title="Install Plugin"
+          size="sm"
+          onClose={() => !installing && setPendingInstall(null)}
+        >
+          <div className="p-5 space-y-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="text-[14px] font-medium"
+                  style={{ color: "var(--ink-primary)" }}
+                >
+                  {pendingInstall.manifest.name}
+                </span>
+                <span
+                  className="font-mono-tech text-[10px] px-1.5 py-[1px] border rounded-[2px]"
+                  style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                >
+                  v{pendingInstall.manifest.version}
+                </span>
+              </div>
+              <div
+                className="font-mono-tech text-[10.5px]"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                {pendingInstall.manifest.id}
+                {pendingInstall.manifest.author ? ` · by ${pendingInstall.manifest.author}` : ""}
+              </div>
+              {pendingInstall.manifest.description && (
+                <p
+                  className="text-[12px] font-light pt-1"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  {pendingInstall.manifest.description}
+                </p>
+              )}
+            </div>
+
+            <div
+              className="p-3 border rounded-[2px] space-y-2"
+              style={{
+                borderColor: "var(--rule)",
+                backgroundColor: "var(--bg-elevated)",
+              }}
+            >
+              <div className="flex items-center gap-1.5">
+                <ShieldAlert
+                  className="w-3.5 h-3.5"
+                  style={{ color: "var(--accent)" }}
+                />
+                <span
+                  className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
+                  style={{ color: "var(--ink-muted)" }}
+                >
+                  Requested Permissions
+                </span>
+              </div>
+              {pendingInstall.manifest.permissions.length === 0 ? (
+                <p
+                  className="text-[11.5px] font-light"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  No special filesystem or storage permissions requested.
+                </p>
+              ) : (
+                <ul className="space-y-1">
+                  {pendingInstall.manifest.permissions.map((perm) => (
+                    <li
+                      key={perm}
+                      className="font-mono-tech text-[11px]"
+                      style={{ color: "var(--ink-secondary)" }}
+                    >
+                      • {perm}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                variant="ghost"
+                disabled={installing}
+                onClick={() => setPendingInstall(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={installing}
+                onClick={() => void confirmInstallPlugin()}
+              >
+                {installing ? "Installing..." : "Approve & Install"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

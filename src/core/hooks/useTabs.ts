@@ -5,7 +5,7 @@ import type {
   WorkspaceTabKind,
 } from "../types";
 
-export type ModuleTabKind = Exclude<WorkspaceTabKind, "home" | "explorer" | "editor">;
+export type ModuleTabKind = Exclude<WorkspaceTabKind, "home" | "explorer" | "editor" | "plugin">;
 
 interface WorkspaceTabBucket {
   tabs: WorkspaceTab[];
@@ -279,6 +279,69 @@ export function useTabs(activeWorkspaceId: string, _hydrated?: boolean) {
     [mutateBucket]
   );
 
+  const openPluginTab = useCallback(
+    (pluginId: string, pluginState?: unknown, singleton = true) => {
+      mutateBucket((curr, wsId) => {
+        if (singleton) {
+          const existing = curr.tabs.find(
+            (t) => t.kind === "plugin" && t.pluginId === pluginId
+          );
+          if (existing) {
+            const updatedTabs =
+              pluginState !== undefined
+                ? curr.tabs.map((t) =>
+                    t.id === existing.id ? { ...t, pluginState } : t
+                  )
+                : curr.tabs;
+            if (curr.activeTabId === existing.id && pluginState === undefined) {
+              return curr;
+            }
+            return {
+              tabs: updatedTabs,
+              activeTabId: existing.id,
+              history: pushHistory(curr.history, existing.id),
+            };
+          }
+        }
+        const newTab: WorkspaceTab = {
+          id: makeTabId("plugin"),
+          kind: "plugin",
+          workspaceId: wsId,
+          pluginId,
+          pluginState,
+        };
+        return {
+          tabs: [...curr.tabs, newTab],
+          activeTabId: newTab.id,
+          history: pushHistory(curr.history, newTab.id),
+        };
+      });
+    },
+    [mutateBucket]
+  );
+
+  const closePluginTabs = useCallback(
+    (pluginId: string) => {
+      mutateBucket((curr) => {
+        const remaining = curr.tabs.filter(
+          (t) => !(t.kind === "plugin" && t.pluginId === pluginId)
+        );
+        if (remaining.length === curr.tabs.length) return curr;
+        const remainingIds = new Set(remaining.map((t) => t.id));
+        const nextHistory = curr.history.filter((id) => remainingIds.has(id));
+        const nextActiveId = remainingIds.has(curr.activeTabId)
+          ? curr.activeTabId
+          : nextHistory[0] ?? remaining[0].id;
+        return {
+          tabs: remaining,
+          activeTabId: nextActiveId,
+          history: pushHistory(nextHistory, nextActiveId),
+        };
+      });
+    },
+    [mutateBucket]
+  );
+
   const closeTab = useCallback(
     (tabId: string, opts?: { force?: boolean }): "closed" | "confirm-dirty" => {
       const target = currentBucket.tabs.find((t) => t.id === tabId);
@@ -540,6 +603,8 @@ export function useTabs(activeWorkspaceId: string, _hydrated?: boolean) {
     openExplorerTab,
     openEditorTab,
     openModuleTab,
+    openPluginTab,
+    closePluginTabs,
     closeTab,
     closeOtherTabs,
     closeTabsToRight,

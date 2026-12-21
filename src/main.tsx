@@ -2,8 +2,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./styles/index.css";
 import { registerBuiltinModules } from "./modules";
+import { initAtelierHostSdk } from "./core/pluginSdk";
 import App from "./App";
 
+initAtelierHostSdk();
 registerBuiltinModules();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

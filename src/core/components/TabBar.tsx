@@ -1,40 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Archive,
-  Bookmark,
-  Calculator,
-  CheckSquare,
-  Download,
   FileCode,
   FileText,
   Film,
   Flame,
   Folder,
-  GitBranch,
-  GitCompare,
-  HardDrive,
   Home,
   Image as ImageIcon,
-  LayoutDashboard,
-  Lock,
   Monitor,
   Music,
-  Palette,
   Pin,
   PinOff,
-  PlaySquare,
   Plus,
-  Shield,
-  Sparkles,
-  StickyNote,
   Table2,
-  Timer,
-  Wallet,
-  Wrench,
   X,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { WorkspaceTab } from "../types";
+import { getModuleById } from "../registry";
+import { resolvePluginIcon } from "../pluginIcons";
 
 interface TabBarProps {
   t: Dictionary;
@@ -57,20 +42,8 @@ function getTabIcon(tab: WorkspaceTab) {
       return Home;
     case "explorer":
       return Folder;
-    case "ai":
-      return Sparkles;
-    case "notes":
-      return StickyNote;
-    case "moodboard":
-      return LayoutDashboard;
-    case "youtube":
-      return PlaySquare;
-    case "downloads":
-      return Download;
     case "this-pc":
       return Monitor;
-    case "vault":
-      return Lock;
     case "library-documents":
       return FileText;
     case "library-pictures":
@@ -81,30 +54,12 @@ function getTabIcon(tab: WorkspaceTab) {
       return Film;
     case "library-custom":
       return Folder;
-    case "calculator":
-      return Calculator;
-    case "focus":
-      return Timer;
-    case "expenses":
-      return Wallet;
-    case "compare":
-      return GitCompare;
-    case "tasks":
-      return CheckSquare;
-    case "storage":
-      return HardDrive;
-    case "git":
-      return GitBranch;
-    case "swatches":
-      return Palette;
-    case "bookmarks":
-      return Bookmark;
-    case "devtools":
-      return Wrench;
-    case "vpn":
-      return Shield;
     case "ashtray":
       return Flame;
+    case "plugin": {
+      const mod = tab.pluginId ? getModuleById(tab.pluginId) : undefined;
+      return resolvePluginIcon(mod?.tab?.icon ?? mod?.sidebar?.icon);
+    }
     case "editor": {
       const ext = tab.item?.ext.toLowerCase() ?? "";
       if (ext === "csv" || ext === "tsv") return Table2;
@@ -115,6 +70,8 @@ function getTabIcon(tab: WorkspaceTab) {
       if (tab.item?.category === "code") return FileCode;
       return FileText;
     }
+    default:
+      return FileText;
   }
 }
 
@@ -130,20 +87,8 @@ function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): s
     }
     case "editor":
       return tab.item?.name ?? "Untitled";
-    case "ai":
-      return t.aiTitle || "AI Chat";
-    case "notes":
-      return t.notesTitle || "Notes";
-    case "moodboard":
-      return t.moodboardTitle || "Moodboard";
-    case "youtube":
-      return t.youtubeTitle || "YouTube";
-    case "downloads":
-      return "Downloads";
     case "this-pc":
       return t.thisPcTitle || "This PC";
-    case "vault":
-      return t.vaultTitle || "Vault";
     case "library-documents":
       return t.libraryDocuments || "Documents";
     case "library-pictures":
@@ -154,30 +99,16 @@ function getTabLabel(tab: WorkspaceTab, workspaceName: string, t: Dictionary): s
       return t.libraryVideos || "Videos";
     case "library-custom":
       return tab.libraryFolder || "Library";
-    case "calculator":
-      return t.calcTitle || "Calculator";
-    case "focus":
-      return t.focusTitle || "Focus Timer";
-    case "expenses":
-      return t.expensesTitle || "Expense Ledger";
-    case "compare":
-      return "Compare / Diff";
-    case "tasks":
-      return "Tasks";
-    case "storage":
-      return "Storage";
-    case "git":
-      return "Git";
-    case "swatches":
-      return "Swatches";
-    case "bookmarks":
-      return "Bookmarks";
-    case "devtools":
-      return "Dev Tools";
-    case "vpn":
-      return t.vpnTitle || "VPN";
     case "ashtray":
       return t.ashtrayTitle || "Ashtray";
+    case "plugin": {
+      const mod = tab.pluginId ? getModuleById(tab.pluginId) : undefined;
+      const titleKey = mod?.tab?.titleKey;
+      const localized = titleKey ? t[titleKey] : undefined;
+      return (typeof localized === "string" ? localized : undefined) || mod?.tab?.title || mod?.name || tab.pluginId || "Plugin";
+    }
+    default:
+      return "Tab";
   }
 }
 

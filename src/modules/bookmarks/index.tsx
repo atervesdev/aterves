@@ -9,6 +9,30 @@ export const bookmarksModule: AtelierModule = {
   category: "studio",
   order: 23,
   enabled: true,
+  tab: {
+    title: "Bookmarks",
+    jpTitle: "栞",
+    titleKey: "bookmarksTitle",
+    icon: "bookmark",
+    singleton: true,
+  },
+  sidebar: {
+    section: "workspace",
+    label: "Bookmarks",
+    jpLabel: "栞",
+    labelKey: "bookmarksTitle",
+    icon: "bookmark",
+    order: 40,
+  },
+  renderPane: ({ ctx }) =>
+    ctx.activeWorkspace ? (
+      <BookmarksPane
+        t={ctx.t}
+        workspaceId={ctx.activeWorkspace.id}
+        workspaceName={ctx.activeWorkspace.name}
+        onRefreshWorkspace={ctx.refreshWorkspace}
+      />
+    ) : null,
   docs: {
     summary: "Save articles, GitHub repos, docs, and design links with auto-fetched metadata, tags, notes, and Markdown snapshots.",
     capabilities: [

@@ -17,6 +17,36 @@ export const vaultModule: AtelierModule = {
   category: "workspace",
   order: 6,
   enabled: true,
+  tab: {
+    title: "Vault",
+    jpTitle: "金庫",
+    titleKey: "vaultTitle",
+    icon: "lock",
+    singleton: true,
+  },
+  sidebar: {
+    section: "pillars",
+    label: "Vault",
+    jpLabel: "金庫",
+    labelKey: "vaultTitle",
+    icon: "lock",
+    order: 60,
+  },
+  renderPane: ({ ctx }) => {
+    const s = ctx.shell;
+    if (!s) return null;
+    return (
+      <VaultPane
+        t={ctx.t}
+        bilingual={ctx.bilingual}
+        workspaces={ctx.workspaces}
+        activeWorkspaceId={ctx.activeWorkspaceId}
+        vaultStatus={s.vaultStatus}
+        refreshSignal={s.vaultRefreshTick}
+        onStatusChange={s.setVaultStatus}
+      />
+    );
+  },
   docs: {
     summary:
       "Zero-knowledge E2EE Vault (Argon2id + XChaCha20-Poly1305) for logins, TOTP 2FA, recovery keys & backup codes, API/.env secrets, secure notes, licenses, and encrypted files.",

@@ -1,4 +1,6 @@
+import { createElement } from "react";
 import type { AtelierModule } from "../../core/types";
+import { DownloadsPane } from "./DownloadsPane";
 
 export const downloadsModule: AtelierModule = {
   id: "downloads",
@@ -8,6 +10,38 @@ export const downloadsModule: AtelierModule = {
   name: "Downloads",
   jpName: "受信箱",
   enabled: true,
+  tab: {
+    title: "Downloads",
+    jpTitle: "受信箱",
+    titleKey: "downloadsTitle",
+    icon: "download",
+    singleton: true,
+  },
+  sidebar: {
+    section: "pillars",
+    label: "Downloads",
+    jpLabel: "受信箱",
+    labelKey: "downloadsTitle",
+    icon: "download",
+    order: 50,
+  },
+  renderPane: ({ ctx, isActive }) => {
+    const s = ctx.shell;
+    if (!ctx.activeWorkspace || !s) return null;
+    return createElement(DownloadsPane, {
+      t: ctx.t,
+      bilingual: ctx.bilingual,
+      downloadsDir: s.downloadsDir,
+      items: s.downloadItems,
+      activeWorkspaceName: ctx.activeWorkspace.name,
+      onOpenDestination: (relPath: string) => s.openDownloadsDestination(relPath),
+      onRefresh: s.refreshDownloads,
+      onMoveToWorkspace: (item: any, strategy: any) => s.transferDownload(item, false, strategy),
+      onCopyToWorkspace: (item: any, strategy: any) => s.transferDownload(item, true, strategy),
+      onFlickToAshtray: (item: any) => s.flickDownloadToAsh(item),
+      isActive,
+    });
+  },
   docs: {
     summary: "Shared OS Downloads inbox across all workspaces with quick move/copy into the active workspace or Ashtray.",
     capabilities: [

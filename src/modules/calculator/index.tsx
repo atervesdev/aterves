@@ -1,4 +1,5 @@
 import type { AtelierModule } from "../../core/types";
+import { CalculatorPane } from "./CalculatorPane";
 import { FloatingCalculator } from "./FloatingCalculator";
 import {
   closeFloatingCalculator,
@@ -20,6 +21,31 @@ export const calculatorModule: AtelierModule = {
   name: "Calculator",
   jpName: "電卓",
   enabled: true,
+  tab: {
+    title: "Calculator",
+    jpTitle: "電卓",
+    titleKey: "calcTitle",
+    icon: "calculator",
+    singleton: true,
+  },
+  sidebar: {
+    section: "tools",
+    label: "Calculator",
+    jpLabel: "電卓",
+    labelKey: "calcTitle",
+    icon: "calculator",
+    order: 10,
+  },
+  renderPane: ({ ctx }) => (
+    <CalculatorPane
+      t={ctx.t}
+      locale={ctx.locale}
+      bilingual={ctx.bilingual}
+      onSaveToNote={async (title, content) => {
+        await ctx.addQuickNote(title, content);
+      }}
+    />
+  ),
   docs: {
     summary:
       "Dual-mode studio calculator: floating Alt+C quick window plus a full math workspace with multi-line scratchpad, scientific mode, 2D grapher, programmer bitwise grid, and unit/media converters.",

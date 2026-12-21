@@ -9,6 +9,22 @@ export const devToolsModule: AtelierModule = {
   category: "studio",
   order: 24,
   enabled: true,
+  tab: {
+    title: "Dev Tools",
+    jpTitle: "工具",
+    titleKey: "devToolsTitle",
+    icon: "wrench",
+    singleton: true,
+  },
+  sidebar: {
+    section: "tools",
+    label: "Dev Tools",
+    jpLabel: "工具",
+    labelKey: "devToolsTitle",
+    icon: "wrench",
+    order: 60,
+  },
+  renderPane: ({ ctx }) => <DevToolsPane t={ctx.t} />,
   docs: {
     summary: "Offline developer & creator utilities: JSON/YAML formatter & tree, Regex tester, Base64/URL/JWT decoder, UUIDv7/Hash, and Timestamps.",
     capabilities: [

@@ -1,8 +1,8 @@
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -14,10 +14,19 @@ import {
   dispatchModuleKeyDown,
   dispatchQuickAction,
   getContextActionsFor,
+  getDisabledModuleIds,
   getEnabledModules,
+  getModuleById,
+  getModulesSnapshot,
   getQuickActions,
+  hydrateDisabledModules,
   resolveEditorModule,
+  setModuleEnabled,
+  subscribeModules,
 } from "./core/registry";
+import { loadInstalledPlugins } from "./core/pluginLoader";
+import { PluginErrorBoundary } from "./core/components/PluginErrorBoundary";
+import { savePreference } from "./modules/preferences/api";
 import type {
   ActiveModal,
   LibraryBucket,
@@ -74,8 +83,6 @@ import {
   transferWorkspaceItem,
 } from "./modules/explorer/api";
 import { AshtrayPane } from "./modules/ashtray/AshtrayPane";
-import { EmbeddedYoutubePane } from "./modules/youtube/EmbeddedYoutubePane";
-import { DownloadsPane } from "./modules/downloads/DownloadsPane";
 import { LibraryPane } from "./modules/library/LibraryPane";
 import {
   flickLibraryToAshtray,
@@ -87,12 +94,8 @@ import {
   transferPcToLibrary,
   transferPcToWorkspace,
 } from "./modules/this-pc/api";
-import { MoodboardPane } from "./modules/moodboard/MoodboardPane";
-import { NotesPane } from "./modules/notes/NotesPane";
 import { spawnStickyNote } from "./modules/notes";
 import { hydrateNoteColorFromPreferences } from "./modules/notes/colors";
-import { AiChatPane } from "./modules/ai/AiChatPane";
-import { CalculatorPane } from "./modules/calculator/CalculatorPane";
 import {
   getCalculatorState,
   hydrateCalculatorFromPreferences,
@@ -101,7 +104,6 @@ import {
   toggleFloatingCalculator,
 } from "./modules/calculator/store";
 import {
-  FocusPane,
   getFocusState,
   openFloatingFocus,
   setFocusWorkspaceContext,
@@ -109,27 +111,19 @@ import {
   toggleFloatingFocus,
 } from "./modules/focus";
 import { hydrateFocusFromPreferences } from "./modules/focus/store";
-import { ExpensesPane } from "./modules/expenses";
 import { createExpenseWallet, hydrateExpensePrefsFromPreferences, saveExpenseDisplayCurrency } from "./modules/expenses/api";
 import { createLibraryRootFolder, listLibraryFolders, removeCustomLibraryFolder } from "./modules/library/api";
 import { MiniAudioDeck } from "./modules/audio-player";
 import { getAudioDeckState, subscribeAudioDeck } from "./modules/audio-player/store";
-import { ComparePane, setCompareItems } from "./modules/compare";
-import { TasksPane } from "./modules/tasks";
-import { StoragePane } from "./modules/storage";
-import { GitPane, getGitStatus, type GitStatusDto } from "./modules/git";
-import { SwatchesPane } from "./modules/swatches";
-import { BookmarksPane } from "./modules/bookmarks";
-import { DevToolsPane } from "./modules/devtools";
+import { setCompareItems } from "./modules/compare";
+import { getGitStatus, type GitStatusDto } from "./modules/git";
 import {
-  VpnPane,
   vpnDisconnect,
   vpnGetRuntimeStatus,
   type VpnRuntimeStatus,
 } from "./modules/vpn";
 import {
   VAULT_MOVE_MODAL_ID,
-  VaultPane,
   vaultGetStatus,
   vaultImportFile,
   vaultLock,
@@ -137,7 +131,6 @@ import {
 } from "./modules/vault";
 import { GLOBAL_SEARCH_MODAL_ID } from "./modules/global-search";
 import { autoTagWorkspaceItem, inspectAiModel } from "./modules/ai/api";
-import { downloadYoutubeVideo } from "./modules/youtube/api";
 import { handleSmartPasteEvent } from "./modules/smart-clipboard";
 import { recordClipboardEntry } from "./modules/smart-clipboard/historyApi";
 import {
@@ -149,6 +142,35 @@ import { probeMedia } from "./modules/media/api";
 import { WAIFU2X_MODAL_ID, type Waifu2xDoneEvent } from "./modules/waifu2x";
 
 export function App() {
+  useSyncExternalStore(subscribeModules, getModulesSnapshot);
+  const pluginListenersRef = useRef<Map<string, Set<(payload?: unknown) => void>>>(new Map());
+  const pluginEvents = useMemo(
+    () => ({
+      emit: (event: string, payload?: unknown) => {
+        const set = pluginListenersRef.current.get(event);
+        if (!set) return;
+        for (const handler of set) {
+          try {
+            handler(payload);
+          } catch (err) {
+            console.error(`[plugin:event:${event}] handler failed:`, err);
+          }
+        }
+      },
+      on: (event: string, handler: (payload?: unknown) => void) => {
+        let set = pluginListenersRef.current.get(event);
+        if (!set) {
+          set = new Set();
+          pluginListenersRef.current.set(event, set);
+        }
+        set.add(handler);
+        return () => {
+          set?.delete(handler);
+        };
+      },
+    }),
+    []
+  );
   const [screen, setScreen] = useState<"onboarding" | "workspace" | "settings">(
     "workspace"
   );
@@ -191,6 +213,16 @@ export function App() {
       hydrateNoteColorFromPreferences(loaded);
       hydrateSidebarFromPreferences(loaded);
       hydrateExplorerDisplayPrefs(loaded);
+      if (loaded.disabledPlugins) {
+        try {
+          const parsed = JSON.parse(loaded.disabledPlugins);
+          if (Array.isArray(parsed)) {
+            hydrateDisabledModules(parsed.filter((id): id is string => typeof id === "string"));
+          }
+        } catch {
+          /* ignore malformed disabledPlugins */
+        }
+      }
     },
     [prefs.applyLoadedPreferences]
   );
@@ -199,6 +231,11 @@ export function App() {
     applyLoadedPreferences: handleLoadedPreferences,
     setScreen,
   });
+
+  useEffect(() => {
+    if (!ws.hydrated || !ws.rootStatus.configured) return;
+    void loadInstalledPlugins();
+  }, [ws.hydrated, ws.rootStatus.configured, ws.rootStatus.rootDir]);
 
   const tabState = useTabs(ws.activeWorkspaceId, ws.hydrated);
 
@@ -215,14 +252,15 @@ export function App() {
 
   const activeTab = tabState.activeTab;
   const focusedTab = activeTab;
+  const activePluginId = activeTab?.kind === "plugin" ? activeTab.pluginId ?? null : null;
   const explorerOpen = focusedTab?.kind === "explorer";
   const homeOpen = activeTab?.kind === "home";
-  const aiOpen = activeTab?.kind === "ai";
-  const notesOpen = activeTab?.kind === "notes";
-  const moodboardOpen = activeTab?.kind === "moodboard";
-  const downloadsOpen = activeTab?.kind === "downloads";
+  const aiOpen = activePluginId === "ai";
+  const notesOpen = activePluginId === "notes";
+  const moodboardOpen = activePluginId === "moodboard";
+  const downloadsOpen = activePluginId === "downloads";
   const thisPcOpen = activeTab?.kind === "this-pc";
-  const vaultOpen = activeTab?.kind === "vault";
+  const vaultOpen = activePluginId === "vault";
   const activeLibraryBucket: LibraryBucket | null =
     activeTab?.kind === "library-documents"
       ? "documents"
@@ -258,18 +296,18 @@ export function App() {
     await ws.refreshCurrent();
     ws.bumpLibrary();
   }, [activeTab, tabState.tabs, tabState.closeTab, tabState.openExplorerTab, ws.activeWorkspaceId, ws.bumpLibrary, ws.refreshCurrent, setScreen]);
-  const calculatorOpen = activeTab?.kind === "calculator";
-  const focusOpen = activeTab?.kind === "focus";
-  const expensesOpen = activeTab?.kind === "expenses";
-  const compareOpen = activeTab?.kind === "compare";
-  const tasksOpen = activeTab?.kind === "tasks";
-  const storageOpen = activeTab?.kind === "storage";
-  const gitOpen = activeTab?.kind === "git";
-  const swatchesOpen = activeTab?.kind === "swatches";
-  const bookmarksOpen = activeTab?.kind === "bookmarks";
-  const devToolsOpen = activeTab?.kind === "devtools";
-  const vpnOpen = activeTab?.kind === "vpn";
-  const youtubeOpen = activeTab?.kind === "youtube";
+  const calculatorOpen = activePluginId === "calculator";
+  const focusOpen = activePluginId === "focus";
+  const expensesOpen = activePluginId === "expenses";
+  const compareOpen = activePluginId === "compare";
+  const tasksOpen = activePluginId === "tasks";
+  const storageOpen = activePluginId === "storage";
+  const gitOpen = activePluginId === "git";
+  const swatchesOpen = activePluginId === "swatches";
+  const bookmarksOpen = activePluginId === "bookmarks";
+  const devToolsOpen = activePluginId === "devtools";
+  const vpnOpen = activePluginId === "vpn";
+  const youtubeOpen = activePluginId === "youtube";
   const ashtrayOpen = activeTab?.kind === "ashtray";
   const floatingCalcOpen = useSyncExternalStore(
     subscribeCalculator,
@@ -822,8 +860,8 @@ export function App() {
 
   const openYoutube = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("youtube");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("youtube");
+  }, [tabState.openPluginTab]);
 
   const openAshtray = useCallback(() => {
     setScreen("workspace");
@@ -833,8 +871,8 @@ export function App() {
   const openMoodboard = useCallback(() => {
     setScreen("workspace");
     ws.setActiveMoodboardId(null);
-    tabState.openModuleTab("moodboard");
-  }, [ws.setActiveMoodboardId, tabState.openModuleTab]);
+    tabState.openPluginTab("moodboard");
+  }, [ws.setActiveMoodboardId, tabState.openPluginTab]);
 
   const openNotes = useCallback(
     (noteId?: string | null) => {
@@ -842,9 +880,9 @@ export function App() {
       if (noteId !== undefined) {
         ws.setActiveNoteId(noteId);
       }
-      tabState.openModuleTab("notes");
+      tabState.openPluginTab("notes");
     },
-    [ws.setActiveNoteId, tabState.openModuleTab]
+    [ws.setActiveNoteId, tabState.openPluginTab]
   );
 
   const openAi = useCallback(
@@ -853,16 +891,10 @@ export function App() {
       if (chatId !== undefined) {
         ws.setActiveAiChatId(chatId);
       }
-      tabState.openModuleTab("ai");
+      tabState.openPluginTab("ai");
     },
-    [ws.setActiveAiChatId, tabState.openModuleTab]
+    [ws.setActiveAiChatId, tabState.openPluginTab]
   );
-
-  const openDownloads = useCallback(() => {
-    setScreen("workspace");
-    tabState.openModuleTab("downloads");
-    void ws.refreshDownloads();
-  }, [tabState.openModuleTab, ws.refreshDownloads]);
 
   const openThisPc = useCallback(() => {
     setScreen("workspace");
@@ -871,8 +903,8 @@ export function App() {
 
   const openVault = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("vault");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("vault");
+  }, [tabState.openPluginTab]);
 
   const lockVault = useCallback(() => {
     void vaultLock()
@@ -907,23 +939,23 @@ export function App() {
 
   const openCalculator = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("calculator");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("calculator");
+  }, [tabState.openPluginTab]);
 
   const openFocus = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("focus");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("focus");
+  }, [tabState.openPluginTab]);
 
   const openExpenses = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("expenses");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("expenses");
+  }, [tabState.openPluginTab]);
 
   const openCompare = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("compare");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("compare");
+  }, [tabState.openPluginTab]);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -997,38 +1029,38 @@ export function App() {
 
   const openTasks = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("tasks");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("tasks");
+  }, [tabState.openPluginTab]);
 
   const openStorage = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("storage");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("storage");
+  }, [tabState.openPluginTab]);
 
   const openGit = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("git");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("git");
+  }, [tabState.openPluginTab]);
 
   const openSwatches = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("swatches");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("swatches");
+  }, [tabState.openPluginTab]);
 
   const openBookmarks = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("bookmarks");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("bookmarks");
+  }, [tabState.openPluginTab]);
 
   const openDevTools = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("devtools");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("devtools");
+  }, [tabState.openPluginTab]);
 
   const openVpn = useCallback(() => {
     setScreen("workspace");
-    tabState.openModuleTab("vpn");
-  }, [tabState.openModuleTab]);
+    tabState.openPluginTab("vpn");
+  }, [tabState.openPluginTab]);
 
   const disconnectVpn = useCallback(() => {
     void vpnDisconnect(null)
@@ -1293,6 +1325,63 @@ export function App() {
     openBookmarks,
     openDevTools,
     openVpn,
+    openPluginTab: tabState.openPluginTab,
+    events: pluginEvents,
+    city: prefs.city,
+    dateFormat: prefs.dateFormat,
+    shell: {
+      aiSettings: prefs.aiSettings,
+      updateAiSettingsPersisted: prefs.updateAiSettingsPersisted,
+      aiChats: ws.aiChats,
+      activeAiChatId: ws.activeAiChatId,
+      setActiveAiChatId: ws.setActiveAiChatId,
+      setAiChatStreaming,
+      createNewAiChat: ws.createNewAiChat,
+      saveAiChat: ws.saveAiChat,
+      removeAiChat: ws.removeAiChat,
+      refreshAiChats: ws.refreshAiChats,
+      exportAiChatToWorkspace: ws.exportAiChatToWorkspace,
+      locateWorkspaceRelPath,
+      revealWorkspaceRelPath,
+      openSettings,
+      activeNoteId: ws.activeNoteId,
+      setActiveNoteId: ws.setActiveNoteId,
+      removeNoteItem: ws.removeNoteItem,
+      exportNoteToWorkspace: ws.exportNoteToWorkspace,
+      moodboards: ws.moodboards,
+      activeMoodboard: ws.activeMoodboard,
+      setActiveMoodboardId: ws.setActiveMoodboardId,
+      createNewMoodboard: ws.createNewMoodboard,
+      renameActiveMoodboard: ws.renameActiveMoodboard,
+      deleteActiveMoodboard: ws.deleteActiveMoodboard,
+      youtubeItems: ws.youtubeItems,
+      addYoutubeItem: ws.addYoutubeItem,
+      updateYoutubeItem: ws.updateYoutubeItem,
+      removeYoutubeItem: ws.removeYoutubeItem,
+      bumpLibrary: ws.bumpLibrary,
+      openInBrowser,
+      downloadsDir: ws.downloadsDir,
+      downloadItems: ws.downloadItems,
+      refreshDownloads: ws.refreshDownloads,
+      transferDownload: ws.transferDownload,
+      flickDownloadToAsh: ws.flickDownloadToAsh,
+      openDownloadsDestination: (relPath: string) => {
+        const parentRel = relPath.replace(/\\/g, "/").split("/").slice(0, -1).join("/");
+        navigateToDir(parentRel);
+        setScreen("workspace");
+        tabState.openExplorerTab(parentRel);
+      },
+      vaultStatus,
+      vaultRefreshTick,
+      setVaultStatus,
+      vpnStatus,
+      setVpnStatus,
+      wireguardPath: prefs.wireguardPath,
+      setWireguardPath: prefs.setWireguardPath,
+      expensesRefreshTick,
+      openReceiptPath,
+      bumpTasksRefresh: () => setTasksRefreshTick((v) => v + 1),
+    },
     notifyExpensesChanged,
     openInspector: prefs.openInspector,
     openModal,
@@ -1565,23 +1654,7 @@ export function App() {
   const showInspector =
     prefs.inspectorOpen &&
     !ashtrayOpen &&
-    !youtubeOpen &&
-    !moodboardOpen &&
-    !notesOpen &&
-    !aiOpen &&
-    !downloadsOpen &&
-    !vaultOpen &&
-    !calculatorOpen &&
-    !focusOpen &&
-    !expensesOpen &&
-    !compareOpen &&
-    !tasksOpen &&
-    !storageOpen &&
-    !gitOpen &&
-    !swatchesOpen &&
-    !bookmarksOpen &&
-    !devToolsOpen &&
-    !vpnOpen &&
+    activeTab?.kind !== "plugin" &&
     !activeEditorModule?.hideInspectorWhenEditing &&
     (homeOpen || Boolean(activeLibraryBucket) || Boolean(inspectedItem));
 
@@ -1623,100 +1696,6 @@ export function App() {
             isActive={isActive}
           />
         );
-      case "ai":
-        return (
-          <AiChatPane
-            t={t}
-            locale={prefs.locale}
-            bilingual={prefs.bilingual}
-            aiSettings={prefs.aiSettings}
-            workspaceId={ws.activeWorkspace.id}
-            workspaceName={ws.activeWorkspace.name}
-            activeRelDir={ws.activeRelDir}
-            chats={ws.aiChats}
-            activeChatId={ws.activeAiChatId}
-            workspaceItems={ws.items}
-            onWorkspaceMutated={() => void ws.refreshCurrent()}
-            onStreamingChange={setAiChatStreaming}
-            onSelectChat={ws.setActiveAiChatId}
-            onCreateChat={ws.createNewAiChat}
-            onUpdateChat={ws.saveAiChat}
-            onDeleteChat={ws.removeAiChat}
-            onRefreshChats={ws.refreshAiChats}
-            onSaveToNote={async (title, content) => {
-              await ws.addQuickNote(title, content);
-            }}
-            onExportChatToWorkspace={ws.exportAiChatToWorkspace}
-            onSaveDefaults={prefs.updateAiSettingsPersisted}
-            onOpenAiSettings={() => openSettings("ai")}
-            onOpenWorkspaceFile={openWorkspaceRelPath}
-            onLocateWorkspaceFile={locateWorkspaceRelPath}
-            onRevealWorkspaceFile={revealWorkspaceRelPath}
-            isActive={isActive}
-            onFocusAiTab={(chatId) => openAi(chatId)}
-          />
-        );
-      case "notes":
-        return (
-          <NotesPane
-            t={t}
-            locale={prefs.locale}
-            bilingual={prefs.bilingual}
-            workspaceName={ws.activeWorkspace.name}
-            activeRelDir={ws.activeRelDir}
-            notes={ws.notes}
-            activeNoteId={ws.activeNoteId}
-            onSelectNote={ws.setActiveNoteId}
-            onCreateNote={ws.addQuickNote}
-            onUpdateNote={ws.saveNoteItem}
-            onDeleteNote={ws.removeNoteItem}
-            onExportNoteToWorkspace={ws.exportNoteToWorkspace}
-            onOpenExportedItem={openInEditor}
-            isActive={isActive}
-          />
-        );
-      case "moodboard":
-        return (
-          <MoodboardPane
-            t={t}
-            locale={prefs.locale}
-            bilingual={prefs.bilingual}
-            boards={ws.moodboards}
-            board={ws.activeMoodboard}
-            onSelectBoard={(id) => ws.setActiveMoodboardId(id)}
-            onBackToList={() => ws.setActiveMoodboardId(null)}
-            onCreateBoard={(name) => ws.createNewMoodboard(name)}
-            onRenameBoard={(id, name) => ws.renameActiveMoodboard(id, name)}
-            onDeleteBoard={(id) => ws.deleteActiveMoodboard(id)}
-            onItemsChanged={() => void ws.refreshCurrent()}
-            isActive={isActive}
-          />
-        );
-      case "downloads":
-        return (
-          <DownloadsPane
-            t={t}
-            bilingual={prefs.bilingual}
-            downloadsDir={ws.downloadsDir}
-            items={ws.downloadItems}
-            activeWorkspaceName={ws.activeWorkspace.name}
-            onOpenDestination={(relPath) => {
-              const parentRel = relPath.replace(/\\/g, "/").split("/").slice(0, -1).join("/");
-              navigateToDir(parentRel);
-              setScreen("workspace");
-              tabState.openExplorerTab(parentRel);
-            }}
-            onRefresh={ws.refreshDownloads}
-            onMoveToWorkspace={(item, strategy) =>
-              ws.transferDownload(item, false, strategy)
-            }
-            onCopyToWorkspace={(item, strategy) =>
-              ws.transferDownload(item, true, strategy)
-            }
-            onFlickToAshtray={(item) => ws.flickDownloadToAsh(item)}
-            isActive={isActive}
-          />
-        );
       case "this-pc":
         return (
           <ThisPcPane
@@ -1744,18 +1723,6 @@ export function App() {
             onToggleInspector={prefs.toggleInspector}
             onReportJob={reportJob}
             isActive={isActive}
-          />
-        );
-      case "vault":
-        return (
-          <VaultPane
-            t={t}
-            bilingual={prefs.bilingual}
-            workspaces={ws.workspaces}
-            activeWorkspaceId={ws.activeWorkspaceId}
-            vaultStatus={vaultStatus}
-            refreshSignal={vaultRefreshTick}
-            onStatusChange={setVaultStatus}
           />
         );
       case "library-documents":
@@ -1802,137 +1769,6 @@ export function App() {
         const bucket = tab.libraryFolder ?? "";
         return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAtelier={openItem} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
       }
-      case "calculator":
-        return (
-          <CalculatorPane
-            t={t}
-            locale={prefs.locale}
-            bilingual={prefs.bilingual}
-            onSaveToNote={async (title, content) => {
-              await ws.addQuickNote(title, content);
-            }}
-          />
-        );
-      case "focus":
-        return (
-          <FocusPane
-            t={t}
-            bilingual={prefs.bilingual}
-            workspaces={ws.workspaces}
-            activeWorkspaceId={ws.activeWorkspace.id}
-          />
-        );
-      case "expenses":
-        return (
-          <ExpensesPane
-            t={t}
-            bilingual={prefs.bilingual}
-            workspaces={ws.workspaces}
-            activeWorkspaceId={ws.activeWorkspace.id}
-            onOpenReceiptPath={openReceiptPath}
-            refreshSignal={expensesRefreshTick}
-            locale={prefs.locale}
-            city={prefs.city}
-            dateFormat={prefs.dateFormat}
-          />
-        );
-      case "compare":
-        return <ComparePane t={t} items={ws.items} />;
-      case "tasks":
-        return (
-          <TasksPane
-            t={t}
-            workspaceId={ws.activeWorkspace.id}
-            workspaceName={ws.activeWorkspace.name}
-            onRefreshWorkspace={ws.refreshCurrent}
-            onTasksChanged={() => setTasksRefreshTick((v) => v + 1)}
-          />
-        );
-      case "storage":
-        return (
-          <StoragePane
-            t={t}
-            workspaceId={ws.activeWorkspace.id}
-            workspaceName={ws.activeWorkspace.name}
-            onOpenRelPath={openWorkspaceRelPath}
-            onNavigateDir={navigateToDir}
-            onRefreshWorkspace={ws.refreshCurrent}
-          />
-        );
-      case "git":
-        return (
-          <GitPane
-            t={t}
-            workspaceId={ws.activeWorkspace.id}
-            workspaceName={ws.activeWorkspace.name}
-            onOpenRelPath={openWorkspaceRelPath}
-          />
-        );
-      case "swatches":
-        return (
-          <SwatchesPane
-            t={t}
-            workspaceId={ws.activeWorkspace.id}
-            workspaceName={ws.activeWorkspace.name}
-            onOpenMoodboard={openMoodboard}
-          />
-        );
-      case "bookmarks":
-        return (
-          <BookmarksPane
-            t={t}
-            workspaceId={ws.activeWorkspace.id}
-            workspaceName={ws.activeWorkspace.name}
-            onRefreshWorkspace={ws.refreshCurrent}
-          />
-        );
-      case "devtools":
-        return <DevToolsPane t={t} />;
-      case "vpn":
-        return (
-          <VpnPane
-            t={t}
-            bilingual={prefs.bilingual}
-            status={vpnStatus}
-            onStatusChange={setVpnStatus}
-            wireguardPathPref={prefs.wireguardPath}
-            onWireguardPathChange={prefs.setWireguardPath}
-          />
-        );
-      case "youtube":
-        return (
-          <EmbeddedYoutubePane
-            t={t}
-            locale={prefs.locale}
-            bilingual={prefs.bilingual}
-            items={ws.youtubeItems}
-            onAdd={(vid, url, title) => void ws.addYoutubeItem(vid, url, title)}
-            onUpdate={(id, title, note) => void ws.updateYoutubeItem(id, title, note)}
-            onRemove={(id) => void ws.removeYoutubeItem(id)}
-            onDownload={(url, format) => {
-              if (!ws.activeWorkspace) return;
-              const downloadDir = format === "mp3" ? "Library/Audio" : ws.activeRelDir;
-              void downloadYoutubeVideo(
-                ws.activeWorkspace.id,
-                downloadDir,
-                url,
-                format
-              ).catch((err) => {
-                reportJob({
-                  id: `yt-err-${Date.now()}`,
-                  moduleId: "youtube",
-                  label: "error",
-                  targetFile: `yt-dlp (${format})`,
-                  progress: 0,
-                  status: "error",
-                  detail: typeof err === "string" ? err : String(err),
-                });
-              });
-              if (format === "mp3") window.setTimeout(() => ws.bumpLibrary(), 3000);
-            }}
-            onOpenExternal={(url) => void openInBrowser(url).catch(console.error)}
-          />
-        );
       case "ashtray":
         return (
           <AshtrayPane
@@ -1960,18 +1796,62 @@ export function App() {
       case "editor": {
         const editorMod = resolveEditorModule(tab.item);
         if (tab.item && editorMod?.renderEditor) {
-          return editorMod.renderEditor({
-            item: tab.item,
-            t,
-            inspectorOpen: prefs.inspectorOpen,
-            onToggleInspector: prefs.toggleInspector,
-            onClose: () => requestCloseTab(tab.id),
-            ctx: moduleCtx,
-            isActive,
-            onDirtyChange: (dirty) => tabState.setTabDirty(tab.id, dirty),
-          });
+          return (
+            <PluginErrorBoundary
+              pluginId={editorMod.id}
+              pluginName={editorMod.name}
+              canDisable={!editorMod.core}
+              onDisable={(id) => {
+                setModuleEnabled(id, false);
+                void savePreference("disabledPlugins", JSON.stringify(getDisabledModuleIds()));
+              }}
+            >
+              {editorMod.renderEditor({
+                item: tab.item,
+                t,
+                inspectorOpen: prefs.inspectorOpen,
+                onToggleInspector: prefs.toggleInspector,
+                onClose: () => requestCloseTab(tab.id),
+                ctx: moduleCtx,
+                isActive,
+                onDirtyChange: (dirty) => tabState.setTabDirty(tab.id, dirty),
+              })}
+            </PluginErrorBoundary>
+          );
         }
         return null;
+      }
+      case "plugin": {
+        const pluginMod = tab.pluginId ? getModuleById(tab.pluginId) : undefined;
+        if (!pluginMod || !pluginMod.enabled || !pluginMod.renderPane) {
+          return (
+            <div
+              className="flex-1 flex items-center justify-center text-[12px] font-light"
+              style={{ color: "var(--ink-muted)" }}
+            >
+              Plugin &ldquo;{tab.pluginId}&rdquo; is disabled or unavailable.
+            </div>
+          );
+        }
+        return (
+          <PluginErrorBoundary
+            pluginId={pluginMod.id}
+            pluginName={pluginMod.name}
+            canDisable={!pluginMod.core}
+            onDisable={(id) => {
+              setModuleEnabled(id, false);
+              void savePreference("disabledPlugins", JSON.stringify(getDisabledModuleIds()));
+              tabState.closePluginTabs(id);
+            }}
+          >
+            {pluginMod.renderPane({
+              ctx: moduleCtx,
+              tab,
+              isActive,
+              onClose: () => requestCloseTab(tab.id),
+            })}
+          </PluginErrorBoundary>
+        );
       }
       case "explorer":
       default:
@@ -2146,6 +2026,7 @@ export function App() {
             setOnboardingInitialStep("root");
             setScreen("onboarding");
           }}
+          onPluginDisabled={(pluginId) => tabState.closePluginTabs(pluginId)}
         />
       ) : screen === "onboarding" || !ws.rootStatus.configured || !ws.activeWorkspace ? (
         <OnboardingView
@@ -2203,55 +2084,15 @@ export function App() {
             onNavigateDir={navigateToDir}
             homeOpen={homeOpen}
             onOpenHome={openHome}
-            moodboardOpen={moodboardOpen}
-            moodboardCount={ws.moodboards.length}
-            onOpenMoodboard={openMoodboard}
-            notesOpen={notesOpen}
-            notesCount={ws.notes.length}
-            onOpenNotes={() => openNotes()}
-            aiOpen={aiOpen}
-            aiCount={ws.aiChats.length}
-            onOpenAi={() => openAi()}
-            youtubeOpen={youtubeOpen}
-            youtubeCount={ws.youtubeItems.length}
-            onOpenYoutube={openYoutube}
-            downloadsOpen={downloadsOpen}
-            downloadsCount={ws.downloadItems.length}
-            onOpenDownloads={openDownloads}
             thisPcOpen={thisPcOpen}
             onOpenThisPc={openThisPc}
-            vaultOpen={vaultOpen}
-            vaultUnlocked={Boolean(vaultStatus?.unlocked)}
-            vaultCount={vaultStatus?.itemCount ?? 0}
-            onOpenVault={openVault}
             activeLibraryBucket={activeLibraryBucket}
             libraryCounts={ws.libraryCounts}
             libraryFolders={libraryFolders}
             onAddLibraryFolder={addLibraryFolder}
             onOpenLibraryBucket={openLibraryBucket}
-            calculatorOpen={calculatorOpen}
-            onOpenCalculator={openCalculator}
-            focusOpen={focusOpen}
-            onOpenFocus={openFocus}
-            expensesOpen={expensesOpen}
-            onOpenExpenses={openExpenses}
-            tasksOpen={tasksOpen}
-            onOpenTasks={openTasks}
-            bookmarksOpen={bookmarksOpen}
-            onOpenBookmarks={openBookmarks}
-            swatchesOpen={swatchesOpen}
-            onOpenSwatches={openSwatches}
-            compareOpen={compareOpen}
-            onOpenCompare={openCompare}
-            storageOpen={storageOpen}
-            onOpenStorage={openStorage}
-            gitOpen={gitOpen}
-            onOpenGit={openGit}
-            devToolsOpen={devToolsOpen}
-            onOpenDevTools={openDevTools}
-            vpnOpen={vpnOpen}
+            vaultUnlocked={Boolean(vaultStatus?.unlocked)}
             vpnConnected={vpnStatus?.connectionState === "connected"}
-            onOpenVpn={openVpn}
             ashtrayOpen={ashtrayOpen}
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}
@@ -2259,6 +2100,20 @@ export function App() {
             collapsed={prefs.sidebarCollapsed}
             onToggleCollapse={prefs.toggleSidebarCollapsed}
             dragState={dragState}
+            activePluginId={activePluginId}
+            onOpenPlugin={(pluginId) => {
+              setScreen("workspace");
+              tabState.openPluginTab(pluginId);
+              if (pluginId === "downloads") void ws.refreshDownloads();
+            }}
+            pluginCounts={{
+              ai: ws.aiChats.length,
+              notes: ws.notes.length,
+              moodboard: ws.moodboards.length,
+              youtube: ws.youtubeItems.length,
+              downloads: ws.downloadItems.length,
+              vault: vaultStatus?.itemCount ?? 0,
+            }}
           />
 
           <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
@@ -2494,7 +2349,9 @@ export function App() {
       {/* Module-owned modals */}
       {getEnabledModules().map((mod) =>
         mod.renderModal ? (
-          <Fragment key={mod.id}>{mod.renderModal(moduleCtx)}</Fragment>
+          <PluginErrorBoundary key={mod.id} pluginId={mod.id} pluginName={mod.name}>
+            {mod.renderModal(moduleCtx)}
+          </PluginErrorBoundary>
         ) : null
       )}
 

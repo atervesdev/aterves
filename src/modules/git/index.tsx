@@ -9,6 +9,30 @@ export const gitModule: AtelierModule = {
   category: "workspace",
   order: 9,
   enabled: true,
+  tab: {
+    title: "Git",
+    jpTitle: "版管理",
+    titleKey: "gitTitle",
+    icon: "git-branch",
+    singleton: true,
+  },
+  sidebar: {
+    section: "tools",
+    label: "Git",
+    jpLabel: "版管理",
+    labelKey: "gitTitle",
+    icon: "git-branch",
+    order: 50,
+  },
+  renderPane: ({ ctx }) =>
+    ctx.activeWorkspace ? (
+      <GitPane
+        t={ctx.t}
+        workspaceId={ctx.activeWorkspace.id}
+        workspaceName={ctx.activeWorkspace.name}
+        onOpenRelPath={ctx.openWorkspaceRelPath}
+      />
+    ) : null,
   docs: {
     summary: "Lightweight Git status badges in Explorer, StatusBar branch pill, and inline diff/stash viewer.",
     capabilities: [

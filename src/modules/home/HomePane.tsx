@@ -514,7 +514,7 @@ export function HomePane({
     watermark: entry.mark,
     countryCode: entry.countryCode,
     tzLabel: entry.zone,
-    deltaLabel: index === 0 ? `${entry.countryCode} ? LOCAL` : `${entry.countryCode} ? ${entry.timezone.split("/").pop()}`,
+    deltaLabel: index === 0 ? `${entry.countryCode} · LOCAL` : `${entry.countryCode} · ${entry.timezone.split("/").pop()}`,
     clock: index === 0 ? primaryClock : secondaryClock ?? primaryClock,
     weather: weather?.cities[entry.id] ?? null,
   }));
@@ -819,10 +819,10 @@ export function HomePane({
                   </span>
 
                   {/* City Header Telemetry */}
-                  <div className="flex items-center justify-between gap-2 relative z-10">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 relative z-10">
                     <div className="flex items-baseline gap-2.5 min-w-0">
                       <span
-                        className="font-mono-tech text-[10px] tracking-[0.18em]"
+                        className="font-mono-tech text-[10px] tracking-[0.18em] shrink-0"
                         style={{ color: "var(--accent)" }}
                       >
                         {c.index} //
@@ -843,15 +843,17 @@ export function HomePane({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2.5 shrink-0">
                       <span
-                        className="font-mono-tech text-[9.5px] tracking-[0.14em]"
+                        className="font-mono-tech text-[9.5px] tracking-[0.14em] whitespace-nowrap"
                         style={{ color: "var(--ink-muted)" }}
                       >
                         {c.deltaLabel}
                       </span>
                       <span
-                        className="jp-zine-stamp font-jp-display inline-flex items-center justify-center w-[18px] h-[18px] text-[9.5px]"
+                        className={`jp-zine-stamp font-jp-display inline-flex items-center justify-center h-[18px] text-[9.5px] whitespace-nowrap ${
+                          locale === "ja" ? "w-[18px]" : "px-1.5 tracking-[0.08em]"
+                        }`}
                         title={isDayPhase ? "Daytime" : "Nighttime"}
                       >
                         {isDayPhase ? (locale === "ja" ? "昼" : "DAY") : (locale === "ja" ? "夜" : "NIGHT")}

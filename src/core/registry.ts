@@ -8,30 +8,117 @@ import type {
 } from "./types";
 
 const registeredModules: AtelierModule[] = [];
+const disabledModuleIds = new Set<string>();
+const listeners = new Set<() => void>();
+let snapshot: readonly AtelierModule[] = [];
+
+function notifyListeners(): void {
+  snapshot = [...registeredModules].sort(
+    (a, b) => (a.order ?? 999) - (b.order ?? 999)
+  );
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+export function subscribeModules(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function getModulesSnapshot(): readonly AtelierModule[] {
+  return snapshot;
+}
+
+export function hydrateDisabledModules(ids: string[]): void {
+  disabledModuleIds.clear();
+  for (const id of ids) {
+    disabledModuleIds.add(id);
+  }
+  let changed = false;
+  for (const mod of registeredModules) {
+    if (mod.core) continue;
+    const shouldEnable = !disabledModuleIds.has(mod.id);
+    if (mod.enabled !== shouldEnable) {
+      mod.enabled = shouldEnable;
+      changed = true;
+    }
+  }
+  if (changed) notifyListeners();
+}
+
+export function getDisabledModuleIds(): string[] {
+  return Array.from(disabledModuleIds);
+}
+
+export function setModuleEnabled(id: string, enabled: boolean): void {
+  const mod = registeredModules.find((m) => m.id === id);
+  if (!mod || mod.core) return;
+  if (enabled) {
+    disabledModuleIds.delete(id);
+  } else {
+    disabledModuleIds.add(id);
+  }
+  if (mod.enabled === enabled) return;
+  mod.enabled = enabled;
+  if (enabled) {
+    void Promise.resolve(mod.onActivate?.()).catch((err) => {
+      console.error(`[plugin:${mod.id}] onActivate failed:`, err);
+    });
+  } else {
+    void Promise.resolve(mod.onDeactivate?.()).catch((err) => {
+      console.error(`[plugin:${mod.id}] onDeactivate failed:`, err);
+    });
+  }
+  notifyListeners();
+}
 
 export function registerModule(mod: AtelierModule): void {
+  const effectiveEnabled = mod.core ? true : !disabledModuleIds.has(mod.id) && mod.enabled;
+  const normalized: AtelierModule = { ...mod, enabled: effectiveEnabled };
   const existingIdx = registeredModules.findIndex((m) => m.id === mod.id);
   if (existingIdx >= 0) {
-    registeredModules[existingIdx] = mod;
+    registeredModules[existingIdx] = normalized;
   } else {
-    registeredModules.push(mod);
+    registeredModules.push(normalized);
   }
+  notifyListeners();
+}
+
+export function unregisterModule(id: string): void {
+  const idx = registeredModules.findIndex((m) => m.id === id);
+  if (idx < 0) return;
+  const [removed] = registeredModules.splice(idx, 1);
+  if (removed?.enabled) {
+    void Promise.resolve(removed.onDeactivate?.()).catch((err) => {
+      console.error(`[plugin:${removed.id}] onDeactivate failed:`, err);
+    });
+  }
+  notifyListeners();
 }
 
 export function registerModules(mods: AtelierModule[]): void {
   for (const mod of mods) {
-    registerModule(mod);
+    const effectiveEnabled = mod.core ? true : !disabledModuleIds.has(mod.id) && mod.enabled;
+    const normalized: AtelierModule = { ...mod, enabled: effectiveEnabled };
+    const existingIdx = registeredModules.findIndex((m) => m.id === mod.id);
+    if (existingIdx >= 0) {
+      registeredModules[existingIdx] = normalized;
+    } else {
+      registeredModules.push(normalized);
+    }
   }
+  notifyListeners();
 }
 
 export function getModules(): AtelierModule[] {
-  return [...registeredModules].sort(
-    (a, b) => (a.order ?? 999) - (b.order ?? 999)
-  );
+  return [...snapshot];
 }
 
 export function getEnabledModules(): AtelierModule[] {
-  return getModules().filter((m) => m.enabled);
+  return snapshot.filter((m) => m.enabled);
 }
 
 export function getModuleById(id: string): AtelierModule | undefined {

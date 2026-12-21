@@ -10,6 +10,31 @@ export const vpnModule: AtelierModule = {
   category: "studio",
   order: 25,
   enabled: true,
+  tab: {
+    title: "VPN",
+    jpTitle: "通信",
+    titleKey: "vpnTitle",
+    icon: "shield",
+    singleton: true,
+  },
+  sidebar: {
+    section: "tools",
+    label: "VPN",
+    jpLabel: "通信",
+    labelKey: "vpnTitle",
+    icon: "shield",
+    order: 70,
+  },
+  renderPane: ({ ctx }) => (
+    <VpnPane
+      t={ctx.t}
+      bilingual={ctx.bilingual}
+      status={ctx.shell?.vpnStatus ?? null}
+      onStatusChange={(s) => ctx.shell?.setVpnStatus?.(s)}
+      wireguardPathPref={ctx.shell?.wireguardPath ?? ""}
+      onWireguardPathChange={(v) => ctx.shell?.setWireguardPath?.(v)}
+    />
+  ),
   docs: {
     summary:
       "System-wide WireGuard VPN controller with .conf profile management, zero-UAC daily toggling, live Rx/Tx telemetry, IP check, and server script generator.",

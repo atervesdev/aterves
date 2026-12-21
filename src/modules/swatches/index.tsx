@@ -9,6 +9,30 @@ export const swatchesModule: AtelierModule = {
   category: "studio",
   order: 22,
   enabled: true,
+  tab: {
+    title: "Swatches",
+    jpTitle: "色彩",
+    titleKey: "swatchesTitle",
+    icon: "palette",
+    singleton: true,
+  },
+  sidebar: {
+    section: "tools",
+    label: "Swatches",
+    jpLabel: "色彩",
+    labelKey: "swatchesTitle",
+    icon: "palette",
+    order: 20,
+  },
+  renderPane: ({ ctx }) =>
+    ctx.activeWorkspace ? (
+      <SwatchesPane
+        t={ctx.t}
+        workspaceId={ctx.activeWorkspace.id}
+        workspaceName={ctx.activeWorkspace.name}
+        onOpenMoodboard={ctx.openMoodboard}
+      />
+    ) : null,
   docs: {
     summary: "Save extracted color palettes per workspace, inspect HEX/RGB/OKLCH, check WCAG contrast, and export CSS/Tailwind tokens.",
     capabilities: [

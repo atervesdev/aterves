@@ -35,6 +35,16 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // Core file operation cancellation
             core::fs_ops::cancel_file_operation,
+            // Core plugin host & scoped storage
+            core::plugin_host::list_installed_plugins,
+            core::plugin_host::inspect_plugin_package,
+            core::plugin_host::install_plugin_package,
+            core::plugin_host::uninstall_plugin_package,
+            core::plugin_host::plugin_kv_get,
+            core::plugin_host::plugin_kv_set,
+            core::plugin_host::plugin_kv_delete,
+            core::plugin_host::plugin_fs_read_text,
+            core::plugin_host::plugin_fs_write_text,
             // Preferences module
             modules::preferences::get_preferences,
             modules::preferences::set_preference,

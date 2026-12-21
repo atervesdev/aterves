@@ -307,30 +307,15 @@ export type WorkspaceTabKind =
   | "home"
   | "explorer"
   | "editor"
-  | "ai"
-  | "notes"
-  | "moodboard"
-  | "youtube"
   | "downloads"
   | "this-pc"
-  | "vault"
   | "library-documents"
   | "library-pictures"
   | "library-audio"
   | "library-videos"
   | "library-custom"
-  | "calculator"
-  | "focus"
-  | "expenses"
-  | "compare"
-  | "tasks"
-  | "storage"
-  | "git"
-  | "swatches"
-  | "bookmarks"
-  | "devtools"
-  | "vpn"
-  | "ashtray";
+  | "ashtray"
+  | "plugin";
 
 export interface WorkspaceTab {
   id: string;
@@ -339,6 +324,10 @@ export interface WorkspaceTab {
   /** Folder path relative to workspace root (for kind === "explorer") */
   relDir?: string;
   libraryFolder?: string;
+  /** Plugin ID when kind === "plugin" */
+  pluginId?: string;
+  /** Optional state passed to the plugin pane */
+  pluginState?: unknown;
   /** Snapshot of the opened item (for kind === "editor") */
   item?: WorkspaceItem;
   /** True when an editor tab has unsaved changes */
@@ -431,6 +420,16 @@ export interface ModuleRuntimeContext {
   openBookmarks: () => void;
   openDevTools: () => void;
   openVpn: () => void;
+  openPluginTab: (pluginId: string, state?: unknown) => void;
+  events: {
+    emit: (event: string, payload?: unknown) => void;
+    on: (event: string, handler: (payload?: unknown) => void) => () => void;
+  };
+  city?: string;
+  dateFormat?: "system" | "mdy" | "dmy" | "ymd";
+  /** Internal bridge for built-in plugins that integrate with core workspace/shell state */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  shell?: Record<string, any>;
   notifyExpensesChanged: () => void;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;
@@ -463,9 +462,75 @@ export interface ModuleDocs {
   aiContext: string;
 }
 
+export type PluginIconName =
+  | "bookmark"
+  | "boxes"
+  | "calculator"
+  | "check-square"
+  | "download"
+  | "file-text"
+  | "film"
+  | "flame"
+  | "folder"
+  | "git-branch"
+  | "git-compare"
+  | "hard-drive"
+  | "home"
+  | "image"
+  | "layers"
+  | "layout-dashboard"
+  | "lock"
+  | "monitor"
+  | "music"
+  | "palette"
+  | "play-square"
+  | "shield"
+  | "sparkles"
+  | "sticky-note"
+  | "timer"
+  | "wallet"
+  | "wrench";
+
+export interface ModuleTabConfig {
+  title: string;
+  jpTitle?: string;
+  titleKey?: keyof Dictionary;
+  icon: PluginIconName;
+  /** If true (default), opening this plugin reuses its existing tab */
+  singleton?: boolean;
+}
+
+export interface ModuleSidebarConfig {
+  section: "pillars" | "workspace" | "tools" | "system";
+  label: string;
+  jpLabel?: string;
+  labelKey?: keyof Dictionary;
+  icon: PluginIconName;
+  order?: number;
+}
+
+export interface ModulePaneProps {
+  ctx: ModuleRuntimeContext;
+  tab: WorkspaceTab;
+  isActive: boolean;
+  onClose: () => void;
+}
+
 export interface AtelierModule {
   id: string;
   code: string;
+  /** Plugin API version (1 for current) */
+  apiVersion?: number;
+  /** Core modules cannot be disabled by the user */
+  core?: boolean;
+  /** True for user-installed external plugins loaded from .atelier/plugins */
+  isExternal?: boolean;
+  /** Version string for plugins */
+  version?: string;
+  /** Author for plugins */
+  author?: string;
+  /** Declared permissions for external plugins */
+  permissions?: string[];
   /** Display order in Settings → Modules and AI context (1..N) */
   order?: number;
   category?: ModuleCategory;
@@ -474,6 +539,16 @@ export interface AtelierModule {
   enabled: boolean;
   /** Higher priority wins when multiple editors match a file (e.g. CSV over Text) */
   editorPriority?: number;
+  /** Optional tab metadata when this module opens as a full-page `"plugin"` tab */
+  tab?: ModuleTabConfig;
+  /** Optional sidebar entry rendered dynamically by Core */
+  sidebar?: ModuleSidebarConfig;
+  /** Render the module's full-page pane inside a `"plugin"` tab */
+  renderPane?: (props: ModulePaneProps) => ReactNode;
+  /** Lifecycle hook called when plugin is enabled/loaded */
+  onActivate?: (ctx?: ModuleRuntimeContext) => void | Promise<void>;
+  /** Lifecycle hook called when plugin is disabled/unloaded */
+  onDeactivate?: () => void | Promise<void>;
   /** Structured documentation & AI context for this module */
   docs?: ModuleDocs;
   contextActions?: ContextAction[];
@@ -505,6 +580,8 @@ export interface AtelierModule {
     ctx: ModuleRuntimeContext
   ) => boolean | void;
 }
+
+export type AtelierPlugin = AtelierModule;
 
 export interface BackgroundJob {
   id: string;

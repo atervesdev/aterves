@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AtelierModule, ModuleRuntimeContext } from "../../core/types";
+import { NotesPane } from "./NotesPane";
 import { QuickNoteModal } from "./QuickNoteModal";
 import {
   bringStickyNoteToFront,
@@ -63,6 +64,43 @@ export const notesModule: AtelierModule = {
   name: "Notes",
   jpName: "記録",
   enabled: true,
+  tab: {
+    title: "Notes",
+    jpTitle: "記録",
+    titleKey: "notesTitle",
+    icon: "sticky-note",
+    singleton: true,
+  },
+  sidebar: {
+    section: "pillars",
+    label: "Notes",
+    jpLabel: "記録",
+    labelKey: "notesTitle",
+    icon: "sticky-note",
+    order: 20,
+  },
+  renderPane: ({ ctx, isActive }) => {
+    const s = ctx.shell;
+    if (!ctx.activeWorkspace || !s) return null;
+    return (
+      <NotesPane
+        t={ctx.t}
+        locale={ctx.locale}
+        bilingual={ctx.bilingual}
+        workspaceName={ctx.activeWorkspace.name}
+        activeRelDir={ctx.activeRelDir}
+        notes={ctx.notes}
+        activeNoteId={s.activeNoteId}
+        onSelectNote={s.setActiveNoteId}
+        onCreateNote={ctx.addQuickNote}
+        onUpdateNote={ctx.saveNoteItem}
+        onDeleteNote={s.removeNoteItem}
+        onExportNoteToWorkspace={s.exportNoteToWorkspace}
+        onOpenExportedItem={ctx.openInEditor}
+        isActive={isActive}
+      />
+    );
+  },
   docs: {
     summary:
       "Fast workspace-scoped Markdown notes with live preview, pinning, floating sticky notes, and export to .md.",

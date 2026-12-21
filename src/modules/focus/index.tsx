@@ -1,5 +1,6 @@
 import type { AtelierModule } from "../../core/types";
 import { FloatingFocusTimer } from "./FloatingFocusTimer";
+import { FocusPane } from "./FocusPane";
 import {
   closeFloatingFocus,
   openFloatingFocus,
@@ -25,6 +26,29 @@ export const focusModule: AtelierModule = {
   name: "Focus Timer",
   jpName: "集中",
   enabled: true,
+  tab: {
+    title: "Focus Timer",
+    jpTitle: "集中",
+    titleKey: "focusTitle",
+    icon: "timer",
+    singleton: true,
+  },
+  sidebar: {
+    section: "workspace",
+    label: "Focus Timer",
+    jpLabel: "集中",
+    labelKey: "focusTitle",
+    icon: "timer",
+    order: 20,
+  },
+  renderPane: ({ ctx }) => (
+    <FocusPane
+      t={ctx.t}
+      bilingual={ctx.bilingual}
+      workspaces={ctx.workspaces}
+      activeWorkspaceId={ctx.activeWorkspaceId}
+    />
+  ),
   docs: {
     summary:
       "Dual-mode Pomodoro & stopwatch focus timer with floating Alt+P mini-timer, StatusBar live pill, zen chime, and SQLite session log.",

@@ -1,40 +1,24 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import {
-  Bookmark,
   Boxes,
-  Calculator,
-  CheckSquare,
   ChevronDown,
   ChevronRight,
-  Download,
   FileText,
   Film,
   Flame,
   Folder,
-  GitBranch,
-  GitCompare,
-  HardDrive,
   Home,
   Image as ImageIcon,
   Layers,
-  LayoutDashboard,
   Lock,
   LockOpen,
   Monitor,
   Music,
-  Palette,
   PanelLeftClose,
   PanelLeftOpen,
-  PlaySquare,
   Plus,
-  Shield,
   ShieldCheck,
-  Sparkles,
-  StickyNote,
-  Timer,
-  Wallet,
-  Wrench,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import { isTauriRuntime } from "../ipc";
@@ -46,6 +30,8 @@ import type {
   WorkspaceEntry,
 } from "../types";
 import { savePreference } from "../../modules/preferences/api";
+import { getModulesSnapshot, subscribeModules } from "../registry";
+import { resolvePluginIcon } from "../pluginIcons";
 import { SidebarStreetMark } from "./ZineArt";
 import { Button, Input, Modal } from "../ui";
 
@@ -61,55 +47,15 @@ interface SidebarProps {
   onNavigateDir: (relDir: string) => void;
   homeOpen: boolean;
   onOpenHome: () => void;
-  moodboardOpen: boolean;
-  moodboardCount: number;
-  onOpenMoodboard: () => void;
-  notesOpen: boolean;
-  notesCount: number;
-  onOpenNotes: () => void;
-  aiOpen: boolean;
-  aiCount: number;
-  onOpenAi: () => void;
-  youtubeOpen: boolean;
-  youtubeCount: number;
-  onOpenYoutube: () => void;
-  downloadsOpen: boolean;
-  downloadsCount: number;
-  onOpenDownloads: () => void;
   thisPcOpen: boolean;
   onOpenThisPc: () => void;
-  vaultOpen: boolean;
-  vaultUnlocked: boolean;
-  vaultCount: number;
-  onOpenVault: () => void;
   activeLibraryBucket: LibraryBucket | null;
   libraryCounts: LibraryCounts;
   libraryFolders: string[];
   onAddLibraryFolder: (name: string) => Promise<string>;
   onOpenLibraryBucket: (bucket: LibraryBucket) => void;
-  calculatorOpen: boolean;
-  onOpenCalculator: () => void;
-  focusOpen: boolean;
-  onOpenFocus: () => void;
-  expensesOpen: boolean;
-  onOpenExpenses: () => void;
-  tasksOpen: boolean;
-  onOpenTasks: () => void;
-  bookmarksOpen: boolean;
-  onOpenBookmarks: () => void;
-  swatchesOpen: boolean;
-  onOpenSwatches: () => void;
-  compareOpen: boolean;
-  onOpenCompare: () => void;
-  storageOpen: boolean;
-  onOpenStorage: () => void;
-  gitOpen: boolean;
-  onOpenGit: () => void;
-  devToolsOpen: boolean;
-  onOpenDevTools: () => void;
-  vpnOpen: boolean;
+  vaultUnlocked: boolean;
   vpnConnected: boolean;
-  onOpenVpn: () => void;
   ashtrayOpen: boolean;
   ashtrayCount: number;
   onOpenAshtray: () => void;
@@ -117,6 +63,9 @@ interface SidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   dragState: DragState | null;
+  activePluginId?: string | null;
+  onOpenPlugin?: (pluginId: string) => void;
+  pluginCounts?: Record<string, number>;
 }
 
 type CategoryId = "organize" | "tools";
@@ -331,55 +280,15 @@ export function Sidebar({
   onNavigateDir,
   homeOpen,
   onOpenHome,
-  moodboardOpen,
-  moodboardCount,
-  onOpenMoodboard,
-  notesOpen,
-  notesCount,
-  onOpenNotes,
-  aiOpen,
-  aiCount,
-  onOpenAi,
-  youtubeOpen,
-  youtubeCount,
-  onOpenYoutube,
-  downloadsOpen,
-  downloadsCount,
-  onOpenDownloads,
   thisPcOpen,
   onOpenThisPc,
-  vaultOpen,
-  vaultUnlocked,
-  vaultCount,
-  onOpenVault,
   activeLibraryBucket,
   libraryCounts,
   libraryFolders,
   onAddLibraryFolder,
   onOpenLibraryBucket,
-  calculatorOpen,
-  onOpenCalculator,
-  focusOpen,
-  onOpenFocus,
-  expensesOpen,
-  onOpenExpenses,
-  tasksOpen,
-  onOpenTasks,
-  bookmarksOpen,
-  onOpenBookmarks,
-  swatchesOpen,
-  onOpenSwatches,
-  compareOpen,
-  onOpenCompare,
-  storageOpen,
-  onOpenStorage,
-  gitOpen,
-  onOpenGit,
-  devToolsOpen,
-  onOpenDevTools,
-  vpnOpen,
+  vaultUnlocked,
   vpnConnected,
-  onOpenVpn,
   ashtrayOpen,
   ashtrayCount,
   onOpenAshtray,
@@ -387,6 +296,9 @@ export function Sidebar({
   collapsed,
   onToggleCollapse,
   dragState,
+  activePluginId,
+  onOpenPlugin,
+  pluginCounts,
 }: SidebarProps) {
   const [newLibraryOpen, setNewLibraryOpen] = useState(false);
   const [newLibraryName, setNewLibraryName] = useState("");
@@ -436,25 +348,9 @@ export function Sidebar({
   const explorerActive =
     !homeOpen &&
     !ashtrayOpen &&
-    !youtubeOpen &&
-    !moodboardOpen &&
-    !notesOpen &&
-    !aiOpen &&
-    !downloadsOpen &&
     !thisPcOpen &&
-    !vaultOpen &&
     !activeLibraryBucket &&
-    !calculatorOpen &&
-    !focusOpen &&
-    !expensesOpen &&
-    !tasksOpen &&
-    !bookmarksOpen &&
-    !swatchesOpen &&
-    !compareOpen &&
-    !storageOpen &&
-    !gitOpen &&
-    !devToolsOpen &&
-    !vpnOpen;
+    !activePluginId;
 
   useEffect(() => {
     if (collapsed) {
@@ -538,57 +434,43 @@ export function Sidebar({
   const isAshtrayDrop = dragState?.dropKind === "ashtray";
   const isVaultDrop = dragState?.dropKind === "vault";
 
-  // Core studio pillars — always directly accessible
-  const coreItems: SidebarNavItem[] = [
-    {
-      key: "ai",
-      active: aiOpen,
-      count: aiCount,
-      label: t.aiTitle,
-      onClick: onOpenAi,
-      icon: Sparkles,
-    },
-    {
-      key: "notes",
-      active: notesOpen,
-      count: notesCount,
-      label: t.notesTitle,
-      onClick: onOpenNotes,
-      icon: StickyNote,
-    },
-    {
-      key: "moodboard",
-      active: moodboardOpen,
-      count: moodboardCount,
-      label: t.moodboardTitle,
-      onClick: onOpenMoodboard,
-      icon: LayoutDashboard,
-    },
-    {
-      key: "youtube",
-      active: youtubeOpen,
-      count: youtubeCount,
-      label: t.youtubeTitle,
-      onClick: onOpenYoutube,
-      icon: PlaySquare,
-    },
-    {
-      key: "downloads",
-      active: downloadsOpen,
-      count: downloadsCount,
-      label: t.downloadsTitle,
-      onClick: onOpenDownloads,
-      icon: Download,
-    },
-    {
-      key: "vault",
-      active: vaultOpen,
-      count: vaultUnlocked ? vaultCount : 0,
-      label: t.vaultTitle,
-      onClick: onOpenVault,
-      icon: vaultUnlocked ? LockOpen : Lock,
-    },
-  ];
+  const registeredModules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
+  const enabledPlugins = registeredModules.filter((m) => m.enabled && m.sidebar && m.renderPane);
+
+  const toSidebarItem = (p: (typeof enabledPlugins)[number]): SidebarNavItem => {
+    const labelKey = p.sidebar?.labelKey;
+    const localized = labelKey ? t[labelKey] : undefined;
+    let label =
+      (typeof localized === "string" ? localized : undefined) ||
+      p.sidebar?.label ||
+      p.name;
+    let icon = resolvePluginIcon(p.sidebar?.icon);
+    let count = pluginCounts?.[p.id] ?? 0;
+
+    if (p.id === "vault") {
+      icon = vaultUnlocked ? LockOpen : Lock;
+      count = vaultUnlocked ? count : 0;
+    } else if (p.id === "vpn") {
+      icon = vpnConnected ? ShieldCheck : icon;
+      count = vpnConnected ? 1 : 0;
+      if (vpnConnected) label = `${label} · ON`;
+    }
+
+    return {
+      key: p.id,
+      active: activePluginId === p.id,
+      count,
+      label,
+      onClick: () => onOpenPlugin?.(p.id),
+      icon,
+    };
+  };
+
+  // Studio pillars — dynamically populated from enabled plugins with section === "pillars"
+  const coreItems: SidebarNavItem[] = enabledPlugins
+    .filter((p) => p.sidebar?.section === "pillars")
+    .sort((a, b) => (a.sidebar?.order ?? 999) - (b.sidebar?.order ?? 999))
+    .map(toSidebarItem);
 
   const libraryItems: (SidebarNavItem & { bucket: LibraryBucket })[] = [
     {
@@ -630,113 +512,30 @@ export function Sidebar({
     ...libraryFolders.filter((name) => !["documents", "pictures", "audio", "videos"].includes(name.toLowerCase())).map((name) => ({ key: `library-${name}`, bucket: name, active: activeLibraryBucket === name, count: libraryCounts[name] ?? 0, label: name, onClick: () => onOpenLibraryBucket(name), icon: Folder })),
   ];
 
-  // Categorized secondary modules (collapsible in expanded sidebar, flyout in icon rail)
-  const categories: SidebarCategory[] = [
+  // Categorized secondary plugins (collapsible in expanded sidebar, flyout in icon rail)
+  const allCategories: SidebarCategory[] = [
     {
       id: "organize",
       label: t.sidebarOrganize,
       jpLabel: "整理",
       icon: Layers,
-      items: [
-        {
-          key: "tasks",
-          active: tasksOpen,
-          count: 0,
-          label: t.tasksTitle,
-          onClick: onOpenTasks,
-          icon: CheckSquare,
-        },
-        {
-          key: "focus",
-          active: focusOpen,
-          count: 0,
-          label: t.focusTitle,
-          onClick: onOpenFocus,
-          icon: Timer,
-        },
-        {
-          key: "expenses",
-          active: expensesOpen,
-          count: 0,
-          label: t.expensesTitle,
-          onClick: onOpenExpenses,
-          icon: Wallet,
-        },
-        {
-          key: "bookmarks",
-          active: bookmarksOpen,
-          count: 0,
-          label: t.bookmarksTitle,
-          onClick: onOpenBookmarks,
-          icon: Bookmark,
-        },
-      ],
+      items: enabledPlugins
+        .filter((p) => p.sidebar?.section === "workspace")
+        .sort((a, b) => (a.sidebar?.order ?? 999) - (b.sidebar?.order ?? 999))
+        .map(toSidebarItem),
     },
     {
       id: "tools",
       label: t.sidebarTools,
       jpLabel: "道具",
       icon: Boxes,
-      items: [
-        {
-          key: "calculator",
-          active: calculatorOpen,
-          count: 0,
-          label: t.calcTitle,
-          onClick: onOpenCalculator,
-          icon: Calculator,
-        },
-        {
-          key: "swatches",
-          active: swatchesOpen,
-          count: 0,
-          label: t.swatchesTitle,
-          onClick: onOpenSwatches,
-          icon: Palette,
-        },
-        {
-          key: "compare",
-          active: compareOpen,
-          count: 0,
-          label: t.compareTitle,
-          onClick: onOpenCompare,
-          icon: GitCompare,
-        },
-        {
-          key: "storage",
-          active: storageOpen,
-          count: 0,
-          label: t.storageTitle,
-          onClick: onOpenStorage,
-          icon: HardDrive,
-        },
-        {
-          key: "git",
-          active: gitOpen,
-          count: 0,
-          label: t.gitTitle,
-          onClick: onOpenGit,
-          icon: GitBranch,
-        },
-        {
-          key: "devtools",
-          active: devToolsOpen,
-          count: 0,
-          label: t.devToolsTitle,
-          onClick: onOpenDevTools,
-          icon: Wrench,
-        },
-        {
-          key: "vpn",
-          active: vpnOpen,
-          count: vpnConnected ? 1 : 0,
-          label: vpnConnected ? `${t.vpnTitle} · ON` : t.vpnTitle,
-          onClick: onOpenVpn,
-          icon: vpnConnected ? ShieldCheck : Shield,
-        },
-      ],
+      items: enabledPlugins
+        .filter((p) => p.sidebar && p.sidebar.section !== "workspace" && p.sidebar.section !== "pillars")
+        .sort((a, b) => (a.sidebar?.order ?? 999) - (b.sidebar?.order ?? 999))
+        .map(toSidebarItem),
     },
   ];
+  const categories: SidebarCategory[] = allCategories.filter((cat) => cat.items.length > 0);
 
   const activeFlyoutCategory = railFlyout
     ? categories.find((c) => c.id === railFlyout.categoryId) ?? null

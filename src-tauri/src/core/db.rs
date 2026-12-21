@@ -862,6 +862,14 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
 
             CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_notifications_level ON notifications(level, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS plugin_kv (
+                plugin_id TEXT NOT NULL,
+                key TEXT NOT NULL,
+                value_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (plugin_id, key)
+            );
             ",
         )
         .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;

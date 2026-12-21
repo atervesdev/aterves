@@ -7,8 +7,9 @@ import {
   type ExpenseWallet,
 } from "./api";
 import { ExpenseFormModal } from "./ExpenseModal";
+import { ExpensesPane } from "./ExpensesPane";
 
-export { ExpensesPane } from "./ExpensesPane";
+export { ExpensesPane };
 
 export const LOG_RECEIPT_EXPENSE_MODAL_ID = "expenses:log-receipt";
 
@@ -61,6 +62,35 @@ export const expensesModule: AtelierModule = {
   name: "Expense Ledger",
   jpName: "出納帳",
   enabled: true,
+  tab: {
+    title: "Expense Ledger",
+    jpTitle: "出納帳",
+    titleKey: "expensesTitle",
+    icon: "wallet",
+    singleton: true,
+  },
+  sidebar: {
+    section: "workspace",
+    label: "Expense Ledger",
+    jpLabel: "出納帳",
+    labelKey: "expensesTitle",
+    icon: "wallet",
+    order: 30,
+  },
+  renderPane: ({ ctx }) =>
+    ctx.activeWorkspace ? (
+      <ExpensesPane
+        t={ctx.t}
+        bilingual={ctx.bilingual}
+        workspaces={ctx.workspaces}
+        activeWorkspaceId={ctx.activeWorkspace.id}
+        onOpenReceiptPath={(p, wsId) => ctx.shell?.openReceiptPath?.(p, wsId)}
+        refreshSignal={ctx.shell?.expensesRefreshTick ?? 0}
+        locale={ctx.locale}
+        city={(ctx.city as any) ?? "jakarta"}
+        dateFormat={ctx.dateFormat ?? "system"}
+      />
+    ) : null,
   docs: {
     summary:
       "Studio & personal expense/income ledger with custom wallets (Cash, GoPay, Bank, etc.), transfers, multi-currency FX (USD/JPY/IDR), budgets, charts, receipt linking, and CSV import/export.",

@@ -1,8 +1,9 @@
 [package]
 name = "atelier"
 version = "0.1.0"
-description = "Atelier — Modular Windows Workspace Manager"
-authors = ["Atelier"]
+description = "Atelier — Plugin-Based Windows Workspace Manager"
+authors = ["Kur Zagin"]
+license = "Apache-2.0"
 edition = "2021"
 
 [lib]

@@ -93,6 +93,7 @@ interface SettingsViewProps {
   onBack: () => void;
   onAddWorkspace: () => void;
   onOpenOnboarding: () => void;
+  onPluginDisabled?: (pluginId: string) => void;
 }
 
 const PAGES: {
@@ -133,8 +134,8 @@ const PAGES: {
   {
     id: "modules",
     index: "05",
-    labelEn: "Modules",
-    labelJa: "モジュール",
+    labelEn: "Plugins",
+    labelJa: "プラグイン",
     icon: Blocks,
   },
   {
@@ -201,6 +202,7 @@ export function SettingsView({
   onBack,
   onAddWorkspace,
   onOpenOnboarding,
+  onPluginDisabled,
 }: SettingsViewProps) {
   const [activePage, setActivePage] = useState<SettingsPageId>(initialPage);
   useEffect(() => {
@@ -471,7 +473,12 @@ export function SettingsView({
               />
             )}
 
-            {activePage === "modules" && <ModulesPage bilingual={bilingual} />}
+            {activePage === "modules" && (
+              <ModulesPage
+                bilingual={bilingual}
+                onPluginDisabled={onPluginDisabled}
+              />
+            )}
 
             {activePage === "shortcuts" && <ShortcutsPage />}
           </div>

@@ -47,7 +47,8 @@ import {
   Youtube,
 } from "lucide-react";
 import { dictionaries, type Dictionary, type Locale } from "../i18n";
-import { dispatchModuleAction, getContextActionsFor, getModuleById } from "../registry";
+import { dispatchModuleAction, getContextActionsFor, getEnabledModules, getModuleById } from "../registry";
+import { resolvePluginIcon } from "../pluginIcons";
 import type { AccentMode, CursorMode, FontSizeMode, ThemeMode } from "../theme";
 import type {
   FileCategory,
@@ -807,7 +808,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
     { id: "workspaces", en: "Workspaces", ja: "ワークスペース", icon: FolderOpen },
     { id: "tools", en: "Tools & Binaries", ja: "外部ツール", icon: Wrench },
     { id: "ai", en: "AI & Models", ja: "AI・モデル", icon: Sparkles },
-    { id: "modules", en: "Modules", ja: "モジュール", icon: Blocks },
+    { id: "modules", en: "Plugins", ja: "プラグイン", icon: Blocks },
     { id: "shortcuts", en: "Shortcuts & About", ja: "操作・情報", icon: Keyboard },
   ];
 
@@ -1045,6 +1046,27 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       run: () => p.onBilingualChange(!p.bilingual),
     }
   );
+
+  for (const mod of getEnabledModules()) {
+    if (!mod.tab || !mod.renderPane) continue;
+    const itemId = `nav:plugin:${mod.id}`;
+    if (result.some((r) => r.id === itemId || r.id === `nav:${mod.id}`)) continue;
+    const PluginIcon = resolvePluginIcon(mod.tab.icon);
+    const titleKey = mod.tab.titleKey;
+    const localized = titleKey ? p.t[titleKey] : undefined;
+    const label = (typeof localized === "string" ? localized : undefined) || mod.tab.title || mod.name;
+    result.push({
+      id: itemId,
+      section: "navigation",
+      filterKind: "command",
+      label: `Open ${label}`,
+      subLabel: mod.docs?.summary,
+      keywords: [mod.name, mod.jpName, mod.code, mod.id, "plugin"],
+      badge: mod.code,
+      icon: <PluginIcon className={ICON_CLS} />,
+      run: () => p.moduleCtx.openPluginTab(mod.id),
+    });
+  }
 
   return result;
 }

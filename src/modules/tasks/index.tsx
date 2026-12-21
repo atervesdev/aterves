@@ -9,6 +9,31 @@ export const tasksModule: AtelierModule = {
   category: "studio",
   order: 21,
   enabled: true,
+  tab: {
+    title: "Tasks",
+    jpTitle: "課題",
+    titleKey: "tasksTitle",
+    icon: "check-square",
+    singleton: true,
+  },
+  sidebar: {
+    section: "workspace",
+    label: "Tasks",
+    jpLabel: "課題",
+    labelKey: "tasksTitle",
+    icon: "check-square",
+    order: 10,
+  },
+  renderPane: ({ ctx }) =>
+    ctx.activeWorkspace ? (
+      <TasksPane
+        t={ctx.t}
+        workspaceId={ctx.activeWorkspace.id}
+        workspaceName={ctx.activeWorkspace.name}
+        onRefreshWorkspace={ctx.refreshWorkspace}
+        onTasksChanged={() => ctx.shell?.bumpTasksRefresh?.()}
+      />
+    ) : null,
   docs: {
     summary: "Per-workspace Kanban board and task list with optional TODO.md sync and Home Today strip.",
     capabilities: [

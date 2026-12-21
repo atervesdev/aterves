@@ -1,4 +1,6 @@
+import { createElement } from "react";
 import type { AtelierModule } from "../../core/types";
+import { MoodboardPane } from "./MoodboardPane";
 
 export const moodboardModule: AtelierModule = {
   id: "moodboard",
@@ -8,6 +10,39 @@ export const moodboardModule: AtelierModule = {
   name: "Moodboard",
   jpName: "画廊",
   enabled: true,
+  tab: {
+    title: "Moodboard",
+    jpTitle: "画廊",
+    titleKey: "moodboardTitle",
+    icon: "layout-dashboard",
+    singleton: true,
+  },
+  sidebar: {
+    section: "pillars",
+    label: "Moodboard",
+    jpLabel: "画廊",
+    labelKey: "moodboardTitle",
+    icon: "layout-dashboard",
+    order: 30,
+  },
+  renderPane: ({ ctx, isActive }) => {
+    const s = ctx.shell;
+    if (!s) return null;
+    return createElement(MoodboardPane, {
+      t: ctx.t,
+      locale: ctx.locale,
+      bilingual: ctx.bilingual,
+      boards: s.moodboards,
+      board: s.activeMoodboard,
+      onSelectBoard: (id: string) => s.setActiveMoodboardId(id),
+      onBackToList: () => s.setActiveMoodboardId(null),
+      onCreateBoard: (name?: string) => s.createNewMoodboard(name),
+      onRenameBoard: (id: string, name: string) => s.renameActiveMoodboard(id, name),
+      onDeleteBoard: (id: string) => s.deleteActiveMoodboard(id),
+      onItemsChanged: () => void ctx.refreshWorkspace(),
+      isActive,
+    });
+  },
   docs: {
     summary: "Infinite spatial canvas for pinning images, sticky notes, pure text, freehand pen/marker sketches, shapes, links, and media.",
     capabilities: [

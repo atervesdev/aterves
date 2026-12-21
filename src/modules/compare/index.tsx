@@ -10,6 +10,22 @@ export const compareModule: AtelierModule = {
   category: "editors",
   order: 12,
   enabled: true,
+  tab: {
+    title: "Compare / Diff",
+    jpTitle: "差分比較",
+    titleKey: "compareTitle",
+    icon: "git-compare",
+    singleton: true,
+  },
+  sidebar: {
+    section: "tools",
+    label: "Compare",
+    jpLabel: "差分比較",
+    labelKey: "compareTitle",
+    icon: "git-compare",
+    order: 30,
+  },
+  renderPane: ({ ctx }) => <ComparePane t={ctx.t} items={ctx.items} />,
   docs: {
     summary: "Side-by-side text/code diff and interactive before/after image comparison.",
     capabilities: [

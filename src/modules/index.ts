@@ -49,13 +49,16 @@ export function registerBuiltinModules(): void {
   initialized = true;
 
   registerModules([
-    // Core Workspace (MOD.01 – MOD.05, MOD.18, MOD.23, MOD.25, MOD.26)
-    explorerModule,
-    quickCreateModule,
-    metadataModule,
-    smartClipboardModule,
-    ashtrayModule,
-    globalSearchModule,
+    // Core Workspace (always on)
+    { ...explorerModule, core: true },
+    { ...quickCreateModule, core: true },
+    { ...metadataModule, core: true },
+    { ...smartClipboardModule, core: true },
+    { ...ashtrayModule, core: true },
+    { ...globalSearchModule, core: true },
+    { ...libraryModule, core: true },
+    { ...thisPcModule, core: true },
+    // Optional Built-in Workspace Plugins
     archiveModule,
     storageModule,
     gitModule,
@@ -85,7 +88,5 @@ export function registerBuiltinModules(): void {
     bookmarksModule,
     devToolsModule,
     vpnModule,
-    libraryModule,
-    thisPcModule,
   ]);
 }
