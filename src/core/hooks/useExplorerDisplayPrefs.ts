@@ -14,7 +14,8 @@ const STORAGE_KEY = "atelier.explorerDisplayPrefs";
 export type ExplorerDisplayScope =
   | "explorer"
   | `library-${LibraryBucket}`
-  | "this-pc";
+  | "this-pc"
+  | "youtube";
 
 export interface ExplorerDisplayPrefs {
   filter: ExplorerFilterValue;
@@ -108,6 +109,12 @@ const DEFAULT_SCOPE_PREFS: Record<ExplorerDisplayScope, ExplorerDisplayPrefs> = 
     sortBy: "name",
     sortDir: "asc",
     viewMode: "details",
+  },
+  youtube: {
+    filter: "all",
+    sortBy: "name",
+    sortDir: "asc",
+    viewMode: "medium",
   },
 };
 

@@ -38,7 +38,8 @@ export const vaultModule: AtelierModule = {
       label: "Move to Vault (Encrypt)",
       target: "item",
       categories: ["code", "video", "audio", "image", "text"],
-      group: "core",
+      secondary: true,
+      group: "transfer",
     },
   ],
   onAction: (action, item, ctx) => {

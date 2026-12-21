@@ -1,4 +1,5 @@
 import type { AtelierModule } from "../../core/types";
+import { isArchiveFileName } from "../archive/api";
 import { openInBrowser, openWithDefault } from "../explorer/api";
 import { TextEditorPane } from "./TextEditorPane";
 
@@ -30,11 +31,13 @@ export const textEditorModule: AtelierModule = {
       accent: true,
       target: "item",
       categories: ["code", "text"],
-      excludeExtensions: ["csv", "tsv", "docx"],
+      excludeExtensions: ["csv", "tsv", "docx", "zip", "tar", "tgz", "rar"],
       group: "core",
     },
   ],
-  canEdit: (item) => item.category === "code" || item.category === "text",
+  canEdit: (item) =>
+    (item.category === "code" || item.category === "text") &&
+    !isArchiveFileName(item.name, item.ext),
   onAction: (action, item, ctx) => {
     if (action.id === "edit-in-atelier" && item) {
       ctx.openInEditor(item);

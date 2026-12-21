@@ -140,6 +140,7 @@ pub fn run() {
             // Media (FFmpeg & Image) module
             modules::media::check_media_tools,
             modules::media::probe_media,
+            modules::media::extract_video_subtitle,
             modules::media::run_ffmpeg_job,
             modules::media::run_image_job,
             modules::media::get_video_thumbnail,

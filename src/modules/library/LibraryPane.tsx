@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft,
   Check,
-  ClipboardPaste,
   Copy,
   ExternalLink,
   FileCode2,
-  FilePlus2,
   FileText,
   Film,
   Flame,
@@ -15,20 +12,16 @@ import {
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
-  Inbox,
   Music,
-  PanelRight,
   Pencil,
-  RefreshCw,
   Scissors,
-  Search,
-  SlidersHorizontal,
-  Terminal,
   Trash2,
-  X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { extractArchive, isArchiveFileName } from "../archive/api";
 import type {
+  BackgroundJob,
   ContextAction,
   DragSourceKind,
   DragState,
@@ -53,6 +46,12 @@ import {
   isIconGridView,
   VideoThumbnailTile,
 } from "../../core/components/ExplorerCommandStrip";
+import {
+  ExplorerMasthead,
+  ExplorerShellHeader,
+  type LibrarySidebarActions,
+} from "../../core/components/ExplorerShellHeader";
+import { ZineAmbientWatermark } from "../../core/components/ZineArt";
 import { ContextMenu } from "../../core/components/ContextMenu";
 import {
   FileConflictModal,
@@ -118,6 +117,8 @@ interface LibraryPaneProps {
   osIntake?: OsIntakeSnapshot;
   onSweepOsIntake?: () => Promise<OsIntakeSweepResult>;
   onOpenIntakeSettings?: () => void;
+  onRegisterSidebarActions?: (actions: LibrarySidebarActions | null) => void;
+  onReportJob?: (job: BackgroundJob) => void;
   isActive?: boolean;
 }
 
@@ -239,6 +240,8 @@ export function LibraryPane({
   osIntake,
   onSweepOsIntake,
   onOpenIntakeSettings,
+  onRegisterSidebarActions,
+  onReportJob,
   isActive = true,
 }: LibraryPaneProps) {
   const meta = BUCKET_META[bucket as keyof typeof BUCKET_META] ?? {
@@ -1027,18 +1030,11 @@ export function LibraryPane({
           group: "create",
         },
         {
-          id: "lib:copy-path",
-          moduleId: "library",
-          labelKey: "ctxCopyPath",
-          shortcut: "ctrl+shift+c",
-          target: "both",
-          group: "metadata",
-        },
-        {
           id: "lib:reveal-explorer",
           moduleId: "library",
           labelKey: "ctxRevealExplorer",
           shortcut: "alt+r",
+          secondary: true,
           group: "metadata",
         },
         {
@@ -1046,6 +1042,7 @@ export function LibraryPane({
           moduleId: "library",
           labelKey: "ctxOpenInTerminal",
           shortcut: "alt+t",
+          secondary: true,
           group: "metadata",
         }
       );
@@ -1084,6 +1081,29 @@ export function LibraryPane({
         labelKey: "ctxOpenDefault",
         group: "core",
       });
+      if (isArchiveFileName(ctxItem.name, ctxItem.ext)) {
+        actions.push(
+          {
+            id: "lib:extract-subfolder",
+            moduleId: "library",
+            label: "Extract Archive",
+            group: "core",
+          },
+          {
+            id: "lib:extract-here",
+            moduleId: "library",
+            label: "Extract Here",
+            group: "core",
+          },
+          {
+            id: "lib:extract-to",
+            moduleId: "library",
+            label: "Extract to...",
+            secondary: true,
+            group: "core",
+          }
+        );
+      }
     }
     if (activeWorkspaceId) {
       actions.push(
@@ -1126,26 +1146,30 @@ export function LibraryPane({
         group: "create",
       });
     }
-    actions.push(
-      {
+    if (targets.length === 1) {
+      actions.push({
         id: "lib:rename",
         moduleId: "library",
         labelKey: "ctxRename",
         shortcut: "f2",
-        group: "metadata",
-      },
-      {
+        group: "core",
+      });
+    } else if (targets.length > 1) {
+      actions.push({
         id: "lib:batch-rename",
         moduleId: "library",
         labelKey: "ctxBatchRename",
         shortcut: "ctrl+shift+r",
-        group: "metadata",
-      },
+        group: "core",
+      });
+    }
+    actions.push(
       {
         id: "lib:copy-path",
         moduleId: "library",
         labelKey: "ctxCopyPath",
         shortcut: "ctrl+shift+c",
+        secondary: true,
         group: "metadata",
       },
       {
@@ -1153,6 +1177,7 @@ export function LibraryPane({
         moduleId: "library",
         labelKey: "ctxRevealExplorer",
         shortcut: "alt+r",
+        secondary: true,
         group: "metadata",
       },
       {
@@ -1160,6 +1185,7 @@ export function LibraryPane({
         moduleId: "library",
         labelKey: "ctxOpenInTerminal",
         shortcut: "alt+t",
+        secondary: true,
         group: "metadata",
       }
     );
@@ -1169,13 +1195,15 @@ export function LibraryPane({
           id: "lib:move-vault",
           moduleId: "library",
           label: "Move to Vault (E2EE)",
-          group: "media",
+          secondary: true,
+          group: "transfer",
         },
         {
           id: "lib:copy-vault",
           moduleId: "library",
           label: "Copy to Vault (E2EE)",
-          group: "media",
+          secondary: true,
+          group: "transfer",
         }
       );
     }
@@ -1215,6 +1243,61 @@ export function LibraryPane({
         break;
       case "lib:open-default":
         if (ctxItem) void openWithDefault(ctxItem.path);
+        break;
+      case "lib:extract-subfolder":
+      case "lib:extract-here":
+      case "lib:extract-to":
+        if (ctxItem && isArchiveFileName(ctxItem.name, ctxItem.ext)) {
+          void (async () => {
+            let destDir: string | undefined;
+            let createSubfolder = action.id === "lib:extract-subfolder";
+            if (action.id === "lib:extract-to") {
+              const picked = await openDialog({
+                directory: true,
+                multiple: false,
+                title: `Extract ${ctxItem.name} to...`,
+              });
+              if (typeof picked !== "string" || !picked) return;
+              destDir = picked;
+              createSubfolder = false;
+            }
+            const jobId = `unzip-${Date.now()}`;
+            onReportJob?.({
+              id: jobId,
+              moduleId: "archive",
+              label: "Extract Archive",
+              targetFile: ctxItem.name,
+              progress: 45,
+              status: "running",
+            });
+            try {
+              const res = await extractArchive(ctxItem.path, destDir, undefined, createSubfolder);
+              await loadBucket();
+              onReportJob?.({
+                id: jobId,
+                moduleId: "archive",
+                label: "Extracted",
+                targetFile: ctxItem.name,
+                progress: 100,
+                status: "done",
+                detail: `${res.extractedCount} files`,
+              });
+              flashNotice(`Extracted ${res.extractedCount} file${res.extractedCount === 1 ? "" : "s"}`);
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : String(err);
+              onReportJob?.({
+                id: jobId,
+                moduleId: "archive",
+                label: "Extraction failed",
+                targetFile: ctxItem.name,
+                progress: 0,
+                status: "error",
+                detail,
+              });
+              flashNotice(detail);
+            }
+          })();
+        }
         break;
       case "lib:move-ws":
         void transferBatch(targets, false);
@@ -1301,77 +1384,146 @@ export function LibraryPane({
     }
   };
 
+  // Register Library Actions in the right sidebar when this Library tab is active
+  useEffect(() => {
+    if (!onRegisterSidebarActions || !isActive) return;
+    onRegisterSidebarActions({
+      bucketLabel: meta.title,
+      currentDir,
+      copiedPath,
+      refreshing,
+      busy: busyPaths.size > 0,
+      fileClipboardCount: fileClipboard?.items.length ?? 0,
+      fileClipboardMode: fileClipboard?.mode,
+      osIntakePendingCount: osIntake?.totalPendingEnabled ?? 0,
+      hasOsIntake: Boolean(onSweepOsIntake),
+      isCustomLibrary: Boolean(isCustomLibrary && onRemoveCustomLibrary),
+      onSweepOsIntake: onSweepOsIntake
+        ? () => {
+            void (async () => {
+              try {
+                const res = await onSweepOsIntake();
+                if (res.movedCount > 0) {
+                  await loadBucket();
+                  flashNotice(
+                    `Pulled ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} from OS Intake`
+                  );
+                } else {
+                  flashNotice("No pending OS Intake files");
+                }
+              } catch (err) {
+                flashNotice(err instanceof Error ? err.message : String(err));
+              }
+            })();
+          }
+        : undefined,
+      onOpenIntakeSettings,
+      onPaste:
+        fileClipboard && fileClipboard.items.length > 0
+          ? () => void handlePasteClipboard()
+          : undefined,
+      onNewFile: () => setNewFileModalOpen(true),
+      onNewFolder: () => setCreatingFolder((v) => !v),
+      onCopyPath: handleCopyCurrentPath,
+      onOpenTerminal: () => {
+        if (currentDir) void openInTerminal(currentDir);
+      },
+      onRevealInExplorer: () => {
+        if (currentDir) void revealInExplorer(currentDir);
+      },
+      onRefresh: () => void loadBucket(),
+      onRemoveCustomLibrary:
+        isCustomLibrary && onRemoveCustomLibrary
+          ? () => {
+              setRemoveLibraryError(null);
+              setConfirmRemoveLibrary(true);
+            }
+          : undefined,
+    });
+  }, [
+    isActive,
+    onRegisterSidebarActions,
+    meta.title,
+    currentDir,
+    copiedPath,
+    refreshing,
+    busyPaths.size,
+    fileClipboard,
+    osIntake?.totalPendingEnabled,
+    onSweepOsIntake,
+    onOpenIntakeSettings,
+    isCustomLibrary,
+    onRemoveCustomLibrary,
+  ]);
+
   return (
-    <main
-      className="relative flex-1 min-w-0 flex flex-col overflow-hidden"
+    <section
+      className="flex-1 flex flex-col min-w-0 relative"
       style={{ backgroundColor: "var(--bg-canvas)" }}
     >
-      {/* Header */}
-      <header
-        className="px-6 py-4 border-b flex items-center justify-between gap-4 shrink-0"
-        style={{
-          borderColor: "var(--rule)",
-          backgroundColor: "var(--bg-surface)",
-        }}
-      >
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            {relDir && (
-              <button
-                type="button"
-                onClick={handleNavigateUp}
-                className="w-6 h-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-secondary)",
-                }}
-                title="Up one folder"
-              >
-                <ArrowLeft className="w-3 h-3 stroke-[1.4]" />
-              </button>
-            )}
-            <BucketIcon bucket={bucket} />
-            <h1
-              className="text-[15px] font-normal tracking-tight truncate"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              {meta.title}
-            </h1>
-            {bilingual && (
-              <span
-                className="font-jp text-[11px] font-light"
-                style={{ color: "var(--ink-faint)" }}
-              >
-                {meta.jpLabel}
-              </span>
-            )}
+      <ExplorerShellHeader
+        canNavigateUp={Boolean(relDir)}
+        onNavigateUp={handleNavigateUp}
+        onCopyPath={handleCopyCurrentPath}
+        copiedPath={copiedPath}
+        copyPathTitle={currentDir || `Library/${meta.title}`}
+        copyPathLabel={t.copyPath}
+        copiedLabel={t.copied}
+        selectedCount={selectedItems.length}
+        selectedCountLabel={t.selectedCount}
+        query={query}
+        onQueryChange={setQuery}
+        searchPlaceholder={`Search ${meta.title.toLowerCase()}...`}
+        inspectorOpen={inspectorOpen}
+        onToggleInspector={onToggleInspector}
+        inspectorTitle={t.inspectorTitle}
+        rightExtra={
+          statusNotice ? (
             <span
-              className="font-mono-tech text-[10px] px-1.5 py-[1px] rounded-[2px]"
+              className="font-mono-tech text-[10px] px-2 py-1 rounded-[2px] shrink-0"
               style={{
-                backgroundColor: "var(--bg-elevated)",
-                color: "var(--ink-muted)",
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
               }}
             >
-              {items.length}
+              {statusNotice}
             </span>
-            {isCustomLibrary && onRemoveCustomLibrary && (
-              <button
-                type="button"
-                onClick={() => { setRemoveLibraryError(null); setConfirmRemoveLibrary(true); }}
-                className="h-6 px-2 rounded-[2px] border flex items-center gap-1.5 text-[10.5px] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-                style={{ borderColor: "var(--rule-strong)", color: "var(--ink-muted)" }}
-                title="Remove this custom Library"
-              >
-                <Trash2 className="w-3 h-3" />
-                <span>Remove Library</span>
-              </button>
-            )}
-          </div>
+          ) : null
+        }
+      />
 
-          <div
-            className="font-mono-tech text-[10.5px] truncate mt-1 flex items-center gap-1.5"
-            style={{ color: "var(--ink-faint)" }}
-          >
+      {/* File Explorer Command Strip: Filter | Sort + Dir | View */}
+      <ExplorerCommandStrip
+        filterValue={categoryFilter}
+        onFilterChange={(value) => {
+          setCategoryFilter(value);
+          if (value === "all") {
+            setQuery("");
+            setRefreshNonce((n) => n + 1);
+          }
+        }}
+        filterOptions={BASE_FILTER_OPTIONS}
+        sortBy={sortBy}
+        onSortByChange={setSortBy}
+        sortDir={sortDir}
+        onToggleSortDir={toggleSortDir}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        filteredCount={filtered.length}
+        totalCount={items.length}
+        isFiltered={isFiltered}
+        onRefresh={() => void loadBucket()}
+        refreshing={refreshing}
+      />
+
+      <ExplorerMasthead
+        title={meta.title}
+        titleIcon={<BucketIcon bucket={bucket} />}
+        bilingual={bilingual}
+        kanji="庫"
+        kanjiLabel={meta.jpLabel}
+        subtitle={
+          <>
             <button
               type="button"
               onClick={() => setRelDir("")}
@@ -1396,261 +1548,10 @@ export function LibraryPane({
             })}
             <span className="mx-1">·</span>
             <span className="truncate">target: {targetLabel}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {statusNotice && (
-            <span
-              className="font-mono-tech text-[10px] px-2 py-1 rounded-[2px]"
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--accent)",
-              }}
-            >
-              {statusNotice}
-            </span>
-          )}
-
-          {onSweepOsIntake && (
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const res = await onSweepOsIntake();
-                  if (res.movedCount > 0) {
-                    await loadBucket();
-                    flashNotice(
-                      `Pulled ${res.movedCount} file${res.movedCount > 1 ? "s" : ""} from OS Intake`
-                    );
-                  } else {
-                    flashNotice("No pending OS Intake files");
-                  }
-                } catch (err) {
-                  flashNotice(err instanceof Error ? err.message : String(err));
-                }
-              }}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-              style={{
-                borderColor:
-                  (osIntake?.totalPendingEnabled ?? 0) > 0
-                    ? "var(--accent)"
-                    : "var(--rule-strong)",
-                color:
-                  (osIntake?.totalPendingEnabled ?? 0) > 0
-                    ? "var(--accent)"
-                    : "var(--ink-secondary)",
-                backgroundColor:
-                  (osIntake?.totalPendingEnabled ?? 0) > 0
-                    ? "var(--accent-soft)"
-                    : "transparent",
-              }}
-              title="Sweep enabled OS folders (Downloads / Screenshots / etc.) into Atelier Library"
-            >
-              <Inbox className="w-3.5 h-3.5 stroke-[1.3]" />
-              <span>
-                OS Intake
-                {(osIntake?.totalPendingEnabled ?? 0) > 0
-                  ? ` (${osIntake!.totalPendingEnabled})`
-                  : ""}
-              </span>
-            </button>
-          )}
-
-          {onOpenIntakeSettings && (
-            <button
-              type="button"
-              onClick={onOpenIntakeSettings}
-              className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
-              style={{
-                borderColor: "var(--rule-strong)",
-                color: "var(--ink-secondary)",
-              }}
-              title="Configure System Drive → Library Intake rules"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 stroke-[1.3]" />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onToggleInspector}
-            className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-            style={{
-              backgroundColor: inspectorOpen ? "var(--bg-active)" : "transparent",
-              color: inspectorOpen ? "var(--ink-primary)" : "var(--ink-muted)",
-            }}
-            title={t.inspectorTitle}
-            aria-label={t.inspectorTitle}
-          >
-            <PanelRight className="w-3.5 h-3.5 stroke-[1.35]" />
-          </button>
-
-          {fileClipboard && fileClipboard.items.length > 0 && (
-            <button
-              type="button"
-              disabled={busyPaths.size > 0}
-              onClick={() => void handlePasteClipboard()}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[10.5px] font-mono-tech hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
-              style={{
-                borderColor: "var(--accent)",
-                color: "var(--accent)",
-                backgroundColor: "var(--accent-soft)",
-              }}
-              title={`Paste ${fileClipboard.items.length} ${fileClipboard.mode === "cut" ? "cut" : "copied"} item(s) (Ctrl+V)`}
-            >
-              <ClipboardPaste className="w-3 h-3 stroke-[1.4]" />
-              <span>PASTE ({fileClipboard.items.length})</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setNewFileModalOpen(true)}
-            className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{
-              borderColor: "var(--rule-strong)",
-              color: "var(--ink-secondary)",
-            }}
-            title="New file (Ctrl+N)"
-          >
-            <FilePlus2 className="w-3.5 h-3.5 stroke-[1.3]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCreatingFolder((v) => !v)}
-            className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{
-              borderColor: "var(--rule-strong)",
-              color: "var(--ink-secondary)",
-            }}
-            title="New subfolder (Ctrl+Shift+N)"
-          >
-            <FolderPlus className="w-3.5 h-3.5 stroke-[1.3]" />
-            <span>New Folder</span>
-          </button>
-
-          {currentDir && (
-            <>
-              <button
-                type="button"
-                onClick={handleCopyCurrentPath}
-                className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  color: copiedPath ? "var(--accent)" : "var(--ink-secondary)",
-                }}
-                title={`Copy path (Ctrl+Shift+C): ${currentDir}`}
-              >
-                {copiedPath ? (
-                  <Check className="w-3.5 h-3.5 stroke-[1.4]" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5 stroke-[1.3]" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => void openInTerminal(currentDir)}
-                className="w-7 h-7 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-secondary)",
-                }}
-                title="Open in Terminal (Alt+T)"
-              >
-                <Terminal className="w-3.5 h-3.5 stroke-[1.3]" />
-              </button>
-              <button
-                type="button"
-                onClick={() => void revealInExplorer(currentDir)}
-                className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-secondary)",
-                }}
-                title="Open in Windows Explorer (Alt+R)"
-              >
-                <FolderOpen className="w-3.5 h-3.5 stroke-[1.3]" />
-                <span>Explorer</span>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void loadBucket()}
-            disabled={refreshing}
-            className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
-            style={{
-              borderColor: "var(--rule-strong)",
-              color: "var(--ink-secondary)",
-            }}
-            title="Refresh"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 stroke-[1.3] ${refreshing ? "animate-spin" : ""}`}
-            />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </header>
-
-      {/* File Explorer Command Strip: Filter | Search | Sort + Dir | View */}
-      <ExplorerCommandStrip
-        filterValue={categoryFilter}
-        onFilterChange={(value) => {
-          setCategoryFilter(value);
-          if (value === "all") {
-            setQuery("");
-            setRefreshNonce((n) => n + 1);
-          }
-        }}
-        filterOptions={BASE_FILTER_OPTIONS}
-        sortBy={sortBy}
-        onSortByChange={setSortBy}
-        sortDir={sortDir}
-        onToggleSortDir={toggleSortDir}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        filteredCount={filtered.length}
-        totalCount={items.length}
-        isFiltered={isFiltered}
-        onRefresh={() => void loadBucket()}
-        refreshing={refreshing}
-        centerSlot={
-          <div
-            className="h-[26px] px-2.5 rounded-[2px] border flex items-center gap-1.5 w-full max-w-[300px]"
-            style={{
-              borderColor: "var(--rule)",
-              backgroundColor: "var(--bg-surface)",
-            }}
-          >
-            <Search
-              className="w-3 h-3 stroke-[1.4] shrink-0"
-              style={{ color: "var(--ink-faint)" }}
-            />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${meta.title.toLowerCase()}...`}
-              className="flex-1 min-w-0 bg-transparent text-[11px] font-light outline-none placeholder:text-[var(--ink-faint)]"
-              style={{ color: "var(--ink-primary)" }}
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                className="cursor-pointer shrink-0"
-                style={{ color: "var(--ink-faint)" }}
-                aria-label="Clear search"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+          </>
         }
+        itemCount={filtered.length}
+        itemsCountLabel={t.itemsCount}
       />
 
       {/* Optional New Folder Inline Row */}
@@ -1719,6 +1620,13 @@ export function LibraryPane({
           setContextMenu({ x: e.clientX, y: e.clientY, item: null });
         }}
       >
+        {filtered.length > 0 && (
+          <ZineAmbientWatermark
+            kanji="庫"
+            spine={`${meta.jpLabel}・蔵書`}
+            bilingual={bilingual}
+          />
+        )}
         {query.trim() ? (
           <div className="space-y-1 px-4 py-3">
             {searching && <div className="px-2 py-3 text-xs opacity-60">Searching folders…</div>}
@@ -2588,6 +2496,6 @@ export function LibraryPane({
           }}
         />
       )}
-    </main>
+    </section>
   );
 }

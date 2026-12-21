@@ -94,7 +94,8 @@ export const explorerModule: AtelierModule = {
       labelKey: "ctxCopyPath",
       shortcut: "ctrl+shift+c",
       target: "both",
-      group: "core",
+      secondary: true,
+      group: "metadata",
     },
     {
       id: "refresh-view",
@@ -109,7 +110,8 @@ export const explorerModule: AtelierModule = {
       labelKey: "ctxRevealExplorer",
       shortcut: "alt+r",
       target: "both",
-      group: "core",
+      secondary: true,
+      group: "metadata",
     },
     {
       id: "open-in-terminal",
@@ -117,7 +119,8 @@ export const explorerModule: AtelierModule = {
       labelKey: "ctxOpenInTerminal",
       shortcut: "alt+t",
       target: "both",
-      group: "core",
+      secondary: true,
+      group: "metadata",
     },
     {
       id: "rename",
@@ -125,6 +128,7 @@ export const explorerModule: AtelierModule = {
       labelKey: "ctxRename",
       shortcut: "f2",
       target: "item",
+      maxSelection: 1,
       group: "core",
     },
     {
@@ -133,6 +137,7 @@ export const explorerModule: AtelierModule = {
       labelKey: "ctxBatchRename",
       shortcut: "ctrl+shift+r",
       target: "item",
+      minSelection: 2,
       group: "core",
     },
   ],

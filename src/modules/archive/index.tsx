@@ -1,3 +1,5 @@
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { isTauriRuntime } from "../../core/ipc";
 import type { AtelierModule } from "../../core/types";
 import { ArchivePane } from "./ArchivePane";
 import { compressToZip, extractArchive, isArchiveFileName } from "./api";
@@ -29,14 +31,32 @@ export const archiveModule: AtelierModule = {
       moduleId: "archive",
       label: "Compress to .zip",
       target: "item",
+      secondary: true,
+      group: "media",
+    },
+    {
+      id: "extract-archive-subfolder",
+      moduleId: "archive",
+      label: "Extract Archive",
+      target: "item",
+      matchFileName: (name) => isArchiveFileName(name, name.split(".").pop() ?? ""),
       group: "core",
     },
     {
       id: "extract-archive-here",
       moduleId: "archive",
-      label: "Extract Archive",
+      label: "Extract Here",
       target: "item",
-      extensions: ["zip", "tar", "tgz", "gz"],
+      matchFileName: (name) => isArchiveFileName(name, name.split(".").pop() ?? ""),
+      group: "core",
+    },
+    {
+      id: "extract-archive-to",
+      moduleId: "archive",
+      label: "Extract to...",
+      target: "item",
+      matchFileName: (name) => isArchiveFileName(name, name.split(".").pop() ?? ""),
+      secondary: true,
       group: "core",
     },
   ],
@@ -81,8 +101,25 @@ export const archiveModule: AtelierModule = {
       return;
     }
 
-    if (action.id === "extract-archive-here") {
+    if (
+      action.id === "extract-archive-subfolder" ||
+      action.id === "extract-archive-here" ||
+      action.id === "extract-archive-to"
+    ) {
       if (!isArchiveFileName(item.name, item.ext)) return;
+      let destDir: string | undefined;
+      let createSubfolder = action.id === "extract-archive-subfolder";
+      if (action.id === "extract-archive-to") {
+        if (!isTauriRuntime()) return;
+        const picked = await openDialog({
+          directory: true,
+          multiple: false,
+          title: `Extract ${item.name} to...`,
+        });
+        if (typeof picked !== "string" || !picked) return;
+        destDir = picked;
+        createSubfolder = false;
+      }
       const jobId = `unzip-${Date.now()}`;
       ctx.reportJob({
         id: jobId,
@@ -93,7 +130,7 @@ export const archiveModule: AtelierModule = {
         status: "running",
       });
       try {
-        const res = await extractArchive(item.path, undefined, undefined, true);
+        const res = await extractArchive(item.path, destDir, undefined, createSubfolder);
         ctx.reportJob({
           id: jobId,
           moduleId: "archive",

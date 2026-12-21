@@ -268,6 +268,23 @@ export function ExpenseFormModal({
       onClose={onClose}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="p-4 space-y-3.5">
+        {prefillReceipt?.path && (
+          <div
+            className="px-3 py-2 rounded-[2px] border text-[11px] flex items-center justify-between gap-2"
+            style={{
+              borderColor: "var(--accent)",
+              backgroundColor: "var(--accent-soft)",
+              color: "var(--ink-primary)",
+            }}
+          >
+            <span className="truncate">
+              Receipt attached:{" "}
+              <strong className="font-normal">
+                {prefillReceipt.path.split(/[\\/]/).pop() || prefillReceipt.path}
+              </strong>
+            </span>
+          </div>
+        )}
         {/* Kind Toggle: Expense / Income / Transfer */}
         <div
           className="grid grid-cols-3 border rounded-[2px] overflow-hidden font-mono-tech text-[10px]"

@@ -30,7 +30,7 @@ export const quickCreateModule: AtelierModule = {
       moduleId: "quick-create",
       labelKey: "ctxNewFile",
       shortcut: "ctrl+n",
-      target: "both",
+      target: "background",
       group: "create",
     },
     {
@@ -38,7 +38,7 @@ export const quickCreateModule: AtelierModule = {
       moduleId: "quick-create",
       labelKey: "ctxNewFolder",
       shortcut: "ctrl+shift+n",
-      target: "both",
+      target: "background",
       group: "create",
     },
   ],

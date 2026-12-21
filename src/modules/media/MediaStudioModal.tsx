@@ -17,6 +17,7 @@ import type { FfmpegJobRequest } from "./api";
 interface MediaStudioModalProps {
   t: Dictionary;
   item: WorkspaceItem;
+  items?: WorkspaceItem[];
   initialTargetMb?: number | null;
   onClose: () => void;
   onSubmit: (request: FfmpegJobRequest) => void;
@@ -51,10 +52,12 @@ function stemOf(filename: string): string {
 export function MediaStudioModal({
   t,
   item,
+  items,
   initialTargetMb,
   onClose,
   onSubmit,
 }: MediaStudioModalProps) {
+  const batchItems = items && items.length > 1 ? items : null;
   const isAudioInput = item.category === "audio";
   const [tab, setTab] = useState<"ui" | "raw">("ui");
 
@@ -141,6 +144,34 @@ export function MediaStudioModal({
 
   const handleRun = (e: React.FormEvent) => {
     e.preventDefault();
+    if (batchItems) {
+      const suffix =
+        !isAudioOnly && strategy === "target" && Number(targetMb) > 0
+          ? `_${targetMb}mb`
+          : "_out";
+      for (const target of batchItems) {
+        const stem = stemOf(target.name);
+        onSubmit({
+          inputPath: target.path,
+          outputFilename: `${stem}${suffix}.${selectedFmt.ext}`,
+          mode: tab,
+          format: tab === "ui" ? format : undefined,
+          targetMb:
+            tab === "ui" && !isAudioOnly && strategy === "target"
+              ? Math.max(0.5, Number(targetMb) || 8)
+              : null,
+          crf: tab === "ui" && !isAudioOnly && strategy === "quality" ? crf : null,
+          audioBitrateKbps: tab === "ui" ? audioKbps : null,
+          maxHeight: tab === "ui" && !isAudioOnly ? maxHeight : null,
+          fps: tab === "ui" && !isAudioOnly ? fps : null,
+          muteAudio: tab === "ui" && !isAudioOnly ? muteAudio : false,
+          rawArgs: tab === "raw" ? rawArgs.trim() : null,
+        });
+      }
+      onClose();
+      return;
+    }
+
     const outName = outputFilename.trim();
     if (!outName || outName === item.name) return;
 
@@ -171,8 +202,12 @@ export function MediaStudioModal({
 
   return (
     <Modal
-      title="FFMPEG STUDIO"
-      subtitle={`${item.name} (${item.sizeLabel})`}
+      title={batchItems ? "BATCH FFMPEG STUDIO" : "FFMPEG STUDIO"}
+      subtitle={
+        batchItems
+          ? `${batchItems.length} media files selected`
+          : `${item.name} (${item.sizeLabel})`
+      }
       size="xl"
       overflowHidden
       onClose={onClose}

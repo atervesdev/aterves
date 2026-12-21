@@ -6,6 +6,8 @@ const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  worker: { format: "es" },
+  optimizeDeps: { exclude: ["jassub"], include: ["throughput"] },
   clearScreen: false,
   server: {
     port: 1420,

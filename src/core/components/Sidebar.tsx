@@ -581,14 +581,6 @@ export function Sidebar({
       icon: Download,
     },
     {
-      key: "this-pc",
-      active: thisPcOpen,
-      count: 0,
-      label: t.thisPcTitle,
-      onClick: onOpenThisPc,
-      icon: Monitor,
-    },
-    {
       key: "vault",
       active: vaultOpen,
       count: vaultUnlocked ? vaultCount : 0,

@@ -18,7 +18,13 @@ export const IMAGE_STUDIO_MODAL_ID = "media:image-studio";
 
 export interface MediaStudioPayload {
   item: WorkspaceItem;
+  items?: WorkspaceItem[];
   targetMb?: number | null;
+}
+
+export interface ImageStudioPayload {
+  item: WorkspaceItem;
+  items?: WorkspaceItem[];
 }
 
 export async function executeFfmpegJob(
@@ -239,76 +245,97 @@ export const mediaModule: AtelierModule = {
   ],
   onAction: (action, item, ctx) => {
     if (!item) return;
+    const selectedSameCategory =
+      ctx.selectedIds.includes(item.id) && ctx.selectedIds.length > 1
+        ? ctx.items.filter(
+            (it) => ctx.selectedIds.includes(it.id) && it.category === item.category
+          )
+        : [item];
+    const targets = selectedSameCategory.length > 0 ? selectedSameCategory : [item];
 
     if (action.id === "open-ffmpeg-studio") {
-      ctx.openModal(MEDIA_STUDIO_MODAL_ID, { item } satisfies MediaStudioPayload);
+      ctx.openModal(MEDIA_STUDIO_MODAL_ID, {
+        item,
+        items: targets,
+      } satisfies MediaStudioPayload);
     } else if (action.id === "open-image-studio") {
-      ctx.openModal(IMAGE_STUDIO_MODAL_ID, item);
+      ctx.openModal(IMAGE_STUDIO_MODAL_ID, {
+        item,
+        items: targets,
+      } satisfies ImageStudioPayload);
     } else if (action.id === "compress-8mb") {
-      runQuickCompress(item, 8, ctx);
+      targets.forEach((t) => runQuickCompress(t, 8, ctx));
     } else if (action.id === "compress-25mb") {
-      runQuickCompress(item, 25, ctx);
+      targets.forEach((t) => runQuickCompress(t, 25, ctx));
     } else if (action.id === "compress-50mb") {
-      runQuickCompress(item, 50, ctx);
+      targets.forEach((t) => runQuickCompress(t, 50, ctx));
     } else if (action.id === "convert-mp4") {
-      const stem = item.name.replace(/\.[^.]+$/, "");
-      void executeFfmpegJob(
-        {
-          inputPath: item.path,
-          outputFilename: `${stem}_h264.mp4`,
-          mode: "ui",
-          format: "mp4_h264",
-          crf: 23,
-          audioBitrateKbps: 128,
-        },
-        ctx
-      );
+      targets.forEach((t) => {
+        const stem = t.name.replace(/\.[^.]+$/, "");
+        void executeFfmpegJob(
+          {
+            inputPath: t.path,
+            outputFilename: `${stem}_h264.mp4`,
+            mode: "ui",
+            format: "mp4_h264",
+            crf: 23,
+            audioBitrateKbps: 128,
+          },
+          ctx
+        );
+      });
     } else if (action.id === "convert-webm") {
-      const stem = item.name.replace(/\.[^.]+$/, "");
-      void executeFfmpegJob(
-        {
-          inputPath: item.path,
-          outputFilename: `${stem}.webm`,
-          mode: "ui",
-          format: "webm_vp9",
-          crf: 30,
-          audioBitrateKbps: 128,
-        },
-        ctx
-      );
+      targets.forEach((t) => {
+        const stem = t.name.replace(/\.[^.]+$/, "");
+        void executeFfmpegJob(
+          {
+            inputPath: t.path,
+            outputFilename: `${stem}.webm`,
+            mode: "ui",
+            format: "webm_vp9",
+            crf: 30,
+            audioBitrateKbps: 128,
+          },
+          ctx
+        );
+      });
     } else if (action.id === "convert-mp3") {
-      const stem = item.name.replace(/\.[^.]+$/, "");
-      void executeFfmpegJob(
-        {
-          inputPath: item.path,
-          outputFilename: `${stem}.mp3`,
-          mode: "ui",
-          format: "mp3",
-          audioBitrateKbps: 192,
-        },
-        ctx
-      );
+      targets.forEach((t) => {
+        const stem = t.name.replace(/\.[^.]+$/, "");
+        void executeFfmpegJob(
+          {
+            inputPath: t.path,
+            outputFilename: `${stem}.mp3`,
+            mode: "ui",
+            format: "mp3",
+            audioBitrateKbps: 192,
+          },
+          ctx
+        );
+      });
     } else if (
       action.id === "convert-webp" ||
       action.id === "convert-jpg" ||
       action.id === "convert-png"
     ) {
       const fmt = action.id.replace("convert-", "") as "webp" | "jpg" | "png";
-      const stem = item.name.replace(/\.[^.]+$/, "");
-      const sameExt = item.ext.toLowerCase() === fmt;
-      void executeImageJob(
-        {
-          inputPath: item.path,
-          outputFilename: sameExt ? `${stem}_opt.${fmt}` : `${stem}.${fmt}`,
-          format: fmt,
-          quality: fmt === "png" ? 90 : 84,
-          lossless: fmt === "png",
-          keepAspect: true,
-          stripMetadata: true,
-          grayscale: false,
-        },
-        ctx
-      );
+      targets.forEach((t) => {
+        const stem = t.name.replace(/\.[^.]+$/, "");
+        const sameExt = t.ext.toLowerCase() === fmt;
+        void executeImageJob(
+          {
+            inputPath: t.path,
+            outputFilename: sameExt ? `${stem}_opt.${fmt}` : `${stem}.${fmt}`,
+            format: fmt,
+            quality: fmt === "png" ? 90 : 84,
+            lossless: fmt === "png",
+            keepAspect: true,
+            stripMetadata: true,
+            grayscale: false,
+          },
+          ctx
+        );
+      });
     }
   },
   renderModal: (ctx) => {
@@ -319,6 +346,7 @@ export const mediaModule: AtelierModule = {
         <MediaStudioModal
           t={ctx.t}
           item={payload.item}
+          items={payload.items}
           initialTargetMb={payload.targetMb}
           onClose={ctx.closeModal}
           onSubmit={(req) => void executeFfmpegJob(req, ctx)}
@@ -327,12 +355,18 @@ export const mediaModule: AtelierModule = {
     }
 
     if (ctx.activeModal?.id === IMAGE_STUDIO_MODAL_ID) {
-      const item = ctx.activeModal.payload as WorkspaceItem | undefined;
-      if (!item) return null;
+      const raw = ctx.activeModal.payload as
+        | WorkspaceItem
+        | ImageStudioPayload
+        | undefined;
+      if (!raw) return null;
+      const item = "item" in raw ? raw.item : raw;
+      const items = "item" in raw ? raw.items : [raw];
       return (
         <ImageStudioModal
           t={ctx.t}
           item={item}
+          items={items}
           onClose={ctx.closeModal}
           onSubmit={(req) => void executeImageJob(req, ctx)}
         />

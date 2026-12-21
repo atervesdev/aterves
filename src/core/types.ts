@@ -273,7 +273,15 @@ export interface ContextAction {
   extensions?: string[];
   /** Optional file extensions to exclude (lowercase without dot, e.g. ["csv", "tsv"]) */
   excludeExtensions?: string[];
-  group: "core" | "create" | "media" | "metadata" | "danger";
+  /** Minimum selected item count (when target is "item") */
+  minSelection?: number;
+  /** Maximum selected item count (when target is "item") */
+  maxSelection?: number;
+  /** Optional filename predicate for compound extensions (e.g. .tar.gz) */
+  matchFileName?: (fileName: string) => boolean;
+  /** Place less frequent actions under "Show more options" */
+  secondary?: boolean;
+  group: "core" | "create" | "transfer" | "media" | "metadata" | "danger";
   children?: ContextAction[];
 }
 

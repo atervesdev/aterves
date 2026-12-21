@@ -43,6 +43,7 @@ interface TabBarProps {
   activeTabId: string;
   onActivate: (tabId: string) => void;
   onClose: (tabId: string) => void;
+  onReorderTab?: (sourceTabId: string, targetTabId: string) => void;
   onCloseOthers: (tabId: string) => void;
   onCloseToRight: (tabId: string) => void;
   onCloseAll: () => void;
@@ -107,7 +108,7 @@ function getTabIcon(tab: WorkspaceTab) {
     case "editor": {
       const ext = tab.item?.ext.toLowerCase() ?? "";
       if (ext === "csv" || ext === "tsv") return Table2;
-      if (ext === "zip" || ext === "tar" || ext === "tgz" || tab.item?.name.toLowerCase().endsWith(".tar.gz")) return Archive;
+      if (ext === "zip" || ext === "tar" || ext === "tgz" || ext === "rar" || tab.item?.name.toLowerCase().endsWith(".tar.gz")) return Archive;
       if (tab.item?.category === "image") return ImageIcon;
       if (tab.item?.category === "video") return Film;
       if (tab.item?.category === "audio") return Music;
@@ -197,6 +198,7 @@ export function TabBar({
   activeTabId,
   onActivate,
   onClose,
+  onReorderTab,
   onCloseOthers,
   onCloseToRight,
   onCloseAll,
@@ -204,6 +206,8 @@ export function TabBar({
   onNewExplorerTab,
 }: TabBarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
+  const [dropTabId, setDropTabId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; tab: WorkspaceTab } | null>(null);
 
   useEffect(() => {
@@ -253,7 +257,8 @@ export function TabBar({
           const Icon = getTabIcon(tab);
           const label = getTabLabel(tab, workspaceName, t);
           const tooltip = getTabTitleTooltip(tab, workspaceName, t);
-          const canClose = !tab.pinned && (tabs.length > 1 || tab.kind !== "home");
+          const isHome = tab.kind === "home";
+          const canClose = !isHome && !tab.pinned;
 
           return (
             <div
@@ -262,6 +267,37 @@ export function TabBar({
               role="tab"
               aria-selected={isActive}
               title={tooltip}
+              draggable={!isHome}
+              onDragStart={(e) => {
+                if (isHome) {
+                  e.preventDefault();
+                  return;
+                }
+                e.dataTransfer.setData("text/plain", tab.id);
+                setDraggedTabId(tab.id);
+              }}
+              onDragOver={(e) => {
+                if (!isHome && draggedTabId && draggedTabId !== tab.id) {
+                  e.preventDefault();
+                  setDropTabId(tab.id);
+                }
+              }}
+              onDragLeave={() => {
+                if (dropTabId === tab.id) setDropTabId(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const sourceId = e.dataTransfer.getData("text/plain") || draggedTabId;
+                setDraggedTabId(null);
+                setDropTabId(null);
+                if (!isHome && sourceId && sourceId !== tab.id) {
+                  onReorderTab?.(sourceId, tab.id);
+                }
+              }}
+              onDragEnd={() => {
+                setDraggedTabId(null);
+                setDropTabId(null);
+              }}
               onClick={() => onActivate(tab.id)}
               onMouseDown={(e) => {
                 if (e.button === 1 && canClose) {
@@ -276,8 +312,13 @@ export function TabBar({
               }}
               className="group relative flex items-center gap-1.5 pl-2.5 pr-1.5 border-r cursor-pointer transition-colors duration-100 shrink-0 max-w-[190px] min-w-[84px]"
               style={{
-                borderColor: "var(--rule)",
-                backgroundColor: isActive ? "var(--bg-surface)" : "transparent",
+                borderColor: dropTabId === tab.id ? "var(--accent)" : "var(--rule)",
+                backgroundColor:
+                  dropTabId === tab.id
+                    ? "var(--accent-soft)"
+                    : isActive
+                      ? "var(--bg-surface)"
+                      : "transparent",
                 color: isActive ? "var(--ink-primary)" : "var(--ink-muted)",
               }}
             >
@@ -303,7 +344,7 @@ export function TabBar({
                 {label}
               </span>
 
-              {tab.pinned ? (
+              {isHome ? null : tab.pinned ? (
                 <Pin
                   className="w-2.5 h-2.5 shrink-0 stroke-[1.4] opacity-60"
                   style={{ color: "var(--ink-faint)" }}
@@ -368,34 +409,39 @@ export function TabBar({
             borderColor: "var(--rule-strong)",
           }}
         >
-          <button
-            type="button"
-            onClick={() => {
-              onTogglePin(menu.tab.id);
-              setMenu(null);
-            }}
-            className="w-full px-3 py-1.5 text-left text-[11.5px] font-light flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{ color: "var(--ink-primary)" }}
-          >
-            {menu.tab.pinned ? (
-              <>
-                <PinOff className="w-3 h-3 stroke-[1.4]" />
-                <span>Unpin Tab</span>
-              </>
-            ) : (
-              <>
-                <Pin className="w-3 h-3 stroke-[1.4]" />
-                <span>Pin Tab</span>
-              </>
-            )}
-          </button><div
-            className="my-1 border-t"
-            style={{ borderColor: "var(--rule)" }}
-          />
+          {menu.tab.kind !== "home" && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  onTogglePin(menu.tab.id);
+                  setMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left text-[11.5px] font-light flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{ color: "var(--ink-primary)" }}
+              >
+                {menu.tab.pinned ? (
+                  <>
+                    <PinOff className="w-3 h-3 stroke-[1.4]" />
+                    <span>Unpin Tab</span>
+                  </>
+                ) : (
+                  <>
+                    <Pin className="w-3 h-3 stroke-[1.4]" />
+                    <span>Pin Tab</span>
+                  </>
+                )}
+              </button>
+              <div
+                className="my-1 border-t"
+                style={{ borderColor: "var(--rule)" }}
+              />
+            </>
+          )}
 
           <button
             type="button"
-            disabled={menu.tab.pinned || (tabs.length === 1 && menu.tab.kind === "home")}
+            disabled={menu.tab.kind === "home" || menu.tab.pinned}
             onClick={() => {
               onClose(menu.tab.id);
               setMenu(null);
@@ -411,7 +457,15 @@ export function TabBar({
 
           <button
             type="button"
-            disabled={tabs.length <= 1}
+            disabled={
+              !tabs.some(
+                (tab) =>
+                  tab.kind !== "home" &&
+                  tab.id !== menu.tab.id &&
+                  !tab.pinned &&
+                  !tab.dirty
+              )
+            }
             onClick={() => {
               onCloseOthers(menu.tab.id);
               setMenu(null);
@@ -439,10 +493,7 @@ export function TabBar({
             type="button"
             disabled={
               !tabs.some(
-                (tab) =>
-                  !tab.pinned &&
-                  !tab.dirty &&
-                  (tabs.length > 1 || tab.kind !== "home")
+                (tab) => tab.kind !== "home" && !tab.pinned && !tab.dirty
               )
             }
             onClick={() => {

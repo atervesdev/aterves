@@ -3,7 +3,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -44,6 +43,7 @@ import { NewWorkspaceModal } from "./core/components/NewWorkspaceModal";
 import { SettingsView, type SettingsPageId } from "./core/components/SettingsView";
 import { Sidebar, hydrateSidebarFromPreferences } from "./core/components/Sidebar";
 import { InspectorPane } from "./core/components/InspectorPane";
+import type { LibrarySidebarActions } from "./core/components/ExplorerShellHeader";
 import { ContextMenu } from "./core/components/ContextMenu";
 import { StatusBar } from "./core/components/StatusBar";
 import { NotificationCenter } from "./core/components/NotificationCenter";
@@ -145,6 +145,7 @@ import {
   MEDIA_STUDIO_MODAL_ID,
   runQuickCompress,
 } from "./modules/media";
+import { probeMedia } from "./modules/media/api";
 import { WAIFU2X_MODAL_ID, type Waifu2xDoneEvent } from "./modules/waifu2x";
 
 export function App() {
@@ -160,8 +161,19 @@ export function App() {
     item: WorkspaceItem | null;
   } | null>(null);
   const [externalDossier, setExternalDossier] = useState<{ ownerTabId: string; item: WorkspaceItem | null } | null>(null);
+  const handleExternalDossierSelection = useCallback((ownerTabId: string, item: WorkspaceItem | null) => {
+    setExternalDossier({ ownerTabId, item });
+    if (item?.category !== "video") return;
+    void probeMedia(item.id, item.path).then((result) => {
+      if (!result) return;
+      setExternalDossier((current) => current?.ownerTabId === ownerTabId && current.item?.id === item.id
+        ? { ...current, item: { ...current.item, media: result.media } }
+        : current);
+    }).catch((err) => console.info("[inspector] video metadata probe failed:", err));
+  }, []);
   const [activeModal, setActiveModal] = useState<ActiveModal | null>(null);
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
+  const [librarySidebarActions, setLibrarySidebarActions] = useState<LibrarySidebarActions | null>(null);
   const [newWorkspaceModalOpen, setNewWorkspaceModalOpen] = useState(false);
   const [unlinkedModalOpen, setUnlinkedModalOpen] = useState(false);
   const [onboardingInitialStep, setOnboardingInitialStep] = useState<
@@ -169,11 +181,9 @@ export function App() {
   >(undefined);
 
   const prefs = usePreferences();
-  const applyLoadedTabsRef = useRef<(loaded: Record<string, string>) => void>(() => {});
   const handleLoadedPreferences = useCallback(
     (loaded: Record<string, string>) => {
       prefs.applyLoadedPreferences(loaded);
-      applyLoadedTabsRef.current(loaded);
       hydrateCalculatorFromPreferences(loaded);
       hydrateFocusFromPreferences(loaded);
       hydrateExpensePrefsFromPreferences(loaded);
@@ -191,7 +201,6 @@ export function App() {
   });
 
   const tabState = useTabs(ws.activeWorkspaceId, ws.hydrated);
-  applyLoadedTabsRef.current = tabState.applyLoadedTabs;
 
   const [thisPcRevision, setThisPcRevision] = useState(0);
   const bumpThisPc = useCallback(() => setThisPcRevision((v) => v + 1), []);
@@ -1363,8 +1372,8 @@ export function App() {
         if (!e.shiftKey && e.key.toLowerCase() === "w") {
           if (
             activeTab &&
-            !activeTab.pinned &&
-            (tabState.tabs.length > 1 || activeTab.kind !== "home")
+            activeTab.kind !== "home" &&
+            !activeTab.pinned
           ) {
             e.preventDefault();
             requestCloseTab(activeTab.id);
@@ -1544,10 +1553,17 @@ export function App() {
   }, []);
 
   const activeEditorModule = resolveEditorModule(editingItem);
+  const inspectedItem =
+    editingItem ??
+    (thisPcOpen || Boolean(activeLibraryBucket)
+      ? externalDossier?.ownerTabId === activeTab?.id
+        ? externalDossier.item
+        : null
+      : ws.selectedItem);
+
   const quickActions = getQuickActions();
   const showInspector =
     prefs.inspectorOpen &&
-    !homeOpen &&
     !ashtrayOpen &&
     !youtubeOpen &&
     !moodboardOpen &&
@@ -1566,7 +1582,8 @@ export function App() {
     !bookmarksOpen &&
     !devToolsOpen &&
     !vpnOpen &&
-    !activeEditorModule?.hideInspectorWhenEditing;
+    !activeEditorModule?.hideInspectorWhenEditing &&
+    (homeOpen || Boolean(activeLibraryBucket) || Boolean(inspectedItem));
 
   const pendingCloseTab = pendingCloseTabId
     ? tabState.tabs.find((tab) => tab.id === pendingCloseTabId) ?? null
@@ -1722,9 +1739,10 @@ export function App() {
             onWorkspaceMutated={ws.refreshCurrent}
             onLibraryMutated={ws.bumpLibrary}
             onOpenInAtelier={openItem}
-            onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })}
+            onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)}
             inspectorOpen={prefs.inspectorOpen}
             onToggleInspector={prefs.toggleInspector}
+            onReportJob={reportJob}
             isActive={isActive}
           />
         );
@@ -1774,13 +1792,15 @@ export function App() {
             osIntake={ws.osIntake}
             onSweepOsIntake={() => ws.sweepOsIntakeNow()}
             onOpenIntakeSettings={() => openSettings("workspaces")}
+            onRegisterSidebarActions={setLibrarySidebarActions}
+            onReportJob={reportJob}
             isActive={isActive}
           />
         );
       }
       case "library-custom": {
         const bucket = tab.libraryFolder ?? "";
-        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAtelier={openItem} onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} isActive={isActive} />;
+        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAtelier={openItem} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
       }
       case "calculator":
         return (
@@ -2249,6 +2269,7 @@ export function App() {
               activeTabId={tabState.activeTabId}
               onActivate={tabState.activateTab}
               onClose={requestCloseTab}
+              onReorderTab={tabState.reorderTab}
               onCloseOthers={tabState.closeOtherTabs}
               onCloseToRight={tabState.closeTabsToRight}
               onCloseAll={tabState.closeAllTabs}
@@ -2289,10 +2310,10 @@ export function App() {
                 onRunQuickAction={(action) => dispatchQuickAction(action, moduleCtx)}
                 recentNotes={ws.notes}
                 onOpenNote={(id) => openNotes(id)}
-                item={editingItem ?? ((thisPcOpen || Boolean(activeLibraryBucket))
-                  ? (externalDossier?.ownerTabId === activeTab?.id ? externalDossier.item : null)
-                  : ws.selectedItem)}
+                item={inspectedItem}
                 readOnly={thisPcOpen || Boolean(activeLibraryBucket)}
+                isHome={homeOpen}
+                libraryActions={activeLibraryBucket ? librarySidebarActions : null}
                 onClose={prefs.toggleInspector}
                 onOpenInEditor={openInEditor}
                 onOpenInBrowser={(p) => void openInBrowser(p).catch(console.error)}
@@ -2389,10 +2410,17 @@ export function App() {
           y={contextMenu.y}
           item={contextMenu.item}
           actions={(() => {
+            const effectiveCount = contextMenu.item
+              ? ws.selectedIds.includes(contextMenu.item.id)
+                ? ws.selectedIds.length
+                : 1
+              : 0;
             const actions = getContextActionsFor(
               contextMenu.item ? "item" : "background",
               contextMenu.item?.category,
-              contextMenu.item?.ext
+              contextMenu.item?.ext,
+              effectiveCount,
+              contextMenu.item?.name
             );
             if (!contextMenu.item || !ws.activeWorkspaceId) return actions;
             const destinations = ws.workspaces.filter((w) => w.id !== ws.activeWorkspaceId);
@@ -2404,13 +2432,14 @@ export function App() {
                 moduleId: "explorer",
                 label: "Transfer to workspace",
                 target: "item" as const,
-                group: "core" as const,
+                secondary: true,
+                group: "transfer" as const,
                 children: destinations.map((workspace) => ({
                   id: `transfer-to-workspace:${workspace.id}`,
                   moduleId: "explorer",
                   label: `${workspace.name} · ${workspace.path}`,
                   target: "item" as const,
-                  group: "core" as const,
+                  group: "transfer" as const,
                 })),
               },
             ];

@@ -3,6 +3,8 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Crop,
   Download,
@@ -56,6 +58,8 @@ type CropDragMode =
 interface ImageEditorPaneProps {
   t: Dictionary;
   item: WorkspaceItem;
+  siblingImages?: WorkspaceItem[];
+  onSelectImage?: (item: WorkspaceItem) => void;
   isActive?: boolean;
   onClose: () => void;
   onOpenExternal: (path: string) => void;
@@ -74,6 +78,8 @@ function stemOf(filename: string): string {
 export function ImageEditorPane({
   t,
   item,
+  siblingImages = [],
+  onSelectImage,
   isActive = true,
   onClose,
   onOpenExternal,
@@ -713,6 +719,44 @@ export function ImageEditorPane({
               {natSize.w} × {natSize.h}
             </span>
           )}
+
+          {siblingImages.length > 1 && onSelectImage && (() => {
+            const idx = siblingImages.findIndex((s) => s.path === item.path || s.id === item.id);
+            const currentIdx = idx >= 0 ? idx : 0;
+            const step = (delta: -1 | 1) => {
+              const nextIdx = (currentIdx + delta + siblingImages.length) % siblingImages.length;
+              const next = siblingImages[nextIdx];
+              if (next) onSelectImage(next);
+            };
+            return (
+              <div className="flex items-center gap-0.5 ml-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => step(-1)}
+                  className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ color: "var(--ink-secondary)" }}
+                  title="Previous image"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5 stroke-[1.4]" />
+                </button>
+                <span
+                  className="font-mono-tech text-[10px] px-1"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  {currentIdx + 1}/{siblingImages.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => step(1)}
+                  className="w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ color: "var(--ink-secondary)" }}
+                  title="Next image"
+                >
+                  <ChevronRight className="w-3.5 h-3.5 stroke-[1.4]" />
+                </button>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Quick Top Actions: Enlarge, Copy Image, Mirror H/V, Rotate, Reset, External */}

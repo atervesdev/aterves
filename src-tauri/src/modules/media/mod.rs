@@ -30,6 +30,16 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub struct ProbeResultDto {
     pub media: MediaSpecsDto,
     pub duration_sec: Option<f64>,
+    pub subtitle_streams: Vec<SubtitleStreamDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleStreamDto {
+    pub stream_index: u32,
+    pub codec: String,
+    pub language: String,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -150,6 +160,12 @@ fn probe_internal(ffprobe_bin: &str, path: &str) -> Result<ProbeResultDto, Strin
         let codec = s.get("codec_name").and_then(|v| v.as_str()).unwrap_or("subtitle");
         format!("{} ({})", lang, codec)
     }).collect::<Vec<_>>();
+    let subtitle_streams = streams.iter().filter(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("subtitle")).map(|s| SubtitleStreamDto {
+        stream_index: s.get("index").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+        codec: s.get("codec_name").and_then(|v| v.as_str()).unwrap_or("unknown").to_lowercase(),
+        language: s.get("tags").and_then(|t| t.get("language")).and_then(|v| v.as_str()).unwrap_or("und").to_string(),
+        title: s.get("tags").and_then(|t| t.get("title")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
+    }).collect::<Vec<_>>();
 
     let v_codec = video_stream
         .and_then(|s| s.get("codec_name"))
@@ -231,6 +247,7 @@ fn probe_internal(ffprobe_bin: &str, path: &str) -> Result<ProbeResultDto, Strin
             sample_rate,
         },
         duration_sec,
+        subtitle_streams,
     })
 }
 
@@ -325,6 +342,37 @@ pub async fn probe_media(
     })
     .await
     .map_err(|e| format!("probe media task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn extract_video_subtitle(
+    app: AppHandle,
+    path: String,
+    stream_index: u32,
+    codec: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let ffmpeg_bin = {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            resolve_binary(&conn, "ffmpegPath", "ffmpeg")
+        };
+        let output_format = match codec.to_lowercase().as_str() {
+            "ass" | "ssa" => "ass",
+            "subrip" | "srt" => "srt",
+            "webvtt" => "webvtt",
+            other => return Err(format!("Embedded subtitle format '{other}' is not supported yet")),
+        };
+        let mut command = Command::new(&ffmpeg_bin);
+        command.args(["-v", "error", "-i", &path, "-map", &format!("0:{stream_index}"), "-c:s", "copy", "-f", output_format, "pipe:1"]);
+        #[cfg(target_os = "windows")]
+        command.creation_flags(CREATE_NO_WINDOW);
+        let output = command.output().map_err(|e| format!("failed to run ffmpeg ({ffmpeg_bin}): {e}"))?;
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+        }
+        String::from_utf8(output.stdout).map_err(|e| format!("subtitle output is not UTF-8: {e}"))
+    }).await.map_err(|e| format!("subtitle extraction task failed: {e}"))?
 }
 
 #[tauri::command]

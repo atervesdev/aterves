@@ -18,6 +18,14 @@ export interface MediaToolsStatus {
 export interface ProbeResult {
   media: MediaSpecs;
   durationSec: number | null;
+  subtitleStreams: VideoSubtitleStream[];
+}
+
+export interface VideoSubtitleStream {
+  streamIndex: number;
+  codec: string;
+  language: string;
+  title: string;
 }
 
 export interface JobProgressPayload {
@@ -82,6 +90,10 @@ export async function probeMedia(
 ): Promise<ProbeResult | null> {
   if (!isTauriRuntime()) return null;
   return tauriInvoke<ProbeResult>("probe_media", { fileId, path });
+}
+
+export async function extractVideoSubtitle(path: string, streamIndex: number, codec: string): Promise<string> {
+  return tauriInvoke<string>("extract_video_subtitle", { path, streamIndex, codec });
 }
 
 export async function runFfmpegJob(request: FfmpegJobRequest): Promise<string> {

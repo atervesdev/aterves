@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { extractArchive, isArchiveFileName } from "../archive/api";
 import {
   ArrowLeft,
   ArrowRight,
@@ -42,6 +44,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import { resolveEditorModule } from "../../core/registry";
 import type {
+  BackgroundJob,
   ContextAction,
   DragSourceKind,
   DragState,
@@ -127,6 +130,7 @@ interface ThisPcPaneProps {
   onDossierSelectionChange?: (item: WorkspaceItem | null) => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
+  onReportJob?: (job: BackgroundJob) => void;
   isActive?: boolean;
 }
 
@@ -257,6 +261,7 @@ export function ThisPcPane({
   onDossierSelectionChange,
   inspectorOpen,
   onToggleInspector,
+  onReportJob,
   isActive = true,
 }: ThisPcPaneProps) {
   const [overview, setOverview] = useState<PcOverview | null>(null);
@@ -1179,17 +1184,11 @@ export function ThisPcPane({
           group: "create",
         },
         {
-          id: "pc:copy-path",
-          moduleId: "this-pc",
-          labelKey: "ctxCopyPath",
-          shortcut: "ctrl+shift+c",
-          group: "metadata",
-        },
-        {
           id: "pc:reveal-explorer",
           moduleId: "this-pc",
           labelKey: "ctxRevealExplorer",
           shortcut: "alt+r",
+          secondary: true,
           group: "metadata",
         },
         {
@@ -1197,6 +1196,7 @@ export function ThisPcPane({
           moduleId: "this-pc",
           labelKey: "ctxOpenInTerminal",
           shortcut: "alt+t",
+          secondary: true,
           group: "metadata",
         }
       );
@@ -1236,6 +1236,29 @@ export function ThisPcPane({
         labelKey: "ctxOpenDefault",
         group: "core",
       });
+      if (isArchiveFileName(ctxEntry.name, ctxEntry.ext)) {
+        actions.push(
+          {
+            id: "pc:extract-subfolder",
+            moduleId: "this-pc",
+            label: "Extract Archive",
+            group: "core",
+          },
+          {
+            id: "pc:extract-here",
+            moduleId: "this-pc",
+            label: "Extract Here",
+            group: "core",
+          },
+          {
+            id: "pc:extract-to",
+            moduleId: "this-pc",
+            label: "Extract to...",
+            secondary: true,
+            group: "core",
+          }
+        );
+      }
     }
     if (activeWorkspaceId) {
       actions.push(
@@ -1302,26 +1325,30 @@ export function ThisPcPane({
         group: "create",
       });
     }
-    actions.push(
-      {
+    if (targets.length === 1) {
+      actions.push({
         id: "pc:rename",
         moduleId: "this-pc",
         labelKey: "ctxRename",
         shortcut: "f2",
-        group: "metadata",
-      },
-      {
+        group: "core",
+      });
+    } else if (targets.length > 1) {
+      actions.push({
         id: "pc:batch-rename",
         moduleId: "this-pc",
         labelKey: "ctxBatchRename",
         shortcut: "ctrl+shift+r",
-        group: "metadata",
-      },
+        group: "core",
+      });
+    }
+    actions.push(
       {
         id: "pc:copy-path",
         moduleId: "this-pc",
         labelKey: "ctxCopyPath",
         shortcut: "ctrl+shift+c",
+        secondary: true,
         group: "metadata",
       },
       {
@@ -1329,6 +1356,7 @@ export function ThisPcPane({
         moduleId: "this-pc",
         labelKey: "ctxRevealExplorer",
         shortcut: "alt+r",
+        secondary: true,
         group: "metadata",
       },
       {
@@ -1336,6 +1364,7 @@ export function ThisPcPane({
         moduleId: "this-pc",
         labelKey: "ctxOpenInTerminal",
         shortcut: "alt+t",
+        secondary: true,
         group: "metadata",
       }
     );
@@ -1345,13 +1374,15 @@ export function ThisPcPane({
           id: "pc:move-vault",
           moduleId: "this-pc",
           label: "Move to Vault (E2EE)",
-          group: "media",
+          secondary: true,
+          group: "transfer",
         },
         {
           id: "pc:copy-vault",
           moduleId: "this-pc",
           label: "Copy to Vault (E2EE)",
-          group: "media",
+          secondary: true,
+          group: "transfer",
         }
       );
     }
@@ -1405,6 +1436,61 @@ export function ThisPcPane({
         break;
       case "pc:open-default":
         if (ctxEntry) void openWithDefault(ctxEntry.path);
+        break;
+      case "pc:extract-subfolder":
+      case "pc:extract-here":
+      case "pc:extract-to":
+        if (ctxEntry && isArchiveFileName(ctxEntry.name, ctxEntry.ext)) {
+          void (async () => {
+            let destDir: string | undefined;
+            let createSubfolder = action.id === "pc:extract-subfolder";
+            if (action.id === "pc:extract-to") {
+              const picked = await openDialog({
+                directory: true,
+                multiple: false,
+                title: `Extract ${ctxEntry.name} to...`,
+              });
+              if (typeof picked !== "string" || !picked) return;
+              destDir = picked;
+              createSubfolder = false;
+            }
+            const jobId = `unzip-${Date.now()}`;
+            onReportJob?.({
+              id: jobId,
+              moduleId: "archive",
+              label: "Extract Archive",
+              targetFile: ctxEntry.name,
+              progress: 45,
+              status: "running",
+            });
+            try {
+              const res = await extractArchive(ctxEntry.path, destDir, undefined, createSubfolder);
+              await loadCurrent(currentPath, showHidden);
+              onReportJob?.({
+                id: jobId,
+                moduleId: "archive",
+                label: "Extracted",
+                targetFile: ctxEntry.name,
+                progress: 100,
+                status: "done",
+                detail: `${res.extractedCount} files`,
+              });
+              flashNotice(`Extracted ${res.extractedCount} file${res.extractedCount === 1 ? "" : "s"}`);
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : String(err);
+              onReportJob?.({
+                id: jobId,
+                moduleId: "archive",
+                label: "Extraction failed",
+                targetFile: ctxEntry.name,
+                progress: 0,
+                status: "error",
+                detail,
+              });
+              flashNotice(detail);
+            }
+          })();
+        }
         break;
       case "pc:move-ws":
         void handleTransferToWorkspace(targets, false);

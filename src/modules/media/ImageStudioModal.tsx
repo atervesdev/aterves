@@ -16,6 +16,7 @@ import type { ImageJobRequest } from "./api";
 interface ImageStudioModalProps {
   t: Dictionary;
   item: WorkspaceItem;
+  items?: WorkspaceItem[];
   onClose: () => void;
   onSubmit: (request: ImageJobRequest) => void;
 }
@@ -37,9 +38,11 @@ function stemOf(filename: string): string {
 export function ImageStudioModal({
   t,
   item,
+  items,
   onClose,
   onSubmit,
 }: ImageStudioModalProps) {
+  const batchItems = items && items.length > 1 ? items : null;
   const [tab, setTab] = useState<"ui" | "raw">("ui");
   const [format, setFormat] = useState<ImageFormat>("webp");
   const [quality, setQuality] = useState<number>(82);
@@ -68,6 +71,29 @@ export function ImageStudioModal({
 
   const handleRun = (e: React.FormEvent) => {
     e.preventDefault();
+    if (batchItems) {
+      for (const target of batchItems) {
+        const stem = stemOf(target.name);
+        const sameExt = target.ext.toLowerCase() === format;
+        const outName = sameExt ? `${stem}_opt.${format}` : `${stem}.${format}`;
+        onSubmit({
+          inputPath: target.path,
+          outputFilename: outName,
+          format,
+          quality,
+          lossless,
+          resizeWidth: Number(width) > 0 ? Number(width) : null,
+          resizeHeight: Number(height) > 0 ? Number(height) : null,
+          keepAspect,
+          stripMetadata,
+          grayscale,
+          rawArgs: tab === "raw" ? rawArgs.trim() : null,
+        });
+      }
+      onClose();
+      return;
+    }
+
     const outName = outputFilename.trim();
     if (!outName || outName === item.name) return;
 
@@ -89,8 +115,12 @@ export function ImageStudioModal({
 
   return (
     <Modal
-      title="IMAGE STUDIO"
-      subtitle={`${item.name} · ${item.media?.resolution || item.sizeLabel}`}
+      title={batchItems ? "BATCH IMAGE STUDIO" : "IMAGE STUDIO"}
+      subtitle={
+        batchItems
+          ? `${batchItems.length} images selected`
+          : `${item.name} · ${item.media?.resolution || item.sizeLabel}`
+      }
       size="lg"
       overflowHidden
       onClose={onClose}

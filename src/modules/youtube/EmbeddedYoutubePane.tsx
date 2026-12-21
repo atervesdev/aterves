@@ -1,14 +1,25 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
+  ArrowUp,
   ExternalLink,
   Film,
+  Folder,
+  FolderPlus,
   Music,
+  Pencil,
   Plus,
   Trash2,
+  X,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../../core/i18n";
 import { getSubLabel } from "../../core/i18n";
 import type { EmbeddedYoutubeItem } from "../../core/types";
+import {
+  ExplorerCommandStrip,
+  type ExplorerFilterValue,
+} from "../../core/components/ExplorerCommandStrip";
+import type { DropdownOption } from "../../core/ui";
+import { useExplorerDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
 import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 import { extractYoutubeVideoId, getYoutubeEmbedUrl } from "./api";
 
@@ -24,11 +35,55 @@ interface EmbeddedYoutubePaneProps {
   onOpenExternal: (url: string) => void;
 }
 
-interface Playlist { id: string; name: string; itemIds: string[] }
+interface Playlist {
+  id: string;
+  name: string;
+  itemIds: string[];
+}
+
 const PLAYLISTS_KEY = "atelier:youtube:playlists:v1";
-const GRID_KEY = "atelier:youtube:grid:v1";
-function readPlaylists(): Playlist[] { try { const value = JSON.parse(localStorage.getItem(PLAYLISTS_KEY) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } }
-function pauseOtherEmbeds(active: HTMLIFrameElement) { document.querySelectorAll<HTMLIFrameElement>('iframe[src*="youtube-nocookie.com/embed/"]').forEach((frame) => { if (frame !== active) frame.contentWindow?.postMessage(JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*"); }); }
+
+const YOUTUBE_FILTER_OPTIONS: DropdownOption<ExplorerFilterValue>[] = [
+  { value: "all", label: "All" },
+  { value: "folder", label: "Playlists" },
+  { value: "video", label: "Videos" },
+];
+
+function readPlaylists(): Playlist[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(PLAYLISTS_KEY) || "[]");
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function pauseOtherEmbeds(active: HTMLIFrameElement) {
+  document
+    .querySelectorAll<HTMLIFrameElement>('iframe[src*="youtube-nocookie.com/embed/"]')
+    .forEach((frame) => {
+      if (frame !== active) {
+        frame.contentWindow?.postMessage(
+          JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
+          "*"
+        );
+      }
+    });
+}
+
+function getGridClass(viewMode: string): string {
+  switch (viewMode) {
+    case "extra-large":
+      return "grid-cols-1 lg:grid-cols-2";
+    case "large":
+      return "grid-cols-1 md:grid-cols-2 xl:grid-cols-2";
+    case "small":
+      return "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4";
+    case "medium":
+    default:
+      return "grid-cols-1 md:grid-cols-2 xl:grid-cols-3";
+  }
+}
 
 function YoutubeEmbedRow({
   item,
@@ -37,8 +92,13 @@ function YoutubeEmbedRow({
   onRemove,
   onDownload,
   onOpenExternal,
+  onRemoveFromPlaylist,
   draggable = false,
+  isDropTarget = false,
   onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
 }: {
   item: EmbeddedYoutubeItem;
   t: Dictionary;
@@ -46,8 +106,13 @@ function YoutubeEmbedRow({
   onRemove: (id: string) => void;
   onDownload: (url: string, format: "mp4" | "mp3") => void;
   onOpenExternal: (url: string) => void;
+  onRemoveFromPlaylist?: () => void;
   draggable?: boolean;
-  onDragStart?: () => void;
+  isDropTarget?: boolean;
+  onDragStart?: (e: React.DragEvent) => void;
+  onDragOver?: (e: React.DragEvent) => void;
+  onDragLeave?: () => void;
+  onDrop?: (e: React.DragEvent) => void;
 }) {
   const [title, setTitle] = useState(item.title);
   const [note, setNote] = useState(item.note);
@@ -56,10 +121,13 @@ function YoutubeEmbedRow({
     <article
       draggable={draggable}
       onDragStart={onDragStart}
-      className="border rounded-[2px] overflow-hidden flex flex-col"
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className="border rounded-[2px] overflow-hidden flex flex-col transition-colors"
       style={{
-        backgroundColor: "var(--bg-surface)",
-        borderColor: "var(--rule)",
+        backgroundColor: isDropTarget ? "var(--accent-soft)" : "var(--bg-surface)",
+        borderColor: isDropTarget ? "var(--accent)" : "var(--rule)",
       }}
     >
       {/* Straight YouTube Embed */}
@@ -121,6 +189,7 @@ function YoutubeEmbedRow({
 
           <div className="flex items-center gap-1 shrink-0">
             <button
+              type="button"
               onClick={() => onDownload(item.url, "mp4")}
               className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
               style={{
@@ -133,6 +202,7 @@ function YoutubeEmbedRow({
               <span>mp4</span>
             </button>
             <button
+              type="button"
               onClick={() => onDownload(item.url, "mp3")}
               className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
               style={{
@@ -145,6 +215,7 @@ function YoutubeEmbedRow({
               <span>mp3</span>
             </button>
             <button
+              type="button"
               onClick={() => onOpenExternal(item.url)}
               className="h-6 w-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
               style={{
@@ -155,7 +226,22 @@ function YoutubeEmbedRow({
             >
               <ExternalLink className="w-3 h-3 stroke-[1.3]" />
             </button>
+            {onRemoveFromPlaylist && (
+              <button
+                type="button"
+                onClick={onRemoveFromPlaylist}
+                className="h-6 w-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                style={{
+                  borderColor: "var(--rule)",
+                  color: "var(--ink-muted)",
+                }}
+                title="Remove from playlist"
+              >
+                <X className="w-3 h-3 stroke-[1.3]" />
+              </button>
+            )}
             <button
+              type="button"
               onClick={() => onRemove(item.id)}
               className="h-6 w-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
               style={{
@@ -184,12 +270,25 @@ export function EmbeddedYoutubePane({
   onDownload,
   onOpenExternal,
 }: EmbeddedYoutubePaneProps) {
-  const [gridMode, setGridMode] = useState<"many" | "few" | "big">(() => (localStorage.getItem(GRID_KEY) as "many" | "few" | "big") || "few");
+  const {
+    categoryFilter,
+    sortBy,
+    sortDir,
+    viewMode,
+    setCategoryFilter,
+    setSortBy,
+    toggleSortDir,
+    setViewMode,
+  } = useExplorerDisplayPrefs("youtube");
+
   const [playlists, setPlaylists] = useState<Playlist[]>(readPlaylists);
   const [playlistName, setPlaylistName] = useState("");
   const [activePlaylist, setActivePlaylist] = useState("");
+  const [renamingPlaylistId, setRenamingPlaylistId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
   const [playlistCopy, setPlaylistCopy] = useState(false);
   const [draggedVideo, setDraggedVideo] = useState<string | null>(null);
+  const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
   const [quickUrl, setQuickUrl] = useState("");
   const [quickTitle, setQuickTitle] = useState("");
   const [showAddBar, setShowAddBar] = useState(false);
@@ -207,15 +306,117 @@ export function EmbeddedYoutubePane({
   };
 
   const quickVid = extractYoutubeVideoId(quickUrl);
-  const savePlaylists = (next: Playlist[]) => { setPlaylists(next); localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(next)); };
-  const visibleItems = activePlaylist ? items.filter((item) => playlists.find((list) => list.id === activePlaylist)?.itemIds.includes(item.id)) : items;
-  const assignToPlaylist = (listId: string) => {
-    if (!draggedVideo) return;
-    const next = playlists.map((list) => list.id === listId
-      ? { ...list, itemIds: [...new Set([...list.itemIds, draggedVideo])] }
-      : playlistCopy ? list : { ...list, itemIds: list.itemIds.filter((id) => id !== draggedVideo) });
-    savePlaylists(next); setDraggedVideo(null);
+
+  const savePlaylists = (next: Playlist[]) => {
+    setPlaylists(next);
+    localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(next));
   };
+
+  const activePlaylistObj = playlists.find((list) => list.id === activePlaylist) ?? null;
+
+  const visiblePlaylists = useMemo(() => {
+    if (activePlaylist) return [];
+    if (categoryFilter === "video") return [];
+    const copy = [...playlists];
+    copy.sort((a, b) => {
+      const cmp =
+        sortBy === "size"
+          ? a.itemIds.length - b.itemIds.length
+          : a.name.localeCompare(b.name);
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [activePlaylist, categoryFilter, playlists, sortBy, sortDir]);
+
+  const visibleItems = useMemo(() => {
+    if (!activePlaylist && categoryFilter === "folder") return [];
+    const base = activePlaylist
+      ? items.filter((item) => activePlaylistObj?.itemIds.includes(item.id))
+      : items;
+    const copy = [...base];
+    copy.sort((a, b) => {
+      const cmp =
+        sortBy === "modified"
+          ? a.createdAt - b.createdAt
+          : a.title.localeCompare(b.title);
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [activePlaylist, activePlaylistObj, categoryFilter, items, sortBy, sortDir]);
+
+  const createPlaylist = (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    savePlaylists([
+      ...playlists,
+      { id: `playlist-${Date.now()}`, name: trimmed, itemIds: [] },
+    ]);
+    setPlaylistName("");
+  };
+
+  const assignToPlaylist = (listId: string, videoIdOverride?: string) => {
+    const vid = videoIdOverride || draggedVideo;
+    if (!vid) return;
+    const next = playlists.map((list) =>
+      list.id === listId
+        ? { ...list, itemIds: [...new Set([...list.itemIds, vid])] }
+        : playlistCopy
+          ? list
+          : { ...list, itemIds: list.itemIds.filter((id) => id !== vid) }
+    );
+    savePlaylists(next);
+    setDraggedVideo(null);
+    setDropTargetKey(null);
+  };
+
+  const createPlaylistFromPair = (
+    targetItem: EmbeddedYoutubeItem,
+    draggedId: string
+  ) => {
+    if (!draggedId || draggedId === targetItem.id) return;
+    const baseName = `Playlist ${playlists.length + 1}`;
+    const cleaned = playlistCopy
+      ? playlists
+      : playlists.map((list) => ({
+          ...list,
+          itemIds: list.itemIds.filter(
+            (id) => id !== draggedId && id !== targetItem.id
+          ),
+        }));
+    const newList: Playlist = {
+      id: `playlist-${Date.now()}`,
+      name: baseName,
+      itemIds: [targetItem.id, draggedId],
+    };
+    savePlaylists([...cleaned, newList]);
+    setDraggedVideo(null);
+    setDropTargetKey(null);
+  };
+
+  const removeFromPlaylist = (listId: string, itemId: string) => {
+    savePlaylists(
+      playlists.map((list) =>
+        list.id === listId
+          ? { ...list, itemIds: list.itemIds.filter((id) => id !== itemId) }
+          : list
+      )
+    );
+  };
+
+  const commitRenamePlaylist = (listId: string) => {
+    const trimmed = renameValue.trim();
+    if (trimmed) {
+      savePlaylists(
+        playlists.map((list) =>
+          list.id === listId ? { ...list, name: trimmed } : list
+        )
+      );
+    }
+    setRenamingPlaylistId(null);
+  };
+
+  const totalVisibleCount = visiblePlaylists.length + visibleItems.length;
+  const isListOrDetails = viewMode === "list" || viewMode === "details";
 
   return (
     <main
@@ -228,22 +429,49 @@ export function EmbeddedYoutubePane({
         style={{ borderColor: "var(--rule)" }}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            className="atelier-title text-[12px]"
+          {activePlaylistObj && (
+            <button
+              type="button"
+              onClick={() => setActivePlaylist("")}
+              className="w-7 h-7 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0"
+              style={{ color: "var(--ink-secondary)" }}
+              title="Back to YouTube root"
+            >
+              <ArrowUp className="w-3.5 h-3.5 stroke-[1.35]" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setActivePlaylist("")}
+            className="atelier-title text-[12px] hover:underline cursor-pointer truncate"
             style={{ color: "var(--ink-primary)" }}
           >
             {t.youtubeTitle}
-          </span>
+          </button>
+          {activePlaylistObj && (
+            <>
+              <span className="text-[11px]" style={{ color: "var(--ink-faint)" }}>
+                /
+              </span>
+              <span
+                className="text-[12px] font-light truncate"
+                style={{ color: "var(--ink-secondary)" }}
+              >
+                {activePlaylistObj.name}
+              </span>
+            </>
+          )}
           {bilingual && <ZineKanjiStamp kanji="映" label={subTitle} />}
           <span
             className="font-mono-tech text-[10px] ml-1"
             style={{ color: "var(--ink-faint)" }}
           >
-            {String(items.length).padStart(2, "0")}
+            {String(totalVisibleCount).padStart(2, "0")}
           </span>
         </div>
 
         <button
+          type="button"
           onClick={() => setShowAddBar((v) => !v)}
           className="atelier-btn atelier-btn-outline h-7 px-2.5 border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
           style={{
@@ -255,6 +483,22 @@ export function EmbeddedYoutubePane({
           <span>{t.youtubeAddUrl}</span>
         </button>
       </div>
+
+      {/* Standard Explorer Command Strip (Filter | Sort | View Modes) */}
+      <ExplorerCommandStrip
+        filterValue={categoryFilter}
+        onFilterChange={setCategoryFilter}
+        filterOptions={YOUTUBE_FILTER_OPTIONS}
+        sortBy={sortBy}
+        onSortByChange={setSortBy}
+        sortDir={sortDir}
+        onToggleSortDir={toggleSortDir}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        filteredCount={totalVisibleCount}
+        totalCount={playlists.length + items.length}
+        isFiltered={categoryFilter !== "all" || Boolean(activePlaylist)}
+      />
 
       {/* Inline Quick-Add Bar */}
       {showAddBar && (
@@ -305,20 +549,50 @@ export function EmbeddedYoutubePane({
         </form>
       )}
 
-      <div className="px-6 py-2 border-b flex flex-wrap items-center gap-2" style={{ borderColor: "var(--rule)" }}>
-        <select className="h-7 px-2 border bg-[var(--bg-elevated)] text-xs" value={activePlaylist} onChange={(e) => setActivePlaylist(e.target.value)}>
-          <option value="">All videos</option>{playlists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
-        </select>
-        <input className="h-7 px-2 border bg-[var(--bg-elevated)] text-xs" placeholder="New playlist" value={playlistName} onChange={(e) => setPlaylistName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && playlistName.trim()) { savePlaylists([...playlists, { id: `playlist-${Date.now()}`, name: playlistName.trim(), itemIds: [] }]); setPlaylistName(""); } }} />
-        <button className="h-7 px-2 border text-xs" onClick={() => { if (!playlistName.trim()) return; savePlaylists([...playlists, { id: `playlist-${Date.now()}`, name: playlistName.trim(), itemIds: [] }]); setPlaylistName(""); }}>Create playlist</button>
-        <label className="text-[10px] flex items-center gap-1"><input type="checkbox" checked={playlistCopy} onChange={(e) => setPlaylistCopy(e.target.checked)} />Copy membership when dragging</label>
-        {activePlaylist && <button className="h-7 px-2 border text-xs" onClick={() => { savePlaylists(playlists.filter((list) => list.id !== activePlaylist)); setActivePlaylist(""); }}>Delete playlist</button>}
-        <span className="text-[10px] opacity-60">Drag a video card onto the playlist selector to group it.</span>
-        {playlists.map((list) => <button key={list.id} className="h-7 px-2 border text-xs" onClick={() => setActivePlaylist(list.id)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); assignToPlaylist(list.id); }}>{list.name} · {list.itemIds.length}</button>)}
+      {/* Playlist Creation & Drag Hint Bar */}
+      <div
+        className="px-6 py-2 border-b flex flex-wrap items-center gap-2"
+        style={{ borderColor: "var(--rule)" }}
+      >
+        <input
+          className="h-7 px-2 border rounded-[2px] bg-[var(--bg-elevated)] text-xs outline-none"
+          style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
+          placeholder="New playlist folder..."
+          value={playlistName}
+          onChange={(e) => setPlaylistName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && playlistName.trim()) {
+              createPlaylist(playlistName);
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="h-7 px-2.5 border rounded-[2px] text-xs flex items-center gap-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+          style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
+          onClick={() => createPlaylist(playlistName)}
+        >
+          <FolderPlus className="w-3.5 h-3.5 stroke-[1.3]" />
+          <span>New Playlist</span>
+        </button>
+        <label
+          className="text-[11px] flex items-center gap-1.5 ml-1 cursor-pointer"
+          style={{ color: "var(--ink-muted)" }}
+        >
+          <input
+            type="checkbox"
+            checked={playlistCopy}
+            onChange={(e) => setPlaylistCopy(e.target.checked)}
+          />
+          <span>Copy membership when dragging</span>
+        </label>
+        <span className="text-[10.5px] opacity-60 ml-auto">
+          Drag a video onto a playlist folder or another video to group into a playlist.
+        </span>
       </div>
 
-      {/* Body: Straight YouTube Embeds List */}
-      {items.length === 0 ? (
+      {/* Body: Playlist Folders + YouTube Embeds */}
+      {items.length === 0 && playlists.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center px-8 text-center">
           <ZineEmptyArt
             variant="youtube"
@@ -329,22 +603,366 @@ export function EmbeddedYoutubePane({
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
-          <div className="flex justify-end gap-1 mb-3">{(["many", "few", "big"] as const).map((mode) => <button key={mode} onClick={() => { setGridMode(mode); localStorage.setItem(GRID_KEY, mode); }} className={`h-6 px-2 border text-[10px] ${gridMode === mode ? "bg-[var(--bg-active)]" : ""}`}>{mode}</button>)}</div>
-          <div className={`grid gap-4 ${gridMode === "many" ? "grid-cols-1 md:grid-cols-3 xl:grid-cols-4" : gridMode === "big" ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"}`}>
-            {visibleItems.map((item) => (
-              <YoutubeEmbedRow
-                key={item.id}
-                item={item}
-                t={t}
-                onUpdate={onUpdate}
-                onRemove={onRemove}
-                onDownload={onDownload}
-                onOpenExternal={onOpenExternal}
-                draggable
-                onDragStart={() => setDraggedVideo(item.id)}
-              />
-            ))}
-          </div>
+          {isListOrDetails ? (
+            <div
+              className="border rounded-[2px] divide-y"
+              style={{ borderColor: "var(--rule)" }}
+            >
+              {viewMode === "details" && (
+                <div
+                  className="px-3 py-1.5 grid grid-cols-[1fr_140px_140px_120px] gap-3 text-[10px] font-mono-tech uppercase tracking-[0.08em]"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    color: "var(--ink-faint)",
+                  }}
+                >
+                  <span>Name</span>
+                  <span>Type</span>
+                  <span>ID / Items</span>
+                  <span className="text-right">Actions</span>
+                </div>
+              )}
+
+              {visiblePlaylists.map((list) => {
+                const isDrop = dropTargetKey === `playlist:${list.id}`;
+                return (
+                  <div
+                    key={list.id}
+                    onDoubleClick={() => setActivePlaylist(list.id)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDropTargetKey(`playlist:${list.id}`);
+                    }}
+                    onDragLeave={() => setDropTargetKey(null)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const droppedId =
+                        e.dataTransfer.getData("text/plain") || draggedVideo || "";
+                      assignToPlaylist(list.id, droppedId);
+                    }}
+                    className={`px-3 py-2 flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] cursor-pointer ${
+                      viewMode === "details"
+                        ? "grid grid-cols-[1fr_140px_140px_120px]"
+                        : ""
+                    }`}
+                    style={{
+                      backgroundColor: isDrop ? "var(--accent-soft)" : undefined,
+                    }}
+                  >
+                    <div
+                      className="flex items-center gap-2 min-w-0"
+                      onClick={() => setActivePlaylist(list.id)}
+                    >
+                      <Folder
+                        className="w-4 h-4 stroke-[1.4] shrink-0"
+                        style={{ color: "var(--accent)" }}
+                      />
+                      {renamingPlaylistId === list.id ? (
+                        <input
+                          type="text"
+                          autoFocus
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          onBlur={() => commitRenamePlaylist(list.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") commitRenamePlaylist(list.id);
+                            if (e.key === "Escape") setRenamingPlaylistId(null);
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-6 px-1.5 border rounded-[2px] text-[12px] bg-[var(--bg-canvas)] outline-none"
+                          style={{ borderColor: "var(--accent)" }}
+                        />
+                      ) : (
+                        <span
+                          className="text-[12.5px] font-normal truncate"
+                          style={{ color: "var(--ink-primary)" }}
+                        >
+                          {list.name}
+                        </span>
+                      )}
+                    </div>
+                    {viewMode === "details" && (
+                      <>
+                        <span
+                          className="text-[11px] font-mono-tech"
+                          style={{ color: "var(--ink-muted)" }}
+                        >
+                          Playlist Folder
+                        </span>
+                        <span
+                          className="text-[11px] font-mono-tech"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {list.itemIds.length} items
+                        </span>
+                      </>
+                    )}
+                    <div className="flex items-center justify-end gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRenamingPlaylistId(list.id);
+                          setRenameValue(list.name);
+                        }}
+                        className="w-6 h-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                        title="Rename playlist"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          savePlaylists(playlists.filter((p) => p.id !== list.id));
+                          if (activePlaylist === list.id) setActivePlaylist("");
+                        }}
+                        className="w-6 h-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{ borderColor: "var(--rule)", color: "var(--accent)" }}
+                        title="Delete playlist"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {visibleItems.map((item) => {
+                const isDrop = dropTargetKey === `video:${item.id}`;
+                return (
+                  <div
+                    key={item.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", item.id);
+                      setDraggedVideo(item.id);
+                    }}
+                    onDragOver={(e) => {
+                      if (draggedVideo && draggedVideo !== item.id) {
+                        e.preventDefault();
+                        setDropTargetKey(`video:${item.id}`);
+                      }
+                    }}
+                    onDragLeave={() => setDropTargetKey(null)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const droppedId =
+                        e.dataTransfer.getData("text/plain") || draggedVideo || "";
+                      createPlaylistFromPair(item, droppedId);
+                    }}
+                    className={`px-3 py-2 flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] ${
+                      viewMode === "details"
+                        ? "grid grid-cols-[1fr_140px_140px_120px]"
+                        : ""
+                    }`}
+                    style={{
+                      backgroundColor: isDrop ? "var(--accent-soft)" : undefined,
+                    }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Film
+                        className="w-4 h-4 stroke-[1.35] shrink-0"
+                        style={{ color: "var(--ink-secondary)" }}
+                      />
+                      <span
+                        className="text-[12.5px] font-light truncate"
+                        style={{ color: "var(--ink-primary)" }}
+                      >
+                        {item.title}
+                      </span>
+                    </div>
+                    {viewMode === "details" && (
+                      <>
+                        <span
+                          className="text-[11px] font-mono-tech"
+                          style={{ color: "var(--ink-muted)" }}
+                        >
+                          YouTube Video
+                        </span>
+                        <span
+                          className="text-[11px] font-mono-tech truncate"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {item.videoId}
+                        </span>
+                      </>
+                    )}
+                    <div className="flex items-center justify-end gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onOpenExternal(item.url)}
+                        className="w-6 h-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                        title={t.ctxOpenInBrowser}
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                      </button>
+                      {activePlaylistObj && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            removeFromPlaylist(activePlaylistObj.id, item.id)
+                          }
+                          className="w-6 h-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                          style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                          title="Remove from playlist"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onRemove(item.id)}
+                        className="w-6 h-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{ borderColor: "var(--rule)", color: "var(--accent)" }}
+                        title={t.youtubeRemove}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className={`grid gap-4 ${getGridClass(viewMode)}`}>
+              {visiblePlaylists.map((list) => {
+                const isDrop = dropTargetKey === `playlist:${list.id}`;
+                return (
+                  <div
+                    key={list.id}
+                    onClick={() => setActivePlaylist(list.id)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDropTargetKey(`playlist:${list.id}`);
+                    }}
+                    onDragLeave={() => setDropTargetKey(null)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const droppedId =
+                        e.dataTransfer.getData("text/plain") || draggedVideo || "";
+                      assignToPlaylist(list.id, droppedId);
+                    }}
+                    className="border rounded-[2px] p-4 flex flex-col justify-between gap-3 cursor-pointer hover:bg-[var(--bg-hover)] transition-colors"
+                    style={{
+                      backgroundColor: isDrop
+                        ? "var(--accent-soft)"
+                        : "var(--bg-surface)",
+                      borderColor: isDrop ? "var(--accent)" : "var(--rule)",
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Folder
+                          className="w-5 h-5 stroke-[1.4] shrink-0"
+                          style={{ color: "var(--accent)" }}
+                        />
+                        {renamingPlaylistId === list.id ? (
+                          <input
+                            type="text"
+                            autoFocus
+                            value={renameValue}
+                            onChange={(e) => setRenameValue(e.target.value)}
+                            onBlur={() => commitRenamePlaylist(list.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") commitRenamePlaylist(list.id);
+                              if (e.key === "Escape") setRenamingPlaylistId(null);
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-6 px-1.5 border rounded-[2px] text-[13px] bg-[var(--bg-canvas)] outline-none w-full"
+                            style={{ borderColor: "var(--accent)" }}
+                          />
+                        ) : (
+                          <span
+                            className="text-[13.5px] font-normal truncate"
+                            style={{ color: "var(--ink-primary)" }}
+                          >
+                            {list.name}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRenamingPlaylistId(list.id);
+                            setRenameValue(list.name);
+                          }}
+                          className="w-6 h-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                          style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                          title="Rename playlist"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            savePlaylists(playlists.filter((p) => p.id !== list.id));
+                          }}
+                          className="w-6 h-6 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                          style={{ borderColor: "var(--rule)", color: "var(--accent)" }}
+                          title="Delete playlist"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      className="pt-2 border-t flex items-center justify-between font-mono-tech text-[10px]"
+                      style={{
+                        borderColor: "var(--rule)",
+                        color: "var(--ink-faint)",
+                      }}
+                    >
+                      <span>PLAYLIST FOLDER</span>
+                      <span>{list.itemIds.length} videos</span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {visibleItems.map((item) => (
+                <YoutubeEmbedRow
+                  key={item.id}
+                  item={item}
+                  t={t}
+                  onUpdate={onUpdate}
+                  onRemove={onRemove}
+                  onDownload={onDownload}
+                  onOpenExternal={onOpenExternal}
+                  onRemoveFromPlaylist={
+                    activePlaylistObj
+                      ? () => removeFromPlaylist(activePlaylistObj.id, item.id)
+                      : undefined
+                  }
+                  draggable
+                  isDropTarget={dropTargetKey === `video:${item.id}`}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("text/plain", item.id);
+                    setDraggedVideo(item.id);
+                  }}
+                  onDragOver={(e) => {
+                    if (draggedVideo && draggedVideo !== item.id) {
+                      e.preventDefault();
+                      setDropTargetKey(`video:${item.id}`);
+                    }
+                  }}
+                  onDragLeave={() => setDropTargetKey(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const droppedId =
+                      e.dataTransfer.getData("text/plain") || draggedVideo || "";
+                    createPlaylistFromPair(item, droppedId);
+                  }}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </main>

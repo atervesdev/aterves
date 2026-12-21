@@ -1,5 +1,26 @@
-import { useEffect, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Archive,
+  ChevronRight,
+  ClipboardPaste,
+  Copy,
+  ExternalLink,
+  FilePlus2,
+  FolderInput,
+  FolderOpen,
+  FolderPlus,
+  GitCompare,
+  MoreHorizontal,
+  Pencil,
+  Receipt,
+  RefreshCw,
+  Scissors,
+  Shield,
+  Sparkles,
+  Tag,
+  Terminal,
+  Trash2,
+} from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { ContextAction, WorkspaceItem } from "../types";
 
@@ -18,6 +39,52 @@ function resolveLabel(action: ContextAction, t: Dictionary): string {
   return action.label ?? action.id;
 }
 
+function formatShortcut(shortcut?: string): string | undefined {
+  if (!shortcut) return undefined;
+  return shortcut
+    .split("+")
+    .map((part) => {
+      const lower = part.trim().toLowerCase();
+      if (lower === "ctrl") return "Ctrl";
+      if (lower === "shift") return "Shift";
+      if (lower === "alt") return "Alt";
+      if (lower === "del") return "Del";
+      if (lower === "enter") return "Enter";
+      if (lower.startsWith("f") && lower.length <= 3) return lower.toUpperCase();
+      return lower.length === 1 ? lower.toUpperCase() : part;
+    })
+    .join("+");
+}
+
+function ActionIcon({ action }: { action: ContextAction }) {
+  const cls = "w-3.5 h-3.5 stroke-[1.4] shrink-0";
+  const id = action.id;
+  if (id === "show-more-options") return <MoreHorizontal className={cls} />;
+  if (id.includes("copy-path")) return <Copy className={cls} />;
+  if (id.includes("copy")) return <Copy className={cls} />;
+  if (id.includes("cut")) return <Scissors className={cls} />;
+  if (id.includes("paste")) return <ClipboardPaste className={cls} />;
+  if (id.includes("new-file")) return <FilePlus2 className={cls} />;
+  if (id.includes("new-folder")) return <FolderPlus className={cls} />;
+  if (id.includes("rename")) return <Pencil className={cls} />;
+  if (id.includes("refresh")) return <RefreshCw className={cls} />;
+  if (id.includes("terminal")) return <Terminal className={cls} />;
+  if (id.includes("reveal-explorer")) return <FolderOpen className={cls} />;
+  if (id.includes("browser") || id.includes("open-default")) return <ExternalLink className={cls} />;
+  if (id.includes("open")) return <FolderOpen className={cls} />;
+  if (id.includes("vault")) return <Shield className={cls} />;
+  if (id.includes("compress") || id.includes("extract")) return <Archive className={cls} />;
+  if (id.includes("compare")) return <GitCompare className={cls} />;
+  if (id.includes("expense")) return <Receipt className={cls} />;
+  if (id.includes("ashtray") || id.includes("trash")) return <Trash2 className={cls} />;
+  if (id.includes("library") || id.includes("transfer") || id.includes("move-ws") || id.includes("copy-ws")) {
+    return <FolderInput className={cls} />;
+  }
+  if (action.group === "media") return <Sparkles className={cls} />;
+  if (action.group === "metadata") return <Tag className={cls} />;
+  return <span className="w-3.5 h-3.5 shrink-0" />;
+}
+
 interface MenuPanelProps {
   t: Dictionary;
   nodes: ContextAction[];
@@ -34,11 +101,12 @@ function MenuPanel({
   depth,
 }: MenuPanelProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const openLeft = parentRightEdge + 205 > window.innerWidth;
+  const openLeft = parentRightEdge + 220 > window.innerWidth;
 
   return (
     <div
-      className="w-[214px] border rounded-[3px] py-1.5 backdrop-blur-xl"
+      role="menu"
+      className="min-w-[200px] max-w-[264px] w-max border rounded-[6px] py-1 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.22)]"
       style={{
         backgroundColor: "var(--bg-glass)",
         borderColor: "var(--rule-strong)",
@@ -46,9 +114,13 @@ function MenuPanel({
     >
       {nodes.map((action, idx) => {
         const prev = nodes[idx - 1];
-        const showDivider = depth === 0 && prev && prev.group !== action.group;
+        const showDivider =
+          depth === 0 &&
+          prev &&
+          (prev.group !== action.group || action.id === "show-more-options");
         const hasChildren = Boolean(action.children && action.children.length > 0);
         const isHovered = hoveredId === action.id;
+        const shortcutLabel = formatShortcut(action.shortcut);
 
         return (
           <div
@@ -64,31 +136,42 @@ function MenuPanel({
             )}
 
             <button
+              type="button"
+              role="menuitem"
               onClick={() => {
                 if (!hasChildren) {
                   onSelect(action);
                 }
               }}
-              className="w-full px-3 py-1.5 flex items-center justify-between text-left text-[12px] font-light hover:bg-[var(--bg-hover)] transition-colors duration-75 cursor-pointer"
+              className="w-full px-2.5 py-1 flex items-center justify-between gap-3 text-left text-[12px] leading-[1.35] font-light hover:bg-[var(--bg-hover)] transition-colors duration-75 cursor-pointer"
               style={{
                 backgroundColor:
                   isHovered && hasChildren ? "var(--bg-hover)" : undefined,
                 color: action.accent ? "var(--accent)" : "var(--ink-primary)",
               }}
             >
-              <span className="truncate">{resolveLabel(action, t)}</span>
+              <span className="flex items-center gap-2 min-w-0">
+                <span
+                  style={{
+                    color: action.accent ? "var(--accent)" : "var(--ink-muted)",
+                  }}
+                >
+                  <ActionIcon action={action} />
+                </span>
+                <span className="truncate">{resolveLabel(action, t)}</span>
+              </span>
               {hasChildren ? (
                 <ChevronRight
-                  className="w-3.5 h-3.5 stroke-[1.3] ml-2 shrink-0"
+                  className="w-3.5 h-3.5 stroke-[1.3] shrink-0"
                   style={{ color: "var(--ink-muted)" }}
                 />
               ) : (
-                action.shortcut && (
+                shortcutLabel && (
                   <span
-                    className="font-mono-tech text-[9.5px] ml-2 shrink-0"
+                    className="font-mono-tech text-[9.5px] shrink-0"
                     style={{ color: "var(--ink-faint)" }}
                   >
-                    {action.shortcut}
+                    {shortcutLabel}
                   </span>
                 )
               )}
@@ -96,15 +179,19 @@ function MenuPanel({
 
             {hasChildren && isHovered && action.children && (
               <div
-                className="absolute top-[-7px] z-50"
-                style={openLeft ? { right: "calc(100% + 2px)" } : { left: "calc(100% + 2px)" }}
+                className="absolute top-[-5px] z-50"
+                style={
+                  openLeft
+                    ? { right: "calc(100% + 2px)" }
+                    : { left: "calc(100% + 2px)" }
+                }
               >
                 <MenuPanel
                   t={t}
                   nodes={action.children}
                   onSelect={onSelect}
                   parentRightEdge={
-                    openLeft ? parentRightEdge - 216 : parentRightEdge + 216
+                    openLeft ? parentRightEdge - 220 : parentRightEdge + 220
                   }
                   depth={depth + 1}
                 />
@@ -126,10 +213,69 @@ export function ContextMenu({
   onClose,
   onAction,
 }: ContextMenuProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+
+  const groupedActions = useMemo(() => {
+    const primary = actions.filter((a) => !a.secondary);
+    const secondary = actions.filter((a) => a.secondary);
+    if (secondary.length === 0) return primary;
+
+    const nonDanger = primary.filter((a) => a.group !== "danger");
+    const danger = primary.filter((a) => a.group === "danger");
+    const moreNode: ContextAction = {
+      id: "show-more-options",
+      moduleId: "core",
+      label: "Show more options",
+      group: "metadata",
+      children: secondary,
+    };
+    return [...nonDanger, moreNode, ...danger];
+  }, [actions]);
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const pad = 8;
+    const nextLeft =
+      x + rect.width > window.innerWidth - pad
+        ? Math.max(pad, window.innerWidth - rect.width - pad)
+        : Math.max(pad, x);
+    const nextTop =
+      y + rect.height > window.innerHeight - pad
+        ? Math.max(pad, y - rect.height)
+        : Math.max(pad, y);
+    setPos({ left: nextLeft, top: nextTop });
+  }, [x, y, groupedActions.length]);
+
   useEffect(() => {
     const close = () => onClose();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const el = containerRef.current;
+        if (!el) return;
+        const buttons = Array.from(
+          el.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')
+        );
+        if (buttons.length === 0) return;
+        e.preventDefault();
+        const activeIdx = buttons.indexOf(
+          document.activeElement as HTMLButtonElement
+        );
+        const delta = e.key === "ArrowDown" ? 1 : -1;
+        const nextIdx =
+          activeIdx === -1
+            ? delta > 0
+              ? 0
+              : buttons.length - 1
+            : (activeIdx + delta + buttons.length) % buttons.length;
+        buttons[nextIdx]?.focus();
+      }
     };
     window.addEventListener("click", close);
     window.addEventListener("keydown", onKey);
@@ -139,24 +285,22 @@ export function ContextMenu({
     };
   }, [onClose]);
 
-  const left = Math.min(x, window.innerWidth - 224);
-  const top = Math.min(y, window.innerHeight - 280);
-
   return (
     <div
+      ref={containerRef}
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
       className="fixed z-50"
-      style={{ left, top }}
+      style={{ left: pos.left, top: pos.top }}
     >
       <MenuPanel
         t={t}
-        nodes={actions}
+        nodes={groupedActions}
         onSelect={(action) => {
           onAction(action, item);
           onClose();
         }}
-        parentRightEdge={left + 214}
+        parentRightEdge={pos.left + 230}
         depth={0}
       />
     </div>

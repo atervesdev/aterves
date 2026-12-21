@@ -38,17 +38,36 @@ export function getModuleById(id: string): AtelierModule | undefined {
   return registeredModules.find((m) => m.id === id);
 }
 
+const GROUP_ORDER: Record<ContextAction["group"], number> = {
+  core: 0,
+  create: 1,
+  transfer: 2,
+  media: 3,
+  metadata: 4,
+  danger: 5,
+};
+
 function filterTree(
   nodes: ContextAction[],
   target: "item" | "background",
   category?: FileCategory,
-  ext?: string
+  ext?: string,
+  selectedCount = 1,
+  fileName?: string
 ): ContextAction[] {
   const extLower = ext?.toLowerCase();
   const result: ContextAction[] = [];
   for (const node of nodes) {
     const nodeTarget = node.target ?? "both";
     if (nodeTarget !== "both" && nodeTarget !== target) continue;
+    if (target === "item") {
+      if (node.minSelection !== undefined && selectedCount < node.minSelection) {
+        continue;
+      }
+      if (node.maxSelection !== undefined && selectedCount > node.maxSelection) {
+        continue;
+      }
+    }
     if (node.categories && (!category || !node.categories.includes(category))) {
       continue;
     }
@@ -58,8 +77,18 @@ function filterTree(
     if (node.excludeExtensions && extLower && node.excludeExtensions.includes(extLower)) {
       continue;
     }
+    if (node.matchFileName && (!fileName || !node.matchFileName(fileName))) {
+      continue;
+    }
     if (node.children) {
-      const filteredChildren = filterTree(node.children, target, category, extLower);
+      const filteredChildren = filterTree(
+        node.children,
+        target,
+        category,
+        extLower,
+        selectedCount,
+        fileName
+      );
       if (filteredChildren.length === 0) continue;
       result.push({ ...node, children: filteredChildren });
     } else {
@@ -72,10 +101,20 @@ function filterTree(
 export function getContextActionsFor(
   target: "item" | "background",
   category?: FileCategory,
-  ext?: string
+  ext?: string,
+  selectedCount = 1,
+  fileName?: string
 ): ContextAction[] {
   const all = getEnabledModules().flatMap((m) => m.contextActions ?? []);
-  return filterTree(all, target, category, ext);
+  const filtered = filterTree(all, target, category, ext, selectedCount, fileName);
+  return filtered
+    .map((action, index) => ({ action, index }))
+    .sort((a, b) => {
+      const groupDiff =
+        (GROUP_ORDER[a.action.group] ?? 99) - (GROUP_ORDER[b.action.group] ?? 99);
+      return groupDiff !== 0 ? groupDiff : a.index - b.index;
+    })
+    .map((entry) => entry.action);
 }
 
 export function dispatchModuleAction(

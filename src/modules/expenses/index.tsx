@@ -88,9 +88,10 @@ export const expensesModule: AtelierModule = {
     {
       id: "log-as-expense-receipt",
       moduleId: "expenses",
-      labelKey: "ctxLogAsExpense",
+      label: "Attach to New Expense...",
       target: "item",
-      categories: ["image", "text"],
+      extensions: ["png", "jpg", "jpeg", "webp", "pdf", "txt", "csv"],
+      secondary: true,
       group: "metadata",
     },
   ],

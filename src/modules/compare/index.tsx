@@ -26,7 +26,8 @@ export const compareModule: AtelierModule = {
       label: "Compare / Diff",
       target: "item",
       categories: ["code", "text", "image"],
-      group: "core",
+      secondary: true,
+      group: "media",
     },
   ],
   onAction: (action, item, ctx) => {

@@ -55,7 +55,7 @@ export const videoPlayerModule: AtelierModule = {
         t={t}
         item={item}
         siblingVideos={siblingVideos}
-        subtitleFiles={ctx.items.filter((i) => ["srt", "vtt"].includes(i.ext.toLowerCase()))}
+        subtitleFiles={ctx.items.filter((i) => ["srt", "vtt", "ass"].includes(i.ext.toLowerCase()))}
         inspectorOpen={inspectorOpen}
         onToggleInspector={onToggleInspector}
         onSelectVideo={(next) => ctx.openInEditor(next)}

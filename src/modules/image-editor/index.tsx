@@ -85,6 +85,8 @@ export const imageEditorModule: AtelierModule = {
     <ImageEditorPane
       t={t}
       item={item}
+      siblingImages={ctx.items.filter((i) => i.category === "image")}
+      onSelectImage={(next) => ctx.openInEditor(next)}
       isActive={isActive}
       onClose={onClose}
       onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}

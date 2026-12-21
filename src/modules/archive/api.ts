@@ -36,6 +36,7 @@ export function isArchiveFileName(name: string, ext: string): boolean {
     lowerExt === "zip" ||
     lowerExt === "tar" ||
     lowerExt === "tgz" ||
+    lowerExt === "rar" ||
     lowerName.endsWith(".tar.gz")
   );
 }
