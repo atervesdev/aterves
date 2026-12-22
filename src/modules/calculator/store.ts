@@ -49,7 +49,6 @@ export interface CalculatorStoreState {
 }
 
 const STORAGE_KEY = "atelier:calculator:v1";
-const PREF_KEY = "calculatorState";
 const DEFAULT_W = 316;
 const DEFAULT_H = 446;
 
@@ -200,7 +199,7 @@ function serializeCalculatorPayload(s: CalculatorStoreState): string {
 }
 
 export function hydrateCalculatorFromPreferences(
-  prefs: Record<string, string>
+  _prefs: Record<string, string>
 ): void {
   const applyHydrated = (raw: string): boolean => {
     const hydrated = parsePersistedCalculator(raw, state);

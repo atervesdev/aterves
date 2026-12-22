@@ -94,10 +94,66 @@ export async function reloadExternalPlugin(pluginId: string): Promise<void> {
   await loadSingleExternalPlugin(target);
 }
 
+export interface PluginDataUsageDto {
+  id: string;
+  sizeBytes: number;
+  hasDb: boolean;
+  hasStateJson: boolean;
+  hasFiles: boolean;
+  kvEntries: number;
+}
+
+export interface PluginDataExportResultDto {
+  path: string;
+  format: string;
+  recordCount: number;
+  sizeBytes: number;
+}
+
 export async function uninstallExternalPlugin(
   pluginId: string,
-  purgeData = true
+  purgeData = false
 ): Promise<void> {
   unregisterModule(pluginId);
   await tauriInvoke("uninstall_plugin_package", { pluginId, purgeData });
+}
+
+export async function listPluginDataUsage(): Promise<PluginDataUsageDto[]> {
+  if (!isTauriRuntime()) return [];
+  return tauriInvoke<PluginDataUsageDto[]>("list_plugin_data_usage");
+}
+
+export async function clearPluginData(
+  pluginId: string,
+  confirmation?: string
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await tauriInvoke("clear_plugin_data", {
+    pluginId,
+    confirmation: confirmation ?? null,
+  });
+}
+
+export async function exportPluginData(
+  pluginId: string,
+  format: "json" | "csv",
+  destPath: string
+): Promise<PluginDataExportResultDto> {
+  return tauriInvoke<PluginDataExportResultDto>("export_plugin_data", {
+    pluginId,
+    format,
+    destPath,
+  });
+}
+
+export async function exportVaultData(
+  masterPassword: string,
+  format: "bitwarden_json" | "bitwarden_csv" | "json",
+  destPath: string
+): Promise<PluginDataExportResultDto> {
+  return tauriInvoke<PluginDataExportResultDto>("vault_export_data", {
+    masterPassword,
+    format,
+    destPath,
+  });
 }

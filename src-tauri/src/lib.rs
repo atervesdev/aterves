@@ -54,6 +54,9 @@ pub fn run() {
             core::plugin_host::plugin_db_transaction,
             core::module_db::builtin_plugin_state_read,
             core::module_db::builtin_plugin_state_write,
+            core::module_db::list_plugin_data_usage,
+            core::module_db::clear_plugin_data,
+            core::module_db::export_plugin_data,
             // Preferences module
             modules::preferences::get_preferences,
             modules::preferences::set_preference,
@@ -321,6 +324,7 @@ pub fn run() {
             modules::vault::vault_copy_secret,
             modules::vault::vault_generate_totp,
             modules::vault::vault_generate_password,
+            modules::vault::vault_export_data,
             // WireGuard VPN module (MOD.33)
             modules::vpn::vpn_get_runtime_status,
             modules::vpn::vpn_import_config,

@@ -392,7 +392,8 @@ pub fn uninstall_plugin_package(
         fs::remove_dir_all(&dest)
             .map_err(|e| format!("Failed to remove plugin directory: {e}"))?;
     }
-    if purge_data.unwrap_or(true) {
+    if purge_data.unwrap_or(false) {
+        state.module_dbs.close(&plugin_id);
         let data_dir = plugin_data_dir(&plugin_id)?;
         if data_dir.is_dir() {
             fs::remove_dir_all(&data_dir)

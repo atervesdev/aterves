@@ -1,6 +1,6 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronDown, ChevronRight, Copy, FolderPlus, PackagePlus, RotateCw, Search, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { Check, ChevronDown, ChevronRight, Copy, Database, Download, FolderPlus, Lock, PackagePlus, RotateCw, Search, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
 import {
   buildAtelierModulesContext,
   getDisabledModuleIds,
@@ -9,10 +9,15 @@ import {
   subscribeModules,
 } from "../../registry";
 import {
+  clearPluginData,
+  exportPluginData,
+  exportVaultData,
   inspectPluginPackage,
   installPluginFromDir,
+  listPluginDataUsage,
   reloadExternalPlugin,
   uninstallExternalPlugin,
+  type PluginDataUsageDto,
   type PluginManifestDto,
 } from "../../pluginLoader";
 import { isTauriRuntime } from "../../ipc";
@@ -38,6 +43,15 @@ const CATEGORY_GROUPS: {
 
 type PluginFilter = "all" | "external" | "builtin" | "core" | "disabled";
 
+type VaultExportFormat = "bitwarden_json" | "bitwarden_csv" | "json";
+type GenericExportFormat = "json" | "csv";
+
+function formatBytesShort(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
   const modules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -46,11 +60,64 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<PluginFilter>("all");
   const [installError, setInstallError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
   const [pendingInstall, setPendingInstall] = useState<{
     sourcePath: string;
     manifest: PluginManifestDto;
   } | null>(null);
+
+  const [dataUsage, setDataUsage] = useState<PluginDataUsageDto[]>([]);
+  const [pendingUninstall, setPendingUninstall] = useState<{
+    id: string;
+    name: string;
+    purgeData: boolean;
+  } | null>(null);
+  const [uninstalling, setUninstalling] = useState(false);
+
+  const [pendingClear, setPendingClear] = useState<{
+    id: string;
+    name: string;
+    confirmation: string;
+  } | null>(null);
+  const [clearing, setClearing] = useState(false);
+
+  const [pendingExport, setPendingExport] = useState<{
+    id: string;
+    name: string;
+    isVault: boolean;
+    vaultFormat: VaultExportFormat;
+    genericFormat: GenericExportFormat;
+    masterPassword: string;
+  } | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  const refreshDataUsage = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    try {
+      const list = await listPluginDataUsage();
+      setDataUsage(list);
+    } catch {
+      // Ignore storage inspection error
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshDataUsage();
+  }, [refreshDataUsage]);
+
+  const usageById = useMemo(() => {
+    const map = new Map<string, PluginDataUsageDto>();
+    for (const item of dataUsage) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [dataUsage]);
+
+  const orphanedUsage = useMemo(() => {
+    const known = new Set(modules.map((m) => m.id));
+    return dataUsage.filter((u) => !known.has(u.id));
+  }, [dataUsage, modules]);
 
   const pickAndInspectPlugin = async (mode: "folder" | "archive") => {
     if (!isTauriRuntime()) return;
@@ -82,10 +149,12 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
   const confirmInstallPlugin = async () => {
     if (!pendingInstall) return;
     setInstallError(null);
+    setStatusNotice(null);
     setInstalling(true);
     try {
       await installPluginFromDir(pendingInstall.sourcePath);
       setPendingInstall(null);
+      await refreshDataUsage();
     } catch (err) {
       setInstallError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -102,13 +171,127 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     }
   };
 
-  const handleUninstallPlugin = async (pluginId: string) => {
+  const openUninstallModal = (mod: AtelierModule) => {
     setInstallError(null);
+    setStatusNotice(null);
+    setPendingUninstall({ id: mod.id, name: mod.name, purgeData: false });
+  };
+
+  const confirmUninstallPlugin = async () => {
+    if (!pendingUninstall) return;
+    setInstallError(null);
+    setStatusNotice(null);
+    setUninstalling(true);
     try {
-      onPluginDisabled?.(pluginId);
-      await uninstallExternalPlugin(pluginId);
+      onPluginDisabled?.(pendingUninstall.id);
+      await uninstallExternalPlugin(pendingUninstall.id, pendingUninstall.purgeData);
+      const keptMsg = pendingUninstall.purgeData
+        ? `Uninstalled "${pendingUninstall.name}" and removed its saved data.`
+        : `Uninstalled "${pendingUninstall.name}". Saved plugin data was preserved.`;
+      setPendingUninstall(null);
+      setStatusNotice(keptMsg);
+      await refreshDataUsage();
     } catch (err) {
       setInstallError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUninstalling(false);
+    }
+  };
+
+  const openClearDataModal = (id: string, name: string) => {
+    setInstallError(null);
+    setStatusNotice(null);
+    setPendingClear({ id, name, confirmation: "" });
+  };
+
+  const confirmClearPluginData = async () => {
+    if (!pendingClear) return;
+    setInstallError(null);
+    setStatusNotice(null);
+    setClearing(true);
+    try {
+      await clearPluginData(
+        pendingClear.id,
+        pendingClear.id === "vault" ? pendingClear.confirmation : undefined
+      );
+      const msg = `Cleared saved data for "${pendingClear.name}".`;
+      setPendingClear(null);
+      setStatusNotice(msg);
+      await refreshDataUsage();
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  const openExportModal = (id: string, name: string) => {
+    setInstallError(null);
+    setStatusNotice(null);
+    setPendingExport({
+      id,
+      name,
+      isVault: id === "vault",
+      vaultFormat: "bitwarden_json",
+      genericFormat: "json",
+      masterPassword: "",
+    });
+  };
+
+  const confirmExportPluginData = async () => {
+    if (!pendingExport || !isTauriRuntime()) return;
+    setInstallError(null);
+    setStatusNotice(null);
+
+    if (pendingExport.isVault && !pendingExport.masterPassword) {
+      setInstallError("Enter your Vault Master Password to decrypt and export.");
+      return;
+    }
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const isCsv = pendingExport.isVault
+      ? pendingExport.vaultFormat === "bitwarden_csv"
+      : pendingExport.genericFormat === "csv";
+    const ext = isCsv ? "csv" : "json";
+    const suffix = pendingExport.isVault
+      ? pendingExport.vaultFormat.replace("_", "-")
+      : pendingExport.id;
+    const defaultName = pendingExport.isVault
+      ? `atelier-vault-${suffix}-${stamp}.${ext}`
+      : `atelier-${pendingExport.id}-${stamp}.${ext}`;
+
+    const destPath = await saveDialog({
+      title: `Export ${pendingExport.name} Data`,
+      defaultPath: defaultName,
+      filters: [
+        isCsv
+          ? { name: "CSV Spreadsheet", extensions: ["csv"] }
+          : { name: "JSON File", extensions: ["json"] },
+      ],
+    });
+    if (!destPath || typeof destPath !== "string") return;
+
+    setExporting(true);
+    try {
+      const res = pendingExport.isVault
+        ? await exportVaultData(
+            pendingExport.masterPassword,
+            pendingExport.vaultFormat,
+            destPath
+          )
+        : await exportPluginData(
+            pendingExport.id,
+            pendingExport.genericFormat,
+            destPath
+          );
+      setPendingExport(null);
+      setStatusNotice(
+        `Exported ${res.recordCount} record(s) (${formatBytesShort(res.sizeBytes)}) to ${res.path}`
+      );
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -424,13 +607,13 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                               title="Uninstall plugin"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void handleUninstallPlugin(mod.id);
+                                openUninstallModal(mod);
                               }}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") {
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  void handleUninstallPlugin(mod.id);
+                                  openUninstallModal(mod);
                                 }
                               }}
                               className="p-1 rounded-[2px] hover:bg-[var(--bg-active)] cursor-pointer"
@@ -555,6 +738,111 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                         </div>
                       )}
 
+                      {!mod.core && usageById.has(mod.id) && (() => {
+                        const usage = usageById.get(mod.id)!;
+                        return (
+                          <div
+                            className="p-2.5 rounded-[2px] border flex items-center justify-between gap-3 flex-wrap"
+                            style={{
+                              borderColor: "var(--rule)",
+                              backgroundColor: "var(--bg-surface)",
+                            }}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Database
+                                className="w-3.5 h-3.5 shrink-0 stroke-[1.35]"
+                                style={{ color: "var(--ink-muted)" }}
+                              />
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span
+                                    className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
+                                    style={{ color: "var(--ink-faint)" }}
+                                  >
+                                    LOCAL DATA
+                                  </span>
+                                  <span
+                                    className="font-mono-tech text-[10.5px]"
+                                    style={{ color: "var(--ink-primary)" }}
+                                  >
+                                    {formatBytesShort(usage.sizeBytes)}
+                                  </span>
+                                  {usage.hasDb && (
+                                    <span
+                                      className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
+                                      style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                                    >
+                                      SQLite
+                                    </span>
+                                  )}
+                                  {usage.hasStateJson && (
+                                    <span
+                                      className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
+                                      style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                                    >
+                                      JSON
+                                    </span>
+                                  )}
+                                  {usage.hasFiles && (
+                                    <span
+                                      className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
+                                      style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                                    >
+                                      Files
+                                    </span>
+                                  )}
+                                  {usage.kvEntries > 0 && (
+                                    <span
+                                      className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
+                                      style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                                    >
+                                      KV ({usage.kvEntries})
+                                    </span>
+                                  )}
+                                </div>
+                                {mod.enabled && !mod.isExternal && (
+                                  <div
+                                    className="text-[10.5px] font-light mt-0.5"
+                                    style={{ color: "var(--ink-faint)" }}
+                                  >
+                                    Disabling keeps this data intact. Disable plugin first to clear it.
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openExportModal(mod.id, mod.name)}
+                                className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                                style={{
+                                  borderColor: "var(--rule-strong)",
+                                  color: "var(--ink-secondary)",
+                                }}
+                              >
+                                <Download className="w-2.5 h-2.5 stroke-[1.4]" />
+                                <span>EXPORT</span>
+                              </button>
+                              {!mod.isExternal && !mod.enabled && (
+                                <button
+                                  type="button"
+                                  onClick={() => openClearDataModal(mod.id, mod.name)}
+                                  className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                                  style={{
+                                    borderColor: "var(--danger, #c43b3b)",
+                                    color: "var(--danger, #c43b3b)",
+                                  }}
+                                >
+                                  <Trash2 className="w-2.5 h-2.5 stroke-[1.4]" />
+                                  <span>CLEAR DATA</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       <div className="space-y-1">
                         <div
                           className="font-mono-tech text-[9px] uppercase tracking-[0.14em]"
@@ -581,6 +869,144 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
           </div>
         </section>
       ))}
+
+      {statusNotice && (
+        <div
+          className="px-3.5 py-2.5 border rounded-[2px] text-[11.5px] flex items-center justify-between gap-2"
+          style={{
+            borderColor: "var(--accent)",
+            backgroundColor: "var(--bg-surface)",
+            color: "var(--ink-primary)",
+          }}
+        >
+          <span className="truncate select-text">{statusNotice}</span>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            className="font-mono-tech text-[9.5px] uppercase shrink-0 cursor-pointer"
+            style={{ color: "var(--ink-faint)" }}
+          >
+            DISMISS
+          </button>
+        </div>
+      )}
+
+      {/* Orphaned / Unused Plugin Data from previously uninstalled external plugins */}
+      {orphanedUsage.length > 0 && (
+        <section
+          className="border rounded-[2px] overflow-hidden"
+          style={{
+            borderColor: "var(--rule)",
+            backgroundColor: "var(--bg-surface)",
+          }}
+        >
+          <div
+            className="px-4 py-2.5 border-b flex items-center justify-between gap-2"
+            style={{ borderColor: "var(--rule)" }}
+          >
+            <div className="flex items-center gap-2">
+              <Database
+                className="w-3.5 h-3.5 stroke-[1.35]"
+                style={{ color: "var(--ink-muted)" }}
+              />
+              <span
+                className="font-mono-tech text-[10.5px] uppercase tracking-[0.14em]"
+                style={{ color: "var(--ink-primary)" }}
+              >
+                UNUSED PLUGIN DATA
+              </span>
+              <span
+                className="font-mono-tech text-[9.5px]"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                ({orphanedUsage.length})
+              </span>
+            </div>
+            <span
+              className="text-[11px] font-light"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              Preserved from uninstalled external plugins
+            </span>
+          </div>
+          <div className="divide-y" style={{ borderColor: "var(--rule)" }}>
+            {orphanedUsage.map((item) => (
+              <div
+                key={item.id}
+                className="px-4 py-2.5 flex items-center justify-between gap-3"
+                style={{ borderColor: "var(--rule)" }}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="font-mono-tech text-[11.5px] truncate"
+                      style={{ color: "var(--ink-primary)" }}
+                    >
+                      {item.id}
+                    </span>
+                    <span
+                      className="font-mono-tech text-[10px]"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      {formatBytesShort(item.sizeBytes)}
+                    </span>
+                    {item.hasDb && (
+                      <span
+                        className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
+                        style={{ borderColor: "var(--rule)", color: "var(--ink-faint)" }}
+                      >
+                        SQLite
+                      </span>
+                    )}
+                    {item.hasFiles && (
+                      <span
+                        className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
+                        style={{ borderColor: "var(--rule)", color: "var(--ink-faint)" }}
+                      >
+                        Files
+                      </span>
+                    )}
+                    {item.kvEntries > 0 && (
+                      <span
+                        className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
+                        style={{ borderColor: "var(--rule)", color: "var(--ink-faint)" }}
+                      >
+                        KV ({item.kvEntries})
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openExportModal(item.id, item.id)}
+                    className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{
+                      borderColor: "var(--rule-strong)",
+                      color: "var(--ink-secondary)",
+                    }}
+                  >
+                    <Download className="w-2.5 h-2.5 stroke-[1.4]" />
+                    <span>EXPORT</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openClearDataModal(item.id, item.id)}
+                    className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{
+                      borderColor: "var(--danger, #c43b3b)",
+                      color: "var(--danger, #c43b3b)",
+                    }}
+                  >
+                    <Trash2 className="w-2.5 h-2.5 stroke-[1.4]" />
+                    <span>REMOVE</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Combined AI Context Preview */}
       <section
@@ -656,6 +1082,402 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
           </pre>
         )}
       </section>
+      {pendingUninstall && (() => {
+        const usage = usageById.get(pendingUninstall.id);
+        return (
+          <Modal
+            title="Uninstall Plugin"
+            size="sm"
+            onClose={() => !uninstalling && setPendingUninstall(null)}
+          >
+            <div className="p-5 space-y-4">
+              <div className="space-y-1">
+                <div
+                  className="text-[13.5px] font-medium"
+                  style={{ color: "var(--ink-primary)" }}
+                >
+                  Uninstall {pendingUninstall.name}?
+                </div>
+                <div
+                  className="font-mono-tech text-[10.5px]"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  {pendingUninstall.id}
+                </div>
+                <p
+                  className="text-[12px] font-light pt-1 leading-relaxed"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  This removes the plugin code from{" "}
+                  <code className="font-mono-tech text-[11px]">.atelier/plugins/</code>. Your saved
+                  plugin data is kept by default so reinstalling or troubleshooting won&apos;t lose it.
+                </p>
+              </div>
+
+              {usage && (
+                <div
+                  className="p-3 border rounded-[2px] space-y-2.5"
+                  style={{
+                    borderColor: "var(--rule)",
+                    backgroundColor: "var(--bg-elevated)",
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="font-mono-tech text-[10px] uppercase tracking-[0.12em]"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      Stored data: {formatBytesShort(usage.sizeBytes)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const { id, name } = pendingUninstall;
+                        setPendingUninstall(null);
+                        openExportModal(id, name);
+                      }}
+                      className="font-mono-tech text-[9.5px] underline cursor-pointer"
+                      style={{ color: "var(--accent)" }}
+                    >
+                      Export data first…
+                    </button>
+                  </div>
+                  <label className="flex items-start gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={pendingUninstall.purgeData}
+                      onChange={(e) =>
+                        setPendingUninstall({
+                          ...pendingUninstall,
+                          purgeData: e.target.checked,
+                        })
+                      }
+                      className="mt-0.5 accent-[var(--accent)]"
+                    />
+                    <span
+                      className="text-[11.5px] font-light"
+                      style={{ color: "var(--ink-secondary)" }}
+                    >
+                      Also permanently delete saved plugin data (SQLite DB, files, and KV storage)
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  disabled={uninstalling}
+                  onClick={() => setPendingUninstall(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={uninstalling}
+                  onClick={() => void confirmUninstallPlugin()}
+                >
+                  {uninstalling
+                    ? "Uninstalling..."
+                    : pendingUninstall.purgeData
+                    ? "Uninstall & Delete Data"
+                    : "Uninstall"}
+                </Button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
+
+      {pendingClear && (() => {
+        const usage = usageById.get(pendingClear.id);
+        const isVault = pendingClear.id === "vault";
+        const canConfirm = !isVault || pendingClear.confirmation.trim() === "WIPE VAULT";
+        return (
+          <Modal
+            title={isVault ? "Wipe Vault Data" : "Clear Plugin Data"}
+            size="sm"
+            onClose={() => !clearing && setPendingClear(null)}
+          >
+            <div className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <div
+                  className="text-[13.5px] font-medium"
+                  style={{ color: "var(--ink-primary)" }}
+                >
+                  Permanently delete data for {pendingClear.name}?
+                </div>
+                {usage && (
+                  <div
+                    className="font-mono-tech text-[10.5px]"
+                    style={{ color: "var(--ink-faint)" }}
+                  >
+                    {pendingClear.id} · {formatBytesShort(usage.sizeBytes)}
+                  </div>
+                )}
+                <p
+                  className="text-[12px] font-light pt-1 leading-relaxed"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  {isVault
+                    ? "This permanently deletes all encrypted Vault secrets, recovery keys, folders, history, and encrypted files. This cannot be undone."
+                    : "This permanently deletes this plugin's isolated database, state file, and saved KV entries. This cannot be undone."}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const { id, name } = pendingClear;
+                    setPendingClear(null);
+                    openExportModal(id, name);
+                  }}
+                  className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] underline cursor-pointer"
+                  style={{ color: "var(--accent)" }}
+                >
+                  <Download className="w-3 h-3 stroke-[1.4]" />
+                  <span>Export backup before clearing…</span>
+                </button>
+              </div>
+
+              {isVault && (
+                <div className="space-y-1.5">
+                  <label
+                    className="block font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    Type WIPE VAULT to confirm
+                  </label>
+                  <input
+                    type="text"
+                    value={pendingClear.confirmation}
+                    onChange={(e) =>
+                      setPendingClear({ ...pendingClear, confirmation: e.target.value })
+                    }
+                    placeholder="WIPE VAULT"
+                    className="w-full h-8 px-2.5 rounded-[2px] border font-mono-tech text-[12px] outline-none"
+                    style={{
+                      borderColor: "var(--rule-strong)",
+                      backgroundColor: "var(--bg-elevated)",
+                      color: "var(--ink-primary)",
+                    }}
+                  />
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  disabled={clearing}
+                  onClick={() => setPendingClear(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={clearing || !canConfirm}
+                  onClick={() => void confirmClearPluginData()}
+                >
+                  {clearing ? "Clearing..." : "Delete Data"}
+                </Button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
+
+      {pendingExport && (
+        <Modal
+          title={`Export ${pendingExport.name} Data`}
+          size="sm"
+          onClose={() => !exporting && setPendingExport(null)}
+        >
+          <div className="p-5 space-y-4">
+            <div className="space-y-1">
+              <div
+                className="font-mono-tech text-[10px] uppercase tracking-[0.14em]"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                EXPORT FORMAT
+              </div>
+
+              {pendingExport.isVault ? (
+                <div className="space-y-2 pt-1">
+                  {(
+                    [
+                      {
+                        id: "bitwarden_json",
+                        label: "Bitwarden JSON (.json)",
+                        desc: "Standard format importable by Bitwarden, 1Password, KeePassXC, Proton Pass",
+                      },
+                      {
+                        id: "bitwarden_csv",
+                        label: "Bitwarden CSV (.csv)",
+                        desc: "Universal password manager & spreadsheet CSV",
+                      },
+                      {
+                        id: "json",
+                        label: "Atelier Vault JSON (.json)",
+                        desc: "Full lossless decrypted backup with all Vault item fields & tags",
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <label
+                      key={opt.id}
+                      className="flex items-start gap-2.5 p-2.5 rounded-[2px] border cursor-pointer"
+                      style={{
+                        borderColor:
+                          pendingExport.vaultFormat === opt.id
+                            ? "var(--accent)"
+                            : "var(--rule)",
+                        backgroundColor: "var(--bg-elevated)",
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="vaultExportFmt"
+                        checked={pendingExport.vaultFormat === opt.id}
+                        onChange={() =>
+                          setPendingExport({ ...pendingExport, vaultFormat: opt.id })
+                        }
+                        className="mt-0.5 accent-[var(--accent)]"
+                      />
+                      <div>
+                        <div
+                          className="text-[12px] font-medium"
+                          style={{ color: "var(--ink-primary)" }}
+                        >
+                          {opt.label}
+                        </div>
+                        <div
+                          className="text-[11px] font-light"
+                          style={{ color: "var(--ink-muted)" }}
+                        >
+                          {opt.desc}
+                        </div>
+                      </div>
+                    </label>
+                  ))}
+
+                  <div className="pt-2 space-y-1.5">
+                    <label
+                      className="flex items-center gap-1.5 font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      <Lock className="w-3 h-3 stroke-[1.4]" />
+                      <span>Vault Master Password (Required)</span>
+                    </label>
+                    <input
+                      type="password"
+                      autoFocus
+                      value={pendingExport.masterPassword}
+                      onChange={(e) =>
+                        setPendingExport({
+                          ...pendingExport,
+                          masterPassword: e.target.value,
+                        })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && pendingExport.masterPassword && !exporting) {
+                          void confirmExportPluginData();
+                        }
+                      }}
+                      placeholder="Enter Master Password to decrypt"
+                      className="w-full h-8 px-2.5 rounded-[2px] border text-[12px] outline-none"
+                      style={{
+                        borderColor: "var(--rule-strong)",
+                        backgroundColor: "var(--bg-elevated)",
+                        color: "var(--ink-primary)",
+                      }}
+                    />
+                    <p
+                      className="text-[10.5px] font-light"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      The exported file is unencrypted — store it safely and delete it once imported.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2 pt-1">
+                  {(
+                    [
+                      {
+                        id: "json",
+                        label: "JSON (.json)",
+                        desc: "Complete structured backup of all tables, state, and KV entries",
+                      },
+                      {
+                        id: "csv",
+                        label: "CSV (.csv)",
+                        desc: "Spreadsheet-compatible table export (Excel / Google Sheets)",
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <label
+                      key={opt.id}
+                      className="flex items-start gap-2.5 p-2.5 rounded-[2px] border cursor-pointer"
+                      style={{
+                        borderColor:
+                          pendingExport.genericFormat === opt.id
+                            ? "var(--accent)"
+                            : "var(--rule)",
+                        backgroundColor: "var(--bg-elevated)",
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="genericExportFmt"
+                        checked={pendingExport.genericFormat === opt.id}
+                        onChange={() =>
+                          setPendingExport({ ...pendingExport, genericFormat: opt.id })
+                        }
+                        className="mt-0.5 accent-[var(--accent)]"
+                      />
+                      <div>
+                        <div
+                          className="text-[12px] font-medium"
+                          style={{ color: "var(--ink-primary)" }}
+                        >
+                          {opt.label}
+                        </div>
+                        <div
+                          className="text-[11px] font-light"
+                          style={{ color: "var(--ink-muted)" }}
+                        >
+                          {opt.desc}
+                        </div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                variant="ghost"
+                disabled={exporting}
+                onClick={() => setPendingExport(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={
+                  exporting ||
+                  (pendingExport.isVault && !pendingExport.masterPassword)
+                }
+                onClick={() => void confirmExportPluginData()}
+              >
+                {exporting ? "Exporting..." : "Choose File & Export"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       {pendingInstall && (
         <Modal
           title="Install Plugin"
