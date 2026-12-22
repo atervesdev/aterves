@@ -19,3 +19,5 @@ export {
   type DropdownOption,
   type DropdownProps,
 } from "./Dropdown";
+export { Checkbox, type CheckboxProps } from "./Checkbox";
+export { Slider, type SliderProps } from "./Slider";

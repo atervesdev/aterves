@@ -13,7 +13,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceItem } from "../../core/types";
-import { Button, Dropdown, SegmentedButton } from "../../core/ui";
+import { Button, Dropdown, SegmentedButton, Slider } from "../../core/ui";
 import { readTextFile } from "../text-editor/api";
 import { computeLineDiff, formatUnifiedPatch } from "./diff";
 import { getCompareState, setCompareItems, setCompareSlot, subscribeCompare } from "./store";
@@ -450,13 +450,12 @@ export function ComparePane({ items }: ComparePaneProps) {
             <div className="flex-1 flex flex-col items-center gap-3 min-h-0">
               <div className="flex items-center gap-3 font-mono-tech text-[10.5px]">
                 <span style={{ color: "var(--ink-muted)" }}>A 0%</span>
-                <input
-                  type="range"
+                <Slider
                   min={0}
                   max={100}
                   value={onionPct}
                   onChange={(e) => setOnionPct(Number(e.target.value))}
-                  className="w-64 accent-[var(--accent)]"
+                  className="w-64"
                 />
                 <span style={{ color: "var(--ink-muted)" }}>B {onionPct}%</span>
               </div>
@@ -474,13 +473,12 @@ export function ComparePane({ items }: ComparePaneProps) {
             <div className="flex-1 flex flex-col items-center gap-3 min-h-0">
               <div className="flex items-center gap-3 font-mono-tech text-[10.5px]">
                 <span style={{ color: "var(--ink-muted)" }}>BEFORE ({sliderPct}%)</span>
-                <input
-                  type="range"
+                <Slider
                   min={0}
                   max={100}
                   value={sliderPct}
                   onChange={(e) => setSliderPct(Number(e.target.value))}
-                  className="w-72 accent-[var(--accent)]"
+                  className="w-72"
                 />
                 <span style={{ color: "var(--ink-muted)" }}>AFTER ({100 - sliderPct}%)</span>
               </div>

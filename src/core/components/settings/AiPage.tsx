@@ -11,6 +11,7 @@ import {
   type AiSettingsConfig,
 } from "../../../modules/ai/types";
 import { ATELIER_AI_TOOLS } from "../../../modules/ai/tools";
+import { Checkbox, Dropdown, Input } from "../../ui";
 
 interface AiPageProps {
   aiSettings: AiSettingsConfig;
@@ -885,7 +886,30 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
         {ATELIER_AI_TOOLS.map((tool) => {
           const name = tool.function.name;
           const enabled = aiSettings.enabledTools.includes(name);
-          return <label key={name} className="flex items-center justify-between gap-3 py-2 border-t" style={{ borderColor: "var(--rule)" }}><span><span className="block text-xs">{name}</span><span className="text-[10px]" style={{ color: "var(--ink-muted)" }}>{tool.function.description}</span></span><input type="checkbox" checked={enabled} onChange={(e) => onUpdateAiSettings({ enabledTools: e.target.checked ? [...aiSettings.enabledTools, name] : aiSettings.enabledTools.filter((item) => item !== name) })}/></label>;
+          return (
+            <label
+              key={name}
+              className="flex items-center justify-between gap-3 py-2 border-t cursor-pointer"
+              style={{ borderColor: "var(--rule)" }}
+            >
+              <span>
+                <span className="block text-xs">{name}</span>
+                <span className="text-[10px]" style={{ color: "var(--ink-muted)" }}>
+                  {tool.function.description}
+                </span>
+              </span>
+              <Checkbox
+                checked={enabled}
+                onChange={(e) =>
+                  onUpdateAiSettings({
+                    enabledTools: e.target.checked
+                      ? [...aiSettings.enabledTools, name]
+                      : aiSettings.enabledTools.filter((item) => item !== name),
+                  })
+                }
+              />
+            </label>
+          );
         })}
       </section>
 
@@ -923,11 +947,28 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select className="h-8 px-2 border rounded-[2px] bg-[var(--bg-elevated)] text-xs" value="" onChange={(e) => { const preset = aiSettings.parameterPresets.find((item) => item.id === e.target.value); if (preset) onUpdateAiSettings({ defaultParams: preset.params, defaultPresetId: preset.id }); }}>
-            <option value="">Choose saved preset</option>
-            {aiSettings.parameterPresets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}{preset.id === aiSettings.defaultPresetId ? " (default)" : ""}</option>)}
-          </select>
-          <input className="h-8 px-2 border rounded-[2px] bg-[var(--bg-elevated)] text-xs" placeholder="Preset name" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+          <Dropdown
+            variant="field"
+            size="sm"
+            fullWidth={false}
+            value=""
+            placeholder="Choose saved preset"
+            options={aiSettings.parameterPresets.map((preset) => ({
+              value: preset.id,
+              label: `${preset.name}${preset.id === aiSettings.defaultPresetId ? " (default)" : ""}`,
+            }))}
+            onChange={(val) => {
+              const preset = aiSettings.parameterPresets.find((item) => item.id === val);
+              if (preset) onUpdateAiSettings({ defaultParams: preset.params, defaultPresetId: preset.id });
+            }}
+          />
+          <Input
+            size="sm"
+            className="w-40"
+            placeholder="Preset name"
+            value={presetName}
+            onChange={(e) => setPresetName(e.target.value)}
+          />
           <button type="button" onClick={saveCurrentPreset} disabled={!presetName.trim()} className="h-8 px-2 border rounded-[2px] text-xs disabled:opacity-40"><Plus className="inline w-3 h-3 mr-1"/>{editingPresetId ? "Update preset" : "Save current"}</button>
           {aiSettings.parameterPresets.map((preset) => <span key={preset.id} className="inline-flex items-center gap-1 text-xs border rounded px-1.5 py-1">{preset.name}<button title="Set as default" onClick={() => onUpdateAiSettings({ defaultPresetId: preset.id, defaultParams: preset.params })}>★</button><button title="Edit preset" onClick={() => { setPresetName(preset.name); setEditingPresetId(preset.id); onUpdateAiSettings({ defaultParams: preset.params, defaultPresetId: preset.id }); }}>✎</button><button title="Delete preset" onClick={() => onUpdateAiSettings({ parameterPresets: aiSettings.parameterPresets.filter((item) => item.id !== preset.id), defaultPresetId: aiSettings.defaultPresetId === preset.id ? "" : aiSettings.defaultPresetId })}><Trash2 className="w-3 h-3"/></button></span>)}
         </div>

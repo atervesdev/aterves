@@ -22,6 +22,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* Light Default — Modern Architectural Alabaster & Cool Ash */
   --bg-canvas: #fafafa;
   --bg-surface: #f4f4f3;
@@ -189,6 +190,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   /* Dark — Obsidian Smoke & Quiet Bar */
   --bg-canvas: #0b0b0c;
   --bg-surface: #101012;
@@ -416,6 +418,95 @@ body,
 }
 :root[data-jp-style="shibuya-street"] .atelier-input {
   border-width: 1.5px;
+}
+
+.atelier-input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 120ms ease;
+}
+.atelier-input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
+.atelier-checkbox {
+  border-radius: var(--ui-radius);
+}
+:root[data-jp-style="shibuya-street"] .atelier-checkbox {
+  border-width: 1.5px;
+}
+:root[data-jp-style="shibuya-street"] .atelier-checkbox[data-checked="true"] {
+  box-shadow: 1.5px 1.5px 0 var(--ink-primary);
+}
+:root[data-jp-style="cyber-brutal"] .atelier-checkbox {
+  border-style: dashed;
+}
+
+.atelier-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  outline: none;
+}
+.atelier-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: var(--ui-radius);
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--slider-pct, 0%),
+    var(--rule-strong) var(--slider-pct, 0%),
+    var(--rule-strong) 100%
+  );
+}
+.atelier-slider-md::-webkit-slider-runnable-track {
+  height: 4px;
+}
+.atelier-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: var(--ui-radius);
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  transition: transform 100ms ease, background-color 120ms ease;
+}
+.atelier-slider-md::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+}
+.atelier-slider:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.12);
+  background: var(--accent);
+}
+.atelier-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.atelier-slider::-moz-range-track {
+  height: 3px;
+  border-radius: var(--ui-radius);
+  background: var(--rule-strong);
+}
+.atelier-slider::-moz-range-progress {
+  height: 3px;
+  border-radius: var(--ui-radius);
+  background: var(--accent);
+}
+.atelier-slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--ui-radius);
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--accent);
+  transition: transform 100ms ease, background-color 120ms ease;
+}
+:root[data-jp-style="shibuya-street"] .atelier-slider::-webkit-slider-thumb {
+  box-shadow: 1.5px 1.5px 0 var(--ink-primary);
 }
 
 .atelier-modal {

@@ -4,6 +4,7 @@ import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
 import {
   Button,
+  Checkbox,
   Input,
   Modal,
   SectionLabel,
@@ -320,15 +321,12 @@ export function Waifu2xModal({
 
           {advancedOpen && (
             <div className="mt-3 space-y-3 pl-1">
-              <label className="flex items-center gap-2 text-[11.5px] font-light text-ink-secondary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={tta}
-                  onChange={(e) => setTta(e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-                <span>Enable TTA mode (-x) — higher detail, ~8× slower</span>
-              </label>
+              <Checkbox
+                checked={tta}
+                onChange={(e) => setTta(e.target.checked)}
+                className="text-[11.5px] font-light text-ink-secondary"
+                label={<span>Enable TTA mode (-x) — higher detail, ~8× slower</span>}
+              />
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

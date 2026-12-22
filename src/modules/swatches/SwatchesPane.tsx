@@ -288,13 +288,18 @@ export function SwatchesPane({
 
               {/* Add Swatch Strip */}
               <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={newHex}
-                  onChange={(e) => setNewHex(e.target.value.toUpperCase())}
-                  className="w-9 h-7 p-0.5 rounded-[2px] border bg-transparent cursor-pointer"
-                  style={{ borderColor: "var(--rule-strong)" }}
-                />
+                <label
+                  title="Pick color"
+                  className="atelier-input relative w-9 h-7 border border-rule-strong overflow-hidden cursor-pointer shrink-0"
+                  style={{ backgroundColor: newHex }}
+                >
+                  <input
+                    type="color"
+                    value={newHex}
+                    onChange={(e) => setNewHex(e.target.value.toUpperCase())}
+                    className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                  />
+                </label>
                 <Input
                   value={newHex}
                   onChange={(e) => setNewHex(e.target.value)}

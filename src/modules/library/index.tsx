@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { AtelierModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
-import { Button, Modal } from "../../core/ui";
+import { Button, Checkbox, Dropdown, Modal } from "../../core/ui";
 import { listLibraryFolders, moveWorkspaceItemToLibrary } from "./api";
 
 let pendingTransfer: { item: WorkspaceItem; ctx: ModuleRuntimeContext; copy: boolean } | null = null;
@@ -36,8 +36,21 @@ function LibraryTransferModal() {
   };
   return open ? <Modal title="Transfer to Library" size="sm" onClose={close}><div className="p-5 space-y-4">
     <p className="text-xs" style={{ color: "var(--ink-muted)" }}>{pendingTransfer?.item.name}</p>
-          <label className="block text-xs">Destination<select className="mt-1 w-full h-9 px-2 border rounded bg-[var(--bg-elevated)]" value={destination} onChange={(e) => setDestination(e.target.value)}>{folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}</select></label>
-    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)}/>Copy and keep original</label>
+          <div className="space-y-1">
+            <span className="block text-xs">Destination</span>
+            <Dropdown
+              variant="field"
+              size="md"
+              value={destination}
+              options={folders.map((folder) => ({ value: folder, label: folder }))}
+              onChange={setDestination}
+            />
+          </div>
+          <Checkbox
+            checked={copy}
+            onChange={(e) => setCopy(e.target.checked)}
+            label={<span className="text-xs">Copy and keep original</span>}
+          />
     {error && <p className="text-xs" style={{ color: "var(--accent)" }}>{error}</p>}
     <div className="flex justify-end gap-2"><Button variant="ghost" onClick={close} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={busy || !destination}>{busy ? "Transferring…" : copy ? "Copy" : "Move"}</Button></div>
   </div></Modal> : null;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import { Modal } from "../ui";
+import { Checkbox, Modal } from "../ui";
 
 export type FileConflictChoice = "rename" | "replace" | "skip";
 
@@ -56,18 +56,16 @@ export function FileConflictModal({
         </p>
 
         {isBatch && (
-          <label
-            className="flex items-center gap-2 text-[11.5px] font-light cursor-pointer select-none"
-            style={{ color: "var(--ink-secondary)" }}
-          >
-            <input
-              type="checkbox"
-              checked={applyToAll}
-              onChange={(e) => setApplyToAll(e.target.checked)}
-              className="accent-[var(--accent)] cursor-pointer"
-            />
-            <span>Apply this choice to all remaining conflicts</span>
-          </label>
+          <Checkbox
+            checked={applyToAll}
+            onChange={(e) => setApplyToAll(e.target.checked)}
+            className="text-[11.5px] font-light"
+            label={
+              <span style={{ color: "var(--ink-secondary)" }}>
+                Apply this choice to all remaining conflicts
+              </span>
+            }
+          />
         )}
 
         <div className="flex flex-col gap-2">

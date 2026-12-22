@@ -26,6 +26,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceItem } from "../../core/types";
+import { Checkbox, Slider } from "../../core/ui";
 import {
   inspectImageExif,
   type CropRect,
@@ -1261,26 +1262,22 @@ export function ImageEditorPane({
                       COMPRESS
                     </span>
                     {(format === "webp" || format === "png") && (
-                      <label className="flex items-center gap-1.5 text-[11px] font-light cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={lossless}
-                          onChange={(e) => setLossless(e.target.checked)}
-                          className="accent-[var(--accent)]"
-                        />
-                        <span style={{ color: "var(--ink-secondary)" }}>Lossless</span>
-                      </label>
+                      <Checkbox
+                        checked={lossless}
+                        onChange={(e) => setLossless(e.target.checked)}
+                        className="text-[11px] font-light gap-1.5"
+                        label={<span style={{ color: "var(--ink-secondary)" }}>Lossless</span>}
+                      />
                     )}
                   </div>
                   <div className="flex items-center gap-3">
-                    <input
-                      type="range"
+                    <Slider
                       min={10}
                       max={100}
                       disabled={lossless && (format === "webp" || format === "png")}
                       value={quality}
                       onChange={(e) => setQuality(Number(e.target.value))}
-                      className="flex-1 accent-[var(--accent)] cursor-pointer disabled:opacity-40"
+                      className="flex-1"
                     />
                     <span
                       className="font-mono-tech text-[11px] w-9 text-right"
@@ -1355,39 +1352,32 @@ export function ImageEditorPane({
                       }}
                     />
                   </div>
-                  <label className="flex items-center gap-2 text-[11.5px] font-light cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={keepAspect}
-                      onChange={(e) => setKeepAspect(e.target.checked)}
-                      className="accent-[var(--accent)]"
-                    />
-                    <span style={{ color: "var(--ink-secondary)" }}>Keep aspect ratio</span>
-                  </label>
+                  <Checkbox
+                    checked={keepAspect}
+                    onChange={(e) => setKeepAspect(e.target.checked)}
+                    className="text-[11.5px] font-light"
+                    label={<span style={{ color: "var(--ink-secondary)" }}>Keep aspect ratio</span>}
+                  />
                 </div>
 
                 {/* Strip & Grayscale */}
-                <div className="pt-4 border-t space-y-2" style={{ borderColor: "var(--rule)" }}>
-                  <label className="flex items-center gap-2 text-[11.5px] font-light cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={stripMetadata}
-                      onChange={(e) => setStripMetadata(e.target.checked)}
-                      className="accent-[var(--accent)]"
-                    />
-                    <span style={{ color: "var(--ink-secondary)" }}>
-                      Strip EXIF metadata
-                    </span>
-                  </label>
-                  <label className="flex items-center gap-2 text-[11.5px] font-light cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={grayscale}
-                      onChange={(e) => setGrayscale(e.target.checked)}
-                      className="accent-[var(--accent)]"
-                    />
-                    <span style={{ color: "var(--ink-secondary)" }}>Grayscale</span>
-                  </label>
+                <div className="pt-4 border-t space-y-2 flex flex-col" style={{ borderColor: "var(--rule)" }}>
+                  <Checkbox
+                    checked={stripMetadata}
+                    onChange={(e) => setStripMetadata(e.target.checked)}
+                    className="text-[11.5px] font-light"
+                    label={
+                      <span style={{ color: "var(--ink-secondary)" }}>
+                        Strip EXIF metadata
+                      </span>
+                    }
+                  />
+                  <Checkbox
+                    checked={grayscale}
+                    onChange={(e) => setGrayscale(e.target.checked)}
+                    className="text-[11.5px] font-light"
+                    label={<span style={{ color: "var(--ink-secondary)" }}>Grayscale</span>}
+                  />
                 </div>
 
                 {/* Output filename + Export */}
@@ -1533,13 +1523,12 @@ export function ImageEditorPane({
                     <span className="text-[10.5px] font-light" style={{ color: "var(--ink-muted)" }}>
                       Tolerance
                     </span>
-                    <input
-                      type="range"
+                    <Slider
                       min={2}
                       max={64}
                       value={trimTolerance}
                       onChange={(e) => setTrimTolerance(Number(e.target.value))}
-                      className="flex-1 accent-[var(--accent)] cursor-pointer"
+                      className="flex-1"
                     />
                     <span className="font-mono-tech text-[10px] w-6 text-right" style={{ color: "var(--ink-secondary)" }}>
                       {trimTolerance}

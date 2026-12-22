@@ -224,12 +224,13 @@ export function TasksPane({
             onChange={(v) => setQuickPriority(v as TaskPriority)}
             ariaLabel="Quick task priority"
           />
-          <input
+          <Input
             type="date"
+            size="xs"
+            mono
             value={quickDue}
             onChange={(e) => setQuickDue(e.target.value)}
-            className="h-7 px-2 rounded-[2px] border bg-transparent font-mono-tech text-[10.5px] outline-none"
-            style={{ borderColor: "var(--rule-strong)", color: "var(--ink-secondary)" }}
+            className="w-auto bg-transparent text-[10.5px] text-ink-secondary"
           />
           <Button type="submit" variant="accent" size="sm">
             <Plus className="w-3.5 h-3.5 mr-1" />

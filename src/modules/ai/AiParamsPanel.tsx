@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw, Save, User, X } from "lucide-react";
 import type { AiGenParams, AiProviderMode, AiSettingsConfig } from "./types";
 import { DEFAULT_AI_GEN_PARAMS } from "./types";
+import { Slider } from "../../core/ui";
 
 interface AiParamsPanelProps {
   open?: boolean;
@@ -159,15 +160,13 @@ function ParamSlider({
           }}
         />
       </div>
-      <input
-        type="range"
+      <Slider
         value={Math.min(max, Math.max(min, value))}
         min={min}
         max={max}
         step={step}
         disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full h-1 accent-[var(--accent)] cursor-pointer"
       />
     </div>
   );

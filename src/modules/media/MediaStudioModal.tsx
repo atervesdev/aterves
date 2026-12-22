@@ -9,6 +9,7 @@ import {
   Modal,
   SectionLabel,
   SegmentedButton,
+  Slider,
   Textarea,
   cn,
 } from "../../core/ui";
@@ -319,13 +320,12 @@ export function MediaStudioModal({
                   </div>
                 ) : (
                   <div className="flex items-center gap-3">
-                    <input
-                      type="range"
+                    <Slider
                       min={16}
                       max={36}
                       value={crf}
                       onChange={(e) => setCrf(Number(e.target.value))}
-                      className="flex-1 accent-[var(--accent)] cursor-pointer"
+                      className="flex-1"
                     />
                     <span className="font-mono-tech text-[11px] w-16 text-right text-ink-primary">
                       CRF {crf}

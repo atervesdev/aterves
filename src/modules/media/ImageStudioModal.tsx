@@ -4,10 +4,12 @@ import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
 import {
   Button,
+  Checkbox,
   Input,
   Modal,
   SectionLabel,
   SegmentedButton,
+  Slider,
   Textarea,
   cn,
 } from "../../core/ui";
@@ -182,26 +184,22 @@ export function ImageStudioModal({
               <div className="flex items-center justify-between">
                 <SectionLabel as="span">QUALITY</SectionLabel>
                 {(format === "webp" || format === "png") && (
-                  <label className="flex items-center gap-1.5 text-[11px] font-light text-ink-secondary cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={lossless}
-                      onChange={(e) => setLossless(e.target.checked)}
-                      className="accent-[var(--accent)]"
-                    />
-                    <span>Lossless</span>
-                  </label>
+                  <Checkbox
+                    checked={lossless}
+                    onChange={(e) => setLossless(e.target.checked)}
+                    className="text-[11px] font-light text-ink-secondary gap-1.5"
+                    label={<span>Lossless</span>}
+                  />
                 )}
               </div>
               <div className="flex items-center gap-3">
-                <input
-                  type="range"
+                <Slider
                   min={10}
                   max={100}
                   disabled={lossless && (format === "webp" || format === "png")}
                   value={quality}
                   onChange={(e) => setQuality(Number(e.target.value))}
-                  className="flex-1 accent-[var(--accent)] cursor-pointer disabled:opacity-40"
+                  className="flex-1"
                 />
                 <span className="font-mono-tech text-[11px] w-10 text-right text-ink-primary">
                   {lossless && (format === "webp" || format === "png")
@@ -264,35 +262,26 @@ export function ImageStudioModal({
 
             {/* Options */}
             <div className="pt-2 border-t border-rule flex flex-wrap items-center gap-5 text-[11.5px] font-light text-ink-secondary">
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={keepAspect}
-                  onChange={(e) => setKeepAspect(e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-                <span>Keep aspect</span>
-              </label>
+              <Checkbox
+                checked={keepAspect}
+                onChange={(e) => setKeepAspect(e.target.checked)}
+                className="gap-1.5"
+                label={<span>Keep aspect</span>}
+              />
 
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={stripMetadata}
-                  onChange={(e) => setStripMetadata(e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-                <span>Strip EXIF</span>
-              </label>
+              <Checkbox
+                checked={stripMetadata}
+                onChange={(e) => setStripMetadata(e.target.checked)}
+                className="gap-1.5"
+                label={<span>Strip EXIF</span>}
+              />
 
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={grayscale}
-                  onChange={(e) => setGrayscale(e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-                <span>Grayscale</span>
-              </label>
+              <Checkbox
+                checked={grayscale}
+                onChange={(e) => setGrayscale(e.target.checked)}
+                className="gap-1.5"
+                label={<span>Grayscale</span>}
+              />
             </div>
           </>
         ) : (

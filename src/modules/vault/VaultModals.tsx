@@ -17,7 +17,7 @@ import {
   ShieldAlert,
   Trash2,
 } from "lucide-react";
-import { Button, Dropdown, Input, Modal, Textarea } from "../../core/ui";
+import { Button, Checkbox, Dropdown, Input, Modal, Slider, Textarea } from "../../core/ui";
 import {
   vaultChangeMasterPassword,
   vaultCopySecret,
@@ -235,13 +235,12 @@ export function PasswordGeneratorModal({
               >
                 Length: {length}
               </span>
-              <input
-                type="range"
+              <Slider
                 min={8}
                 max={64}
                 value={length}
                 onChange={(e) => setLength(Number(e.target.value))}
-                className="flex-1 accent-[var(--accent)]"
+                className="flex-1"
               />
             </div>
 
@@ -257,19 +256,13 @@ export function PasswordGeneratorModal({
                   set: setAvoidAmbiguous,
                 },
               ].map((opt) => (
-                <label
+                <Checkbox
                   key={opt.label}
-                  className="flex items-center gap-2 text-[12px] cursor-pointer select-none"
-                  style={{ color: "var(--ink-secondary)" }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={opt.val}
-                    onChange={(e) => opt.set(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                  <span>{opt.label}</span>
-                </label>
+                  checked={opt.val}
+                  onChange={(e) => opt.set(e.target.checked)}
+                  className="text-[12px]"
+                  label={<span style={{ color: "var(--ink-secondary)" }}>{opt.label}</span>}
+                />
               ))}
             </div>
           </div>
@@ -282,13 +275,12 @@ export function PasswordGeneratorModal({
               >
                 Words: {wordCount}
               </span>
-              <input
-                type="range"
+              <Slider
                 min={3}
                 max={9}
                 value={wordCount}
                 onChange={(e) => setWordCount(Number(e.target.value))}
-                className="flex-1 accent-[var(--accent)]"
+                className="flex-1"
               />
             </div>
             <div className="flex items-center gap-3">
@@ -320,30 +312,18 @@ export function PasswordGeneratorModal({
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <label
-                className="flex items-center gap-2 text-[12px] cursor-pointer"
-                style={{ color: "var(--ink-secondary)" }}
-              >
-                <input
-                  type="checkbox"
-                  checked={capitalize}
-                  onChange={(e) => setCapitalize(e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-                Capitalize
-              </label>
-              <label
-                className="flex items-center gap-2 text-[12px] cursor-pointer"
-                style={{ color: "var(--ink-secondary)" }}
-              >
-                <input
-                  type="checkbox"
-                  checked={includeNumber}
-                  onChange={(e) => setIncludeNumber(e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-                Include number
-              </label>
+              <Checkbox
+                checked={capitalize}
+                onChange={(e) => setCapitalize(e.target.checked)}
+                className="text-[12px]"
+                label={<span style={{ color: "var(--ink-secondary)" }}>Capitalize</span>}
+              />
+              <Checkbox
+                checked={includeNumber}
+                onChange={(e) => setIncludeNumber(e.target.checked)}
+                className="text-[12px]"
+                label={<span style={{ color: "var(--ink-secondary)" }}>Include number</span>}
+              />
             </div>
           </div>
         )}
@@ -731,20 +711,16 @@ export function VaultSecurityModal({
                   )}
                 </div>
 
-                <label
-                  className="flex items-start gap-2 text-[11.5px] cursor-pointer select-none pt-1"
-                  style={{ color: "var(--ink-secondary)" }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={kitConfirmed}
-                    onChange={(e) => setKitConfirmed(e.target.checked)}
-                    className="mt-0.5 accent-[var(--accent)]"
-                  />
-                  <span>
-                    I have saved my new Recovery Kit in a safe offline place. I understand that losing both my Master Password and these keys means permanent data loss.
-                  </span>
-                </label>
+                <Checkbox
+                  checked={kitConfirmed}
+                  onChange={(e) => setKitConfirmed(e.target.checked)}
+                  className="items-start text-[11.5px] pt-1"
+                  label={
+                    <span style={{ color: "var(--ink-secondary)" }}>
+                      I have saved my new Recovery Kit in a safe offline place. I understand that losing both my Master Password and these keys means permanent data loss.
+                    </span>
+                  }
+                />
 
                 <div className="flex justify-end pt-2">
                   <Button
@@ -1181,18 +1157,12 @@ export function NewVaultTextFileModal({
         </div>
 
         {workspaceId && (
-          <label
-            className="flex items-center gap-2 text-[11.5px] cursor-pointer"
-            style={{ color: "var(--ink-secondary)" }}
-          >
-            <input
-              type="checkbox"
-              checked={scopeToWorkspace}
-              onChange={(e) => setScopeToWorkspace(e.target.checked)}
-              className="accent-[var(--accent)]"
-            />
-            Tag with active workspace
-          </label>
+          <Checkbox
+            checked={scopeToWorkspace}
+            onChange={(e) => setScopeToWorkspace(e.target.checked)}
+            className="text-[11.5px]"
+            label={<span style={{ color: "var(--ink-secondary)" }}>Tag with active workspace</span>}
+          />
         )}
 
         <div className="pt-2 border-t flex justify-end gap-2" style={{ borderColor: "var(--rule)" }}>
@@ -1373,18 +1343,16 @@ export function VaultMoveUnlockModal({
               )}
             </div>
 
-            <label
-              className="flex items-center gap-2 text-[11.5px] cursor-pointer select-none"
-              style={{ color: "var(--ink-secondary)" }}
-            >
-              <input
-                type="checkbox"
-                checked={!copyMode}
-                onChange={(e) => setCopyMode(!e.target.checked)}
-                className="accent-[var(--accent)]"
-              />
-              <span>Remove original plaintext file from workspace after encrypting</span>
-            </label>
+            <Checkbox
+              checked={!copyMode}
+              onChange={(e) => setCopyMode(!e.target.checked)}
+              className="text-[11.5px]"
+              label={
+                <span style={{ color: "var(--ink-secondary)" }}>
+                  Remove original plaintext file from workspace after encrypting
+                </span>
+              }
+            />
 
             <div
               className="pt-2 border-t flex items-center justify-end gap-2"

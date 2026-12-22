@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowRight, Check, Files } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
-import { Button, Dropdown, Input, Modal } from "../../core/ui";
+import { Button, Checkbox, Dropdown, Input, Modal } from "../../core/ui";
 
 type CaseMode = "keep" | "lower" | "upper" | "title" | "kebab" | "snake";
 
@@ -309,25 +309,19 @@ export function BatchRenameModal({
               <span className="font-mono-tech text-[9.5px] tracking-[0.14em]" style={{ color: "var(--ink-faint)" }}>
                 FIND &amp; REPLACE
               </span>
-              <div className="flex items-center gap-2 font-mono-tech text-[9.5px] shrink-0">
-                <label className="flex items-center gap-1 cursor-pointer" style={{ color: "var(--ink-muted)" }}>
-                  <input
-                    type="checkbox"
-                    checked={useRegex}
-                    onChange={(e) => setUseRegex(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                  Regex
-                </label>
-                <label className="flex items-center gap-1 cursor-pointer" style={{ color: "var(--ink-muted)" }}>
-                  <input
-                    type="checkbox"
-                    checked={caseSensitive}
-                    onChange={(e) => setCaseSensitive(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                  Aa
-                </label>
+              <div className="flex items-center gap-2.5 font-mono-tech text-[9.5px] shrink-0">
+                <Checkbox
+                  checked={useRegex}
+                  onChange={(e) => setUseRegex(e.target.checked)}
+                  className="gap-1.5"
+                  label={<span style={{ color: "var(--ink-muted)" }}>Regex</span>}
+                />
+                <Checkbox
+                  checked={caseSensitive}
+                  onChange={(e) => setCaseSensitive(e.target.checked)}
+                  className="gap-1.5"
+                  label={<span style={{ color: "var(--ink-muted)" }}>Aa</span>}
+                />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -484,12 +478,11 @@ export function BatchRenameModal({
                 opacity: r.included ? 1 : 0.45,
               }}
             >
-              <span className="flex items-center justify-center pt-0.5">
-                <input
-                  type="checkbox"
+              <span className="flex items-center justify-center pt-0.5 pointer-events-none">
+                <Checkbox
                   checked={r.included}
                   onChange={() => {}}
-                  className="accent-[var(--accent)] pointer-events-none"
+                  tabIndex={-1}
                 />
               </span>
               <span

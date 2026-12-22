@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
+import { Slider } from "../../core/ui";
 import {
   AUDIO_PLAYBACK_RATES,
   cycleAudioRate,
@@ -578,14 +579,13 @@ export function AudioPlayerPane({
                     <Volume2 className="w-3.5 h-3.5 stroke-[1.4]" />
                   )}
                 </button>
-                <input
-                  type="range"
+                <Slider
                   min={0}
                   max={1}
                   step={0.02}
                   value={deck.muted ? 0 : deck.volume}
                   onChange={(e) => setAudioVolume(Number(e.target.value))}
-                  className="w-20 accent-[var(--accent)] cursor-pointer"
+                  className="w-20"
                   aria-label="Volume"
                 />
               </div>

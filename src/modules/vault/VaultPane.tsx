@@ -36,7 +36,7 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceEntry } from "../../core/types";
-import { Button, Dropdown, Input, Modal, Textarea } from "../../core/ui";
+import { Button, Checkbox, Dropdown, Input, Modal, Textarea } from "../../core/ui";
 import { notifyError, notifyInfo, notifySuccess } from "../../core/notifications";
 import {
   vaultCopySecret,
@@ -1303,22 +1303,18 @@ export function VaultPane({
                 )}
               </div>
 
-              <label
-                className="flex items-start gap-2.5 text-[12px] cursor-pointer select-none"
-                style={{ color: "var(--ink-secondary)" }}
-              >
-                <input
-                  type="checkbox"
-                  checked={setupKitAck}
-                  onChange={(e) => setSetupKitAck(e.target.checked)}
-                  className="mt-0.5 accent-[var(--accent)]"
-                />
-                <span>
-                  I have downloaded and stored my Recovery Kit safely. I
-                  understand these keys will not be shown again and cannot be
-                  recovered if lost.
-                </span>
-              </label>
+              <Checkbox
+                checked={setupKitAck}
+                onChange={(e) => setSetupKitAck(e.target.checked)}
+                className="items-start gap-2.5 text-[12px]"
+                label={
+                  <span style={{ color: "var(--ink-secondary)" }}>
+                    I have downloaded and stored my Recovery Kit safely. I
+                    understand these keys will not be shown again and cannot be
+                    recovered if lost.
+                  </span>
+                }
+              />
 
               <div
                 className="pt-3 border-t flex justify-end"
@@ -2361,18 +2357,12 @@ export function VaultPane({
                   <span>New Encrypted File…</span>
                 </button>
 
-                <label
-                  className="px-3 py-1.5 flex items-center gap-2 text-[10.5px] cursor-pointer select-none"
-                  style={{ color: "var(--ink-muted)" }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={deleteOriginalOnImport}
-                    onChange={(e) => setDeleteOriginalOnImport(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                  <span>Delete original file on import</span>
-                </label>
+                <Checkbox
+                  checked={deleteOriginalOnImport}
+                  onChange={(e) => setDeleteOriginalOnImport(e.target.checked)}
+                  className="px-3 py-1.5 text-[10.5px]"
+                  label={<span style={{ color: "var(--ink-muted)" }}>Delete original file on import</span>}
+                />
               </div>
             )}
           </div>
@@ -3130,18 +3120,12 @@ export function VaultPane({
                   placeholder="prod, ssh, personal"
                 />
               </div>
-              <label
-                className="flex items-center gap-2 text-[12px] cursor-pointer pt-5"
-                style={{ color: "var(--ink-secondary)" }}
-              >
-                <input
-                  type="checkbox"
-                  checked={draftPinned}
-                  onChange={(e) => setDraftPinned(e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-                Pin item
-              </label>
+              <Checkbox
+                checked={draftPinned}
+                onChange={(e) => setDraftPinned(e.target.checked)}
+                className="text-[12px] pt-5"
+                label={<span style={{ color: "var(--ink-secondary)" }}>Pin item</span>}
+              />
             </div>
           </div>
         ) : selectedItem ? (

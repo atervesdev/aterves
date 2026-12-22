@@ -18,7 +18,7 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceEntry } from "../../core/types";
-import { Button, Dropdown, Input, Modal } from "../../core/ui";
+import { Button, Checkbox, Dropdown, Input, Modal } from "../../core/ui";
 import {
   EXPENSE_CATEGORIES,
   formatLedgerMoney,
@@ -1032,15 +1032,16 @@ export function BudgetModal({
           </div>
 
           <div className="flex items-center justify-between">
-            <label className="flex items-center gap-1.5 text-[11.5px] cursor-pointer" style={{ color: "var(--ink-muted)" }}>
-              <input
-                type="checkbox"
-                checked={applyDefault}
-                onChange={(e) => setApplyDefault(e.target.checked)}
-                className="accent-[var(--accent)]"
-              />
-              Apply as recurring default monthly limit
-            </label>
+            <Checkbox
+              checked={applyDefault}
+              onChange={(e) => setApplyDefault(e.target.checked)}
+              className="text-[11.5px]"
+              label={
+                <span style={{ color: "var(--ink-muted)" }}>
+                  Apply as recurring default monthly limit
+                </span>
+              }
+            />
             <Button variant="primary" type="submit" disabled={saving || !amount}>
               Set Limit
             </Button>

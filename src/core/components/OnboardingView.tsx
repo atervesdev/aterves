@@ -11,7 +11,7 @@ import {
 import type { Dictionary, Locale } from "../i18n";
 import type { AtelierRootStatus } from "../types";
 import type { ThemeMode } from "../theme";
-import { Dropdown } from "../ui";
+import { Checkbox, Dropdown, Input } from "../ui";
 import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../regional";
 import {
   inspectAtelierRootCandidate,
@@ -469,11 +469,9 @@ export function OnboardingView({
                   color: "var(--ink-secondary)",
                 }}
               >
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={migrateLegacy}
                   onChange={(e) => setMigrateLegacy(e.target.checked)}
-                  className="accent-[var(--accent)]"
                 />
                 <span>
                   Migrate existing data from %LOCALAPPDATA% (Notes, Moodboards, Ashtray,
@@ -558,7 +556,7 @@ export function OnboardingView({
             </p>
 
             <div className="mb-3">
-              <input
+              <Input
                 type="text"
                 autoFocus
                 value={wsName}
@@ -567,12 +565,7 @@ export function OnboardingView({
                   setError(null);
                 }}
                 placeholder="e.g. studio, design, dump"
-                className="w-full h-10 px-3.5 rounded-[2px] border text-[13px] font-light outline-none focus:border-[var(--accent)]"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  backgroundColor: "var(--bg-surface)",
-                  color: "var(--ink-primary)",
-                }}
+                className="h-10 px-3.5 bg-surface"
               />
             </div>
 
@@ -676,8 +669,32 @@ export function OnboardingView({
               </div>
             )}
             {step === "date-time" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="City default" detail="Use the selected city’s regional date format" selected={dateFormat === "system"} onClick={() => onDateFormatChange("system")} /><OnboardingChoice label="Month / day / year" detail="12/31/2026" selected={dateFormat === "mdy"} onClick={() => onDateFormatChange("mdy")} /><OnboardingChoice label="Day / month / year" detail="31/12/2026" selected={dateFormat === "dmy"} onClick={() => onDateFormatChange("dmy")} /><OnboardingChoice label="Year-month-day" detail="2026-12-31" selected={dateFormat === "ymd"} onClick={() => onDateFormatChange("ymd")} /></div>}
-            {step === "wallet" && <div className="grid grid-cols-1 gap-2.5"><input autoFocus value={walletName} onChange={(e) => setWalletName(e.target.value)} placeholder="Wallet name" className="h-10 border rounded-[2px] px-3 bg-[var(--bg-surface)] text-[13px]" style={{ borderColor: "var(--rule-strong)" }} /><input value={walletType} onChange={(e) => setWalletType(e.target.value)} placeholder="Type (for example, cash or bank)" className="h-10 border rounded-[2px] px-3 bg-[var(--bg-surface)] text-[13px]" style={{ borderColor: "var(--rule-strong)" }} /></div>}
-            {step === "library" && <input autoFocus value={libraryFolder} onChange={(e) => setLibraryFolder(e.target.value)} placeholder="New Library folder name" className="w-full h-10 border rounded-[2px] px-3 bg-[var(--bg-surface)] text-[13px]" style={{ borderColor: "var(--rule-strong)" }} />}
+            {step === "wallet" && (
+              <div className="grid grid-cols-1 gap-2.5">
+                <Input
+                  autoFocus
+                  value={walletName}
+                  onChange={(e) => setWalletName(e.target.value)}
+                  placeholder="Wallet name"
+                  className="h-10 bg-surface"
+                />
+                <Input
+                  value={walletType}
+                  onChange={(e) => setWalletType(e.target.value)}
+                  placeholder="Type (for example, cash or bank)"
+                  className="h-10 bg-surface"
+                />
+              </div>
+            )}
+            {step === "library" && (
+              <Input
+                autoFocus
+                value={libraryFolder}
+                onChange={(e) => setLibraryFolder(e.target.value)}
+                placeholder="New Library folder name"
+                className="h-10 bg-surface"
+              />
+            )}
             {(step === "vault" || step === "ai") && <div className="border rounded-[2px] p-4 text-[12px] leading-[1.7]" style={{ borderColor: "var(--rule)", color: "var(--ink-muted)", backgroundColor: "var(--bg-surface)" }}>{step === "vault" ? "Initialize an encrypted Vault after this guide. You’ll choose its unlock method in the Vault." : "Open AI settings after this guide to choose a provider and configure a model."}</div>}
             {error && <div className="mt-4 font-mono-tech text-[11px]" style={{ color: "var(--accent)" }}>{error}</div>}
             <div className="flex items-center justify-between gap-3 mt-8 pt-4 border-t" style={{ borderColor: "var(--rule)" }}>

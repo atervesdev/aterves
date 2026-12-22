@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "../../i18n";
 import { isTauriRuntime } from "../../ipc";
+import { Dropdown } from "../../ui";
 import { notifyError, notifyInfo, notifySuccess } from "../../notifications";
 import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../../types";
 import { exportWorkspaceBackup, importWorkspaceBackup } from "../../../modules/workspaces/backupApi";
@@ -269,10 +270,22 @@ export function WorkspacesPage({
             {rootDir || "Not configured"}
           </div>
           <div className="mt-3 flex items-center gap-2">
-            <select value={rootDir || ""} disabled={rootBusy} onChange={(e) => void handleSelectRoot(e.target.value)} className="h-8 max-w-[360px] border rounded-[2px] px-2 text-[11px] bg-[var(--bg-canvas)]" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
-              {rootDir && !roots.includes(rootDir) && <option value={rootDir}>{rootDir}</option>}
-              {roots.map((path) => <option key={path} value={path}>{path}</option>)}
-            </select>
+            <Dropdown
+              variant="field"
+              size="sm"
+              fullWidth={false}
+              mono
+              className="max-w-[360px]"
+              value={rootDir || ""}
+              disabled={rootBusy}
+              options={[
+                ...(rootDir && !roots.includes(rootDir)
+                  ? [{ value: rootDir, label: rootDir }]
+                  : []),
+                ...roots.map((path) => ({ value: path, label: path })),
+              ]}
+              onChange={(val) => void handleSelectRoot(val)}
+            />
             <button type="button" disabled={rootBusy} onClick={() => void handleAddRoot()} className="h-8 px-3 rounded-[2px] border text-[11px] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50" style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}>
               Add Root
             </button>
