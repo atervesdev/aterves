@@ -5,6 +5,7 @@ import {
   Film,
   Folder,
   FolderPlus,
+  GripVertical,
   Music,
   Pencil,
   Plus,
@@ -28,7 +29,11 @@ interface EmbeddedYoutubePaneProps {
   locale: Locale;
   bilingual: boolean;
   items: EmbeddedYoutubeItem[];
-  onAdd: (videoId: string, url: string, title: string) => void;
+  onAdd: (
+    videoId: string,
+    url: string,
+    title: string
+  ) => Promise<EmbeddedYoutubeItem | void> | void;
   onUpdate: (id: string, title: string, note: string) => void;
   onRemove: (id: string) => void;
   onDownload: (url: string, format: "mp4" | "mp3") => void;
@@ -94,11 +99,14 @@ function YoutubeEmbedRow({
   onOpenExternal,
   onRemoveFromPlaylist,
   draggable = false,
+  isDragging = false,
   isDropTarget = false,
   onDragStart,
   onDragOver,
   onDragLeave,
   onDrop,
+  onPointerDown,
+  dataYtDrop,
 }: {
   item: EmbeddedYoutubeItem;
   t: Dictionary;
@@ -108,11 +116,14 @@ function YoutubeEmbedRow({
   onOpenExternal: (url: string) => void;
   onRemoveFromPlaylist?: () => void;
   draggable?: boolean;
+  isDragging?: boolean;
   isDropTarget?: boolean;
   onDragStart?: (e: React.DragEvent) => void;
   onDragOver?: (e: React.DragEvent) => void;
   onDragLeave?: () => void;
   onDrop?: (e: React.DragEvent) => void;
+  onPointerDown?: (e: React.PointerEvent) => void;
+  dataYtDrop?: string;
 }) {
   const [title, setTitle] = useState(item.title);
   const [note, setNote] = useState(item.note);
@@ -120,6 +131,8 @@ function YoutubeEmbedRow({
   return (
     <article
       draggable={draggable}
+      data-yt-drop={dataYtDrop}
+      onPointerDown={onPointerDown}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -128,8 +141,23 @@ function YoutubeEmbedRow({
       style={{
         backgroundColor: isDropTarget ? "var(--accent-soft)" : "var(--bg-surface)",
         borderColor: isDropTarget ? "var(--accent)" : "var(--rule)",
+        opacity: isDragging ? 0.5 : 1,
       }}
     >
+      <div
+        className="flex items-center justify-between px-2 py-1 border-b cursor-grab active:cursor-grabbing select-none"
+        style={{
+          borderColor: "var(--rule)",
+          backgroundColor: "var(--bg-elevated)",
+          color: "var(--ink-faint)",
+        }}
+        title="Drag to playlist or another video"
+      >
+        <div className="flex items-center gap-1 text-[9.5px] font-mono-tech uppercase tracking-wider">
+          <GripVertical className="w-3 h-3 stroke-[1.5]" />
+          <span>Drag</span>
+        </div>
+      </div>
       {/* Straight YouTube Embed */}
       <div className="w-full aspect-video bg-black">
         <iframe
@@ -286,8 +314,59 @@ export function EmbeddedYoutubePane({
   const [activePlaylist, setActivePlaylist] = useState("");
   const [renamingPlaylistId, setRenamingPlaylistId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [playlistCopy, setPlaylistCopy] = useState(false);
   const [draggedVideo, setDraggedVideo] = useState<string | null>(null);
+
+  const startPointerDrag = (videoId: string, e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, input, textarea, select, a, iframe")) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let active = false;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!active) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+        active = true;
+        setDraggedVideo(videoId);
+      }
+      const el = document
+        .elementFromPoint(ev.clientX, ev.clientY)
+        ?.closest("[data-yt-drop]") as HTMLElement | null;
+      const key = el?.getAttribute("data-yt-drop") ?? null;
+      setDropTargetKey(key && key !== `video:${videoId}` ? key : null);
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (!active) return;
+      const el = document
+        .elementFromPoint(ev.clientX, ev.clientY)
+        ?.closest("[data-yt-drop]") as HTMLElement | null;
+      const key = el?.getAttribute("data-yt-drop") ?? "";
+      if (key.startsWith("playlist:")) {
+        assignToPlaylist(
+          key.slice("playlist:".length),
+          videoId,
+          ev.ctrlKey || ev.altKey ? true : undefined
+        );
+      } else if (key.startsWith("video:")) {
+        const targetId = key.slice("video:".length);
+        const targetItem = items.find((i) => i.id === targetId);
+        if (targetItem && targetId !== videoId) {
+          createPlaylistFromPair(targetItem, videoId);
+        }
+      }
+      setDraggedVideo(null);
+      setDropTargetKey(null);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
   const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
   const [quickUrl, setQuickUrl] = useState("");
   const [quickTitle, setQuickTitle] = useState("");
@@ -330,9 +409,10 @@ export function EmbeddedYoutubePane({
 
   const visibleItems = useMemo(() => {
     if (!activePlaylist && categoryFilter === "folder") return [];
+    const playlistItemIds = new Set(playlists.flatMap((p) => p.itemIds));
     const base = activePlaylist
       ? items.filter((item) => activePlaylistObj?.itemIds.includes(item.id))
-      : items;
+      : items.filter((item) => !playlistItemIds.has(item.id));
     const copy = [...base];
     copy.sort((a, b) => {
       const cmp =
@@ -354,17 +434,34 @@ export function EmbeddedYoutubePane({
     setPlaylistName("");
   };
 
-  const assignToPlaylist = (listId: string, videoIdOverride?: string) => {
+  const assignToPlaylist = async (
+    listId: string,
+    videoIdOverride?: string,
+    copyOverride?: boolean
+  ) => {
     const vid = videoIdOverride || draggedVideo;
     if (!vid) return;
-    const next = playlists.map((list) =>
-      list.id === listId
-        ? { ...list, itemIds: [...new Set([...list.itemIds, vid])] }
-        : playlistCopy
-          ? list
+    const shouldCopy = copyOverride ?? false;
+    if (shouldCopy) {
+      const source = items.find((i) => i.id === vid);
+      const created = source
+        ? await onAdd(source.videoId, source.url, source.title)
+        : undefined;
+      const targetId = created?.id ?? vid;
+      const next = playlists.map((list) =>
+        list.id === listId
+          ? { ...list, itemIds: [...new Set([...list.itemIds, targetId])] }
+          : list
+      );
+      savePlaylists(next);
+    } else {
+      const next = playlists.map((list) =>
+        list.id === listId
+          ? { ...list, itemIds: [...new Set([...list.itemIds, vid])] }
           : { ...list, itemIds: list.itemIds.filter((id) => id !== vid) }
-    );
-    savePlaylists(next);
+      );
+      savePlaylists(next);
+    }
     setDraggedVideo(null);
     setDropTargetKey(null);
   };
@@ -375,14 +472,12 @@ export function EmbeddedYoutubePane({
   ) => {
     if (!draggedId || draggedId === targetItem.id) return;
     const baseName = `Playlist ${playlists.length + 1}`;
-    const cleaned = playlistCopy
-      ? playlists
-      : playlists.map((list) => ({
-          ...list,
-          itemIds: list.itemIds.filter(
-            (id) => id !== draggedId && id !== targetItem.id
-          ),
-        }));
+    const cleaned = playlists.map((list) => ({
+      ...list,
+      itemIds: list.itemIds.filter(
+        (id) => id !== draggedId && id !== targetItem.id
+      ),
+    }));
     const newList: Playlist = {
       id: `playlist-${Date.now()}`,
       name: baseName,
@@ -575,19 +670,8 @@ export function EmbeddedYoutubePane({
           <FolderPlus className="w-3.5 h-3.5 stroke-[1.3]" />
           <span>New Playlist</span>
         </button>
-        <label
-          className="text-[11px] flex items-center gap-1.5 ml-1 cursor-pointer"
-          style={{ color: "var(--ink-muted)" }}
-        >
-          <input
-            type="checkbox"
-            checked={playlistCopy}
-            onChange={(e) => setPlaylistCopy(e.target.checked)}
-          />
-          <span>Copy membership when dragging</span>
-        </label>
         <span className="text-[10.5px] opacity-60 ml-auto">
-          Drag a video onto a playlist folder or another video to group into a playlist.
+          Drag a video onto a playlist folder or another video to group into a playlist (hold Ctrl/Alt to copy).
         </span>
       </div>
 
@@ -734,24 +818,8 @@ export function EmbeddedYoutubePane({
                 return (
                   <div
                     key={item.id}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", item.id);
-                      setDraggedVideo(item.id);
-                    }}
-                    onDragOver={(e) => {
-                      if (draggedVideo && draggedVideo !== item.id) {
-                        e.preventDefault();
-                        setDropTargetKey(`video:${item.id}`);
-                      }
-                    }}
-                    onDragLeave={() => setDropTargetKey(null)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const droppedId =
-                        e.dataTransfer.getData("text/plain") || draggedVideo || "";
-                      createPlaylistFromPair(item, droppedId);
-                    }}
+                    data-yt-drop={`video:${item.id}`}
+                    onPointerDown={(e) => startPointerDrag(item.id, e)}
                     className={`px-3 py-2 flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] ${
                       viewMode === "details"
                         ? "grid grid-cols-[1fr_140px_140px_120px]"
@@ -833,7 +901,9 @@ export function EmbeddedYoutubePane({
                 return (
                   <div
                     key={list.id}
+                    data-yt-drop={`playlist:${list.id}`}
                     onClick={() => setActivePlaylist(list.id)}
+                    onDragEnter={(e) => e.preventDefault()}
                     onDragOver={(e) => {
                       e.preventDefault();
                       setDropTargetKey(`playlist:${list.id}`);
@@ -940,25 +1010,10 @@ export function EmbeddedYoutubePane({
                       ? () => removeFromPlaylist(activePlaylistObj.id, item.id)
                       : undefined
                   }
-                  draggable
+                  dataYtDrop={`video:${item.id}`}
+                  onPointerDown={(e) => startPointerDrag(item.id, e)}
+                  isDragging={draggedVideo === item.id}
                   isDropTarget={dropTargetKey === `video:${item.id}`}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData("text/plain", item.id);
-                    setDraggedVideo(item.id);
-                  }}
-                  onDragOver={(e) => {
-                    if (draggedVideo && draggedVideo !== item.id) {
-                      e.preventDefault();
-                      setDropTargetKey(`video:${item.id}`);
-                    }
-                  }}
-                  onDragLeave={() => setDropTargetKey(null)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const droppedId =
-                      e.dataTransfer.getData("text/plain") || draggedVideo || "";
-                    createPlaylistFromPair(item, droppedId);
-                  }}
                 />
               ))}
             </div>

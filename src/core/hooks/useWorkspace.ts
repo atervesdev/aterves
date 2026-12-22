@@ -1630,20 +1630,19 @@ export function useWorkspace({
           title
         );
         setYoutubeItems((prev) => [added, ...prev]);
-        return;
+        return added;
       }
-      setYoutubeItems((prev) => [
-        {
-          id: `YT-${Date.now()}`,
-          workspaceId: activeWorkspaceId,
-          videoId,
-          url,
-          title: title || `YouTube (${videoId})`,
-          note: "",
-          createdAt: Math.floor(Date.now() / 1000),
-        },
-        ...prev,
-      ]);
+      const fallback: EmbeddedYoutubeItem = {
+        id: `YT-${Date.now()}`,
+        workspaceId: activeWorkspaceId,
+        videoId,
+        url,
+        title: title || `YouTube (${videoId})`,
+        note: "",
+        createdAt: Math.floor(Date.now() / 1000),
+      };
+      setYoutubeItems((prev) => [fallback, ...prev]);
+      return fallback;
     },
     [activeWorkspaceId]
   );
