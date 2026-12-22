@@ -239,6 +239,7 @@ export const gitModule: AtelierModule = {
           workspaceId={ctx.activeWorkspace.id}
           relDir={ctx.activeRelDir}
           hasRemote={Boolean(status?.hasRemote)}
+          currentUrl={status?.remoteUrl ?? ""}
           onClose={ctx.closeModal}
           onUpdated={(st: GitStatusDto) => {
             ctx.events.emit("git:status-changed", st);

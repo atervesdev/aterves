@@ -8,6 +8,7 @@ interface GitRemoteModalProps {
   workspaceId: string;
   relDir?: string;
   hasRemote: boolean;
+  currentUrl?: string;
   onUpdated: (status: GitStatusDto) => void;
   onClose: () => void;
 }
@@ -16,10 +17,11 @@ export function GitRemoteModal({
   workspaceId,
   relDir,
   hasRemote,
+  currentUrl = "",
   onUpdated,
   onClose,
 }: GitRemoteModalProps) {
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(currentUrl);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);

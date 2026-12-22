@@ -37,6 +37,7 @@ pub struct GitStatusDto {
     pub branch: String,
     pub upstream: String,
     pub has_remote: bool,
+    pub remote_url: String,
     pub sync_state: String,
     pub ahead: i64,
     pub behind: i64,
@@ -107,6 +108,7 @@ fn empty_git_status(git_available: bool) -> GitStatusDto {
         branch: String::new(),
         upstream: String::new(),
         has_remote: false,
+        remote_url: String::new(),
         sync_state: "no_remote".to_string(),
         ahead: 0,
         behind: 0,
@@ -360,6 +362,15 @@ fn get_git_status_sync(
         _ => false,
     };
 
+    let remote_url = if has_remote {
+        match run_git(Some(&root), &["remote", "get-url", "origin"]) {
+            Ok((true, url_out, _)) => url_out.trim().to_string(),
+            _ => String::new(),
+        }
+    } else {
+        String::new()
+    };
+
     let mut branch = String::new();
     let mut upstream = String::new();
     let mut ahead = 0i64;
@@ -451,6 +462,7 @@ fn get_git_status_sync(
         branch,
         upstream,
         has_remote,
+        remote_url,
         sync_state,
         ahead,
         behind,

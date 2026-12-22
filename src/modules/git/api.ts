@@ -23,6 +23,7 @@ export interface GitStatusDto {
   branch: string;
   upstream: string;
   hasRemote: boolean;
+  remoteUrl: string;
   syncState: GitSyncState;
   ahead: number;
   behind: number;
@@ -87,6 +88,7 @@ export const EMPTY_GIT_STATUS: GitStatusDto = {
   branch: "",
   upstream: "",
   hasRemote: false,
+  remoteUrl: "",
   syncState: "no_remote",
   ahead: 0,
   behind: 0,

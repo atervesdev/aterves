@@ -153,6 +153,16 @@ export function GitStatusPopover({
               >
                 {status.upstream || workspaceName}
               </div>
+              {status.remoteUrl && (
+                <div
+                  className="font-mono-tech text-[9px] truncate flex items-center gap-1"
+                  style={{ color: "var(--ink-muted)" }}
+                  title={status.remoteUrl}
+                >
+                  <Link2 className="w-2.5 h-2.5 shrink-0" style={{ color: "var(--ink-faint)" }} />
+                  <span className="truncate">{status.remoteUrl}</span>
+                </div>
+              )}
               <div
                 className="font-mono-tech text-[9px]"
                 style={{ color: "var(--ink-faint)" }}
@@ -269,6 +279,20 @@ export function GitStatusPopover({
               <FileX className="w-3 h-3 stroke-[1.4]" style={{ color: "var(--ink-muted)" }} />
               <span>.gitignore Templates…</span>
             </button>
+            {onOpenRemote && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenRemote();
+                }}
+                className="w-full px-2 py-1.5 rounded-[2px] flex items-center gap-2 text-left font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{ color: "var(--ink-secondary)" }}
+              >
+                <Link2 className="w-3 h-3 stroke-[1.4]" style={{ color: "var(--ink-muted)" }} />
+                <span>{status.hasRemote ? "Edit Remote URL…" : "Configure Remote…"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
