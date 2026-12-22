@@ -4,6 +4,7 @@ import {
   ArrowUpDown,
   ArrowUpNarrowWide,
   Check,
+  ExternalLink,
   Filter,
   Folder,
   FolderOutput,
@@ -31,6 +32,7 @@ import type {
   ExplorerViewMode,
   FileCategory,
   WorkspaceEntry,
+  WorkspaceItem,
 } from "../../core/types";
 import { Dropdown, type DropdownOption } from "../../core/ui";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
@@ -40,7 +42,11 @@ import {
   type AshtraySourceFilter,
   type AshtrayTypeFilter,
 } from "../../core/hooks/useExplorerDisplayPrefs";
-import { FloatingSelectionDock } from "../../core/components/ExplorerCommandStrip";
+import {
+  FloatingSelectionDock,
+  ImageThumbnailTile,
+  VideoThumbnailTile,
+} from "../../core/components/ExplorerCommandStrip";
 import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 
 interface AshtrayPaneProps {
@@ -54,6 +60,7 @@ interface AshtrayPaneProps {
   onRetrieveToWorkspace: (id: string) => void;
   onBurn: (id: string) => void;
   onClearAll: () => Promise<void> | void;
+  onOpenItem?: (item: WorkspaceItem) => void;
   isActive?: boolean;
 }
 
@@ -114,6 +121,36 @@ const VIEW_OPTIONS: DropdownOption<ExplorerViewMode>[] = [
     icon: <TableProperties className="w-3 h-3 stroke-[1.35]" />,
   },
 ];
+
+function toWorkspaceItem(item: AshtrayItem): WorkspaceItem | null {
+  if (!item.trashPath || item.category === "folder") return null;
+  return {
+    id: item.fileId || item.id,
+    name: item.name,
+    ext: item.ext,
+    category: item.category,
+    relPath: item.originalRelPath,
+    path: item.trashPath,
+    isDir: false,
+    sizeBytes: item.sizeBytes,
+    sizeLabel: item.sizeLabel,
+    modified: item.deletedAt,
+    modifiedUnix: 0,
+    tags: item.tags,
+    note: item.note,
+  };
+}
+
+function toThumbItem(item: AshtrayItem) {
+  return {
+    path: item.trashPath ?? "",
+    name: item.name,
+    ext: item.ext,
+    sizeBytes: item.sizeBytes,
+    modified: item.deletedAt,
+    category: item.category,
+  };
+}
 
 function CategoryIcon({
   category,
@@ -204,6 +241,7 @@ export function AshtrayPane({
   onRetrieveToWorkspace,
   onBurn,
   onClearAll,
+  onOpenItem,
   isActive = true,
 }: AshtrayPaneProps) {
   const [confirmClear, setConfirmClear] = useState(false);
@@ -397,11 +435,27 @@ export function AshtrayPane({
   const renderItemActions = (item: AshtrayItem, compact = false) => {
     const burning = confirmBurnId === item.id;
     const isMoodboard = item.sourceKind === "moodboard";
+    const openable = toWorkspaceItem(item);
     return (
       <div
         className="flex items-center gap-1 shrink-0 whitespace-nowrap"
         onClick={(e) => e.stopPropagation()}
       >
+        {onOpenItem && openable && (
+          <button
+            onClick={() => onOpenItem(openable)}
+            className={
+              compact
+                ? "w-6 h-6 rounded-[2px] flex items-center justify-center hover:bg-[var(--bg-active)] cursor-pointer"
+                : "h-7 px-2 rounded-[2px] flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-active)] transition-colors cursor-pointer"
+            }
+            style={{ color: "var(--ink-secondary)" }}
+            title="Open"
+          >
+            <ExternalLink className="w-3 h-3 stroke-[1.35]" />
+            {!compact && <span>Open</span>}
+          </button>
+        )}
         {isMoodboard ? (
           <>
             <button
@@ -948,6 +1002,13 @@ export function AshtrayPane({
                   <div
                     key={item.id}
                     onClick={(e) => selection.handleItemClick(item.id, orderedIds, e)}
+                    onDoubleClick={(e) => {
+                      const target = toWorkspaceItem(item);
+                      if (target && onOpenItem) {
+                        e.stopPropagation();
+                        onOpenItem(target);
+                      }
+                    }}
                     className="group rounded-[3px] border flex flex-col overflow-hidden hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                     style={{
                       borderColor: isSelected ? "var(--accent)" : "var(--rule)",
@@ -955,18 +1016,42 @@ export function AshtrayPane({
                     }}
                   >
                     <div
-                      className="relative flex items-center justify-center"
+                      className="relative flex items-center justify-center overflow-hidden"
                       style={{
                         height: gridConfig.previewH,
                         backgroundColor: "var(--bg-surface)",
                       }}
                     >
-                      <span
-                        className="absolute top-1.5 left-2 font-mono-tech text-[9px] uppercase"
-                        style={{ color: "var(--ink-faint)" }}
-                      >
-                        {item.ext}
-                      </span>
+                      {item.category === "image" && item.trashPath ? (
+                        <ImageThumbnailTile
+                          item={toThumbItem(item)}
+                          iconCls={gridConfig.iconCls}
+                        />
+                      ) : item.category === "video" && item.trashPath ? (
+                        <VideoThumbnailTile
+                          item={toThumbItem(item)}
+                          iconCls={gridConfig.iconCls}
+                        />
+                      ) : (
+                        <>
+                          <span
+                            className="absolute top-1.5 left-2 font-mono-tech text-[9px] uppercase"
+                            style={{ color: "var(--ink-faint)" }}
+                          >
+                            {item.ext}
+                          </span>
+                          <div
+                            style={{
+                              color: isMoodboard ? "var(--accent)" : "var(--ink-muted)",
+                            }}
+                          >
+                            <CategoryIcon
+                              category={item.category}
+                              className={gridConfig.iconCls}
+                            />
+                          </div>
+                        </>
+                      )}
                       {isMoodboard && (
                         <span
                           className="absolute top-1.5 right-2 font-mono-tech text-[8.5px] px-1 py-[1px] rounded-[2px] border"
@@ -979,16 +1064,6 @@ export function AshtrayPane({
                           MB
                         </span>
                       )}
-                      <div
-                        style={{
-                          color: isMoodboard ? "var(--accent)" : "var(--ink-muted)",
-                        }}
-                      >
-                        <CategoryIcon
-                          category={item.category}
-                          className={gridConfig.iconCls}
-                        />
-                      </div>
 
                       <div
                         className="absolute bottom-1.5 right-1.5 opacity-0 group-hover:opacity-100 transition-opacity rounded-[2px] p-0.5 backdrop-blur-sm"

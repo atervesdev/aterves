@@ -1790,6 +1790,7 @@ export function App() {
             onRetrieveToWorkspace={(id) => void ws.retrieveAshtrayToWs(id)}
             onBurn={(id) => void ws.burnAshtray(id)}
             onClearAll={() => ws.emptyAshtray()}
+            onOpenItem={openItem}
             isActive={isActive}
           />
         );

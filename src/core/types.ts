@@ -116,6 +116,7 @@ export interface AshtrayItem {
   moodboardName?: string | null;
   libraryBucket?: LibraryBucket | null;
   payloadJson?: string | null;
+  trashPath?: string | null;
 }
 
 export interface DownloadItem {

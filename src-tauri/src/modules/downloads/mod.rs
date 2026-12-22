@@ -354,6 +354,7 @@ pub async fn flick_download_to_ashtray(
             moodboard_name: None,
             library_bucket: None,
             payload_json: None,
+            trash_path: None,
         })
     })
     .await

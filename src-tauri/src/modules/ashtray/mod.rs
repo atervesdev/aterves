@@ -37,6 +37,7 @@ pub struct AshtrayItemDto {
     pub moodboard_name: Option<String>,
     pub library_bucket: Option<String>,
     pub payload_json: Option<String>,
+    pub trash_path: Option<String>,
 }
 
 pub(crate) fn format_unix_local(ts: i64) -> String {
@@ -59,7 +60,8 @@ pub async fn list_ashtray(
             .prepare(
                 "SELECT id, file_id, workspace_id, original_rel_path, name, ext, category,
                         size_bytes, size_label, tags_json, note, deleted_at,
-                        source_kind, moodboard_id, moodboard_name, library_bucket, moodboard_item_json
+                        source_kind, moodboard_id, moodboard_name, library_bucket, moodboard_item_json,
+                        trash_path
                  FROM ashtray
                  ORDER BY deleted_at DESC",
             )
@@ -77,6 +79,16 @@ pub async fn list_ashtray(
                 let mb_name: String = row.get::<_, Option<String>>(14)?.unwrap_or_default();
                 let lib_bucket: String = row.get::<_, Option<String>>(15)?.unwrap_or_default();
                 let payload_json: Option<String> = row.get(16)?;
+                let trash_path_raw: String = row.get::<_, Option<String>>(17)?.unwrap_or_default();
+                let trash_path = if trash_path_raw.is_empty() {
+                    None
+                } else {
+                    Some(
+                        resolve_stored_path(&trash_path_raw)
+                            .to_string_lossy()
+                            .to_string(),
+                    )
+                };
                 Ok(AshtrayItemDto {
                     id: row.get(0)?,
                     file_id: row.get(1)?,
@@ -95,6 +107,7 @@ pub async fn list_ashtray(
                     moodboard_name: if mb_name.is_empty() { None } else { Some(mb_name) },
                     library_bucket: if lib_bucket.is_empty() { None } else { Some(lib_bucket) },
                     payload_json,
+                    trash_path,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -174,6 +187,7 @@ pub async fn flick_to_ashtray(
                         moodboard_name: None,
                         library_bucket: None,
                         payload_json: None,
+                        trash_path: None,
                     });
                 }
             }
@@ -287,6 +301,7 @@ pub async fn flick_to_ashtray(
             moodboard_name: None,
             library_bucket: None,
             payload_json: None,
+            trash_path: None,
         })
     })
     .await

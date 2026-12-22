@@ -874,6 +874,7 @@ fn flick_moodboard_item_conn(
         moodboard_name: Some(board_name),
         library_bucket: None,
         payload_json: None,
+        trash_path: None,
     })
 }
 

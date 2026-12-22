@@ -943,6 +943,7 @@ pub async fn flick_library_to_ashtray(
             moodboard_name: None,
             library_bucket: Some(norm_bucket.to_string()),
             payload_json: None,
+            trash_path: None,
         })
     })
     .await
