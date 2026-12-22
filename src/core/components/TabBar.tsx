@@ -139,6 +139,9 @@ export function TabBar({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
   const [dropTabId, setDropTabId] = useState<string | null>(null);
+  const [dragOffsetX, setDragOffsetX] = useState(0);
+  const didDragRef = useRef(false);
+  const dropTabIdRef = useRef<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; tab: WorkspaceTab } | null>(null);
 
   useEffect(() => {
@@ -198,38 +201,73 @@ export function TabBar({
               role="tab"
               aria-selected={isActive}
               title={tooltip}
-              draggable={!isHome}
-              onDragStart={(e) => {
-                if (isHome) {
-                  e.preventDefault();
+              onPointerDown={(e) => {
+                if (e.button !== 0 || isHome) return;
+                if ((e.target as HTMLElement).closest("button")) return;
+
+                const startX = e.clientX;
+                const sourceId = tab.id;
+                let dragging = false;
+                didDragRef.current = false;
+                dropTabIdRef.current = null;
+
+                const onPointerMove = (ev: PointerEvent) => {
+                  if (!dragging && Math.abs(ev.clientX - startX) > 5) {
+                    dragging = true;
+                    didDragRef.current = true;
+                    setDraggedTabId(sourceId);
+                    document.body.style.cursor = "grabbing";
+                  }
+                  if (!dragging) return;
+                  setDragOffsetX(ev.clientX - startX);
+
+                  const el = document
+                    .elementFromPoint(ev.clientX, ev.clientY)
+                    ?.closest<HTMLElement>("[data-tab-id]");
+                  const targetId = el?.dataset.tabId ?? null;
+                  const targetTab = targetId
+                    ? tabs.find((item) => item.id === targetId)
+                    : undefined;
+
+                  if (
+                    targetTab &&
+                    targetTab.kind !== "home" &&
+                    targetTab.id !== sourceId
+                  ) {
+                    dropTabIdRef.current = targetTab.id;
+                    setDropTabId(targetTab.id);
+                  } else {
+                    dropTabIdRef.current = null;
+                    setDropTabId(null);
+                  }
+                };
+
+                const finishDrag = () => {
+                  window.removeEventListener("pointermove", onPointerMove);
+                  window.removeEventListener("pointerup", finishDrag);
+                  window.removeEventListener("pointercancel", finishDrag);
+                  const targetId = dropTabIdRef.current;
+                  document.body.style.cursor = "";
+                  setDraggedTabId(null);
+                  setDropTabId(null);
+                  setDragOffsetX(0);
+                  dropTabIdRef.current = null;
+                  if (dragging && targetId && targetId !== sourceId) {
+                    onReorderTab?.(sourceId, targetId);
+                  }
+                };
+
+                window.addEventListener("pointermove", onPointerMove);
+                window.addEventListener("pointerup", finishDrag);
+                window.addEventListener("pointercancel", finishDrag);
+              }}
+              onClick={() => {
+                if (didDragRef.current) {
+                  didDragRef.current = false;
                   return;
                 }
-                e.dataTransfer.setData("text/plain", tab.id);
-                setDraggedTabId(tab.id);
+                onActivate(tab.id);
               }}
-              onDragOver={(e) => {
-                if (!isHome && draggedTabId && draggedTabId !== tab.id) {
-                  e.preventDefault();
-                  setDropTabId(tab.id);
-                }
-              }}
-              onDragLeave={() => {
-                if (dropTabId === tab.id) setDropTabId(null);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const sourceId = e.dataTransfer.getData("text/plain") || draggedTabId;
-                setDraggedTabId(null);
-                setDropTabId(null);
-                if (!isHome && sourceId && sourceId !== tab.id) {
-                  onReorderTab?.(sourceId, tab.id);
-                }
-              }}
-              onDragEnd={() => {
-                setDraggedTabId(null);
-                setDropTabId(null);
-              }}
-              onClick={() => onActivate(tab.id)}
               onMouseDown={(e) => {
                 if (e.button === 1 && canClose) {
                   e.preventDefault();
@@ -243,14 +281,29 @@ export function TabBar({
               }}
               className="group relative flex items-center gap-1.5 pl-2.5 pr-1.5 border-r cursor-pointer transition-colors duration-100 shrink-0 max-w-[190px] min-w-[84px]"
               style={{
-                borderColor: dropTabId === tab.id ? "var(--accent)" : "var(--rule)",
+                borderColor:
+                  draggedTabId === tab.id || dropTabId === tab.id
+                    ? "var(--accent)"
+                    : "var(--rule)",
                 backgroundColor:
-                  dropTabId === tab.id
-                    ? "var(--accent-soft)"
-                    : isActive
-                      ? "var(--bg-surface)"
-                      : "transparent",
+                  draggedTabId === tab.id
+                    ? "var(--bg-elevated)"
+                    : dropTabId === tab.id
+                      ? "var(--accent-soft)"
+                      : isActive
+                        ? "var(--bg-surface)"
+                        : "transparent",
                 color: isActive ? "var(--ink-primary)" : "var(--ink-muted)",
+                transform:
+                  draggedTabId === tab.id
+                    ? `translateX(${dragOffsetX}px)`
+                    : undefined,
+                zIndex: draggedTabId === tab.id ? 30 : undefined,
+                pointerEvents: draggedTabId === tab.id ? "none" : undefined,
+                boxShadow:
+                  draggedTabId === tab.id
+                    ? "0 6px 18px rgba(0,0,0,0.18)"
+                    : undefined,
               }}
             >
               {/* Top accent bar for active tab */}
