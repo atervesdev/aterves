@@ -151,7 +151,13 @@ export interface BuildPaletteParams {
   onOpenSwatches: () => void;
   onOpenCompare: () => void;
   onOpenStorage: () => void;
+  gitEnabled?: boolean;
+  gitIsRepo?: boolean;
   onOpenGit: () => void;
+  onCloneGitWorkspace?: () => void;
+  onCheckGitRemote?: () => void;
+  onPushGit?: () => void;
+  onOpenGitIgnore?: () => void;
   onOpenDevTools: () => void;
   vpnConnected?: boolean;
   onOpenVpn: () => void;
@@ -444,16 +450,70 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       run: () => p.onOpenStorage(),
     });
 
-    result.push({
-      id: "nav:git",
-      section: "navigation",
-      filterKind: "place",
-      label: "Git Integration",
-      subLabel: p.bilingual ? "版管理" : undefined,
-      keywords: ["git", "branch", "diff", "stash", "commit", "status", "版管理"],
-      icon: <GitBranch className={ICON_CLS} />,
-      run: () => p.onOpenGit(),
-    });
+    if (p.gitEnabled) {
+      result.push({
+        id: "git:clone",
+        section: "commands",
+        filterKind: "command",
+        label: "Git: Clone Repository from URL…",
+        keywords: ["git", "clone", "repo", "url", "workspace"],
+        icon: <GitBranch className={ICON_CLS} />,
+        run: () => p.onCloneGitWorkspace?.(),
+      });
+
+      result.push({
+        id: "git:config",
+        section: "commands",
+        filterKind: "command",
+        label: "Git: Global Config",
+        keywords: ["git", "config", "user.name", "user.email", "branch", "settings"],
+        icon: <GitBranch className={ICON_CLS} />,
+        run: () => p.onOpenSettings("tools"),
+      });
+
+      if (p.gitIsRepo) {
+        result.push({
+          id: "nav:git",
+          section: "navigation",
+          filterKind: "place",
+          label: "Git: Commit History",
+          subLabel: p.bilingual ? "版管理" : undefined,
+          keywords: ["git", "branch", "diff", "stash", "commit", "history", "log", "版管理"],
+          icon: <GitBranch className={ICON_CLS} />,
+          run: () => p.onOpenGit(),
+        });
+
+        result.push({
+          id: "git:check-remote",
+          section: "commands",
+          filterKind: "command",
+          label: "Git: Check Remote (fetch)",
+          keywords: ["git", "fetch", "remote", "ahead", "behind", "sync", "check"],
+          icon: <RefreshCw className={ICON_CLS} />,
+          run: () => p.onCheckGitRemote?.(),
+        });
+
+        result.push({
+          id: "git:push",
+          section: "commands",
+          filterKind: "command",
+          label: "Git: Push",
+          keywords: ["git", "push", "remote", "upload"],
+          icon: <GitBranch className={ICON_CLS} />,
+          run: () => p.onPushGit?.(),
+        });
+
+        result.push({
+          id: "git:gitignore",
+          section: "commands",
+          filterKind: "command",
+          label: "Git: .gitignore Templates…",
+          keywords: ["git", "gitignore", "ignore", "template", "omit"],
+          icon: <GitBranch className={ICON_CLS} />,
+          run: () => p.onOpenGitIgnore?.(),
+        });
+      }
+    }
 
     result.push({
       id: "nav:devtools",

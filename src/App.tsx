@@ -62,6 +62,7 @@ import {
   notify,
   notifyError,
   notifyInfo,
+  notifySuccess,
   setNotificationWorkspaceContext,
   toggleNotificationCenter,
 } from "./core/notifications";
@@ -116,7 +117,16 @@ import { createLibraryRootFolder, listLibraryFolders, removeCustomLibraryFolder 
 import { MiniAudioDeck } from "./modules/audio-player";
 import { getAudioDeckState, subscribeAudioDeck } from "./modules/audio-player/store";
 import { setCompareItems } from "./modules/compare";
-import { getGitStatus, type GitStatusDto } from "./modules/git";
+import {
+  GIT_CLONE_MODAL_ID,
+  GIT_COMMIT_MODAL_ID,
+  GIT_IGNORE_MODAL_ID,
+  GIT_REMOTE_MODAL_ID,
+  getGitStatus,
+  gitCheckRemote,
+  gitPush,
+  type GitStatusDto,
+} from "./modules/git";
 import {
   vpnDisconnect,
   vpnGetRuntimeStatus,
@@ -142,7 +152,8 @@ import { probeMedia } from "./modules/media/api";
 import { WAIFU2X_MODAL_ID, type Waifu2xDoneEvent } from "./modules/waifu2x";
 
 export function App() {
-  useSyncExternalStore(subscribeModules, getModulesSnapshot);
+  const registeredModules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
+  const gitEnabled = registeredModules.some((m) => m.id === "git" && m.enabled);
   const pluginListenersRef = useRef<Map<string, Set<(payload?: unknown) => void>>>(new Map());
   const pluginEvents = useMemo(
     () => ({
@@ -387,36 +398,147 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [vpnStatus?.connectionState, vpnOpen]);
 
-  // Refresh lightweight Git status for active workspace (debounced so rapid file bursts don't spam git)
+  // Refresh local-only Git status for the currently open folder (detects nested repos like Projects/apps/atelier; never runs git fetch)
+  const refreshGitStatus = useCallback(async () => {
+    if (!gitEnabled || !ws.activeWorkspaceId) {
+      setGitStatus(null);
+      return;
+    }
+    try {
+      const st = await getGitStatus(ws.activeWorkspaceId, ws.activeRelDir);
+      setGitStatus(st.isRepo ? st : null);
+    } catch {
+      setGitStatus(null);
+    }
+  }, [gitEnabled, ws.activeWorkspaceId, ws.activeRelDir]);
+
   useEffect(() => {
-    if (!ws.activeWorkspaceId || screen !== "workspace") {
+    if (!gitEnabled || !ws.activeWorkspaceId || screen !== "workspace") {
       setGitStatus(null);
       return;
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void getGitStatus(ws.activeWorkspaceId)
+      void getGitStatus(ws.activeWorkspaceId, ws.activeRelDir)
         .then((st) => {
-          if (!cancelled) setGitStatus(st);
+          if (!cancelled) setGitStatus(st.isRepo ? st : null);
         })
         .catch(() => {
           if (!cancelled) setGitStatus(null);
         });
-    }, 800);
+    }, 250);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [ws.activeWorkspaceId, ws.items.length, screen]);
+  }, [gitEnabled, ws.activeWorkspaceId, ws.activeRelDir, ws.items.length, screen]);
+
+  const handleCheckGitRemote = useCallback(async () => {
+    if (!gitEnabled || !ws.activeWorkspaceId || !gitStatus?.isRepo) return;
+    const st = await gitCheckRemote(ws.activeWorkspaceId, ws.activeRelDir);
+    setGitStatus(st.isRepo ? st : null);
+    const msg =
+      st.syncState === "synced"
+        ? "Up to date with remote"
+        : st.syncState === "ahead"
+        ? `Ahead by ${st.ahead} commit${st.ahead === 1 ? "" : "s"}`
+        : st.syncState === "behind"
+        ? `Behind by ${st.behind} commit${st.behind === 1 ? "" : "s"}`
+        : st.syncState === "diverged"
+        ? `Diverged (↑${st.ahead} ↓${st.behind})`
+        : st.syncState === "no_upstream"
+        ? "No upstream branch configured"
+        : "No remote configured";
+    notifyInfo(`Remote checked · ${st.branch || "HEAD"}`, {
+      category: "system",
+      source: "Git",
+      workspaceId: ws.activeWorkspaceId,
+      message: msg,
+    });
+  }, [gitEnabled, ws.activeWorkspaceId, ws.activeRelDir, gitStatus?.isRepo]);
+
+  const handlePushGit = useCallback(
+    async (setUpstream = false) => {
+      if (!gitEnabled || !ws.activeWorkspaceId || !gitStatus?.isRepo) return;
+      const res = await gitPush(ws.activeWorkspaceId, setUpstream, ws.activeRelDir);
+      setGitStatus(res.status.isRepo ? res.status : null);
+      notifySuccess("Pushed to remote", {
+        category: "system",
+        source: "Git",
+        workspaceId: ws.activeWorkspaceId,
+        message: res.output,
+      });
+    },
+    [gitEnabled, ws.activeWorkspaceId, ws.activeRelDir, gitStatus?.isRepo]
+  );
+
+  const openGitIgnoreModal = useCallback(() => {
+    if (!gitEnabled || !gitStatus?.isRepo) return;
+    setActiveModal({ id: GIT_IGNORE_MODAL_ID });
+  }, [gitEnabled, gitStatus?.isRepo]);
+
+  const openGitCloneModal = useCallback(() => {
+    if (!gitEnabled) return;
+    setActiveModal({ id: GIT_CLONE_MODAL_ID });
+  }, [gitEnabled]);
+
+  useEffect(() => {
+    const offs = [
+      pluginEvents.on("git:status-changed", (payload) => {
+        if (payload && typeof payload === "object") {
+          setGitStatus(payload as GitStatusDto);
+        }
+      }),
+      pluginEvents.on("git:refresh-status", () => {
+        void refreshGitStatus();
+      }),
+      pluginEvents.on("git:check-remote", () => {
+        void handleCheckGitRemote().catch((err) => {
+          notifyError("Remote check failed", err, {
+            category: "system",
+            source: "Git",
+            workspaceId: ws.activeWorkspaceId,
+          });
+        });
+      }),
+      pluginEvents.on("git:push", () => {
+        const needsUpstream = Boolean(gitStatus?.hasRemote && !gitStatus.upstream);
+        void handlePushGit(needsUpstream).catch((err) => {
+          notifyError("Git push failed", err, {
+            category: "system",
+            source: "Git",
+            workspaceId: ws.activeWorkspaceId,
+          });
+        });
+      }),
+      pluginEvents.on("git:workspace-cloned", (payload) => {
+        if (payload && typeof payload === "object") {
+          void ws.registerExistingWorkspace(payload as typeof ws.workspaces[number]);
+        }
+      }),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [
+    pluginEvents,
+    refreshGitStatus,
+    handleCheckGitRemote,
+    handlePushGit,
+    gitStatus?.hasRemote,
+    gitStatus?.upstream,
+    ws.activeWorkspaceId,
+    ws.registerExistingWorkspace,
+  ]);
 
   const gitFileBadges = useMemo(() => {
-    if (!gitStatus?.isRepo || gitStatus.files.length === 0) return undefined;
+    if (!gitEnabled || !gitStatus?.isRepo || gitStatus.files.length === 0) return undefined;
     const map: Record<string, string> = {};
     for (const f of gitStatus.files) {
       map[f.relPath] = f.badge;
     }
     return map;
-  }, [gitStatus]);
+  }, [gitEnabled, gitStatus]);
 
   // Keep open editor tabs' metadata in sync with refreshed directory items
   useEffect(() => {
@@ -1304,7 +1426,9 @@ export function App() {
     openHome,
     openMoodboard,
     openYoutube,
-    addEmbeddedYoutubeItem: ws.addYoutubeItem,
+    addEmbeddedYoutubeItem: async (videoId, url, title) => {
+      await ws.addYoutubeItem(videoId, url, title);
+    },
     openNotes,
     addQuickNote: ws.addQuickNote,
     saveNoteItem: ws.saveNoteItem,
@@ -1344,6 +1468,8 @@ export function App() {
       locateWorkspaceRelPath,
       revealWorkspaceRelPath,
       openSettings,
+      rootDir: ws.rootStatus.rootDir,
+      gitStatus,
       activeNoteId: ws.activeNoteId,
       setActiveNoteId: ws.setActiveNoteId,
       removeNoteItem: ws.removeNoteItem,
@@ -1572,7 +1698,30 @@ export function App() {
       onOpenSwatches: openSwatches,
       onOpenCompare: openCompare,
       onOpenStorage: openStorage,
+      gitEnabled,
+      gitIsRepo: Boolean(gitStatus?.isRepo),
       onOpenGit: openGit,
+      onCloneGitWorkspace: openGitCloneModal,
+      onCheckGitRemote: () => {
+        void handleCheckGitRemote().catch((err) => {
+          notifyError("Remote check failed", err, {
+            category: "system",
+            source: "Git",
+            workspaceId: ws.activeWorkspaceId,
+          });
+        });
+      },
+      onPushGit: () => {
+        const needsUpstream = Boolean(gitStatus?.hasRemote && !gitStatus.upstream);
+        void handlePushGit(needsUpstream).catch((err) => {
+          notifyError("Git push failed", err, {
+            category: "system",
+            source: "Git",
+            workspaceId: ws.activeWorkspaceId,
+          });
+        });
+      },
+      onOpenGitIgnore: openGitIgnoreModal,
       onOpenDevTools: openDevTools,
       vpnConnected: vpnStatus?.connectionState === "connected",
       onOpenVpn: openVpn,
@@ -2080,6 +2229,8 @@ export function App() {
             activeWorkspaceId={ws.activeWorkspace.id}
             onSelectWorkspace={ws.selectWorkspace}
             onAddWorkspace={() => setNewWorkspaceModalOpen(true)}
+            onCloneWorkspace={gitEnabled ? openGitCloneModal : undefined}
+            showGitIndicators={gitEnabled}
             folderTree={ws.folderTree}
             activeRelDir={ws.activeRelDir}
             onNavigateDir={navigateToDir}
@@ -2199,8 +2350,16 @@ export function App() {
       <StatusBar
         focusTabActive={focusOpen}
         onOpenFocus={openFocus}
+        gitEnabled={gitEnabled}
         gitStatus={gitStatus}
+        gitWorkspaceName={ws.activeWorkspace?.name ?? ""}
         onOpenGit={openGit}
+        onCheckGitRemote={handleCheckGitRemote}
+        onPushGit={handlePushGit}
+        onOpenGitCommit={() => setActiveModal({ id: GIT_COMMIT_MODAL_ID })}
+        onOpenGitRemote={() => setActiveModal({ id: GIT_REMOTE_MODAL_ID })}
+        onOpenGitIgnore={openGitIgnoreModal}
+        onOpenGitConfig={() => openSettings("tools")}
         vaultUnlocked={Boolean(vaultStatus?.unlocked)}
         onOpenVault={openVault}
         onLockVault={lockVault}
@@ -2278,7 +2437,11 @@ export function App() {
               contextMenu.item?.ext,
               effectiveCount,
               contextMenu.item?.name
-            );
+            ).filter((a) => {
+              if (a.moduleId !== "git") return true;
+              if (gitStatus?.isRepo) return a.id !== "git-init";
+              return a.id === "git-init";
+            });
             if (!contextMenu.item || !ws.activeWorkspaceId) return actions;
             const destinations = ws.workspaces.filter((w) => w.id !== ws.activeWorkspaceId);
             if (destinations.length === 0) return actions;

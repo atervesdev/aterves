@@ -125,17 +125,16 @@ const VIEW_OPTIONS: DropdownOption<ExplorerViewMode>[] = [
 function toWorkspaceItem(item: AshtrayItem): WorkspaceItem | null {
   if (!item.trashPath || item.category === "folder") return null;
   return {
+    index: "",
     id: item.fileId || item.id,
     name: item.name,
     ext: item.ext,
     category: item.category,
     relPath: item.originalRelPath,
     path: item.trashPath,
-    isDir: false,
     sizeBytes: item.sizeBytes,
     sizeLabel: item.sizeLabel,
     modified: item.deletedAt,
-    modifiedUnix: 0,
     tags: item.tags,
     note: item.note,
   };

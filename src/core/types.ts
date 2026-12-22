@@ -86,6 +86,7 @@ export interface WorkspaceEntry {
   memo: string;
   itemCount: number;
   isProjectFolder?: boolean;
+  isGitRepo?: boolean;
   autoTagEnabled?: boolean;
   autoSortEnabled?: boolean;
   organizationMode?: WorkspaceOrganizationMode;

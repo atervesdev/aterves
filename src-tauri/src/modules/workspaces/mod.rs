@@ -40,6 +40,7 @@ pub struct WorkspaceDto {
     pub memo: String,
     pub item_count: usize,
     pub is_project_folder: bool,
+    pub is_git_repo: bool,
     pub auto_tag_enabled: bool,
     pub auto_sort_enabled: bool,
     pub organization_mode: String,
@@ -49,6 +50,10 @@ fn count_root_items(path: &Path) -> usize {
     fs::read_dir(path)
         .map(|entries| entries.filter_map(Result::ok).count())
         .unwrap_or(0)
+}
+
+pub fn detect_git_repo(path: &Path) -> bool {
+    path.join(".git").exists()
 }
 
 pub fn detect_project_folder(path: &Path) -> bool {
@@ -104,7 +109,7 @@ pub fn is_managed_workspace_path(resolved: &Path) -> bool {
         && cand_lower.starts_with(&format!("{ws_root_lower}\\"))
 }
 
-fn sanitize_workspace_name(raw: &str) -> Result<String, String> {
+pub(crate) fn sanitize_workspace_name(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err("Workspace name cannot be empty".into());
@@ -257,12 +262,14 @@ pub async fn list_workspaces(app: AppHandle) -> Result<Vec<WorkspaceDto>, String
                 continue;
             }
             let is_project = detect_project_folder(&resolved);
+            let is_git_repo = detect_git_repo(&resolved);
             list.push(WorkspaceDto {
                 id,
                 name,
                 jp_label,
                 item_count: count_root_items(&resolved),
                 is_project_folder: is_project,
+                is_git_repo,
                 auto_tag_enabled: resolve_auto_tag_enabled(raw_flag, is_project),
                 auto_sort_enabled: raw_sort != 0,
                 organization_mode: normalize_organization_mode(&raw_mode),
@@ -276,23 +283,13 @@ pub async fn list_workspaces(app: AppHandle) -> Result<Vec<WorkspaceDto>, String
     .map_err(|e| format!("list workspaces task failed: {e}"))?
 }
 
-#[tauri::command]
-pub fn create_workspace(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    name: String,
+pub(crate) fn register_workspace_dir(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    target_dir: &Path,
+    clean_name: &str,
 ) -> Result<WorkspaceDto, String> {
-    let clean_name = sanitize_workspace_name(&name)?;
-    let root = require_active_root_dir()?;
-    let workspaces_dir = root.join("Workspaces");
-    fs::create_dir_all(&workspaces_dir)
-        .map_err(|e| format!("failed to prepare Workspaces directory: {e}"))?;
-
-    let target_dir = workspaces_dir.join(&clean_name);
-    fs::create_dir_all(&target_dir)
-        .map_err(|e| format!("failed to create workspace folder: {e}"))?;
-
-    let canonical = canonicalize_dir(&target_dir);
+    let canonical = canonicalize_dir(target_dir);
     let stored_rel = to_stored_relative_path(&canonical);
     let resolved_str = canonical.to_string_lossy().to_string();
 
@@ -319,6 +316,7 @@ pub fn create_workspace(
             .map_err(|e| e.to_string())?;
 
         let is_project = detect_project_folder(&canonical);
+        let is_git_repo = detect_git_repo(&canonical);
         if let Some((id, ws_name, jp_label, memo, raw_flag, raw_mode, raw_sort)) = existing {
             WorkspaceDto {
                 id,
@@ -326,6 +324,7 @@ pub fn create_workspace(
                 jp_label,
                 item_count: count_root_items(&canonical),
                 is_project_folder: is_project,
+                is_git_repo,
                 auto_tag_enabled: resolve_auto_tag_enabled(raw_flag, is_project),
                 auto_sort_enabled: raw_sort != 0,
                 organization_mode: normalize_organization_mode(&raw_mode),
@@ -340,16 +339,17 @@ pub fn create_workspace(
             conn.execute(
                 "INSERT INTO workspaces(id, name, jp_label, path, memo, organization_mode, auto_sort_enabled, created_at)
                  VALUES(?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
-                params![&id, &clean_name, &jp_label, &stored_rel, &memo, &org_mode, now_unix()],
+                params![&id, clean_name, &jp_label, &stored_rel, &memo, &org_mode, now_unix()],
             )
             .map_err(|e| format!("failed to save workspace: {e}"))?;
 
             WorkspaceDto {
                 id,
-                name: clean_name,
+                name: clean_name.to_string(),
                 jp_label,
                 item_count: count_root_items(&canonical),
                 is_project_folder: is_project,
+                is_git_repo,
                 auto_tag_enabled: resolve_auto_tag_enabled(-1, is_project),
                 auto_sort_enabled: false,
                 organization_mode: org_mode,
@@ -366,6 +366,25 @@ pub fn create_workspace(
     }
 
     Ok(dto)
+}
+
+#[tauri::command]
+pub fn create_workspace(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<WorkspaceDto, String> {
+    let clean_name = sanitize_workspace_name(&name)?;
+    let root = require_active_root_dir()?;
+    let workspaces_dir = root.join("Workspaces");
+    fs::create_dir_all(&workspaces_dir)
+        .map_err(|e| format!("failed to prepare Workspaces directory: {e}"))?;
+
+    let target_dir = workspaces_dir.join(&clean_name);
+    fs::create_dir_all(&target_dir)
+        .map_err(|e| format!("failed to create workspace folder: {e}"))?;
+
+    register_workspace_dir(&app, &state, &target_dir, &clean_name)
 }
 
 #[tauri::command]

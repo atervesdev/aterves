@@ -8,6 +8,7 @@ import {
   Film,
   Flame,
   Folder,
+  GitBranch,
   Home,
   Image as ImageIcon,
   Layers,
@@ -42,6 +43,8 @@ interface SidebarProps {
   activeWorkspaceId: string;
   onSelectWorkspace: (id: string) => void;
   onAddWorkspace: () => void;
+  onCloneWorkspace?: () => void;
+  showGitIndicators?: boolean;
   folderTree: FolderNode[];
   activeRelDir: string;
   onNavigateDir: (relDir: string) => void;
@@ -275,6 +278,8 @@ export function Sidebar({
   activeWorkspaceId,
   onSelectWorkspace,
   onAddWorkspace,
+  onCloneWorkspace,
+  showGitIndicators = false,
   folderTree,
   activeRelDir,
   onNavigateDir,
@@ -918,7 +923,7 @@ export function Sidebar({
                         }}
                       />
                       <span
-                        className="text-[12px] truncate"
+                        className="text-[12px] truncate flex-1"
                         style={{
                           color: active
                             ? "var(--ink-primary)"
@@ -928,6 +933,13 @@ export function Sidebar({
                       >
                         {ws.name.toLowerCase()}
                       </span>
+                      {showGitIndicators && ws.isGitRepo && (
+                        <GitBranch
+                          className="w-2.5 h-2.5 stroke-[1.5] shrink-0"
+                          style={{ color: active ? "var(--accent)" : "var(--ink-faint)" }}
+                          aria-label="Git repository"
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -974,6 +986,23 @@ export function Sidebar({
                     New Workspace
                   </span>
                 </button>
+
+                {onCloneWorkspace && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWsOpen(false);
+                      onCloneWorkspace();
+                    }}
+                    className="w-full px-2.5 py-1.5 text-left flex items-center gap-2 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    <GitBranch className="w-3 h-3 stroke-[1.4] shrink-0" />
+                    <span className="text-[11.5px] font-light truncate">
+                      Clone from URL…
+                    </span>
+                  </button>
+                )}
               </div>
             )}
           </div>

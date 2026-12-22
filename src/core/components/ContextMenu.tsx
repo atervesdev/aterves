@@ -6,20 +6,25 @@ import {
   Copy,
   ExternalLink,
   FilePlus2,
+  FileX,
   FolderInput,
   FolderOpen,
   FolderPlus,
+  GitBranch,
   GitCompare,
+  History,
   MoreHorizontal,
   Pencil,
   Receipt,
   RefreshCw,
   Scissors,
+  Settings,
   Shield,
   Sparkles,
   Tag,
   Terminal,
   Trash2,
+  Upload,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { ContextAction, WorkspaceItem } from "../types";
@@ -74,6 +79,12 @@ function ActionIcon({ action }: { action: ContextAction }) {
   if (id.includes("open")) return <FolderOpen className={cls} />;
   if (id.includes("vault")) return <Shield className={cls} />;
   if (id.includes("compress") || id.includes("extract")) return <Archive className={cls} />;
+  if (id === "git-menu") return <GitBranch className={cls} />;
+  if (id === "git-check-remote") return <RefreshCw className={cls} />;
+  if (id === "git-push") return <Upload className={cls} />;
+  if (id === "git-history") return <History className={cls} />;
+  if (id.includes("gitignore")) return <FileX className={cls} />;
+  if (id === "git-global-config") return <Settings className={cls} />;
   if (id.includes("compare")) return <GitCompare className={cls} />;
   if (id.includes("expense")) return <Receipt className={cls} />;
   if (id.includes("ashtray") || id.includes("trash")) return <Trash2 className={cls} />;

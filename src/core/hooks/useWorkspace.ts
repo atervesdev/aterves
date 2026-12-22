@@ -1099,6 +1099,26 @@ export function useWorkspace({
     [setScreen, setSelectedId]
   );
 
+  const registerExistingWorkspace = useCallback(
+    async (ws: WorkspaceEntry, enterAfterRegister = true): Promise<void> => {
+      if (isTauriRuntime()) {
+        const updated = await listWorkspaces();
+        setWorkspaces(updated);
+      } else {
+        setWorkspaces((prev) =>
+          prev.some((item) => item.id === ws.id) ? prev : [...prev, ws]
+        );
+      }
+      setActiveWorkspaceId(ws.id);
+      setActiveRelDir("");
+      setSelectedId(null);
+      setAshtrayOpen(false);
+      if (enterAfterRegister) setScreen("workspace");
+      void savePreference("activeWorkspaceId", ws.id);
+    },
+    [setScreen, setSelectedId]
+  );
+
   const persistFileMeta = useCallback((item: WorkspaceItem, immediate = false) => {
     if (!isTauriRuntime()) return;
     const run = () => {
@@ -2133,6 +2153,7 @@ export function useWorkspace({
     addRoot,
     switchRoot,
     createNewWorkspace,
+    registerExistingWorkspace,
     libraryCounts,
     libraryRevision,
     refreshLibraryCounts,

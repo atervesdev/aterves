@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Check, Copy, ExternalLink, FolderOpen, RefreshCw } from "lucide-react";
 import { isTauriRuntime } from "../../ipc";
+import { getModulesSnapshot, subscribeModules } from "../../registry";
 import { checkMediaTools, type MediaToolsStatus } from "../../../modules/media/api";
 import { savePreference } from "../../../modules/preferences/api";
+import { GitConfigCard } from "../../../modules/git";
 
 interface ToolsPageProps {
   ffmpegPath: string;
@@ -256,6 +258,8 @@ export function ToolsPage({
 }: ToolsPageProps) {
   const [status, setStatus] = useState<MediaToolsStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  const modules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
+  const gitEnabled = modules.some((m) => m.id === "git" && m.enabled);
 
   const recheck = useCallback(async () => {
     setChecking(true);
@@ -345,6 +349,8 @@ export function ToolsPage({
         models={status?.waifu2xModels}
         onChange={onWaifu2xPathChange}
       />
+
+      {gitEnabled && <GitConfigCard />}
     </div>
   );
 }
