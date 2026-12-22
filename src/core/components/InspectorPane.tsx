@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { probeMedia, type VideoSubtitleStream } from "../../modules/media/api";
 import {
   X,
   Scissors,
@@ -64,6 +65,7 @@ interface InspectorPaneProps {
   bilingual: boolean;
   workspace: WorkspaceEntry;
   itemCount: number;
+  workspaceItems?: WorkspaceItem[];
   workspaceMemo: string;
   onChangeWorkspaceMemo: (value: string) => void;
   quickActions: QuickAction[];
@@ -166,6 +168,7 @@ export function InspectorPane({
   bilingual,
   workspace,
   itemCount,
+  workspaceItems = [],
   quickActions,
   onRunQuickAction,
   recentNotes,
@@ -191,6 +194,24 @@ export function InspectorPane({
   const [editingMeta, setEditingMeta] = useState(false);
   const [newTag, setNewTag] = useState("");
   const [copiedPath, setCopiedPath] = useState(false);
+  const [probedSubs, setProbedSubs] = useState<VideoSubtitleStream[]>([]);
+
+  useEffect(() => {
+    setProbedSubs([]);
+    if (!item || item.category !== "video") return;
+    if (item.media?.subtitleTracks && item.media.subtitleTracks.length > 0) return;
+    let cancelled = false;
+    void probeMedia(item.id, item.path)
+      .then((res) => {
+        if (!cancelled && res?.subtitleStreams) {
+          setProbedSubs(res.subtitleStreams);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [item?.id, item?.path, item?.category, item?.media?.subtitleTracks]);
   const [thumbFailed, setThumbFailed] = useState(false);
   const videoThumbUrl = useVideoThumbnail(
     item,
@@ -1033,7 +1054,28 @@ export function InspectorPane({
               <div><div className="text-[9.5px] tracking-[0.12em] mb-1" style={{ color: "var(--ink-faint)" }}>CONTAINER</div><div className="font-mono-tech text-[11px]" style={{ color: "var(--ink-primary)" }}>{item.media?.format || item.ext.toUpperCase()}</div></div>
               <div><div className="text-[9.5px] tracking-[0.12em] mb-1" style={{ color: "var(--ink-faint)" }}>FILE SIZE</div><div className="font-mono-tech text-[11px]" style={{ color: "var(--ink-primary)" }}>{item.sizeLabel}</div></div>
               <div><div className="text-[9.5px] tracking-[0.12em] mb-1" style={{ color: "var(--ink-faint)" }}>AUDIO</div><div className="font-mono-tech text-[11px]" style={{ color: "var(--ink-primary)" }}>{item.media?.audio || item.media?.codec || "—"}</div></div>
-              <div><div className="text-[9.5px] tracking-[0.12em] mb-1" style={{ color: "var(--ink-faint)" }}>SUBTITLES</div><div className="font-mono-tech text-[11px]" style={{ color: "var(--ink-primary)" }}>{item.media?.subtitleTracks?.join(", ") || "None detected"}</div></div>
+              <div><div className="text-[9.5px] tracking-[0.12em] mb-1" style={{ color: "var(--ink-faint)" }}>SUBTITLES</div><div className="font-mono-tech text-[11px]" style={{ color: "var(--ink-primary)" }}>{(() => {
+                const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+                const videoStem = norm(item.relPath).replace(/\.[^.]+$/, "");
+                const extSubs = workspaceItems
+                  .filter((f) => {
+                    const ext = f.ext.toLowerCase();
+                    const p = norm(f.relPath);
+                    return (
+                      ["srt", "vtt", "ass"].includes(ext) &&
+                      (p.replace(/\.[^.]+$/, "") === videoStem || p.startsWith(`${videoStem}.`))
+                    );
+                  })
+                  .map((f) => f.name);
+                const embeddedSubs =
+                  item.media?.subtitleTracks && item.media.subtitleTracks.length > 0
+                    ? item.media.subtitleTracks
+                    : probedSubs.map(
+                        (s) => `${s.title || s.language || `Track ${s.streamIndex}`} (${s.codec.toUpperCase()})`
+                      );
+                const allSubs = [...embeddedSubs, ...extSubs];
+                return allSubs.length > 0 ? allSubs.join(", ") : "None detected";
+              })()}</div></div>
             </div>
           )}
 

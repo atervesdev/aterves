@@ -2160,6 +2160,7 @@ export function App() {
                 bilingual={prefs.bilingual}
                 workspace={ws.activeWorkspace}
                 itemCount={ws.items.length}
+                workspaceItems={ws.items}
                 workspaceMemo={ws.activeWorkspace.memo}
                 onChangeWorkspaceMemo={ws.updateMemo}
                 quickActions={quickActions}

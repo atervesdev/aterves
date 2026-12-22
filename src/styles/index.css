@@ -1294,6 +1294,11 @@ body,
   cursor: auto !important;
 }
 
+[data-hide-cursor="true"],
+[data-hide-cursor="true"] * {
+  cursor: none !important;
+}
+
 .atelier-cursor-root {
   position: fixed;
   left: 0;

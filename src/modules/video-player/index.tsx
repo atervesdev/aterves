@@ -29,7 +29,7 @@ export const videoPlayerModule: AtelierModule = {
     aiContext:
       "Inline video player for workspace clips with frame-stepping, PNG frame capture, and direct FFmpeg Studio integration.",
   },
-  hideInspectorWhenEditing: false,
+  hideInspectorWhenEditing: true,
   contextActions: [
     {
       id: "play-video-in-atelier",

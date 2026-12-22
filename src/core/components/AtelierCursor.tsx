@@ -156,6 +156,11 @@ function isInsideIframe(target: EventTarget | null): boolean {
   return Boolean(target.closest("iframe, webview"));
 }
 
+function isInsideHiddenCursor(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(target.closest('[data-hide-cursor="true"]'));
+}
+
 function resolveCursorKind(
   target: EventTarget | null,
   clientX: number,
@@ -823,6 +828,15 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
       setOsCursorHidden(false);
     }
 
+    const hideGlyphOnly = () => {
+      visibleRef.current = false;
+      const el = rootRef.current;
+      if (el) {
+        el.style.opacity = "0";
+        el.style.visibility = "hidden";
+      }
+    };
+
     const handleMove = (
       x: number,
       y: number,
@@ -831,6 +845,11 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
     ) => {
       if (isInsideIframe(target)) {
         hide();
+        return;
+      }
+
+      if (isInsideHiddenCursor(target)) {
+        hideGlyphOnly();
         return;
       }
 
@@ -966,6 +985,7 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
     });
     html.addEventListener("mouseleave", hide);
     window.addEventListener("blur", hide);
+    window.addEventListener("atelier-cursor-hide", hideGlyphOnly);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("scroll", scheduleReResolve, {
       capture: true,
@@ -990,6 +1010,7 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
       window.removeEventListener("pointercancel", onPointerCancel, true);
       html.removeEventListener("mouseleave", hide);
       window.removeEventListener("blur", hide);
+      window.removeEventListener("atelier-cursor-hide", hideGlyphOnly);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("scroll", scheduleReResolve, true);
       window.removeEventListener("keydown", onModifierKey);
