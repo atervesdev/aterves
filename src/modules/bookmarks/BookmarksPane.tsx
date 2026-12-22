@@ -117,14 +117,14 @@ export function BookmarksPane({
       const msg = meta ? `Clipped "${created.title}"` : `Saved bookmark (metadata offline)`;
       notifySuccess(msg, {
         category: "module",
-        source: "MOD.28 Bookmarks",
+        source: "PLG.28 Bookmarks",
         workspaceId,
       });
       await load();
     } catch (err) {
       notifyError("Failed to save bookmark", err, {
         category: "module",
-        source: "MOD.28 Bookmarks",
+        source: "PLG.28 Bookmarks",
         workspaceId,
       });
     } finally {
@@ -138,14 +138,14 @@ export function BookmarksPane({
       await updateBookmark({ id: active.id, note: noteDraft });
       notifySuccess("Bookmark note saved", {
         category: "module",
-        source: "MOD.28 Bookmarks",
+        source: "PLG.28 Bookmarks",
         workspaceId,
       });
       await load();
     } catch (err) {
       notifyError("Failed to save bookmark note", err, {
         category: "module",
-        source: "MOD.28 Bookmarks",
+        source: "PLG.28 Bookmarks",
         workspaceId,
       });
     }
@@ -157,7 +157,7 @@ export function BookmarksPane({
       const msg = `Saved Markdown clipping → ${outPath.split(/[\\/]/).pop()}`;
       notifySuccess("Bookmark snapshot exported", {
         category: "module",
-        source: "MOD.28 Bookmarks",
+        source: "PLG.28 Bookmarks",
         workspaceId,
         message: msg,
       });
@@ -165,7 +165,7 @@ export function BookmarksPane({
     } catch (err) {
       notifyError("Bookmark snapshot export failed", err, {
         category: "module",
-        source: "MOD.28 Bookmarks",
+        source: "PLG.28 Bookmarks",
         workspaceId,
       });
     }
@@ -187,7 +187,7 @@ export function BookmarksPane({
             Reference Bookmarks &amp; Clippings
           </span>
           <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
-            MOD.28 // 栞 · {items.length}
+            PLG.28 // 栞 · {items.length}
           </span>
         </div>
 

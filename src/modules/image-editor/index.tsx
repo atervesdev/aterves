@@ -46,7 +46,7 @@ async function executeSplitImage(req: SplitImageRequest, ctx: ModuleRuntimeConte
 
 export const imageEditorModule: AtelierModule = {
   id: "image-editor",
-  code: "MOD.08",
+  code: "PLG.08",
   order: 8,
   category: "editors",
   editorPriority: 10,

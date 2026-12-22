@@ -4,7 +4,7 @@ import { DownloadsPane } from "./DownloadsPane";
 
 export const downloadsModule: AtelierModule = {
   id: "downloads",
-  code: "MOD.15",
+  code: "PLG.15",
   order: 15,
   category: "studio",
   name: "Downloads",

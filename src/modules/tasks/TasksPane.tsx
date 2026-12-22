@@ -158,7 +158,7 @@ export function TasksPane({
             Tasks / Kanban
           </span>
           <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
-            MOD.24 // 課題 · {stats.doing} doing · {stats.todo} todo · {stats.done} done
+            PLG.24 // 課題 · {stats.doing} doing · {stats.todo} todo · {stats.done} done
           </span>
         </div>
 
@@ -526,7 +526,7 @@ function TaskEditModal({
   const [tagsRaw, setTagsRaw] = useState(task.tags.join(", "));
 
   return (
-    <Modal title="Edit Task" subtitle="MOD.24 // 課題" size="lg" onClose={onClose}>
+    <Modal title="Edit Task" subtitle="PLG.24 // 課題" size="lg" onClose={onClose}>
       <div className="p-5 space-y-3.5">
         <div>
           <label className="block font-mono-tech text-[10px] uppercase mb-1" style={{ color: "var(--ink-muted)" }}>

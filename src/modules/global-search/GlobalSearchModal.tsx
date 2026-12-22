@@ -290,7 +290,7 @@ export function GlobalSearchModal({
                 className="font-mono-tech text-[10px] tracking-[0.18em]"
                 style={{ color: "var(--ink-faint)" }}
               >
-                MOD.18 // UNIFIED STUDIO SEARCH
+                PLG.18 // UNIFIED STUDIO SEARCH
               </div>
               <p className="text-[12.5px] font-light" style={{ color: "var(--ink-muted)" }}>
                 Search filenames, text/code contents, SQLite tags, Notes, Moodboard cards, YouTube bookmarks, and Ledger transactions in one place.
@@ -393,7 +393,7 @@ export function GlobalSearchModal({
           }}
         >
           <span>↑↓ Navigate · Enter Open · Esc Close</span>
-          <span>MOD.18 // 横断検索</span>
+          <span>PLG.18 // 横断検索</span>
         </div>
       </div>
     </div>

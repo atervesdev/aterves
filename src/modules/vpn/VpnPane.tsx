@@ -166,7 +166,7 @@ export function VpnPane({
     if (msg) {
       notifyError("VPN operation failed", msg, {
         category: "vpn",
-        source: "MOD.33 VPN",
+        source: "PLG.33 VPN",
       });
     }
   }, []);
@@ -206,7 +206,7 @@ export function VpnPane({
   const flashNotice = useCallback((msg: string) => {
     notifySuccess(msg, {
       category: "vpn",
-      source: "MOD.33 VPN",
+      source: "PLG.33 VPN",
     });
   }, []);
 
@@ -541,7 +541,7 @@ export function VpnPane({
                 className="font-mono-tech text-[10px] uppercase tracking-[0.12em]"
                 style={{ color: "var(--ink-faint)" }}
               >
-                MOD.33
+                PLG.33
               </span>
               <h1
                 className="text-[15px] font-normal tracking-tight"

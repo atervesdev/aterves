@@ -120,7 +120,7 @@ export async function handleSmartPasteEvent(
 
 export const smartClipboardModule: AtelierModule = {
   id: "smart-clipboard",
-  code: "MOD.04",
+  code: "PLG.04",
   order: 4,
   category: "workspace",
   name: "Smart Clipboard",
@@ -166,13 +166,13 @@ export const smartClipboardModule: AtelierModule = {
           ctx.setSelectedId(created.id);
           notifySuccess(`Created "${filename}" from clipboard`, {
             category: "downloads",
-            source: "MOD.04 Clipboard",
+            source: "PLG.04 Clipboard",
             workspaceId: wsId,
           });
         } catch (err) {
           notifyError(`Failed to save "${filename}"`, err, {
             category: "downloads",
-            source: "MOD.04 Clipboard",
+            source: "PLG.04 Clipboard",
             workspaceId: wsId,
           });
           throw err;
@@ -208,13 +208,13 @@ export const smartClipboardModule: AtelierModule = {
           ctx.setSelectedId(created.id);
           notifySuccess(`Saved clipboard image "${filename}"`, {
             category: "downloads",
-            source: "MOD.04 Clipboard",
+            source: "PLG.04 Clipboard",
             workspaceId: wsId,
           });
         } catch (err) {
           notifyError(`Failed to save clipboard image "${filename}"`, err, {
             category: "downloads",
-            source: "MOD.04 Clipboard",
+            source: "PLG.04 Clipboard",
             workspaceId: wsId,
           });
           throw err;
@@ -268,7 +268,7 @@ export const smartClipboardModule: AtelierModule = {
       } catch (err) {
         notifyError(`YouTube download failed (${format})`, err, {
           category: "downloads",
-          source: "MOD.12 YouTube",
+          source: "PLG.12 YouTube",
           workspaceId: wsId,
         });
         throw err;

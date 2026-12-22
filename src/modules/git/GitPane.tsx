@@ -144,7 +144,7 @@ export function GitPane({ workspaceId, workspaceName, onOpenRelPath }: GitPanePr
             </span>
           )}
           <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
-            MOD.26 // 版管理
+            PLG.26 // 版管理
           </span>
         </div>
 

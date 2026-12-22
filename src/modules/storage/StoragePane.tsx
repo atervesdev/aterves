@@ -118,7 +118,7 @@ export function StoragePane({
             Storage &amp; Duplicates · {workspaceName}
           </span>
           <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
-            MOD.25 // 容量解析
+            PLG.25 // 容量解析
           </span>
         </div>
 

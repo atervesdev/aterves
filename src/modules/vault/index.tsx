@@ -11,7 +11,7 @@ export interface VaultMoveModalPayload {
 
 export const vaultModule: AtelierModule = {
   id: "vault",
-  code: "MOD.31",
+  code: "PLG.31",
   name: "Vault",
   jpName: "金庫",
   category: "workspace",
@@ -59,7 +59,7 @@ export const vaultModule: AtelierModule = {
     ],
     shortcuts: ["Ctrl+Shift+L — Lock Vault immediately"],
     aiContext:
-      "MOD.31 Vault is an end-to-end encrypted local secret & file safe. AI tools and Global Search have zero access to Vault contents.",
+      "PLG.31 Vault is an end-to-end encrypted local secret & file safe. AI tools and Global Search have zero access to Vault contents.",
   },
   contextActions: [
     {

@@ -4,7 +4,7 @@ import { MoodboardPane } from "./MoodboardPane";
 
 export const moodboardModule: AtelierModule = {
   id: "moodboard",
-  code: "MOD.11",
+  code: "PLG.11",
   order: 11,
   category: "studio",
   name: "Moodboard",

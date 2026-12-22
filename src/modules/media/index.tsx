@@ -111,7 +111,7 @@ export function runQuickCompress(
 
 export const mediaModule: AtelierModule = {
   id: "media-ffmpeg",
-  code: "MOD.09",
+  code: "PLG.09",
   order: 9,
   category: "editors",
   name: "FFmpeg Media",

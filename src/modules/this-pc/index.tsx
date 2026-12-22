@@ -2,7 +2,7 @@ import type { AtelierModule } from "../../core/types";
 
 export const thisPcModule: AtelierModule = {
   id: "this-pc",
-  code: "MOD.32",
+  code: "PLG.32",
   order: 32,
   category: "workspace",
   name: "This PC",
@@ -18,6 +18,6 @@ export const thisPcModule: AtelierModule = {
     ],
     shortcuts: ["Ctrl+L — Edit path address bar", "F2 — Rename", "Delete — Send to Windows Recycle Bin"],
     aiContext:
-      "MOD.32 This PC lets the user browse local Windows drives, Documents, and external folders without leaving Atelier, and pull files into Workspaces or Shared Library.",
+      "PLG.32 This PC lets the user browse local Windows drives, Documents, and external folders without leaving Atelier, and pull files into Workspaces or Shared Library.",
   },
 };

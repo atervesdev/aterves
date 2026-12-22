@@ -9,7 +9,7 @@ export function isDocxExtension(ext: string): boolean {
 
 export const docxViewerModule: AtelierModule = {
   id: "docx-viewer",
-  code: "MOD.34",
+  code: "PLG.34",
   name: "DOCX Viewer",
   jpName: "ワード閲覧",
   category: "editors",
@@ -28,7 +28,7 @@ export const docxViewerModule: AtelierModule = {
     ],
     shortcuts: ["Enter", "Ctrl+F", "Ctrl++", "Ctrl+-", "Ctrl+0"],
     aiContext:
-      "MOD.34 DOCX Viewer renders .docx Word documents inline (read-only) with outline, zoom, live find, and caches DOCX text for AI search_files.",
+      "PLG.34 DOCX Viewer renders .docx Word documents inline (read-only) with outline, zoom, live find, and caches DOCX text for AI search_files.",
   },
   contextActions: [
     {

@@ -3,7 +3,7 @@ import { TasksPane } from "./TasksPane";
 
 export const tasksModule: AtelierModule = {
   id: "tasks",
-  code: "MOD.24",
+  code: "PLG.24",
   name: "Tasks / Kanban",
   jpName: "課題",
   category: "studio",
@@ -41,7 +41,7 @@ export const tasksModule: AtelierModule = {
       "Priorities, due dates, tags, and workspace vs global scope",
       "Bidirectional TODO.md export and import in the workspace root",
     ],
-    aiContext: "MOD.24 Tasks/Kanban manages workspace tasks with priorities, due dates, and TODO.md sync.",
+    aiContext: "PLG.24 Tasks/Kanban manages workspace tasks with priorities, due dates, and TODO.md sync.",
   },
   quickActions: [
     {

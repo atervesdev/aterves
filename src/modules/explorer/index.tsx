@@ -32,7 +32,7 @@ function getSelectedTargets(
 
 export const explorerModule: AtelierModule = {
   id: "explorer",
-  code: "MOD.01",
+  code: "PLG.01",
   order: 1,
   category: "workspace",
   name: "Explorer",

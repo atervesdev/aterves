@@ -6,7 +6,7 @@ export const GLOBAL_SEARCH_MODAL_ID = "global-search:modal";
 
 export const globalSearchModule: AtelierModule = {
   id: "global-search",
-  code: "MOD.18",
+  code: "PLG.18",
   order: 18,
   category: "workspace",
   name: "Global Search",

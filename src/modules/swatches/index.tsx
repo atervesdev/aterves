@@ -3,7 +3,7 @@ import { SwatchesPane } from "./SwatchesPane";
 
 export const swatchesModule: AtelierModule = {
   id: "swatches",
-  code: "MOD.27",
+  code: "PLG.27",
   name: "Swatch Vault",
   jpName: "色彩",
   category: "studio",
@@ -40,7 +40,7 @@ export const swatchesModule: AtelierModule = {
       "Inspect & copy HEX, RGB, and OKLCH values plus CSS & Tailwind @theme blocks",
       "Built-in WCAG AA/AAA contrast checker and one-click drop onto Moodboard",
     ],
-    aiContext: "MOD.27 Swatch Vault stores color palettes with HEX/RGB/OKLCH values, WCAG contrast checks, and CSS/Tailwind token export.",
+    aiContext: "PLG.27 Swatch Vault stores color palettes with HEX/RGB/OKLCH values, WCAG contrast checks, and CSS/Tailwind token export.",
   },
 };
 

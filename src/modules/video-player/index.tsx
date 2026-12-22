@@ -10,7 +10,7 @@ import { VideoPlayerPane } from "./VideoPlayerPane";
 
 export const videoPlayerModule: AtelierModule = {
   id: "video-player",
-  code: "MOD.14",
+  code: "PLG.14",
   order: 14,
   category: "editors",
   editorPriority: 10,

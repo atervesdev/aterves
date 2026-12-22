@@ -3,7 +3,7 @@ import { BookmarksPane } from "./BookmarksPane";
 
 export const bookmarksModule: AtelierModule = {
   id: "bookmarks",
-  code: "MOD.28",
+  code: "PLG.28",
   name: "Bookmarks & Clippings",
   jpName: "栞",
   category: "studio",
@@ -40,7 +40,7 @@ export const bookmarksModule: AtelierModule = {
       "Optional offline Markdown snapshot capture and one-click .md export to workspace",
       "Searchable across workspace and integrated with Global Search (Ctrl+Shift+F)",
     ],
-    aiContext: "MOD.28 Bookmarks & Clippings stores web references with metadata, notes, and Markdown snapshots.",
+    aiContext: "PLG.28 Bookmarks & Clippings stores web references with metadata, notes, and Markdown snapshots.",
   },
 };
 

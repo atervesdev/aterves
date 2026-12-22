@@ -3,7 +3,7 @@ import { GitPane } from "./GitPane";
 
 export const gitModule: AtelierModule = {
   id: "git",
-  code: "MOD.26",
+  code: "PLG.26",
   name: "Git Integration",
   jpName: "版管理",
   category: "workspace",
@@ -40,7 +40,7 @@ export const gitModule: AtelierModule = {
       "Subtle M / A / ? / D badges directly on Explorer items",
       "Inspect working-tree & staged diffs, commit log, and stash diffs",
     ],
-    aiContext: "MOD.26 Git Integration surfaces Git branch/dirty status, Explorer file badges, diffs, log, and stashes.",
+    aiContext: "PLG.26 Git Integration surfaces Git branch/dirty status, Explorer file badges, diffs, log, and stashes.",
   },
 };
 

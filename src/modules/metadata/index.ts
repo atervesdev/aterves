@@ -2,7 +2,7 @@ import type { AtelierModule } from "../../core/types";
 
 export const metadataModule: AtelierModule = {
   id: "metadata",
-  code: "MOD.03",
+  code: "PLG.03",
   order: 3,
   category: "workspace",
   name: "Metadata DB",

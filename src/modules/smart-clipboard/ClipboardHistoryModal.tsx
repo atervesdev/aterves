@@ -60,7 +60,7 @@ export function ClipboardHistoryModal({
       if (!txt.trim()) {
         notifyInfo("Clipboard text is empty", {
           category: "downloads",
-          source: "MOD.04 Clipboard",
+          source: "PLG.04 Clipboard",
           workspaceId: ctx.activeWorkspaceId,
         });
         return;
@@ -71,7 +71,7 @@ export function ClipboardHistoryModal({
       });
       notifySuccess("Captured current clipboard", {
         category: "downloads",
-        source: "MOD.04 Clipboard",
+        source: "PLG.04 Clipboard",
         workspaceId: ctx.activeWorkspaceId,
       });
       await load();
@@ -79,7 +79,7 @@ export function ClipboardHistoryModal({
       const msg = "Unable to read clipboard directly — press Ctrl+C inside Atelier or Ctrl+V to log";
       notifyWarning("Clipboard read blocked", {
         category: "downloads",
-        source: "MOD.04 Clipboard",
+        source: "PLG.04 Clipboard",
         message: msg,
       });
     }
@@ -105,7 +105,7 @@ export function ClipboardHistoryModal({
   return (
     <Modal
       title="Clipboard History"
-      subtitle="MOD.04 // 履歴 · Ctrl+Shift+V"
+      subtitle="PLG.04 // 履歴 · Ctrl+Shift+V"
       icon={<ClipboardList className="w-4 h-4 stroke-[1.4]" style={{ color: "var(--accent)" }} />}
       size="lg"
       onClose={onClose}

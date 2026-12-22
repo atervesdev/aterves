@@ -5,7 +5,7 @@ import { TextEditorPane } from "./TextEditorPane";
 
 export const textEditorModule: AtelierModule = {
   id: "text-editor",
-  code: "MOD.06",
+  code: "PLG.06",
   order: 6,
   category: "editors",
   editorPriority: 10,

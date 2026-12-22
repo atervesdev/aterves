@@ -58,7 +58,7 @@ function StickyNotesLayer({ ctx }: { ctx: ModuleRuntimeContext }) {
 
 export const notesModule: AtelierModule = {
   id: "notes",
-  code: "MOD.11",
+  code: "PLG.11",
   order: 11,
   category: "workspace",
   name: "Notes",

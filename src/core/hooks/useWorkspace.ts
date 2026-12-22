@@ -1229,7 +1229,7 @@ export function useWorkspace({
               console.error("Failed to flick to ashtray:", err);
               notifyError(`Failed to flick "${item.name}" to Ashtray`, err, {
                 category: "files",
-                source: "MOD.05 Ashtray",
+                source: "PLG.05 Ashtray",
                 workspaceId: activeWorkspaceId,
               });
             }
@@ -1242,7 +1242,7 @@ export function useWorkspace({
               : `Flicked ${flickedCount} items to Ashtray`,
             {
               category: "files",
-              source: "MOD.05 Ashtray",
+              source: "PLG.05 Ashtray",
               workspaceId: activeWorkspaceId,
               toast: false,
             }
@@ -1317,7 +1317,7 @@ export function useWorkspace({
                 err,
                 {
                   category: "files",
-                  source: "MOD.01 Explorer",
+                  source: "PLG.01 Explorer",
                   workspaceId: activeWorkspaceId,
                 }
               );
@@ -1450,14 +1450,14 @@ export function useWorkspace({
           await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
           notifySuccess("Retrieved item from Ashtray", {
             category: "files",
-            source: "MOD.05 Ashtray",
+            source: "PLG.05 Ashtray",
             workspaceId: activeWorkspace.id,
           });
         } catch (err) {
           console.error("Retrieve failed:", err);
           notifyError("Failed to retrieve item from Ashtray", err, {
             category: "files",
-            source: "MOD.05 Ashtray",
+            source: "PLG.05 Ashtray",
             workspaceId: activeWorkspace.id,
           });
         }
@@ -1584,7 +1584,7 @@ export function useWorkspace({
           console.error("Burn failed:", err);
           notifyError("Failed to permanently burn item", err, {
             category: "files",
-            source: "MOD.05 Ashtray",
+            source: "PLG.05 Ashtray",
             workspaceId: activeWorkspace.id,
           });
         }
@@ -1603,14 +1603,14 @@ export function useWorkspace({
         await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
         notifySuccess("Ashtray emptied", {
           category: "files",
-          source: "MOD.05 Ashtray",
+          source: "PLG.05 Ashtray",
           workspaceId: activeWorkspace.id,
         });
       } catch (err) {
         console.error("Clear ashtray failed:", err);
         notifyError("Failed to clear Ashtray", err, {
           category: "files",
-          source: "MOD.05 Ashtray",
+          source: "PLG.05 Ashtray",
           workspaceId: activeWorkspace.id,
         });
       }
@@ -2048,7 +2048,7 @@ export function useWorkspace({
               err,
               {
                 category: "files",
-                source: "MOD.30 Library",
+                source: "PLG.30 Library",
                 workspaceId: activeWorkspaceId,
               }
             );

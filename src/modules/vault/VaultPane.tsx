@@ -155,17 +155,17 @@ export function VaultPane({
     if (isErr) {
       notifyError("Vault notice", msg, {
         category: "vault",
-        source: "MOD.31 Vault",
+        source: "PLG.31 Vault",
       });
     } else if (lower.includes("copied") || lower.includes("locked")) {
       notifyInfo(msg, {
         category: "vault",
-        source: "MOD.31 Vault",
+        source: "PLG.31 Vault",
       });
     } else {
       notifySuccess(msg, {
         category: "vault",
-        source: "MOD.31 Vault",
+        source: "PLG.31 Vault",
       });
     }
   }, []);

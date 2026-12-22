@@ -5,7 +5,7 @@ import { downloadYoutubeVideo } from "./api";
 
 export const youtubeModule: AtelierModule = {
   id: "youtube",
-  code: "MOD.12",
+  code: "PLG.12",
   order: 12,
   category: "studio",
   name: "Embedded YouTube",

@@ -38,7 +38,7 @@ import { vpnModule } from "./vpn";
 let initialized = false;
 
 /**
- * Single registration point for all Atelier feature modules (MOD.01 → MOD.29).
+ * Single registration point for all Atelier feature modules (PLG.01 → PLG.29).
  * Display order is controlled by `order`, and editor precedence by `editorPriority`.
  * To add a new feature module:
  *   1. Create `src/modules/<feature>/index.ts(x)` exporting an `AtelierModule`.
@@ -63,7 +63,7 @@ export function registerBuiltinModules(): void {
     storageModule,
     gitModule,
     vaultModule,
-    // Editors & Media (MOD.06 – MOD.09, MOD.14, MOD.17, MOD.21 – MOD.22)
+    // Editors & Media (PLG.06 – PLG.09, PLG.14, PLG.17, PLG.21 – PLG.22)
     { ...textEditorModule, core: true },
     { ...csvEditorModule, core: true },
     { ...imageEditorModule, core: true },
@@ -74,7 +74,7 @@ export function registerBuiltinModules(): void {
     { ...pdfReaderModule, core: true },
     { ...docxViewerModule, core: true },
     compareModule,
-    // Studio Tools (MOD.10 – MOD.13, MOD.15 – MOD.16, MOD.19 – MOD.20, MOD.24, MOD.27 – MOD.29)
+    // Studio Tools (PLG.10 – PLG.13, PLG.15 – PLG.16, PLG.19 – PLG.20, PLG.24, PLG.27 – PLG.29)
     { ...notesModule, core: true },
     { ...moodboardModule, core: true },
     youtubeModule,

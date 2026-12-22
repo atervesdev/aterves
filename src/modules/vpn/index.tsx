@@ -4,7 +4,7 @@ import { VpnStatusPill } from "./VpnStatusPill";
 
 export const vpnModule: AtelierModule = {
   id: "vpn",
-  code: "MOD.33",
+  code: "PLG.33",
   name: "VPN",
   jpName: "通信",
   category: "studio",
@@ -46,7 +46,7 @@ export const vpnModule: AtelierModule = {
     ],
     shortcuts: ["Alt+V — Open VPN"],
     aiContext:
-      "MOD.33 VPN manages WireGuard (.conf) tunnel profiles, Windows tunnel services, live bandwidth telemetry, and public IP checks.",
+      "PLG.33 VPN manages WireGuard (.conf) tunnel profiles, Windows tunnel services, live bandwidth telemetry, and public IP checks.",
   },
   onKeyDown: (e, inInput, ctx) => {
     if (inInput) return false;

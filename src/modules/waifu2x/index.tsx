@@ -85,7 +85,7 @@ function runQuickWaifu2xPreset(
 
 export const waifu2xModule: AtelierModule = {
   id: "waifu2x",
-  code: "MOD.35",
+  code: "PLG.35",
   order: 9.5,
   category: "editors",
   name: "Waifu2x Enlarge",
@@ -100,7 +100,7 @@ export const waifu2xModule: AtelierModule = {
       "Batch enlargement for multi-selected images with lossless PNG output",
     ],
     aiContext:
-      "MOD.35 Waifu2x Enlarge upscales and denoises images to lossless PNG via waifu2x-ncnn-vulkan (use MOD.09 Image Studio / MOD.08 Image Editor for format conversion & compression).",
+      "PLG.35 Waifu2x Enlarge upscales and denoises images to lossless PNG via waifu2x-ncnn-vulkan (use PLG.09 Image Studio / PLG.08 Image Editor for format conversion & compression).",
   },
   contextActions: [
     {

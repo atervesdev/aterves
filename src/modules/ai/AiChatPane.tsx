@@ -862,7 +862,7 @@ export function AiChatPane({
         console.error("Failed to load AI messages:", err);
         notifyError("Failed to load AI chat history", err, {
           category: "ai",
-          source: "MOD.13 AI",
+          source: "PLG.13 AI",
           workspaceId,
         });
       })
@@ -992,7 +992,7 @@ export function AiChatPane({
         setStreamError(msg);
         notifyError("AI model not configured", msg, {
           category: "ai",
-          source: "MOD.13 AI",
+          source: "PLG.13 AI",
           workspaceId,
           actions: [
             {
@@ -1021,7 +1021,7 @@ export function AiChatPane({
       );
       if (cancelRequestedRef.current) return;
       const supportsVision = caps.vision;
-      const useTools = Boolean(toolsEnabled && workspaceId);
+      const useTools = Boolean(toolsEnabled && workspaceId && aiSettings.enabledTools.length > 0);
 
       const baseSystemPrompt = composeEffectiveSystemPrompt(sysPrompt, aiSettings);
       const effectiveSystemPrompt = useTools
@@ -1161,7 +1161,7 @@ export function AiChatPane({
                 if (parsedTool && typeof parsedTool.error === "string") {
                   notifyWarning(`AI tool error: ${formatToolLabel(tc.name)}`, {
                     category: "ai",
-                    source: "MOD.13 AI",
+                    source: "PLG.13 AI",
                     workspaceId,
                     message: parsedTool.error,
                     detail: `Tool: ${tc.name}\nArgs: ${tc.arguments}\nError: ${parsedTool.error}`,
@@ -1235,7 +1235,7 @@ export function AiChatPane({
                 activeChatIdRef.current !== chat.id;
               if (awayFromAi) notifySuccess("AI response ready", {
                 category: "ai",
-                source: `MOD.13 AI · ${targetModel}`,
+                source: `PLG.13 AI · ${targetModel}`,
                 workspaceId,
                 message: snippet
                   ? `${chat.title || "Chat"}: ${snippet}${snippet.length >= 110 ? "…" : ""}`
@@ -1294,7 +1294,7 @@ export function AiChatPane({
         setStreamError(msg);
         notifyError("AI response failed", err, {
           category: "ai",
-          source: `MOD.13 AI · ${targetModel}`,
+          source: `PLG.13 AI · ${targetModel}`,
           workspaceId,
           detail: `Model: ${targetModel}\nChat: ${chat.title || chat.id}\nError: ${msg}`,
           actions:
@@ -1956,17 +1956,30 @@ export function AiChatPane({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setToolsEnabled((v) => !v)}
+              onClick={() => {
+                const currentlyActive = toolsEnabled && aiSettings.enabledTools.length > 0;
+                if (currentlyActive) {
+                  setToolsEnabled(false);
+                  onSaveDefaults?.({ enabledTools: [] });
+                } else {
+                  setToolsEnabled(true);
+                  onSaveDefaults?.({
+                    enabledTools: ATELIER_AI_TOOLS.map((tool) => tool.function.name),
+                  });
+                }
+              }}
               className="h-8 px-3 rounded-lg border flex items-center gap-1.5 text-[12px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
               style={{
-                borderColor: toolsEnabled ? "var(--accent)" : "var(--chat-border)",
-                backgroundColor: toolsEnabled ? "var(--accent-soft)" : "transparent",
-                color: toolsEnabled ? "var(--accent)" : "var(--chat-ink-secondary)",
+                borderColor: toolsEnabled && aiSettings.enabledTools.length > 0 ? "var(--accent)" : "var(--chat-border)",
+                backgroundColor: toolsEnabled && aiSettings.enabledTools.length > 0 ? "var(--accent-soft)" : "transparent",
+                color: toolsEnabled && aiSettings.enabledTools.length > 0 ? "var(--accent)" : "var(--chat-ink-secondary)",
               }}
               title={
-                toolsEnabled
-                  ? `Workspace tools ON (search_files, read_file, tag_file${modelCaps ? ` · vision: ${modelCaps.vision ? "yes" : "no"}` : ""})`
-                  : "Workspace tools OFF — click to enable file search & auto-tagging"
+                aiSettings.enabledTools.length === 0
+                  ? "No tools enabled in Settings → AI Tool Access"
+                  : toolsEnabled
+                    ? `Workspace tools ON (${aiSettings.enabledTools.join(", ")}${modelCaps ? ` · vision: ${modelCaps.vision ? "yes" : "no"}` : ""})`
+                    : "Workspace tools OFF — click to enable file search & auto-tagging"
               }
             >
               <Wrench className="w-3.5 h-3.5 stroke-[1.75]" />

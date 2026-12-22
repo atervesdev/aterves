@@ -9,7 +9,7 @@ export const NEW_FOLDER_MODAL_ID = "quick-create:new-folder";
 
 export const quickCreateModule: AtelierModule = {
   id: "quick-create",
-  code: "MOD.02",
+  code: "PLG.02",
   order: 2,
   category: "workspace",
   name: "Quick Create",

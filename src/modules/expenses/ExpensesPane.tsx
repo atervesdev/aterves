@@ -171,17 +171,17 @@ export function ExpensesPane({
     if (lower.includes("first") || lower.includes("before") || lower.includes("no valid") || lower.includes("different")) {
       notifyWarning(msg, {
         category: "module",
-        source: "MOD.20 Ledger",
+        source: "PLG.20 Ledger",
       });
     } else if (lower.includes("deleted") || lower.includes("removed")) {
       notifyInfo(msg, {
         category: "module",
-        source: "MOD.20 Ledger",
+        source: "PLG.20 Ledger",
       });
     } else {
       notifySuccess(msg, {
         category: "module",
-        source: "MOD.20 Ledger",
+        source: "PLG.20 Ledger",
       });
     }
   };

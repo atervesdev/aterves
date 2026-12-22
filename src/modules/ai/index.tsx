@@ -3,7 +3,7 @@ import { AiChatPane } from "./AiChatPane";
 
 export const aiModule: AtelierModule = {
   id: "ai",
-  code: "MOD.13",
+  code: "PLG.13",
   order: 13,
   category: "studio",
   name: "AI Chat",

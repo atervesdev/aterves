@@ -11,7 +11,7 @@ export { MiniAudioDeck } from "./MiniAudioDeck";
 
 export const audioPlayerModule: AtelierModule = {
   id: "audio-player",
-  code: "MOD.17",
+  code: "PLG.17",
   order: 17,
   category: "editors",
   editorPriority: 10,

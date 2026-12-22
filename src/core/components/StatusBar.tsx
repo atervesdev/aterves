@@ -90,7 +90,7 @@ export function StatusBar({
             borderColor: gitDirtyCount > 0 ? "var(--rule-strong)" : "var(--rule)",
             color: "var(--ink-secondary)",
           }}
-          title="Open Git Integration (MOD.26)"
+          title="Open Git Integration (PLG.26)"
         >
           <GitBranch className="w-3 h-3 stroke-[1.45]" style={{ color: "var(--accent)" }} />
           <span style={{ color: "var(--ink-primary)" }}>{gitStatus.branch || "HEAD"}</span>

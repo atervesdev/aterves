@@ -15,7 +15,7 @@ export {
 
 export const calculatorModule: AtelierModule = {
   id: "calculator",
-  code: "MOD.16",
+  code: "PLG.16",
   order: 16,
   category: "studio",
   name: "Calculator",

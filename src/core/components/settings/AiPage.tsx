@@ -814,7 +814,7 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
               Include Atelier Modules Context
             </div>
             <div className="text-[10px] font-light" style={{ color: "var(--ink-muted)" }}>
-              Share a compact summary of active Atelier modules (MOD.01–MOD.13) with the AI
+              Share a compact summary of active Atelier modules (PLG.01–PLG.13) with the AI
             </div>
           </div>
           <button

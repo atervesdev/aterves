@@ -2,7 +2,7 @@ import type { AtelierModule } from "../../core/types";
 
 export const ashtrayModule: AtelierModule = {
   id: "ashtray",
-  code: "MOD.05",
+  code: "PLG.05",
   order: 5,
   category: "workspace",
   name: "Ashtray",

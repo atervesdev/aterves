@@ -12,44 +12,44 @@ atelier/
 │   │   ├── hooks/         # Core shell hooks (usePreferences, useWorkspace, useBackgroundJobs, useDragAndDrop)
 │   │   ├── registry.ts    # Dynamic module registry & action/editor/shortcut dispatchers
 │   │   └── types.ts       # AtelierModule & ModuleRuntimeContext contracts
-│   └── modules/           # Self-contained frontend modules (MOD.01 – MOD.33)
+│   └── modules/           # Self-contained frontend modules (PLG.01 – PLG.33)
 │       ├── index.ts       # Single manifest calling registerBuiltinModules()
-│       ├── ai/            # MOD.13 AI Chat & Studio Tools
-│       ├── archive/       # MOD.23 Archive Inspector & Zipper
-│       ├── ashtray/       # MOD.05 Ashtray Soft-Delete
-│       ├── audio-player/  # MOD.17 Audio Player & Mini-Deck
-│       ├── bookmarks/     # MOD.28 Reference Bookmarks & Clippings
-│       ├── calculator/    # MOD.16 Quick & Full Studio Calculator
-│       ├── compare/       # MOD.22 Side-by-Side Text & Image Diff
-│       ├── csv-editor/    # MOD.07 CSV/TSV Table Editor
-│       ├── devtools/      # MOD.29 Dev & Creator Utility Belt
-│       ├── downloads/     # MOD.15 Shared Downloads Inbox
-│       ├── expenses/      # MOD.20 Expense Ledger & Wallets
-│       ├── explorer/      # MOD.01 Explorer & Batch Rename
-│       ├── focus/         # MOD.19 Focus Timer & Session Log
-│       ├── git/           # MOD.26 Lightweight Git Integration
-│       ├── global-search/ # MOD.18 Unified Cross-Workspace Search
+│       ├── ai/            # PLG.13 AI Chat & Studio Tools
+│       ├── archive/       # PLG.23 Archive Inspector & Zipper
+│       ├── ashtray/       # PLG.05 Ashtray Soft-Delete
+│       ├── audio-player/  # PLG.17 Audio Player & Mini-Deck
+│       ├── bookmarks/     # PLG.28 Reference Bookmarks & Clippings
+│       ├── calculator/    # PLG.16 Quick & Full Studio Calculator
+│       ├── compare/       # PLG.22 Side-by-Side Text & Image Diff
+│       ├── csv-editor/    # PLG.07 CSV/TSV Table Editor
+│       ├── devtools/      # PLG.29 Dev & Creator Utility Belt
+│       ├── downloads/     # PLG.15 Shared Downloads Inbox
+│       ├── expenses/      # PLG.20 Expense Ledger & Wallets
+│       ├── explorer/      # PLG.01 Explorer & Batch Rename
+│       ├── focus/         # PLG.19 Focus Timer & Session Log
+│       ├── git/           # PLG.26 Lightweight Git Integration
+│       ├── global-search/ # PLG.18 Unified Cross-Workspace Search
 │       ├── home/          # Editorial Home Overview
-│       ├── image-editor/  # MOD.08 Image Editor & Palette Extractor
-│       ├── library/       # MOD.30 Shared Library & OS Intake
-│       ├── media/         # MOD.09 FFmpeg Media & Image Studio
-│       ├── metadata/      # MOD.03 SQLite Metadata DB
-│       ├── moodboard/     # MOD.11 Infinite Spatial Moodboard
-│       ├── notes/         # MOD.10 Notes & Multi-Sticky Windows
-│       ├── pdf-reader/    # MOD.21 Inline PDF Reader & Extract/Merge
+│       ├── image-editor/  # PLG.08 Image Editor & Palette Extractor
+│       ├── library/       # PLG.30 Shared Library & OS Intake
+│       ├── media/         # PLG.09 FFmpeg Media & Image Studio
+│       ├── metadata/      # PLG.03 SQLite Metadata DB
+│       ├── moodboard/     # PLG.11 Infinite Spatial Moodboard
+│       ├── notes/         # PLG.10 Notes & Multi-Sticky Windows
+│       ├── pdf-reader/    # PLG.21 Inline PDF Reader & Extract/Merge
 │       ├── preferences/   # Preferences IPC
-│       ├── quick-create/  # MOD.02 Boilerplate File & Folder Create
-│       ├── smart-clipboard/# MOD.04 Smart Clipboard & Clipboard History
-│       ├── storage/       # MOD.25 Storage & SHA-256 Duplicate Inspector
-│       ├── swatches/      # MOD.27 Color & Token Swatch Vault
-│       ├── tasks/         # MOD.24 Workspace Tasks / Kanban & TODO.md Sync
-│       ├── text-editor/   # MOD.06 CodeMirror 6 & Markdown Live Preview
-│       ├── this-pc/       # MOD.32 Local Drives & System File Browser
-│       ├── vault/         # MOD.31 Zero-Knowledge E2EE Vault
-│       ├── video-player/  # MOD.14 Inline Video Player
-│       ├── vpn/           # MOD.33 WireGuard VPN Controller (see docs/vpn.md)
+│       ├── quick-create/  # PLG.02 Boilerplate File & Folder Create
+│       ├── smart-clipboard/# PLG.04 Smart Clipboard & Clipboard History
+│       ├── storage/       # PLG.25 Storage & SHA-256 Duplicate Inspector
+│       ├── swatches/      # PLG.27 Color & Token Swatch Vault
+│       ├── tasks/         # PLG.24 Workspace Tasks / Kanban & TODO.md Sync
+│       ├── text-editor/   # PLG.06 CodeMirror 6 & Markdown Live Preview
+│       ├── this-pc/       # PLG.32 Local Drives & System File Browser
+│       ├── vault/         # PLG.31 Zero-Knowledge E2EE Vault
+│       ├── video-player/  # PLG.14 Inline Video Player
+│       ├── vpn/           # PLG.33 WireGuard VPN Controller (see docs/vpn.md)
 │       ├── workspaces/    # Workspaces & Portable Backup/Restore
-│       └── youtube/       # MOD.12 Embedded YouTube & yt-dlp
+│       └── youtube/       # PLG.12 Embedded YouTube & yt-dlp
 └── src-tauri/             # Rust backend
     └── src/
         ├── core/          # App state, SQLite DB, FS ops, FS watcher, Binary resolver

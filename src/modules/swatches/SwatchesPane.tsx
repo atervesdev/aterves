@@ -123,7 +123,7 @@ export function SwatchesPane({
         const msg = "Open Moodboard once to create a board first.";
         notifyWarning(msg, {
           category: "module",
-          source: "MOD.27 Swatches",
+          source: "PLG.27 Swatches",
           workspaceId,
         });
         return;
@@ -144,7 +144,7 @@ export function SwatchesPane({
       const msg = `Dropped "${palette.name}" card onto Moodboard "${targetBoard.name}"`;
       notifySuccess("Palette sent to Moodboard", {
         category: "module",
-        source: "MOD.27 Swatches",
+        source: "PLG.27 Swatches",
         workspaceId,
         message: msg,
       });
@@ -152,7 +152,7 @@ export function SwatchesPane({
     } catch (err) {
       notifyError("Failed to drop palette onto Moodboard", err, {
         category: "module",
-        source: "MOD.27 Swatches",
+        source: "PLG.27 Swatches",
         workspaceId,
       });
     }
@@ -188,7 +188,7 @@ export function SwatchesPane({
             Color &amp; Token Swatch Vault · {workspaceName}
           </span>
           <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
-            MOD.27 // 色彩
+            PLG.27 // 色彩
           </span>
         </div>
 

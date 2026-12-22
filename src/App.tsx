@@ -748,7 +748,7 @@ export function App() {
           console.error(err);
           notifyError(`Failed to open "${item.name}"`, err, {
             category: "files",
-            source: "MOD.01 Explorer",
+            source: "PLG.01 Explorer",
           });
         });
       }
@@ -791,7 +791,7 @@ export function App() {
           console.error("Failed to open workspace file:", err);
           notifyError("Failed to open workspace file", err, {
             category: "files",
-            source: "MOD.01 Explorer",
+            source: "PLG.01 Explorer",
             message: normalized,
           });
         }
@@ -818,7 +818,7 @@ export function App() {
           console.error("Failed to locate workspace file:", err);
           notifyError("Failed to locate workspace file", err, {
             category: "files",
-            source: "MOD.01 Explorer",
+            source: "PLG.01 Explorer",
             message: normalized,
           });
         }
@@ -840,7 +840,7 @@ export function App() {
           console.error("Failed to reveal workspace file:", err);
           notifyError("Failed to reveal file in Explorer", err, {
             category: "files",
-            source: "MOD.01 Explorer",
+            source: "PLG.01 Explorer",
             message: normalized,
           });
         }
@@ -912,14 +912,14 @@ export function App() {
         setVaultStatus(s);
         notifyInfo("Vault locked", {
           category: "vault",
-          source: "MOD.31 Vault",
+          source: "PLG.31 Vault",
           message: "Encryption key wiped from memory.",
         });
       })
       .catch((err) => {
         notifyError("Failed to lock Vault", err, {
           category: "vault",
-          source: "MOD.31 Vault",
+          source: "PLG.31 Vault",
         });
       });
   }, []);
@@ -1068,14 +1068,14 @@ export function App() {
         setVpnStatus(next);
         notifyInfo("VPN disconnected", {
           category: "vpn",
-          source: "MOD.33 VPN",
+          source: "PLG.33 VPN",
         });
       })
       .catch((err) => {
         console.error(err);
         notifyError("Failed to disconnect VPN", err, {
           category: "vpn",
-          source: "MOD.33 VPN",
+          source: "PLG.33 VPN",
         });
       });
   }, []);

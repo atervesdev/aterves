@@ -56,7 +56,7 @@ function LogReceiptModalHost({
 
 export const expensesModule: AtelierModule = {
   id: "expenses",
-  code: "MOD.20",
+  code: "PLG.20",
   order: 20,
   category: "studio",
   name: "Expense Ledger",

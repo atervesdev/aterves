@@ -6,7 +6,7 @@ import { compressToZip, extractArchive, isArchiveFileName } from "./api";
 
 export const archiveModule: AtelierModule = {
   id: "archive",
-  code: "MOD.23",
+  code: "PLG.23",
   name: "Archive Inspector",
   jpName: "書庫",
   category: "workspace",
@@ -21,7 +21,7 @@ export const archiveModule: AtelierModule = {
       "Extract full archives or cherry-picked files safely into the workspace",
       "Right-click single or multi-selected items to compress into a .zip archive",
     ],
-    aiContext: "MOD.23 Archive Inspector views and extracts .zip/.tar/.tar.gz archives and compresses selected files into .zip.",
+    aiContext: "PLG.23 Archive Inspector views and extracts .zip/.tar/.tar.gz archives and compresses selected files into .zip.",
   },
   canEdit: (item) => item.category !== "folder" && isArchiveFileName(item.name, item.ext),
   renderEditor: (props) => <ArchivePane {...props} />,

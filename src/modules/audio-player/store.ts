@@ -123,7 +123,7 @@ function ensureAudioElement(): HTMLAudioElement {
     state.loadError = "Unable to decode audio in WebView. Try converting to MP3/WAV via FFmpeg Studio.";
     notifyError("Audio playback failed", state.loadError, {
       category: "media",
-      source: "MOD.17 Audio",
+      source: "PLG.17 Audio",
       message: state.track ? `${state.track.name} — ${state.loadError}` : state.loadError,
     });
     emit();

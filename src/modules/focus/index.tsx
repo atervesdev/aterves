@@ -20,7 +20,7 @@ export {
 
 export const focusModule: AtelierModule = {
   id: "focus",
-  code: "MOD.19",
+  code: "PLG.19",
   order: 19,
   category: "studio",
   name: "Focus Timer",

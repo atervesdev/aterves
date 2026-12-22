@@ -10,7 +10,7 @@ export function isCsvExtension(ext: string): boolean {
 
 export const csvEditorModule: AtelierModule = {
   id: "csv-editor",
-  code: "MOD.07",
+  code: "PLG.07",
   order: 7,
   category: "editors",
   editorPriority: 20,

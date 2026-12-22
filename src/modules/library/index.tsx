@@ -45,7 +45,7 @@ function LibraryTransferModal() {
 
 export const libraryModule: AtelierModule = {
   id: "library",
-  code: "MOD.30",
+  code: "PLG.30",
   order: 30,
   category: "workspace",
   name: "Shared Library",

@@ -125,7 +125,7 @@ export function DevToolsPane({ t: _t }: { t?: Dictionary }) {
 
   // 1. JSON / YAML
   const [docInput, setDocInput] = useState(
-    '{\n  "studio": "Atelier",\n  "version": 2,\n  "modules": ["MOD.21", "MOD.29"],\n  "theme": { "mode": "dark", "accent": "ember" }\n}'
+    '{\n  "studio": "Atelier",\n  "version": 2,\n  "modules": ["PLG.21", "PLG.29"],\n  "theme": { "mode": "dark", "accent": "ember" }\n}'
   );
   const [docOutput, setDocOutput] = useState("");
   const [docErr, setDocErr] = useState<string | null>(null);
@@ -142,7 +142,7 @@ export function DevToolsPane({ t: _t }: { t?: Dictionary }) {
   // 2. Regex
   const [rxPattern, setRxPattern] = useState("([A-Z]{3})\\.(\\d{2})");
   const [rxFlags, setRxFlags] = useState("g");
-  const [rxSample, setRxSample] = useState("Modules: MOD.01 Explorer, MOD.21 PDF Reader, MOD.29 DevTools");
+  const [rxSample, setRxSample] = useState("Modules: PLG.01 Explorer, PLG.21 PDF Reader, PLG.29 DevTools");
   const [rxReplace, setRxReplace] = useState("[$1-$2]");
 
   const regexEval = useMemo(() => {
@@ -243,7 +243,7 @@ export function DevToolsPane({ t: _t }: { t?: Dictionary }) {
             Dev &amp; Creator Utility Belt
           </span>
           <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
-            MOD.29 // 工具 · OFFLINE
+            PLG.29 // 工具 · OFFLINE
           </span>
         </div>
 

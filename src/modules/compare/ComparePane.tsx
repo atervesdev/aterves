@@ -137,7 +137,7 @@ export function ComparePane({ items }: ComparePaneProps) {
             Compare / Diff
           </span>
           <span className="font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
-            MOD.22 // 差分比較
+            PLG.22 // 差分比較
           </span>
         </div>
 

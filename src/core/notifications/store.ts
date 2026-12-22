@@ -410,34 +410,34 @@ export function inferCategoryFromModule(moduleId: string, targetFile?: string): 
   const m = moduleId.toLowerCase();
   const tf = (targetFile ?? "").toLowerCase();
   if (m.includes("youtube") || tf.includes("yt-dlp")) {
-    return { category: "downloads", source: "MOD.12 YouTube" };
+    return { category: "downloads", source: "PLG.12 YouTube" };
   }
   if (m.includes("media") || m.includes("ffmpeg")) {
-    return { category: "media", source: "MOD.09 Media" };
+    return { category: "media", source: "PLG.09 Media" };
   }
   if (m.includes("image-editor")) {
-    return { category: "media", source: "MOD.08 Image Editor" };
+    return { category: "media", source: "PLG.08 Image Editor" };
   }
   if (m.includes("ai")) {
-    return { category: "auto-tag", source: "MOD.13 AI" };
+    return { category: "auto-tag", source: "PLG.13 AI" };
   }
   if (m.includes("vault")) {
-    return { category: "vault", source: "MOD.31 Vault" };
+    return { category: "vault", source: "PLG.31 Vault" };
   }
   if (m.includes("archive")) {
-    return { category: "archive", source: "MOD.23 Archive" };
+    return { category: "archive", source: "PLG.23 Archive" };
   }
   if (m.includes("clipboard")) {
-    return { category: "downloads", source: "MOD.04 Clipboard" };
+    return { category: "downloads", source: "PLG.04 Clipboard" };
   }
   if (m.includes("file-op") || m === "files") {
     return { category: "files", source: "File Transfer" };
   }
   if (m.includes("vpn")) {
-    return { category: "vpn", source: "MOD.33 VPN" };
+    return { category: "vpn", source: "PLG.33 VPN" };
   }
   if (m.includes("focus")) {
-    return { category: "focus", source: "MOD.19 Focus" };
+    return { category: "focus", source: "PLG.19 Focus" };
   }
   if (m.includes("backup")) {
     return { category: "backup", source: "Backup" };
@@ -448,23 +448,23 @@ export function inferCategoryFromModule(moduleId: string, targetFile?: string): 
 export function defaultSourceForCategory(category: NotificationCategory): string {
   switch (category) {
     case "ai":
-      return "MOD.13 AI";
+      return "PLG.13 AI";
     case "auto-tag":
       return "Auto-Tag";
     case "media":
-      return "MOD.09 Media";
+      return "PLG.09 Media";
     case "files":
       return "Files";
     case "vault":
-      return "MOD.31 Vault";
+      return "PLG.31 Vault";
     case "archive":
-      return "MOD.23 Archive";
+      return "PLG.23 Archive";
     case "downloads":
       return "Downloads";
     case "focus":
-      return "MOD.19 Focus";
+      return "PLG.19 Focus";
     case "vpn":
-      return "MOD.33 VPN";
+      return "PLG.33 VPN";
     case "backup":
       return "Backup";
     case "module":

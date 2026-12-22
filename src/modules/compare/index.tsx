@@ -4,7 +4,7 @@ import { setCompareItems, setCompareSlot } from "./store";
 
 export const compareModule: AtelierModule = {
   id: "compare",
-  code: "MOD.22",
+  code: "PLG.22",
   name: "Compare / Diff",
   jpName: "差分比較",
   category: "editors",
@@ -33,7 +33,7 @@ export const compareModule: AtelierModule = {
       "Interactive before/after image drag slider, side-by-side, and onion-skin blend",
       "Right-click 2 selected files in Explorer to compare immediately",
     ],
-    aiContext: "MOD.22 Compare/Diff compares two text/code files (split/unified diff) or two images (before/after slider).",
+    aiContext: "PLG.22 Compare/Diff compares two text/code files (split/unified diff) or two images (before/after slider).",
   },
   contextActions: [
     {

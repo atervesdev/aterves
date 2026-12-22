@@ -1,4 +1,4 @@
-# MOD.33 — VPN (`通信`)
+# PLG.33 — VPN (`通信`)
 
 > System-wide WireGuard VPN controller for Atelier on Windows.
 
@@ -26,17 +26,17 @@
 ## Not Yet Implemented (Planned / Deferred)
 
 ### 1. Server Provisioning & Remote Setup *(External — Pending)*
-- [ ] **Oracle Cloud (OCI) Always Free VM setup:** Account signup hit an Oracle account-creation error and was skipped for now. Once an OCI account (or another Ubuntu/Debian VPS) is available, follow the built-in **Setup Guide** tab in `MOD.33` to provision WireGuard and import the generated `.conf`.
+- [ ] **Oracle Cloud (OCI) Always Free VM setup:** Account signup hit an Oracle account-creation error and was skipped for now. Once an OCI account (or another Ubuntu/Debian VPS) is available, follow the built-in **Setup Guide** tab in `PLG.33` to provision WireGuard and import the generated `.conf`.
 - [ ] **In-app SSH / One-Click VPS Provisioning:** Currently the Setup Guide generates a copy-paste bash script; automated SSH deployment, multi-peer server management, and remote peer revocation are not yet implemented.
 
 ### 2. Security & Encryption Enhancements
-- [ ] **Encrypt `.conf` Private Keys via `MOD.31` Vault:** Currently `.conf` files are stored in `.atelier/vpn/<tunnel_name>.conf` because `WireGuardTunnel$<name>` reads the `.conf` path directly. Encrypting configs at rest with Vault (`Argon2id` + `XChaCha20-Poly1305`) and materializing them only during registration/editing is not yet implemented.
+- [ ] **Encrypt `.conf` Private Keys via `PLG.31` Vault:** Currently `.conf` files are stored in `.atelier/vpn/<tunnel_name>.conf` because `WireGuardTunnel$<name>` reads the `.conf` path directly. Encrypting configs at rest with Vault (`Argon2id` + `XChaCha20-Poly1305`) and materializing them only during registration/editing is not yet implemented.
 - [ ] **Kill Switch / Firewall Leak Guard:** Blocking non-VPN outbound traffic if the tunnel drops unexpectedly (e.g., via Windows Filtering Platform / firewall rules) is not yet implemented.
 - [ ] **IPv6 & DNS Leak Test:** Dedicated IPv6/DNS leak verification beyond the single IPv4/public IP geolocation check is not yet implemented.
 - [ ] **WireGuard Handshake & Peer Diagnostics (`wg show`):** Reading exact last-handshake timestamps and negotiated endpoint IPs from WireGuard's privileged control pipe requires an elevated helper service and is not yet implemented (current telemetry reads Windows service state + Win32 `GetIfTable2` adapter counters instead).
 
 ### 3. Routing, Proxy & Alternative Backends
-- [ ] **Per-App / Atelier-Only Proxy Mode (`wireproxy` / `sing-box`):** Zero-admin user-space SOCKS5/HTTP proxy mode (with optional Windows System Proxy toggle via `winreg` and automatic routing for `MOD.12` `yt-dlp`, `MOD.13` AI, and `MOD.28` Bookmarks) is not yet implemented.
+- [ ] **Per-App / Atelier-Only Proxy Mode (`wireproxy` / `sing-box`):** Zero-admin user-space SOCKS5/HTTP proxy mode (with optional Windows System Proxy toggle via `winreg` and automatic routing for `PLG.12` `yt-dlp`, `PLG.13` AI, and `PLG.28` Bookmarks) is not yet implemented.
 - [ ] **DPI / Censorship-Resistant Protocols:** `sing-box` (VLESS + Reality over TCP/443) and AmneziaWG obfuscation for ISPs that throttle or block standard WireGuard UDP are not yet implemented.
 - [ ] **Tailscale / Headscale Exit Node Backend:** Optional integration with `tailscale` CLI / local daemon for zero-port-forwarding exit nodes is not yet implemented.
 - [ ] **Split-Tunneling Helper UI:** Visual editor for `AllowedIPs` presets (Full Tunnel `0.0.0.0/0`, LAN-excluded, or custom CIDR allow/exclude lists) is not yet implemented (currently edited manually in the raw `.conf` tab).
@@ -44,6 +44,6 @@
 ### 4. Convenience & UX Features
 - [ ] **Auto-Connect on Launch / Reconnect Watchdog:** Automatically connecting a default profile when Atelier starts or reconnecting after sleep/wake is not yet implemented.
 - [ ] **QR Code Export / Import:** Rendering a scannable WireGuard QR code for mobile devices or importing a `.conf` from a QR image is not yet implemented.
-- [ ] **Settings → External Tools Row for `wireguard.exe`:** Currently `wireguardPath` is configurable inside `MOD.33` → **Setup Guide**; mirroring it in **Settings → External Tools** (`ToolsPage.tsx`) alongside `ffmpeg`, `ffprobe`, and `yt-dlp` is not yet implemented.
+- [ ] **Settings → External Tools Row for `wireguard.exe`:** Currently `wireguardPath` is configurable inside `PLG.33` → **Setup Guide**; mirroring it in **Settings → External Tools** (`ToolsPage.tsx`) alongside `ffmpeg`, `ffprobe`, and `yt-dlp` is not yet implemented.
 - [ ] **Home Overview Telemetry Widget:** Compact VPN status/exit-IP strip on the Home Overview tab (`概観`) is not yet implemented.
 - [ ] **Non-Windows Support (macOS / Linux):** Backend service orchestration and `GetIfTable2` adapter stats currently target Windows only; `wg-quick` / NetworkManager support for Linux/macOS is not yet implemented.

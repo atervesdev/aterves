@@ -3,7 +3,7 @@ import { PdfReaderPane } from "./PdfReaderPane";
 
 export const pdfReaderModule: AtelierModule = {
   id: "pdf-reader",
-  code: "MOD.21",
+  code: "PLG.21",
   name: "PDF Reader",
   jpName: "文書閲覧",
   category: "editors",
@@ -18,7 +18,7 @@ export const pdfReaderModule: AtelierModule = {
       "Extract and copy text per page, plus cached full-text search in Global Search and AI",
       "Extract page ranges (e.g. 1-3, 5) or merge multiple workspace PDFs",
     ],
-    aiContext: "MOD.21 PDF Reader views .pdf files inline, caches PDF text for AI search_files, and extracts/merges pages.",
+    aiContext: "PLG.21 PDF Reader views .pdf files inline, caches PDF text for AI search_files, and extracts/merges pages.",
   },
   canEdit: (item) => item.category !== "folder" && item.ext.toLowerCase() === "pdf",
   renderEditor: (props) => <PdfReaderPane {...props} />,

@@ -366,7 +366,7 @@ export function AudioPlayerPane({
                   className="font-mono-tech text-[9.5px] tracking-[0.2em] uppercase mb-1"
                   style={{ color: "var(--ink-faint)" }}
                 >
-                  MOD.17 // AUDIO DECK · {item.sizeLabel}
+                  PLG.17 // AUDIO DECK · {item.sizeLabel}
                 </div>
                 <h2
                   className="text-[18px] font-light tracking-[-0.01em] truncate"

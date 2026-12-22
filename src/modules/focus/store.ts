@@ -125,7 +125,7 @@ export async function refreshFocusSessions(): Promise<void> {
     console.error("Failed to load focus sessions:", err);
     notifyError("Failed to load focus sessions", err, {
       category: "focus",
-      source: "MOD.19 Focus",
+      source: "PLG.19 Focus",
     });
   }
 }
@@ -249,7 +249,7 @@ async function finalizeCurrentSession(completed: boolean): Promise<void> {
     console.error("Failed to record focus session:", err);
     notifyError("Failed to record focus session", err, {
       category: "focus",
-      source: "MOD.19 Focus",
+      source: "PLG.19 Focus",
     });
   }
 }
@@ -307,7 +307,7 @@ export function startFocusTimer(): void {
       playZenChime();
       notifySuccess(`${finishedLabel} session complete`, {
         category: "focus",
-        source: "MOD.19 Focus",
+        source: "PLG.19 Focus",
         message: `${mins} min ${FOCUS_PRESETS[finishedMode].label.toLowerCase()} completed.`,
       });
       void finalizeCurrentSession(true).then(() => {
