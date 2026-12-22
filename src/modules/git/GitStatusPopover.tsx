@@ -14,6 +14,7 @@ import type { GitStatusDto, GitSyncState } from "./api";
 interface GitStatusPopoverProps {
   status: GitStatusDto;
   workspaceName: string;
+  embedded?: boolean;
   onClose: () => void;
   onCheckRemote: () => Promise<void>;
   onPush: (setUpstream: boolean) => Promise<void>;
@@ -47,6 +48,7 @@ function formatLastChecked(unix: number | null): string {
 export function GitStatusPopover({
   status,
   workspaceName,
+  embedded = false,
   onClose,
   onCheckRemote,
   onPush,
@@ -62,6 +64,7 @@ export function GitStatusPopover({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (embedded) return;
     const onMouseDown = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) {
         onClose();
@@ -79,7 +82,7 @@ export function GitStatusPopover({
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [onClose]);
+  }, [embedded, onClose]);
 
   const sync = SYNC_META[status.syncState] ?? SYNC_META.no_remote;
   const dirtyCount = status.stagedCount + status.modifiedCount + status.untrackedCount;
@@ -111,6 +114,236 @@ export function GitStatusPopover({
       setPushing(false);
     }
   };
+
+  if (embedded) {
+    return (
+      <div ref={ref} className="w-full h-full select-none flex min-h-0">
+        {/* Left column: Status summary, primary actions & quick links */}
+        <div
+          className="w-[290px] shrink-0 border-r flex flex-col justify-between p-4 gap-3 overflow-y-auto"
+          style={{ borderColor: "var(--rule)" }}
+        >
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <GitBranch
+                    className="w-3.5 h-3.5 stroke-[1.5] shrink-0"
+                    style={{ color: "var(--accent)" }}
+                  />
+                  <span
+                    className="font-mono-tech text-[11.5px] font-medium truncate"
+                    style={{ color: "var(--ink-primary)" }}
+                  >
+                    {status.branch || "HEAD"}
+                  </span>
+                </div>
+                <span
+                  className="font-mono-tech text-[9px] px-1.5 py-[1px] rounded-[2px] border shrink-0"
+                  style={{ borderColor: "var(--rule)", color: sync.color }}
+                >
+                  {sync.label}
+                  {status.ahead > 0 ? ` ↑${status.ahead}` : ""}
+                  {status.behind > 0 ? ` ↓${status.behind}` : ""}
+                </span>
+              </div>
+              <div
+                className="font-mono-tech text-[9.5px] truncate"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                {status.upstream || workspaceName}
+              </div>
+              <div
+                className="font-mono-tech text-[9px]"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                {formatLastChecked(status.lastCheckedUnix)}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {!status.hasRemote && onOpenRemote ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenRemote();
+                  }}
+                  className="col-span-2 h-7 px-2.5 rounded-[2px] border flex items-center justify-center gap-1.5 font-mono-tech text-[10px] hover:opacity-90 cursor-pointer"
+                  style={{
+                    borderColor: "var(--accent)",
+                    backgroundColor: "var(--accent-soft)",
+                    color: "var(--accent)",
+                  }}
+                >
+                  <Link2 className="w-3 h-3 stroke-[1.45]" />
+                  <span>Configure Remote…</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={checking || pushing || !status.hasRemote}
+                    onClick={() => void handleCheck()}
+                    className="h-7 px-2 rounded-[2px] border flex items-center justify-center gap-1.5 font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+                    style={{ borderColor: "var(--rule-strong)", color: "var(--ink-primary)" }}
+                  >
+                    <RefreshCw className={`w-3 h-3 ${checking ? "animate-spin" : ""}`} />
+                    <span>{checking ? "Checking…" : "Check"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pushing || checking || !canPush}
+                    onClick={() => void handlePush()}
+                    className="h-7 px-2 rounded-[2px] border flex items-center justify-center gap-1.5 font-mono-tech text-[10px] hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                    style={{
+                      borderColor: canPush ? "var(--accent)" : "var(--rule)",
+                      backgroundColor: canPush ? "var(--accent-soft)" : "transparent",
+                      color: canPush ? "var(--accent)" : "var(--ink-muted)",
+                    }}
+                  >
+                    <Upload className={`w-3 h-3 ${pushing ? "animate-pulse" : ""}`} />
+                    <span>{pushing ? "Pushing…" : needsUpstream ? "Push -u" : "Push"}</span>
+                  </button>
+                </>
+              )}
+              {dirtyCount > 0 && onOpenCommit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenCommit();
+                  }}
+                  className="col-span-2 h-7 px-2.5 rounded-[2px] border flex items-center justify-center gap-1.5 font-mono-tech text-[10px] hover:opacity-90 cursor-pointer"
+                  style={{
+                    borderColor: "var(--accent)",
+                    backgroundColor: "var(--accent)",
+                    color: "var(--accent-ink)",
+                  }}
+                >
+                  <GitCommit className="w-3 h-3 stroke-[1.6]" />
+                  <span>Commit ({dirtyCount} uncommitted)…</span>
+                </button>
+              )}
+            </div>
+
+            {error && (
+              <div
+                className="px-2.5 py-1.5 rounded-[2px] border font-mono-tech text-[9.5px] break-words"
+                style={{
+                  borderColor: "var(--rule)",
+                  color: "var(--accent)",
+                  backgroundColor: "var(--accent-soft)",
+                }}
+              >
+                {error}
+              </div>
+            )}
+          </div>
+
+          <div
+            className="pt-2 border-t flex flex-col gap-0.5"
+            style={{ borderColor: "var(--rule)" }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenHistory();
+              }}
+              className="w-full px-2 py-1.5 rounded-[2px] flex items-center gap-2 text-left font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{ color: "var(--ink-primary)" }}
+            >
+              <History className="w-3 h-3 stroke-[1.4]" style={{ color: "var(--ink-muted)" }} />
+              <span>Commit History…</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenGitIgnore();
+              }}
+              className="w-full px-2 py-1.5 rounded-[2px] flex items-center gap-2 text-left font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{ color: "var(--ink-primary)" }}
+            >
+              <FileX className="w-3 h-3 stroke-[1.4]" style={{ color: "var(--ink-muted)" }} />
+              <span>.gitignore Templates…</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenGitConfig();
+              }}
+              className="w-full px-2 py-1.5 rounded-[2px] flex items-center gap-2 text-left font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{ color: "var(--ink-secondary)" }}
+            >
+              <Settings className="w-3 h-3 stroke-[1.4]" style={{ color: "var(--ink-muted)" }} />
+              <span>Global Git Config…</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Right column: Working tree changes */}
+        <div className="flex-1 min-w-0 flex flex-col min-h-0">
+          <div
+            className="px-4 py-2 border-b flex items-center justify-between shrink-0"
+            style={{ borderColor: "var(--rule)" }}
+          >
+            <span
+              className="font-mono-tech text-[10px] uppercase tracking-[0.06em]"
+              style={{ color: "var(--ink-muted)" }}
+            >
+              Changes ({dirtyCount})
+            </span>
+            <div className="flex items-center gap-3 font-mono-tech text-[9.5px]" style={{ color: "var(--ink-faint)" }}>
+              <span>Staged: {status.stagedCount}</span>
+              <span>Modified: {status.modifiedCount}</span>
+              <span>Untracked: {status.untrackedCount}</span>
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            {status.files.length === 0 ? (
+              <div
+                className="h-full flex items-center justify-center font-mono-tech text-[10.5px]"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                Working tree clean
+              </div>
+            ) : (
+              <div>
+                {status.files.map((f) => (
+                  <div
+                    key={f.relPath}
+                    className="px-4 py-1.5 border-b flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)]"
+                    style={{ borderColor: "var(--rule)" }}
+                  >
+                    <span
+                      className="font-mono-tech text-[10.5px] truncate"
+                      style={{ color: "var(--ink-primary)" }}
+                      title={f.relPath}
+                    >
+                      {f.relPath}
+                    </span>
+                    <span
+                      className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px] shrink-0"
+                      style={{
+                        backgroundColor: "var(--accent-soft)",
+                        color: "var(--accent)",
+                      }}
+                    >
+                      {f.badge}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

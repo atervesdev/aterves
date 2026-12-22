@@ -7,7 +7,9 @@ import {
   Image as ImageIcon,
   FileText,
   AlertTriangle,
+  Download,
 } from "lucide-react";
+import type { PackageProjectStatusDto } from "../package-runner";
 import type { Dictionary } from "../../core/i18n";
 import type {
   DragState,
@@ -63,6 +65,8 @@ interface ExplorerPaneProps {
   inspectorOpen: boolean;
   onToggleInspector: () => void;
   gitFileBadges?: Record<string, string>;
+  pkgStatus?: PackageProjectStatusDto | null;
+  onInstallPackageDeps?: () => void;
   unlinkedCount?: number;
   onOpenUnlinkedModal?: () => void;
   workspaceId: string;
@@ -113,6 +117,8 @@ export function ExplorerPane({
   inspectorOpen,
   onToggleInspector,
   gitFileBadges,
+  pkgStatus,
+  onInstallPackageDeps,
   unlinkedCount = 0,
   onOpenUnlinkedModal,
   workspaceId,
@@ -343,6 +349,51 @@ export function ExplorerPane({
         itemCount={filtered.length}
         itemsCountLabel={t.itemsCount}
       />
+
+      {pkgStatus?.isProject && pkgStatus.missingNodeModules && (
+        <div
+          className="mx-4 mt-2 px-3 py-1.5 rounded-[3px] border flex items-center justify-between gap-3 shrink-0"
+          style={{
+            backgroundColor: "rgba(217, 119, 6, 0.08)",
+            borderColor: "rgba(217, 119, 6, 0.32)",
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0 font-mono-tech text-[10.5px]">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: "#d97706" }} />
+            <span className="truncate" style={{ color: "var(--ink-primary)" }}>
+              Dependencies not installed
+            </span>
+            <span
+              className="text-[9.5px] uppercase px-1.5 py-[1px] rounded-[2px] border shrink-0"
+              style={{
+                borderColor: "rgba(217, 119, 6, 0.3)",
+                color: "#d97706",
+              }}
+            >
+              {pkgStatus.packageManager || "npm"}
+            </span>
+            <span className="text-[9.5px] truncate hidden sm:inline" style={{ color: "var(--ink-muted)" }}>
+              node_modules is missing for {pkgStatus.projectName}
+            </span>
+          </div>
+          {onInstallPackageDeps && (
+            <button
+              type="button"
+              onClick={onInstallPackageDeps}
+              className="h-6 px-2.5 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[10px] shrink-0 cursor-pointer hover:opacity-90"
+              style={{
+                borderColor: "#d97706",
+                backgroundColor: "#d97706",
+                color: "#fff",
+              }}
+              title={`Open terminal and run ${pkgStatus.packageManager || "npm"} install`}
+            >
+              <Download className="w-3 h-3 stroke-[1.8]" />
+              <span>Install</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Main Explorer Content */}
       <div

@@ -128,6 +128,12 @@ import {
   type GitStatusDto,
 } from "./modules/git";
 import {
+  getPackageProjectStatus,
+  runPackageCommand,
+  type PackageManagerId,
+  type PackageProjectStatusDto,
+} from "./modules/package-runner";
+import {
   vpnDisconnect,
   vpnGetRuntimeStatus,
   type VpnRuntimeStatus,
@@ -154,6 +160,7 @@ import { WAIFU2X_MODAL_ID, type Waifu2xDoneEvent } from "./modules/waifu2x";
 export function App() {
   const registeredModules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
   const gitEnabled = registeredModules.some((m) => m.id === "git" && m.enabled);
+  const pkgEnabled = registeredModules.some((m) => m.id === "package-runner" && m.enabled);
   const pluginListenersRef = useRef<Map<string, Set<(payload?: unknown) => void>>>(new Map());
   const pluginEvents = useMemo(
     () => ({
@@ -332,6 +339,7 @@ export function App() {
   const [expensesRefreshTick, setExpensesRefreshTick] = useState(0);
   const [tasksRefreshTick, setTasksRefreshTick] = useState(0);
   const [gitStatus, setGitStatus] = useState<GitStatusDto | null>(null);
+  const [pkgStatus, setPkgStatus] = useState<PackageProjectStatusDto | null>(null);
   const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
   const [vaultRefreshTick, setVaultRefreshTick] = useState(0);
   const [vpnStatus, setVpnStatus] = useState<VpnRuntimeStatus | null>(null);
@@ -433,6 +441,83 @@ export function App() {
     };
   }, [gitEnabled, ws.activeWorkspaceId, ws.activeRelDir, ws.items.length, screen]);
 
+  const refreshPackageStatus = useCallback(async () => {
+    if (!pkgEnabled || !ws.activeWorkspaceId) {
+      setPkgStatus(null);
+      return;
+    }
+    try {
+      const st = await getPackageProjectStatus(ws.activeWorkspaceId, ws.activeRelDir);
+      setPkgStatus(st.isProject ? st : null);
+    } catch {
+      setPkgStatus(null);
+    }
+  }, [pkgEnabled, ws.activeWorkspaceId, ws.activeRelDir]);
+
+  useEffect(() => {
+    if (!pkgEnabled || !ws.activeWorkspaceId || screen !== "workspace") {
+      setPkgStatus(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void getPackageProjectStatus(ws.activeWorkspaceId, ws.activeRelDir)
+        .then((st) => {
+          if (!cancelled) {
+            setPkgStatus(st.isProject ? st : null);
+          }
+        })
+        .catch((err) => {
+          console.warn("[package-runner] status check failed:", err);
+          if (!cancelled) setPkgStatus(null);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [pkgEnabled, ws.activeWorkspaceId, ws.activeRelDir, ws.items.length, screen]);
+
+  const handleRunPackageScript = useCallback(
+    async (script: string, overridePm?: PackageManagerId) => {
+      if (!pkgEnabled || !ws.activeWorkspaceId) return;
+      const cmd = await runPackageCommand(
+        ws.activeWorkspaceId,
+        ws.activeRelDir,
+        "run",
+        script,
+        overridePm
+      );
+      notifySuccess(`Launched "${cmd}"`, {
+        category: "system",
+        source: "Package Runner",
+        workspaceId: ws.activeWorkspaceId,
+        message: "Opened in OS terminal.",
+      });
+    },
+    [pkgEnabled, ws.activeWorkspaceId, ws.activeRelDir]
+  );
+
+  const handleInstallPackageDeps = useCallback(
+    async (overridePm?: PackageManagerId) => {
+      if (!pkgEnabled || !ws.activeWorkspaceId) return;
+      const cmd = await runPackageCommand(
+        ws.activeWorkspaceId,
+        ws.activeRelDir,
+        "install",
+        undefined,
+        overridePm
+      );
+      notifySuccess(`Launched "${cmd}"`, {
+        category: "system",
+        source: "Package Runner",
+        workspaceId: ws.activeWorkspaceId,
+        message: "Opened in OS terminal. Refresh after install completes.",
+      });
+    },
+    [pkgEnabled, ws.activeWorkspaceId, ws.activeRelDir]
+  );
+
   const handleCheckGitRemote = useCallback(async () => {
     if (!gitEnabled || !ws.activeWorkspaceId || !gitStatus?.isRepo) return;
     const st = await gitCheckRemote(ws.activeWorkspaceId, ws.activeRelDir);
@@ -516,6 +601,15 @@ export function App() {
           void ws.registerExistingWorkspace(payload as typeof ws.workspaces[number]);
         }
       }),
+      pluginEvents.on("package-runner:install", () => {
+        void handleInstallPackageDeps().catch((err) => {
+          notifyError("Install launch failed", err, {
+            category: "system",
+            source: "Package Runner",
+            workspaceId: ws.activeWorkspaceId,
+          });
+        });
+      }),
     ];
     return () => {
       for (const off of offs) off();
@@ -525,6 +619,7 @@ export function App() {
     refreshGitStatus,
     handleCheckGitRemote,
     handlePushGit,
+    handleInstallPackageDeps,
     gitStatus?.hasRemote,
     gitStatus?.upstream,
     ws.activeWorkspaceId,
@@ -2035,6 +2130,16 @@ export function App() {
             inspectorOpen={prefs.inspectorOpen}
             onToggleInspector={prefs.toggleInspector}
             gitFileBadges={gitFileBadges}
+            pkgStatus={pkgEnabled ? pkgStatus : null}
+            onInstallPackageDeps={() => {
+              void handleInstallPackageDeps().catch((err) => {
+                notifyError("Install launch failed", err, {
+                  category: "system",
+                  source: "Package Runner",
+                  workspaceId: ws.activeWorkspaceId,
+                });
+              });
+            }}
             unlinkedCount={ws.unlinkedRecords.length}
             onOpenUnlinkedModal={() => setUnlinkedModalOpen(true)}
           />
@@ -2348,6 +2453,7 @@ export function App() {
       />
 
       <StatusBar
+        sidebarCollapsed={prefs.sidebarCollapsed}
         focusTabActive={focusOpen}
         onOpenFocus={openFocus}
         gitEnabled={gitEnabled}
@@ -2360,6 +2466,11 @@ export function App() {
         onOpenGitRemote={() => setActiveModal({ id: GIT_REMOTE_MODAL_ID })}
         onOpenGitIgnore={openGitIgnoreModal}
         onOpenGitConfig={() => openSettings("tools")}
+        pkgEnabled={pkgEnabled}
+        pkgStatus={pkgStatus}
+        onRunPackageScript={handleRunPackageScript}
+        onInstallPackageDeps={handleInstallPackageDeps}
+        onRefreshPackageStatus={refreshPackageStatus}
         vaultUnlocked={Boolean(vaultStatus?.unlocked)}
         onOpenVault={openVault}
         onLockVault={lockVault}
@@ -2438,6 +2549,9 @@ export function App() {
               effectiveCount,
               contextMenu.item?.name
             ).filter((a) => {
+              if (a.moduleId === "package-runner") {
+                return Boolean(pkgStatus?.isProject);
+              }
               if (a.moduleId !== "git") return true;
               if (gitStatus?.isRepo) return a.id !== "git-init";
               return a.id === "git-init";

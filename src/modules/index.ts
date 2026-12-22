@@ -27,6 +27,7 @@ import { archiveModule } from "./archive";
 import { tasksModule } from "./tasks";
 import { storageModule } from "./storage";
 import { gitModule } from "./git";
+import { packageRunnerModule } from "./package-runner";
 import { swatchesModule } from "./swatches";
 import { bookmarksModule } from "./bookmarks";
 import { devToolsModule } from "./devtools";
@@ -62,6 +63,7 @@ export function registerBuiltinModules(): void {
     { ...archiveModule, core: true },
     storageModule,
     gitModule,
+    packageRunnerModule,
     vaultModule,
     // Editors & Media (PLG.06 – PLG.09, PLG.14, PLG.17, PLG.21 – PLG.22)
     { ...textEditorModule, core: true },

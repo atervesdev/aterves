@@ -287,6 +287,9 @@ pub fn run() {
             modules::git::read_gitignore,
             modules::git::apply_gitignore_template,
             modules::git::add_to_gitignore,
+            // Package Runner module (MOD.36)
+            modules::package_runner::get_package_project_status,
+            modules::package_runner::run_package_command,
             // Color & Token Swatch Vault module (MOD.27)
             modules::swatches::list_color_palettes,
             modules::swatches::create_color_palette,

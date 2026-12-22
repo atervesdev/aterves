@@ -19,6 +19,7 @@ pub mod metadata;
 pub mod moodboard;
 pub mod notes;
 pub mod notifications;
+pub mod package_runner;
 pub mod pdf;
 pub mod preferences;
 pub mod quick_create;
