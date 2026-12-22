@@ -9,3 +9,8 @@ export async function savePreference(key: string, value: string): Promise<void> 
   if (!isTauriRuntime()) return;
   await tauriInvoke<void>("set_preference", { key, value });
 }
+
+export async function deletePreference(key: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await tauriInvoke<void>("delete_preference", { key });
+}

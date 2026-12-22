@@ -2,12 +2,59 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use rusqlite::params;
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::core::db::{new_id, now_unix, AppState};
 use crate::core::fs_ops::unique_path_in_dir;
+
+const BOOKMARKS_MODULE_ID: &str = "bookmarks";
+
+fn init_bookmarks_schema(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS bookmarks (
+            id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL DEFAULT '',
+            url TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            site_name TEXT NOT NULL DEFAULT '',
+            image_url TEXT NOT NULL DEFAULT '',
+            favicon_url TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT 'article',
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            note TEXT NOT NULL DEFAULT '',
+            snapshot_md TEXT NOT NULL DEFAULT '',
+            pinned INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_bookmarks_ws ON bookmarks(workspace_id, pinned DESC, created_at DESC);",
+    )
+    .map_err(|e| format!("failed to initialize bookmarks plugin.db schema: {e}"))
+}
+
+pub(crate) fn with_bookmarks_db<T>(
+    state: &AppState,
+    f: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<T, String> {
+    state
+        .module_dbs
+        .with_db(state, BOOKMARKS_MODULE_ID, init_bookmarks_schema, f)
+}
+
+pub(crate) fn with_bookmarks_db_if_exists<T>(
+    state: &AppState,
+    f: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    state.module_dbs.with_db_if_exists(
+        state,
+        BOOKMARKS_MODULE_ID,
+        init_bookmarks_schema,
+        f,
+    )
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -365,38 +412,40 @@ pub fn list_bookmarks(
     workspace_id: Option<String>,
     scope: Option<String>,
 ) -> Result<Vec<BookmarkItemDto>, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
     let all = scope.as_deref() == Some("all")
         || workspace_id.as_deref().unwrap_or("").trim().is_empty();
-    let mut out = Vec::new();
-    if all {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at
-                 FROM bookmarks ORDER BY pinned DESC, created_at DESC",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt.query_map([], map_bookmark).map_err(|e| e.to_string())?;
-        for r in rows.flatten() {
-            out.push(r);
+    Ok(with_bookmarks_db_if_exists(&state, |conn| {
+        let mut out = Vec::new();
+        if all {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at
+                     FROM bookmarks ORDER BY pinned DESC, created_at DESC",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt.query_map([], map_bookmark).map_err(|e| e.to_string())?;
+            for r in rows.flatten() {
+                out.push(r);
+            }
+        } else {
+            let ws = workspace_id.unwrap_or_default();
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at
+                     FROM bookmarks WHERE workspace_id = ?1 OR workspace_id = ''
+                     ORDER BY pinned DESC, created_at DESC",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(params![ws], map_bookmark)
+                .map_err(|e| e.to_string())?;
+            for r in rows.flatten() {
+                out.push(r);
+            }
         }
-    } else {
-        let ws = workspace_id.unwrap_or_default();
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at
-                 FROM bookmarks WHERE workspace_id = ?1 OR workspace_id = ''
-                 ORDER BY pinned DESC, created_at DESC",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map(params![ws], map_bookmark)
-            .map_err(|e| e.to_string())?;
-        for r in rows.flatten() {
-            out.push(r);
-        }
-    }
-    Ok(out)
+        Ok(out)
+    })?
+    .unwrap_or_default())
 }
 
 #[tauri::command]
@@ -408,71 +457,72 @@ pub fn create_bookmark(
     if url.is_empty() {
         return Err("bookmark URL is required".into());
     }
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let id = new_id();
-    let now = now_unix();
-    let host = extract_host(&url);
-    let title = input
-        .title
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| if host.is_empty() { url.clone() } else { host.clone() });
-    let description = input.description.unwrap_or_default();
-    let site_name = input
-        .site_name
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(host);
-    let image_url = input.image_url.unwrap_or_default();
-    let favicon_url = input.favicon_url.unwrap_or_default();
-    let category = input
-        .category
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| infer_category(&url).to_string());
-    let tags = input.tags.unwrap_or_default();
-    let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".into());
-    let note = input.note.unwrap_or_default();
-    let snapshot_md = input.snapshot_md.unwrap_or_default();
-    let pinned = input.pinned.unwrap_or(false);
+    with_bookmarks_db(&state, |conn| {
+        let id = new_id();
+        let now = now_unix();
+        let host = extract_host(&url);
+        let title = input
+            .title
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| if host.is_empty() { url.clone() } else { host.clone() });
+        let description = input.description.unwrap_or_default();
+        let site_name = input
+            .site_name
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(host);
+        let image_url = input.image_url.unwrap_or_default();
+        let favicon_url = input.favicon_url.unwrap_or_default();
+        let category = input
+            .category
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| infer_category(&url).to_string());
+        let tags = input.tags.unwrap_or_default();
+        let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".into());
+        let note = input.note.unwrap_or_default();
+        let snapshot_md = input.snapshot_md.unwrap_or_default();
+        let pinned = input.pinned.unwrap_or(false);
 
-    conn.execute(
-        "INSERT INTO bookmarks (id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-        params![
-            &id,
-            &input.workspace_id,
-            &url,
-            &title,
-            &description,
-            &site_name,
-            &image_url,
-            &favicon_url,
-            &category,
-            &tags_json,
-            &note,
-            &snapshot_md,
-            if pinned { 1i64 } else { 0i64 },
-            now,
-            now
-        ],
-    )
-    .map_err(|e| format!("failed to save bookmark: {e}"))?;
+        conn.execute(
+            "INSERT INTO bookmarks (id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            params![
+                &id,
+                &input.workspace_id,
+                &url,
+                &title,
+                &description,
+                &site_name,
+                &image_url,
+                &favicon_url,
+                &category,
+                &tags_json,
+                &note,
+                &snapshot_md,
+                if pinned { 1i64 } else { 0i64 },
+                now,
+                now
+            ],
+        )
+        .map_err(|e| format!("failed to save bookmark: {e}"))?;
 
-    Ok(BookmarkItemDto {
-        id,
-        workspace_id: input.workspace_id,
-        url,
-        title,
-        description,
-        site_name,
-        image_url,
-        favicon_url,
-        category,
-        tags,
-        note,
-        snapshot_md,
-        pinned,
-        created_at: now,
-        updated_at: now,
+        Ok(BookmarkItemDto {
+            id,
+            workspace_id: input.workspace_id,
+            url,
+            title,
+            description,
+            site_name,
+            image_url,
+            favicon_url,
+            category,
+            tags,
+            note,
+            snapshot_md,
+            pinned,
+            created_at: now,
+            updated_at: now,
+        })
     })
 }
 
@@ -481,72 +531,75 @@ pub fn update_bookmark(
     state: State<'_, AppState>,
     input: UpdateBookmarkInput,
 ) -> Result<BookmarkItemDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let existing = conn
-        .query_row(
-            "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at
-             FROM bookmarks WHERE id = ?1",
-            params![&input.id],
-            map_bookmark,
+    with_bookmarks_db(&state, |conn| {
+        let existing = conn
+            .query_row(
+                "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at
+                 FROM bookmarks WHERE id = ?1",
+                params![&input.id],
+                map_bookmark,
+            )
+            .map_err(|_| "bookmark not found".to_string())?;
+
+        let title = input
+            .title
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(existing.title);
+        let description = input.description.unwrap_or(existing.description);
+        let category = input.category.unwrap_or(existing.category);
+        let tags = input.tags.unwrap_or(existing.tags);
+        let note = input.note.unwrap_or(existing.note);
+        let snapshot_md = input.snapshot_md.unwrap_or(existing.snapshot_md);
+        let pinned = input.pinned.unwrap_or(existing.pinned);
+        let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".into());
+        let now = now_unix();
+
+        conn.execute(
+            "UPDATE bookmarks
+             SET title = ?1, description = ?2, category = ?3, tags_json = ?4, note = ?5, snapshot_md = ?6, pinned = ?7, updated_at = ?8
+             WHERE id = ?9",
+            params![
+                &title,
+                &description,
+                &category,
+                &tags_json,
+                &note,
+                &snapshot_md,
+                if pinned { 1i64 } else { 0i64 },
+                now,
+                &input.id
+            ],
         )
-        .map_err(|_| "bookmark not found".to_string())?;
+        .map_err(|e| format!("failed to update bookmark: {e}"))?;
 
-    let title = input
-        .title
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or(existing.title);
-    let description = input.description.unwrap_or(existing.description);
-    let category = input.category.unwrap_or(existing.category);
-    let tags = input.tags.unwrap_or(existing.tags);
-    let note = input.note.unwrap_or(existing.note);
-    let snapshot_md = input.snapshot_md.unwrap_or(existing.snapshot_md);
-    let pinned = input.pinned.unwrap_or(existing.pinned);
-    let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".into());
-    let now = now_unix();
-
-    conn.execute(
-        "UPDATE bookmarks
-         SET title = ?1, description = ?2, category = ?3, tags_json = ?4, note = ?5, snapshot_md = ?6, pinned = ?7, updated_at = ?8
-         WHERE id = ?9",
-        params![
-            &title,
-            &description,
-            &category,
-            &tags_json,
-            &note,
-            &snapshot_md,
-            if pinned { 1i64 } else { 0i64 },
-            now,
-            &input.id
-        ],
-    )
-    .map_err(|e| format!("failed to update bookmark: {e}"))?;
-
-    Ok(BookmarkItemDto {
-        id: existing.id,
-        workspace_id: existing.workspace_id,
-        url: existing.url,
-        title,
-        description,
-        site_name: existing.site_name,
-        image_url: existing.image_url,
-        favicon_url: existing.favicon_url,
-        category,
-        tags,
-        note,
-        snapshot_md,
-        pinned,
-        created_at: existing.created_at,
-        updated_at: now,
+        Ok(BookmarkItemDto {
+            id: existing.id,
+            workspace_id: existing.workspace_id,
+            url: existing.url,
+            title,
+            description,
+            site_name: existing.site_name,
+            image_url: existing.image_url,
+            favicon_url: existing.favicon_url,
+            category,
+            tags,
+            note,
+            snapshot_md,
+            pinned,
+            created_at: existing.created_at,
+            updated_at: now,
+        })
     })
 }
 
 #[tauri::command]
 pub fn delete_bookmark(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    conn.execute("DELETE FROM bookmarks WHERE id = ?1", params![id])
-        .map_err(|e| format!("failed to delete bookmark: {e}"))?;
+    with_bookmarks_db_if_exists(&state, |conn| {
+        conn.execute("DELETE FROM bookmarks WHERE id = ?1", params![id])
+            .map_err(|e| format!("failed to delete bookmark: {e}"))?;
+        Ok(())
+    })?;
     Ok(())
 }
 
@@ -556,23 +609,27 @@ pub fn export_bookmark_snapshot(
     id: String,
     workspace_id: String,
 ) -> Result<String, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let bm = conn
-        .query_row(
+    let bm = with_bookmarks_db_if_exists(&state, |conn| {
+        conn.query_row(
             "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at
              FROM bookmarks WHERE id = ?1",
             params![&id],
             map_bookmark,
         )
-        .map_err(|_| "bookmark not found".to_string())?;
+        .map_err(|_| "bookmark not found".to_string())
+    })?
+    .ok_or_else(|| "bookmark not found".to_string())?;
 
-    let root: String = conn
-        .query_row(
-            "SELECT path FROM workspaces WHERE id = ?1",
-            params![&workspace_id],
-            |r| r.get(0),
-        )
-        .map_err(|_| "workspace not found".to_string())?;
+    let root: String = {
+        let main_conn = state.db.lock().map_err(|e| e.to_string())?;
+        main_conn
+            .query_row(
+                "SELECT path FROM workspaces WHERE id = ?1",
+                params![&workspace_id],
+                |r| r.get(0),
+            )
+            .map_err(|_| "workspace not found".to_string())?
+    };
     let root = crate::core::db::resolve_stored_path(&root)
         .to_string_lossy()
         .to_string();

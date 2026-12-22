@@ -94,7 +94,10 @@ export async function reloadExternalPlugin(pluginId: string): Promise<void> {
   await loadSingleExternalPlugin(target);
 }
 
-export async function uninstallExternalPlugin(pluginId: string): Promise<void> {
+export async function uninstallExternalPlugin(
+  pluginId: string,
+  purgeData = true
+): Promise<void> {
   unregisterModule(pluginId);
-  await tauriInvoke("uninstall_plugin_package", { pluginId });
+  await tauriInvoke("uninstall_plugin_package", { pluginId, purgeData });
 }

@@ -4,6 +4,16 @@ import * as UI from "./ui";
 import { tauriInvoke } from "./ipc";
 import type { AtelierPlugin } from "./types";
 
+export interface PluginDbExecResult {
+  rowsAffected: number;
+  lastInsertRowid: number;
+}
+
+export interface PluginDbStatement {
+  sql: string;
+  params?: unknown[];
+}
+
 export interface AtelierHostSdk {
   apiVersion: 1;
   React: typeof React;
@@ -14,6 +24,20 @@ export interface AtelierHostSdk {
     get: <T = unknown>(key: string) => Promise<T | null>;
     set: (key: string, value: unknown) => Promise<void>;
     remove: (key: string) => Promise<void>;
+  };
+  createPluginDataFs: (pluginId: string) => {
+    readText: (relPath: string) => Promise<string>;
+    writeText: (relPath: string, content: string) => Promise<void>;
+    remove: (relPath: string) => Promise<void>;
+    list: (relDir?: string) => Promise<string[]>;
+  };
+  createPluginDb: (pluginId: string) => {
+    execute: (sql: string, params?: unknown[]) => Promise<PluginDbExecResult>;
+    query: <T extends Record<string, unknown> = Record<string, unknown>>(
+      sql: string,
+      params?: unknown[]
+    ) => Promise<T[]>;
+    transaction: (statements: PluginDbStatement[]) => Promise<PluginDbExecResult[]>;
   };
   createPluginFs: (pluginId: string) => {
     readText: (workspaceId: string, relPath: string) => Promise<string>;
@@ -54,6 +78,38 @@ export function initAtelierHostSdk(): AtelierHostSdk {
       remove: async (key: string): Promise<void> => {
         await tauriInvoke("plugin_kv_delete", { pluginId, key });
       },
+    }),
+    createPluginDataFs: (pluginId: string) => ({
+      readText: (relPath: string) =>
+        tauriInvoke<string>("plugin_data_read_text", { pluginId, relPath }),
+      writeText: (relPath: string, content: string) =>
+        tauriInvoke<void>("plugin_data_write_text", { pluginId, relPath, content }),
+      remove: (relPath: string) =>
+        tauriInvoke<void>("plugin_data_delete", { pluginId, relPath }),
+      list: (relDir?: string) =>
+        tauriInvoke<string[]>("plugin_data_list", { pluginId, relDir: relDir ?? null }),
+    }),
+    createPluginDb: (pluginId: string) => ({
+      execute: (sql: string, params?: unknown[]) =>
+        tauriInvoke<PluginDbExecResult>("plugin_db_execute", {
+          pluginId,
+          sql,
+          params: params ?? [],
+        }),
+      query: <T extends Record<string, unknown> = Record<string, unknown>>(
+        sql: string,
+        params?: unknown[]
+      ) =>
+        tauriInvoke<T[]>("plugin_db_query", {
+          pluginId,
+          sql,
+          params: params ?? [],
+        }),
+      transaction: (statements: PluginDbStatement[]) =>
+        tauriInvoke<PluginDbExecResult[]>("plugin_db_transaction", {
+          pluginId,
+          statements: statements.map((s) => ({ sql: s.sql, params: s.params ?? [] })),
+        }),
     }),
     createPluginFs: (pluginId: string) => ({
       readText: (workspaceId: string, relPath: string) =>

@@ -2,7 +2,7 @@ use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::thread;
 
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
@@ -10,6 +10,63 @@ use crate::core::binaries::resolve_binary;
 use crate::core::db::{new_id, now_unix, AppState};
 use crate::modules::explorer::{get_workspace_root, safe_join_rel};
 use crate::modules::media::JobProgressEvent;
+
+const YOUTUBE_MODULE_ID: &str = "youtube";
+
+fn init_youtube_schema(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS embedded_youtube (
+            id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL DEFAULT '',
+            video_id TEXT NOT NULL,
+            url TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_youtube_workspace ON embedded_youtube(workspace_id);",
+    )
+    .map_err(|e| format!("failed to initialize youtube plugin.db schema: {e}"))
+}
+
+pub(crate) fn with_youtube_db<T>(
+    state: &AppState,
+    f: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<T, String> {
+    state
+        .module_dbs
+        .with_db(state, YOUTUBE_MODULE_ID, init_youtube_schema, f)
+}
+
+pub(crate) fn with_youtube_db_if_exists<T>(
+    state: &AppState,
+    f: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    state
+        .module_dbs
+        .with_db_if_exists(state, YOUTUBE_MODULE_ID, init_youtube_schema, f)
+}
+
+pub(crate) fn restore_youtube_from_ashtray(
+    state: &AppState,
+    id: &str,
+    workspace_id: &str,
+    video_id: &str,
+    url: &str,
+    title: &str,
+    note: &str,
+    created_at: i64,
+) -> Result<(), String> {
+    with_youtube_db(state, |conn| {
+        conn.execute(
+            "INSERT OR REPLACE INTO embedded_youtube(id,workspace_id,video_id,url,title,note,created_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![id, workspace_id, video_id, url, title, note, created_at],
+        )
+        .map_err(|e| format!("failed to restore YouTube bookmark: {e}"))?;
+        Ok(())
+    })
+}
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -34,34 +91,36 @@ pub fn list_embedded_youtube(
     state: State<'_, AppState>,
     _workspace_id: Option<String>,
 ) -> Result<Vec<EmbeddedYoutubeDto>, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, workspace_id, video_id, url, title, note, created_at
-             FROM embedded_youtube
-             ORDER BY created_at DESC",
-        )
-        .map_err(|e| e.to_string())?;
+    Ok(with_youtube_db_if_exists(&state, |conn| {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, workspace_id, video_id, url, title, note, created_at
+                 FROM embedded_youtube
+                 ORDER BY created_at DESC",
+            )
+            .map_err(|e| e.to_string())?;
 
-    let rows = stmt
-        .query_map([], |row| {
-            Ok(EmbeddedYoutubeDto {
-                id: row.get(0)?,
-                workspace_id: row.get(1)?,
-                video_id: row.get(2)?,
-                url: row.get(3)?,
-                title: row.get(4)?,
-                note: row.get(5)?,
-                created_at: row.get(6)?,
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(EmbeddedYoutubeDto {
+                    id: row.get(0)?,
+                    workspace_id: row.get(1)?,
+                    video_id: row.get(2)?,
+                    url: row.get(3)?,
+                    title: row.get(4)?,
+                    note: row.get(5)?,
+                    created_at: row.get(6)?,
+                })
             })
-        })
-        .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?;
 
-    let mut out = Vec::new();
-    for r in rows {
-        out.push(r.map_err(|e| e.to_string())?);
-    }
-    Ok(out)
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
+    })?
+    .unwrap_or_default())
 }
 
 fn fetch_youtube_oembed_title(video_id: &str) -> Option<String> {
@@ -109,33 +168,34 @@ pub fn add_embedded_youtube(
         title.trim().to_string()
     };
 
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let id = new_id();
-    let created_at = now_unix();
+    with_youtube_db(&state, |conn| {
+        let id = new_id();
+        let created_at = now_unix();
 
-    conn.execute(
-        "INSERT INTO embedded_youtube (id, workspace_id, video_id, url, title, note, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![
+        conn.execute(
+            "INSERT INTO embedded_youtube (id, workspace_id, video_id, url, title, note, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                id,
+                workspace_id,
+                clean_vid,
+                clean_url,
+                final_title,
+                note,
+                created_at
+            ],
+        )
+        .map_err(|e| format!("failed to save embedded youtube: {e}"))?;
+
+        Ok(EmbeddedYoutubeDto {
             id,
             workspace_id,
-            clean_vid,
-            clean_url,
-            final_title,
+            video_id: clean_vid.to_string(),
+            url: clean_url.to_string(),
+            title: final_title,
             note,
-            created_at
-        ],
-    )
-    .map_err(|e| format!("failed to save embedded youtube: {e}"))?;
-
-    Ok(EmbeddedYoutubeDto {
-        id,
-        workspace_id,
-        video_id: clean_vid.to_string(),
-        url: clean_url.to_string(),
-        title: final_title,
-        note,
-        created_at,
+            created_at,
+        })
     })
 }
 
@@ -146,13 +206,14 @@ pub fn update_embedded_youtube(
     title: String,
     note: String,
 ) -> Result<(), String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    conn.execute(
-        "UPDATE embedded_youtube SET title = ?1, note = ?2 WHERE id = ?3",
-        params![title.trim(), note, id],
-    )
-    .map_err(|e| format!("failed to update embedded youtube: {e}"))?;
-    Ok(())
+    with_youtube_db(&state, |conn| {
+        conn.execute(
+            "UPDATE embedded_youtube SET title = ?1, note = ?2 WHERE id = ?3",
+            params![title.trim(), note, id],
+        )
+        .map_err(|e| format!("failed to update embedded youtube: {e}"))?;
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -160,15 +221,45 @@ pub fn remove_embedded_youtube(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<(), String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let item: Option<(String,String,String,String,String,i64)> = conn.query_row("SELECT workspace_id,video_id,url,title,note,created_at FROM embedded_youtube WHERE id=?1", params![id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).optional().map_err(|e|e.to_string())?;
-    let Some((workspace_id,video_id,url,title,note,created_at)) = item else { return Ok(()); };
+    let item: Option<(String, String, String, String, String, i64)> =
+        with_youtube_db_if_exists(&state, |conn| {
+            conn.query_row(
+                "SELECT workspace_id,video_id,url,title,note,created_at FROM embedded_youtube WHERE id=?1",
+                params![id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| e.to_string())
+        })?
+        .flatten();
+    let Some((workspace_id, video_id, url, title, note, created_at)) = item else {
+        return Ok(());
+    };
     let payload = serde_json::json!({"id":id,"workspaceId":workspace_id,"videoId":video_id,"url":url,"title":title,"note":note,"createdAt":created_at});
     let ash_id = new_id();
-    let tx = conn.unchecked_transaction().map_err(|e|e.to_string())?;
-    tx.execute("INSERT INTO ashtray (id,file_id,workspace_id,original_rel_path,name,ext,category,size_bytes,size_label,trash_path,tags_json,note,media_json,deleted_at,source_kind,moodboard_id,moodboard_name,moodboard_item_json,library_bucket) VALUES (?1,?2,?3,'',?4,'url','text',0,'—','','[]','',NULL,?5,'youtube','','',?6,'')", params![ash_id,id,workspace_id,title,now_unix(),payload.to_string()]).map_err(|e|format!("failed to move YouTube bookmark to Ashtray: {e}"))?;
-    tx.execute("DELETE FROM embedded_youtube WHERE id = ?1", params![id]).map_err(|e| format!("failed to delete embedded youtube: {e}"))?;
-    tx.commit().map_err(|e|e.to_string())
+    {
+        let main_conn = state.db.lock().map_err(|e| e.to_string())?;
+        main_conn
+            .execute(
+                "INSERT INTO ashtray (id,file_id,workspace_id,original_rel_path,name,ext,category,size_bytes,size_label,trash_path,tags_json,note,media_json,deleted_at,source_kind,moodboard_id,moodboard_name,moodboard_item_json,library_bucket) VALUES (?1,?2,?3,'',?4,'url','text',0,'—','','[]','',NULL,?5,'youtube','','',?6,'')",
+                params![ash_id, id, workspace_id, title, now_unix(), payload.to_string()],
+            )
+            .map_err(|e| format!("failed to move YouTube bookmark to Ashtray: {e}"))?;
+    }
+    with_youtube_db(&state, |conn| {
+        conn.execute("DELETE FROM embedded_youtube WHERE id = ?1", params![id])
+            .map_err(|e| format!("failed to delete embedded youtube: {e}"))?;
+        Ok(())
+    })
 }
 
 fn parse_ytdlp_percent(line: &str) -> Option<u8> {

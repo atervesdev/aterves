@@ -1,6 +1,7 @@
 import type { AngleMode } from "./engine";
-import { isTauriRuntime } from "../../core/ipc";
-import { savePreference } from "../preferences/api";
+import { isTauriRuntime, tauriInvoke } from "../../core/ipc";
+
+const CALCULATOR_MODULE_ID = "calculator";
 
 export type CalculatorPageMode = "scratchpad" | "scientific" | "graph" | "tools";
 
@@ -201,38 +202,39 @@ function serializeCalculatorPayload(s: CalculatorStoreState): string {
 export function hydrateCalculatorFromPreferences(
   prefs: Record<string, string>
 ): void {
-  const fromDb = prefs[PREF_KEY];
-  if (fromDb) {
-    const hydrated = parsePersistedCalculator(fromDb, state);
-    if (hydrated) {
-      state = {
-        ...hydrated,
-        floatingOpen: state.floatingOpen,
-        expression: state.expression,
-      };
-      for (const fn of listeners) fn();
-    }
+  const applyHydrated = (raw: string): boolean => {
+    const hydrated = parsePersistedCalculator(raw, state);
+    if (!hydrated) return false;
+    state = {
+      ...hydrated,
+      floatingOpen: state.floatingOpen,
+      expression: state.expression,
+    };
+    for (const fn of listeners) fn();
+    return true;
+  };
+
+  if (isTauriRuntime()) {
+    void (async () => {
+      try {
+        const fromPluginFile = await tauriInvoke<string | null>(
+          "builtin_plugin_state_read",
+          { moduleId: CALCULATOR_MODULE_ID }
+        );
+        if (fromPluginFile) {
+          applyHydrated(fromPluginFile);
+        }
+      } catch {
+        // Ignore read errors
+      }
+    })();
     return;
   }
 
-  // One-time migration from legacy browser localStorage into SQLite
   if (typeof window === "undefined") return;
   try {
     const legacy = window.localStorage.getItem(STORAGE_KEY);
-    if (!legacy) return;
-    const hydrated = parsePersistedCalculator(legacy, state);
-    if (hydrated) {
-      state = {
-        ...hydrated,
-        floatingOpen: state.floatingOpen,
-        expression: state.expression,
-      };
-      for (const fn of listeners) fn();
-      if (isTauriRuntime()) {
-        void savePreference(PREF_KEY, serializeCalculatorPayload(state));
-        window.localStorage.removeItem(STORAGE_KEY);
-      }
-    }
+    if (legacy) applyHydrated(legacy);
   } catch {
     // Ignore storage read errors
   }
@@ -247,7 +249,10 @@ function schedulePersist() {
     persistTimer = null;
     const serialized = serializeCalculatorPayload(state);
     if (isTauriRuntime()) {
-      void savePreference(PREF_KEY, serialized);
+      void tauriInvoke<void>("builtin_plugin_state_write", {
+        moduleId: CALCULATOR_MODULE_ID,
+        json: serialized,
+      });
       return;
     }
     try {

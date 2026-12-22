@@ -3,7 +3,10 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 use chrono::Utc;
-use rusqlite::params;
+use rusqlite::config::DbConfig;
+use rusqlite::limits::Limit;
+use rusqlite::types::Value as SqlValue;
+use rusqlite::{params, params_from_iter, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use zip::ZipArchive;
@@ -14,6 +17,9 @@ use super::fs_ops::copy_path_recursive;
 const MAX_KV_KEY_LEN: usize = 128;
 const MAX_KV_VALUE_BYTES: usize = 2 * 1024 * 1024; // 2 MiB
 const MAX_FS_WRITE_BYTES: usize = 8 * 1024 * 1024; // 8 MiB
+const MAX_DB_SQL_BYTES: usize = 64 * 1024; // 64 KiB
+const MAX_DB_QUERY_ROWS: usize = 10_000;
+const MAX_DB_TX_STATEMENTS: usize = 256;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -145,6 +151,26 @@ fn ensure_within_workspace_write(ws_root: &Path, rel: &str) -> Result<PathBuf, S
 fn plugins_root_dir() -> Result<PathBuf, String> {
     let root = require_active_root_dir()?;
     Ok(root.join(".atelier").join("plugins"))
+}
+
+fn plugin_data_root_dir() -> Result<PathBuf, String> {
+    let root = require_active_root_dir()?;
+    Ok(root.join(".atelier").join("plugin_data"))
+}
+
+fn plugin_data_dir(plugin_id: &str) -> Result<PathBuf, String> {
+    if !is_valid_plugin_id(plugin_id) {
+        return Err("Invalid plugin id".to_string());
+    }
+    Ok(plugin_data_root_dir()?.join(plugin_id))
+}
+
+fn plugin_private_files_dir(plugin_id: &str) -> Result<PathBuf, String> {
+    Ok(plugin_data_dir(plugin_id)?.join("files"))
+}
+
+fn plugin_sqlite_path(plugin_id: &str) -> Result<PathBuf, String> {
+    Ok(plugin_data_dir(plugin_id)?.join("plugin.db"))
 }
 
 fn read_manifest_from_dir(dir: &Path) -> Result<InstalledPluginDto, String> {
@@ -356,6 +382,7 @@ pub fn install_plugin_package(source_dir: String) -> Result<InstalledPluginDto, 
 pub fn uninstall_plugin_package(
     state: State<'_, AppState>,
     plugin_id: String,
+    purge_data: Option<bool>,
 ) -> Result<(), String> {
     if !is_valid_plugin_id(&plugin_id) {
         return Err("Invalid plugin id".to_string());
@@ -365,12 +392,19 @@ pub fn uninstall_plugin_package(
         fs::remove_dir_all(&dest)
             .map_err(|e| format!("Failed to remove plugin directory: {e}"))?;
     }
-    let conn = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
-    conn.execute(
-        "DELETE FROM plugin_kv WHERE plugin_id = ?1",
-        params![plugin_id],
-    )
-    .map_err(|e| format!("Failed to clean up plugin storage: {e}"))?;
+    if purge_data.unwrap_or(true) {
+        let data_dir = plugin_data_dir(&plugin_id)?;
+        if data_dir.is_dir() {
+            fs::remove_dir_all(&data_dir)
+                .map_err(|e| format!("Failed to remove plugin data directory: {e}"))?;
+        }
+        let conn = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+        conn.execute(
+            "DELETE FROM plugin_kv WHERE plugin_id = ?1",
+            params![plugin_id],
+        )
+        .map_err(|e| format!("Failed to clean up plugin storage: {e}"))?;
+    }
     Ok(())
 }
 
@@ -497,6 +531,383 @@ pub fn plugin_fs_write_text(
     fs::write(&target, content).map_err(|e| format!("Failed to write file: {e}"))
 }
 
+// ============================================================================
+// Plugin-Private File Storage (storage:files -> .atelier/plugin_data/<id>/files/)
+// ============================================================================
+
+#[tauri::command]
+pub fn plugin_data_read_text(plugin_id: String, rel_path: String) -> Result<String, String> {
+    require_plugin_permission(&plugin_id, "storage:files")?;
+    let files_root = plugin_private_files_dir(&plugin_id)?;
+    if !files_root.is_dir() {
+        return Err("File not found".to_string());
+    }
+    let target = ensure_within_workspace_read(&files_root, &rel_path)
+        .map_err(|e| e.replace("workspace root", "plugin data root"))?;
+    fs::read_to_string(&target).map_err(|e| format!("Failed to read plugin file: {e}"))
+}
+
+#[tauri::command]
+pub fn plugin_data_write_text(
+    plugin_id: String,
+    rel_path: String,
+    content: String,
+) -> Result<(), String> {
+    require_plugin_permission(&plugin_id, "storage:files")?;
+    if content.len() > MAX_FS_WRITE_BYTES {
+        return Err("Plugin file write exceeds 8 MiB limit".to_string());
+    }
+    let files_root = plugin_private_files_dir(&plugin_id)?;
+    fs::create_dir_all(&files_root)
+        .map_err(|e| format!("Failed to create plugin files dir: {e}"))?;
+    let target = ensure_within_workspace_write(&files_root, &rel_path)
+        .map_err(|e| e.replace("workspace root", "plugin data root"))?;
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create parent dir: {e}"))?;
+    }
+    fs::write(&target, content).map_err(|e| format!("Failed to write plugin file: {e}"))
+}
+
+#[tauri::command]
+pub fn plugin_data_delete(plugin_id: String, rel_path: String) -> Result<(), String> {
+    require_plugin_permission(&plugin_id, "storage:files")?;
+    let files_root = plugin_private_files_dir(&plugin_id)?;
+    if !files_root.is_dir() {
+        return Ok(());
+    }
+    let target = match ensure_within_workspace_read(&files_root, &rel_path) {
+        Ok(p) => p,
+        Err(e) if e.starts_with("Failed to resolve file:") => return Ok(()),
+        Err(e) => return Err(e.replace("workspace root", "plugin data root")),
+    };
+    if target.is_file() {
+        fs::remove_file(&target).map_err(|e| format!("Failed to delete plugin file: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn plugin_data_list(
+    plugin_id: String,
+    rel_dir: Option<String>,
+) -> Result<Vec<String>, String> {
+    require_plugin_permission(&plugin_id, "storage:files")?;
+    let files_root = plugin_private_files_dir(&plugin_id)?;
+    if !files_root.is_dir() {
+        return Ok(Vec::new());
+    }
+    let canonical_root = canonicalize_dir(&files_root);
+    let search_dir = match rel_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(sub) => {
+            let candidate = ensure_within_workspace_read(&canonical_root, sub)
+                .map_err(|e| e.replace("workspace root", "plugin data root"))?;
+            if !candidate.is_dir() {
+                return Ok(Vec::new());
+            }
+            candidate
+        }
+        None => canonical_root.clone(),
+    };
+
+    let mut out = Vec::new();
+    let entries =
+        fs::read_dir(&search_dir).map_err(|e| format!("Failed to list plugin files: {e}"))?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let canonical = canonicalize_dir(&p);
+        if let Ok(rel) = canonical.strip_prefix(&canonical_root) {
+            let norm = rel.to_string_lossy().replace('\\', "/");
+            if !norm.is_empty() {
+                out.push(norm);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+// ============================================================================
+// Per-Plugin Isolated SQLite (storage:sqlite -> .atelier/plugin_data/<id>/plugin.db)
+// ============================================================================
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginDbStatement {
+    pub sql: String,
+    #[serde(default)]
+    pub params: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginDbExecResult {
+    pub rows_affected: usize,
+    pub last_insert_rowid: i64,
+}
+
+/// Strips SQL comments and single/double-quoted literals to inspect top-level SQL keywords safely.
+fn strip_sql_comments_and_literals(sql: &str) -> String {
+    let bytes = sql.as_bytes();
+    let len = bytes.len();
+    let mut i = 0;
+    let mut out = String::with_capacity(len);
+    while i < len {
+        // Line comment --
+        if bytes[i] == b'-' && i + 1 < len && bytes[i + 1] == b'-' {
+            out.push(' ');
+            i += 2;
+            while i < len && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        // Block comment /* ... */
+        if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+            out.push(' ');
+            i += 2;
+            while i + 1 < len && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(len);
+            continue;
+        }
+        // Single-quoted string literal
+        if bytes[i] == b'\'' {
+            out.push(' ');
+            i += 1;
+            while i < len {
+                if bytes[i] == b'\'' {
+                    i += 1;
+                    if i < len && bytes[i] == b'\'' {
+                        i += 1;
+                        continue;
+                    }
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        out.push(bytes[i] as char);
+        i += 1;
+    }
+    out
+}
+
+fn validate_plugin_sql(sql: &str) -> Result<&str, String> {
+    let trimmed = sql.trim();
+    if trimmed.is_empty() {
+        return Err("SQL statement cannot be empty".to_string());
+    }
+    if trimmed.len() > MAX_DB_SQL_BYTES {
+        return Err("SQL statement exceeds 64 KiB limit".to_string());
+    }
+
+    let cleaned = strip_sql_comments_and_literals(trimmed);
+    let tokens: Vec<String> = cleaned
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|t| !t.is_empty())
+        .map(|t| t.to_ascii_uppercase())
+        .collect();
+
+    if tokens.is_empty() {
+        return Err("SQL statement contains no executable tokens".to_string());
+    }
+
+    for tok in &tokens {
+        match tok.as_str() {
+            "ATTACH" | "DETACH" | "PRAGMA" | "LOAD_EXTENSION" => {
+                return Err(format!("SQL keyword '{tok}' is not permitted in plugin databases"));
+            }
+            _ => {}
+        }
+    }
+    if tokens.first().map(String::as_str) == Some("VACUUM")
+        && tokens.iter().any(|t| t == "INTO")
+    {
+        return Err("VACUUM INTO is not permitted in plugin databases".to_string());
+    }
+
+    Ok(trimmed)
+}
+
+fn open_plugin_sqlite(db_path: &Path) -> Result<Connection, String> {
+    if let Some(parent) = db_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create plugin data directory: {e}"))?;
+    }
+    let conn = Connection::open(db_path)
+        .map_err(|e| format!("Failed to open plugin SQLite database: {e}"))?;
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA busy_timeout = 5000;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA foreign_keys = ON;",
+    )
+    .map_err(|e| format!("Failed to initialize plugin SQLite pragmas: {e}"))?;
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)
+        .map_err(|e| format!("Failed to enable defensive SQLite mode: {e}"))?;
+    conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0);
+    Ok(conn)
+}
+
+fn json_to_sql_value(v: &serde_json::Value) -> Result<SqlValue, String> {
+    match v {
+        serde_json::Value::Null => Ok(SqlValue::Null),
+        serde_json::Value::Bool(b) => Ok(SqlValue::Integer(if *b { 1 } else { 0 })),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Ok(SqlValue::Integer(i))
+            } else if let Some(u) = n.as_u64() {
+                i64::try_from(u)
+                    .map(SqlValue::Integer)
+                    .or_else(|_| Ok(SqlValue::Real(u as f64)))
+            } else if let Some(f) = n.as_f64() {
+                Ok(SqlValue::Real(f))
+            } else {
+                Err("Unsupported numeric parameter value".to_string())
+            }
+        }
+        serde_json::Value::String(s) => Ok(SqlValue::Text(s.clone())),
+        serde_json::Value::Array(_) | serde_json::Value::Object(_) => {
+            Ok(SqlValue::Text(v.to_string()))
+        }
+    }
+}
+
+fn convert_json_params(params: &[serde_json::Value]) -> Result<Vec<SqlValue>, String> {
+    params.iter().map(json_to_sql_value).collect()
+}
+
+fn execute_plugin_db_statement(
+    conn: &Connection,
+    sql: &str,
+    params: &[serde_json::Value],
+) -> Result<PluginDbExecResult, String> {
+    let valid_sql = validate_plugin_sql(sql)?;
+    let bound = convert_json_params(params)?;
+    let mut stmt = conn
+        .prepare(valid_sql)
+        .map_err(|e| format!("Plugin SQL prepare error: {e}"))?;
+    let rows_affected = stmt
+        .execute(params_from_iter(bound.iter()))
+        .map_err(|e| format!("Plugin SQL execute error: {e}"))?;
+    Ok(PluginDbExecResult {
+        rows_affected,
+        last_insert_rowid: conn.last_insert_rowid(),
+    })
+}
+
+fn query_plugin_db_rows(
+    conn: &Connection,
+    sql: &str,
+    params: &[serde_json::Value],
+) -> Result<Vec<serde_json::Map<String, serde_json::Value>>, String> {
+    let valid_sql = validate_plugin_sql(sql)?;
+    let bound = convert_json_params(params)?;
+    let mut stmt = conn
+        .prepare(valid_sql)
+        .map_err(|e| format!("Plugin SQL prepare error: {e}"))?;
+    let col_names: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+
+    let mut rows = stmt
+        .query(params_from_iter(bound.iter()))
+        .map_err(|e| format!("Plugin SQL query error: {e}"))?;
+
+    let mut out = Vec::new();
+    while let Some(row) = rows
+        .next()
+        .map_err(|e| format!("Plugin SQL row read error: {e}"))?
+    {
+        if out.len() >= MAX_DB_QUERY_ROWS {
+            return Err(format!(
+                "Plugin SQL query exceeded maximum row limit ({MAX_DB_QUERY_ROWS})"
+            ));
+        }
+        let mut map = serde_json::Map::with_capacity(col_names.len());
+        for (idx, name) in col_names.iter().enumerate() {
+            let val = match row.get_ref(idx).map_err(|e| e.to_string())? {
+                rusqlite::types::ValueRef::Null => serde_json::Value::Null,
+                rusqlite::types::ValueRef::Integer(i) => serde_json::json!(i),
+                rusqlite::types::ValueRef::Real(f) => serde_json::json!(f),
+                rusqlite::types::ValueRef::Text(t) => {
+                    serde_json::Value::String(String::from_utf8_lossy(t).into_owned())
+                }
+                rusqlite::types::ValueRef::Blob(b) => serde_json::Value::Array(
+                    b.iter().map(|byte| serde_json::json!(*byte)).collect(),
+                ),
+            };
+            map.insert(name.clone(), val);
+        }
+        out.push(map);
+    }
+    Ok(out)
+}
+
+fn run_plugin_db_transaction(
+    conn: &Connection,
+    statements: &[PluginDbStatement],
+) -> Result<Vec<PluginDbExecResult>, String> {
+    if statements.len() > MAX_DB_TX_STATEMENTS {
+        return Err(format!(
+            "Plugin SQL transaction exceeds limit ({MAX_DB_TX_STATEMENTS} statements)"
+        ));
+    }
+    conn.execute_batch("BEGIN IMMEDIATE;")
+        .map_err(|e| format!("Failed to begin plugin SQL transaction: {e}"))?;
+
+    let mut results = Vec::with_capacity(statements.len());
+    for st in statements {
+        match execute_plugin_db_statement(conn, &st.sql, &st.params) {
+            Ok(res) => results.push(res),
+            Err(e) => {
+                let _ = conn.execute_batch("ROLLBACK;");
+                return Err(e);
+            }
+        }
+    }
+
+    conn.execute_batch("COMMIT;")
+        .map_err(|e| format!("Failed to commit plugin SQL transaction: {e}"))?;
+    Ok(results)
+}
+
+#[tauri::command]
+pub fn plugin_db_execute(
+    plugin_id: String,
+    sql: String,
+    params: Option<Vec<serde_json::Value>>,
+) -> Result<PluginDbExecResult, String> {
+    require_plugin_permission(&plugin_id, "storage:sqlite")?;
+    let db_path = plugin_sqlite_path(&plugin_id)?;
+    let conn = open_plugin_sqlite(&db_path)?;
+    execute_plugin_db_statement(&conn, &sql, params.as_deref().unwrap_or(&[]))
+}
+
+#[tauri::command]
+pub fn plugin_db_query(
+    plugin_id: String,
+    sql: String,
+    params: Option<Vec<serde_json::Value>>,
+) -> Result<Vec<serde_json::Map<String, serde_json::Value>>, String> {
+    require_plugin_permission(&plugin_id, "storage:sqlite")?;
+    let db_path = plugin_sqlite_path(&plugin_id)?;
+    let conn = open_plugin_sqlite(&db_path)?;
+    query_plugin_db_rows(&conn, &sql, params.as_deref().unwrap_or(&[]))
+}
+
+#[tauri::command]
+pub fn plugin_db_transaction(
+    plugin_id: String,
+    statements: Vec<PluginDbStatement>,
+) -> Result<Vec<PluginDbExecResult>, String> {
+    require_plugin_permission(&plugin_id, "storage:sqlite")?;
+    let db_path = plugin_sqlite_path(&plugin_id)?;
+    let conn = open_plugin_sqlite(&db_path)?;
+    run_plugin_db_transaction(&conn, &statements)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -545,6 +956,95 @@ mod tests {
         let dto = read_manifest_from_dir(&dest).unwrap();
         assert_eq!(dto.manifest.name, "Demo Zip");
 
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn validates_plugin_sql_guardrails() {
+        assert!(validate_plugin_sql("CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT)").is_ok());
+        assert!(validate_plugin_sql("INSERT INTO items (name) VALUES ('ATTACH PRAGMA DETACH')").is_ok());
+        assert!(validate_plugin_sql("SELECT * FROM items WHERE id = ?1").is_ok());
+
+        assert!(validate_plugin_sql("").is_err());
+        assert!(validate_plugin_sql("ATTACH DATABASE 'other.db' AS other").is_err());
+        assert!(validate_plugin_sql("/* sneaky */ attach database 'x' as y").is_err());
+        assert!(validate_plugin_sql("DETACH DATABASE other").is_err());
+        assert!(validate_plugin_sql("PRAGMA foreign_keys = OFF").is_err());
+        assert!(validate_plugin_sql("SELECT load_extension('evil.dll')").is_err());
+        assert!(validate_plugin_sql("VACUUM INTO 'escape.db'").is_err());
+    }
+
+    #[test]
+    fn plugin_sqlite_exec_query_and_transaction_rollback() {
+        let tmp = std::env::temp_dir().join(format!(
+            "atelier_plugin_db_test_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let db_path = tmp.join("plugin.db");
+        let conn = open_plugin_sqlite(&db_path).unwrap();
+
+        execute_plugin_db_statement(
+            &conn,
+            "CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, score REAL)",
+            &[],
+        )
+        .unwrap();
+
+        let res = execute_plugin_db_statement(
+            &conn,
+            "INSERT INTO notes (title, score) VALUES (?1, ?2)",
+            &[serde_json::json!("First"), serde_json::json!(9.5)],
+        )
+        .unwrap();
+        assert_eq!(res.rows_affected, 1);
+        assert_eq!(res.last_insert_rowid, 1);
+
+        // Transaction that succeeds
+        run_plugin_db_transaction(
+            &conn,
+            &[
+                PluginDbStatement {
+                    sql: "INSERT INTO notes (title, score) VALUES (?1, ?2)".into(),
+                    params: vec![serde_json::json!("Second"), serde_json::json!(8.0)],
+                },
+                PluginDbStatement {
+                    sql: "INSERT INTO notes (title, score) VALUES (?1, ?2)".into(),
+                    params: vec![serde_json::json!("Third"), serde_json::json!(7.25)],
+                },
+            ],
+        )
+        .unwrap();
+
+        // Transaction that fails mid-way must roll back completely
+        let tx_err = run_plugin_db_transaction(
+            &conn,
+            &[
+                PluginDbStatement {
+                    sql: "INSERT INTO notes (title, score) VALUES (?1, ?2)".into(),
+                    params: vec![serde_json::json!("ShouldRollback"), serde_json::json!(1.0)],
+                },
+                PluginDbStatement {
+                    sql: "INSERT INTO notes (title, score) VALUES (?1, ?2)".into(),
+                    params: vec![serde_json::Value::Null, serde_json::json!(2.0)], // NOT NULL violation
+                },
+            ],
+        );
+        assert!(tx_err.is_err());
+
+        // Multi-statement injection in prepare() must be rejected by rusqlite
+        assert!(execute_plugin_db_statement(
+            &conn,
+            "SELECT 1; DROP TABLE notes;",
+            &[],
+        )
+        .is_err());
+
+        let rows = query_plugin_db_rows(&conn, "SELECT title, score FROM notes ORDER BY id ASC", &[]).unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].get("title").unwrap(), "First");
+        assert_eq!(rows[2].get("title").unwrap(), "Third");
+
+        drop(conn);
         let _ = fs::remove_dir_all(&tmp);
     }
 }

@@ -11,6 +11,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::fs_ops::copy_path_recursive;
+use super::module_db::ModuleDbRegistry;
 use super::watcher::WatcherHandle;
 use tokio::sync::Notify;
 
@@ -28,6 +29,15 @@ pub fn set_active_root_dir(root: Option<PathBuf>) {
 
 pub fn get_active_root_dir() -> Option<PathBuf> {
     active_root_lock().read().ok().and_then(|g| g.clone())
+}
+
+#[cfg(test)]
+pub(crate) fn lock_active_root_for_test() -> std::sync::MutexGuard<'static, ()> {
+    static TEST_ROOT_MUTEX: OnceLock<Mutex<()>> = OnceLock::new();
+    TEST_ROOT_MUTEX
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn require_active_root_dir() -> Result<PathBuf, String> {
@@ -180,6 +190,7 @@ pub struct VpnRuntimeState {
 
 pub struct AppState {
     pub db: Mutex<Connection>,
+    pub module_dbs: ModuleDbRegistry,
     pub watcher: Mutex<Option<WatcherHandle>>,
     pub library_watcher: Mutex<Option<WatcherHandle>>,
     pub intake_watcher: Mutex<Option<WatcherHandle>>,
@@ -211,6 +222,7 @@ impl AppState {
 
                 return Ok(Self {
                     db: Mutex::new(conn),
+                    module_dbs: ModuleDbRegistry::default(),
                     watcher: Mutex::new(None),
                     library_watcher: Mutex::new(None),
                     intake_watcher: Mutex::new(None),
@@ -233,6 +245,7 @@ impl AppState {
 
         Ok(Self {
             db: Mutex::new(conn),
+            module_dbs: ModuleDbRegistry::default(),
             watcher: Mutex::new(None),
             library_watcher: Mutex::new(None),
             intake_watcher: Mutex::new(None),
@@ -317,7 +330,16 @@ impl AppState {
             fs::copy(&legacy_db, &target_db)
                 .map_err(|e| format!("failed to copy legacy atelier.db: {e}"))?;
 
-            for sub in ["moodboards", "ashtray", "clipboard_cache", "thumbs"] {
+            for sub in [
+                "moodboards",
+                "ashtray",
+                "clipboard_cache",
+                "thumbs",
+                "vault",
+                "vault_files",
+                "plugins",
+                "plugin_data",
+            ] {
                 let src_sub = self.bootstrap_dir.join(sub);
                 let dst_sub = app_data_dir.join(sub);
                 if src_sub.is_dir() && !dst_sub.exists() {
@@ -338,10 +360,11 @@ impl AppState {
             rewrite_migrated_legacy_paths(&new_conn, &self.bootstrap_dir);
         }
 
-        // Lock & wipe any in-memory vault key when switching roots
+        // Lock & wipe any in-memory vault key and release isolated plugin DB handles when switching roots
         if let Ok(mut v) = self.vault.lock() {
             v.reset_all();
         }
+        self.module_dbs.reset_all();
         // Stop any existing watchers
         if let Ok(mut w) = self.watcher.lock() {
             *w = None;
@@ -365,6 +388,8 @@ impl AppState {
             let mut data_guard = self.app_data_dir.lock().map_err(|e| e.to_string())?;
             *data_guard = app_data_dir;
         }
+        // Ensure no isolated plugin DB handle opened concurrently against the previous root survives the swap
+        self.module_dbs.reset_all();
 
         let existing_roots = read_bootstrap_config(&self.bootstrap_dir).map(|c| c.roots).unwrap_or_default();
         write_bootstrap_roots(&self.bootstrap_dir, &root, &existing_roots)?;
@@ -508,17 +533,9 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
                 value INTEGER NOT NULL
             );
 
-            CREATE TABLE IF NOT EXISTS embedded_youtube (
-                id TEXT PRIMARY KEY,
-                workspace_id TEXT NOT NULL DEFAULT '',
-                video_id TEXT NOT NULL,
-                url TEXT NOT NULL,
-                title TEXT NOT NULL DEFAULT '',
-                note TEXT NOT NULL DEFAULT '',
-                created_at INTEGER NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_youtube_workspace ON embedded_youtube(workspace_id);
+            -- Optional plugin tables (embedded_youtube, focus_sessions, expense_wallets, expenses,
+            -- expense_budgets, tasks, color_palettes, bookmarks, vpn_profiles, vault_*) live in
+            -- their own isolated SQLite databases under `.atelier/plugin_data/<plugin_id>/plugin.db`.
 
             CREATE TABLE IF NOT EXISTS moodboards (
                 id TEXT PRIMARY KEY,
@@ -623,118 +640,6 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
 
             CREATE INDEX IF NOT EXISTS idx_virtual_folders_workspace ON virtual_folders(workspace_id);
 
-            CREATE TABLE IF NOT EXISTS focus_sessions (
-                id TEXT PRIMARY KEY,
-                workspace_id TEXT NOT NULL DEFAULT '',
-                mode TEXT NOT NULL DEFAULT 'focus',
-                label TEXT NOT NULL DEFAULT '',
-                duration_sec INTEGER NOT NULL DEFAULT 1500,
-                completed_sec INTEGER NOT NULL DEFAULT 0,
-                completed INTEGER NOT NULL DEFAULT 1,
-                started_at INTEGER NOT NULL,
-                ended_at INTEGER NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_focus_sessions_ended ON focus_sessions(ended_at DESC);
-            CREATE INDEX IF NOT EXISTS idx_focus_sessions_ws ON focus_sessions(workspace_id);
-
-            CREATE TABLE IF NOT EXISTS expense_wallets (
-                id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                wallet_type TEXT NOT NULL DEFAULT 'cash',
-                currency TEXT NOT NULL DEFAULT 'IDR',
-                initial_balance REAL NOT NULL DEFAULT 0.0,
-                note TEXT NOT NULL DEFAULT '',
-                archived INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS expenses (
-                id TEXT PRIMARY KEY,
-                workspace_id TEXT NOT NULL DEFAULT '',
-                wallet_id TEXT NOT NULL DEFAULT '',
-                transfer_to_wallet_id TEXT NOT NULL DEFAULT '',
-                kind TEXT NOT NULL DEFAULT 'expense',
-                amount REAL NOT NULL DEFAULT 0.0,
-                currency TEXT NOT NULL DEFAULT 'USD',
-                category TEXT NOT NULL DEFAULT 'Other',
-                title TEXT NOT NULL DEFAULT '',
-                vendor TEXT NOT NULL DEFAULT '',
-                date TEXT NOT NULL,
-                payment_method TEXT NOT NULL DEFAULT 'Card',
-                recurring TEXT NOT NULL DEFAULT 'none',
-                tags_json TEXT NOT NULL DEFAULT '[]',
-                note TEXT NOT NULL DEFAULT '',
-                receipt_path TEXT NOT NULL DEFAULT '',
-                receipt_workspace_id TEXT NOT NULL DEFAULT '',
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date DESC);
-            CREATE INDEX IF NOT EXISTS idx_expenses_workspace ON expenses(workspace_id);
-
-            CREATE TABLE IF NOT EXISTS expense_budgets (
-                id TEXT PRIMARY KEY,
-                scope TEXT NOT NULL DEFAULT 'all',
-                month TEXT NOT NULL DEFAULT 'default',
-                category TEXT NOT NULL DEFAULT '__total__',
-                amount REAL NOT NULL DEFAULT 0.0,
-                currency TEXT NOT NULL DEFAULT 'USD',
-                updated_at INTEGER NOT NULL,
-                UNIQUE(scope, month, category)
-            );
-
-            CREATE TABLE IF NOT EXISTS tasks (
-                id TEXT PRIMARY KEY,
-                workspace_id TEXT NOT NULL DEFAULT '',
-                title TEXT NOT NULL DEFAULT '',
-                description TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'todo',
-                priority TEXT NOT NULL DEFAULT 'med',
-                due_date TEXT NOT NULL DEFAULT '',
-                tags_json TEXT NOT NULL DEFAULT '[]',
-                position INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_tasks_workspace ON tasks(workspace_id, status, position);
-
-            CREATE TABLE IF NOT EXISTS color_palettes (
-                id TEXT PRIMARY KEY,
-                workspace_id TEXT NOT NULL DEFAULT '',
-                name TEXT NOT NULL DEFAULT '',
-                source_file TEXT NOT NULL DEFAULT '',
-                swatches_json TEXT NOT NULL DEFAULT '[]',
-                note TEXT NOT NULL DEFAULT '',
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_color_palettes_ws ON color_palettes(workspace_id);
-
-            CREATE TABLE IF NOT EXISTS bookmarks (
-                id TEXT PRIMARY KEY,
-                workspace_id TEXT NOT NULL DEFAULT '',
-                url TEXT NOT NULL,
-                title TEXT NOT NULL DEFAULT '',
-                description TEXT NOT NULL DEFAULT '',
-                site_name TEXT NOT NULL DEFAULT '',
-                image_url TEXT NOT NULL DEFAULT '',
-                favicon_url TEXT NOT NULL DEFAULT '',
-                category TEXT NOT NULL DEFAULT 'article',
-                tags_json TEXT NOT NULL DEFAULT '[]',
-                note TEXT NOT NULL DEFAULT '',
-                snapshot_md TEXT NOT NULL DEFAULT '',
-                pinned INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_bookmarks_ws ON bookmarks(workspace_id, pinned DESC, created_at DESC);
-
             CREATE TABLE IF NOT EXISTS clipboard_history (
                 id TEXT PRIMARY KEY,
                 workspace_id TEXT NOT NULL DEFAULT '',
@@ -763,89 +668,6 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
                 text_content TEXT NOT NULL DEFAULT '',
                 updated_at INTEGER NOT NULL
             );
-
-            CREATE TABLE IF NOT EXISTS vault_meta (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                vault_id TEXT NOT NULL,
-                kdf_alg TEXT NOT NULL DEFAULT 'argon2id',
-                kdf_mem_kib INTEGER NOT NULL DEFAULT 65536,
-                kdf_iterations INTEGER NOT NULL DEFAULT 3,
-                kdf_parallelism INTEGER NOT NULL DEFAULT 4,
-                master_salt TEXT NOT NULL,
-                wrapped_dek_nonce TEXT NOT NULL,
-                wrapped_dek_ciphertext TEXT NOT NULL,
-                auto_lock_minutes INTEGER NOT NULL DEFAULT 15,
-                clipboard_clear_seconds INTEGER NOT NULL DEFAULT 25,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS vault_recovery_keys (
-                id TEXT PRIMARY KEY,
-                salt TEXT NOT NULL,
-                nonce TEXT NOT NULL,
-                wrapped_dek TEXT NOT NULL,
-                created_at INTEGER NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS vault_items (
-                id TEXT PRIMARY KEY,
-                item_type TEXT NOT NULL,
-                workspace_id TEXT NOT NULL DEFAULT '',
-                pinned INTEGER NOT NULL DEFAULT 0,
-                blob_rel_path TEXT NOT NULL DEFAULT '',
-                blob_size_bytes INTEGER NOT NULL DEFAULT 0,
-                nonce TEXT NOT NULL,
-                ciphertext TEXT NOT NULL,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_vault_items_type ON vault_items(item_type, pinned DESC, updated_at DESC);
-            CREATE INDEX IF NOT EXISTS idx_vault_items_ws ON vault_items(workspace_id, pinned DESC, updated_at DESC);
-            CREATE TABLE IF NOT EXISTS vault_item_history (
-                id TEXT PRIMARY KEY,
-                item_id TEXT NOT NULL,
-                item_type TEXT NOT NULL,
-                workspace_id TEXT NOT NULL DEFAULT '',
-                pinned INTEGER NOT NULL DEFAULT 0,
-                blob_size_bytes INTEGER NOT NULL DEFAULT 0,
-                nonce TEXT NOT NULL,
-                ciphertext TEXT NOT NULL,
-                created_at INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_vault_item_history_item ON vault_item_history(item_id, created_at DESC);
-
-            CREATE TABLE IF NOT EXISTS vault_folders (
-                id TEXT PRIMARY KEY,
-                nonce TEXT NOT NULL,
-                ciphertext TEXT NOT NULL,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS vpn_profiles (
-                id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                tunnel_name TEXT NOT NULL UNIQUE,
-                provider TEXT NOT NULL DEFAULT 'custom',
-                region_label TEXT NOT NULL DEFAULT '',
-                endpoint TEXT NOT NULL DEFAULT '',
-                address TEXT NOT NULL DEFAULT '',
-                dns TEXT NOT NULL DEFAULT '',
-                allowed_ips TEXT NOT NULL DEFAULT '0.0.0.0/0',
-                public_key TEXT NOT NULL DEFAULT '',
-                has_preshared_key INTEGER NOT NULL DEFAULT 0,
-                config_path TEXT NOT NULL DEFAULT '',
-                note TEXT NOT NULL DEFAULT '',
-                service_installed INTEGER NOT NULL DEFAULT 0,
-                acl_granted INTEGER NOT NULL DEFAULT 0,
-                last_connected_at INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_vpn_profiles_updated ON vpn_profiles(updated_at DESC);
 
             CREATE TABLE IF NOT EXISTS notifications (
                 id TEXT PRIMARY KEY,
@@ -916,18 +738,6 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
             "notes",
             "color",
             "TEXT NOT NULL DEFAULT 'paper'",
-        )?;
-        ensure_column(
-            &conn,
-            "expenses",
-            "wallet_id",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(
-            &conn,
-            "expenses",
-            "transfer_to_wallet_id",
-            "TEXT NOT NULL DEFAULT ''",
         )?;
         ensure_column(
             &conn,
@@ -1043,17 +853,11 @@ fn table_references_workspaces(conn: &Connection, table: &str) -> bool {
 
 fn migrate_shared_tables(conn: &Connection) -> Result<(), String> {
     let needs_ashtray = table_references_workspaces(conn, "ashtray");
-    let needs_youtube = table_references_workspaces(conn, "embedded_youtube");
     let needs_moodboards = table_references_workspaces(conn, "moodboards");
     let needs_moodboard_items = table_references_workspaces(conn, "moodboard_items");
     let needs_notes = table_references_workspaces(conn, "notes");
 
-    if !needs_ashtray
-        && !needs_youtube
-        && !needs_moodboards
-        && !needs_moodboard_items
-        && !needs_notes
-    {
+    if !needs_ashtray && !needs_moodboards && !needs_moodboard_items && !needs_notes {
         return Ok(());
     }
 
@@ -1100,28 +904,6 @@ fn migrate_shared_tables(conn: &Connection) -> Result<(), String> {
                 ",
             )
             .map_err(|e| format!("failed to migrate ashtray table: {e}"))?;
-        }
-
-        if needs_youtube {
-            conn.execute_batch(
-                "
-                CREATE TABLE embedded_youtube_new (
-                    id TEXT PRIMARY KEY,
-                    workspace_id TEXT NOT NULL DEFAULT '',
-                    video_id TEXT NOT NULL,
-                    url TEXT NOT NULL,
-                    title TEXT NOT NULL DEFAULT '',
-                    note TEXT NOT NULL DEFAULT '',
-                    created_at INTEGER NOT NULL
-                );
-                INSERT INTO embedded_youtube_new (id, workspace_id, video_id, url, title, note, created_at)
-                SELECT id, workspace_id, video_id, url, title, note, created_at FROM embedded_youtube;
-                DROP TABLE embedded_youtube;
-                ALTER TABLE embedded_youtube_new RENAME TO embedded_youtube;
-                CREATE INDEX IF NOT EXISTS idx_youtube_workspace ON embedded_youtube(workspace_id);
-                ",
-            )
-            .map_err(|e| format!("failed to migrate embedded_youtube table: {e}"))?;
         }
 
         if needs_moodboards {

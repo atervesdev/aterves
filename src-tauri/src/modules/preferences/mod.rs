@@ -39,3 +39,11 @@ pub fn set_preference(
     .map_err(|e| format!("failed to save preference: {e}"))?;
     Ok(())
 }
+
+#[tauri::command]
+pub fn delete_preference(state: State<'_, AppState>, key: String) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM preferences WHERE key = ?1", params![key])
+        .map_err(|e| format!("failed to delete preference: {e}"))?;
+    Ok(())
+}

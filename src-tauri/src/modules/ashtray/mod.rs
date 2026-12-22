@@ -383,8 +383,17 @@ pub async fn retrieve_from_ashtray(
             #[serde(rename_all="camelCase")]
             struct YoutubePayload { id:String, workspace_id:String, video_id:String, url:String, title:String, note:String, created_at:i64 }
             let item: YoutubePayload = serde_json::from_str(payload_json.as_deref().ok_or("Missing YouTube payload")?).map_err(|e|e.to_string())?;
+            crate::modules::youtube::restore_youtube_from_ashtray(
+                &state,
+                &item.id,
+                &item.workspace_id,
+                &item.video_id,
+                &item.url,
+                &item.title,
+                &item.note,
+                item.created_at,
+            )?;
             let conn=state.db.lock().map_err(|e|e.to_string())?;
-            conn.execute("INSERT OR REPLACE INTO embedded_youtube(id,workspace_id,video_id,url,title,note,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7)",params![item.id,item.workspace_id,item.video_id,item.url,item.title,item.note,item.created_at]).map_err(|e|format!("failed to restore YouTube bookmark: {e}"))?;
             conn.execute("DELETE FROM ashtray WHERE id=?1",params![ashtray_id]).map_err(|e|e.to_string())?;
             return Ok(item.id);
         }

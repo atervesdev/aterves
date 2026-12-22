@@ -20,6 +20,7 @@ use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
 use crate::core::db::{new_id, now_unix, resolve_stored_path, AppState};
+use crate::core::module_db::ModuleDbRegistry;
 
 // ============================================================================
 // Constants
@@ -660,8 +661,126 @@ fn decrypt_blob_to_writer<W: Write>(
 }
 
 // ============================================================================
-// DB & Runtime Helpers
+// DB & Runtime Helpers (Isolated .atelier/plugin_data/vault/plugin.db)
 // ============================================================================
+
+const VAULT_MODULE_ID: &str = "vault";
+
+fn vault_db_dir(state: &AppState) -> PathBuf {
+    ModuleDbRegistry::module_data_dir(state, VAULT_MODULE_ID)
+}
+
+fn vault_db_path(state: &AppState) -> PathBuf {
+    ModuleDbRegistry::db_path(state, VAULT_MODULE_ID)
+}
+
+
+fn uninitialized_vault_status() -> VaultStatusDto {
+    VaultStatusDto {
+        initialized: false,
+        unlocked: false,
+        vault_id: String::new(),
+        item_count: 0,
+        recovery_keys_remaining: 0,
+        auto_lock_minutes: 15,
+        clipboard_clear_seconds: 25,
+        lockout_remaining_seconds: 0,
+    }
+}
+
+fn init_vault_schema(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "
+        PRAGMA journal_mode = WAL;
+        PRAGMA synchronous = NORMAL;
+        PRAGMA busy_timeout = 5000;
+        PRAGMA temp_store = MEMORY;
+        PRAGMA foreign_keys = ON;
+
+        CREATE TABLE IF NOT EXISTS vault_meta (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            vault_id TEXT NOT NULL,
+            kdf_alg TEXT NOT NULL DEFAULT 'argon2id',
+            kdf_mem_kib INTEGER NOT NULL DEFAULT 65536,
+            kdf_iterations INTEGER NOT NULL DEFAULT 3,
+            kdf_parallelism INTEGER NOT NULL DEFAULT 4,
+            master_salt TEXT NOT NULL,
+            wrapped_dek_nonce TEXT NOT NULL,
+            wrapped_dek_ciphertext TEXT NOT NULL,
+            auto_lock_minutes INTEGER NOT NULL DEFAULT 15,
+            clipboard_clear_seconds INTEGER NOT NULL DEFAULT 25,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS vault_recovery_keys (
+            id TEXT PRIMARY KEY,
+            salt TEXT NOT NULL,
+            nonce TEXT NOT NULL,
+            wrapped_dek TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS vault_items (
+            id TEXT PRIMARY KEY,
+            item_type TEXT NOT NULL,
+            workspace_id TEXT NOT NULL DEFAULT '',
+            pinned INTEGER NOT NULL DEFAULT 0,
+            blob_rel_path TEXT NOT NULL DEFAULT '',
+            blob_size_bytes INTEGER NOT NULL DEFAULT 0,
+            nonce TEXT NOT NULL,
+            ciphertext TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_vault_items_type ON vault_items(item_type, pinned DESC, updated_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_vault_items_ws ON vault_items(workspace_id, pinned DESC, updated_at DESC);
+
+        CREATE TABLE IF NOT EXISTS vault_item_history (
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL,
+            item_type TEXT NOT NULL,
+            workspace_id TEXT NOT NULL DEFAULT '',
+            pinned INTEGER NOT NULL DEFAULT 0,
+            blob_size_bytes INTEGER NOT NULL DEFAULT 0,
+            nonce TEXT NOT NULL,
+            ciphertext TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_vault_item_history_item ON vault_item_history(item_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS vault_folders (
+            id TEXT PRIMARY KEY,
+            nonce TEXT NOT NULL,
+            ciphertext TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        ",
+    )
+    .map_err(|e| format!("failed to initialize isolated vault.db schema: {e}"))
+}
+
+fn vault_storage_exists(state: &AppState) -> Result<bool, String> {
+    if state.module_dbs.is_open(VAULT_MODULE_ID) {
+        return Ok(true);
+    }
+    if state.current_root_dir().is_none() {
+        return Ok(false);
+    }
+    Ok(vault_db_path(state).is_file())
+}
+
+fn with_vault_db<T>(
+    state: &AppState,
+    f: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<T, String> {
+    state
+        .module_dbs
+        .with_db(state, VAULT_MODULE_ID, init_vault_schema, f)
+}
 
 fn load_vault_meta(conn: &Connection) -> Result<Option<VaultMetaRow>, String> {
     conn.query_row(
@@ -718,16 +837,7 @@ fn build_status(state: &AppState, conn: &Connection) -> Result<VaultStatusDto, S
     };
 
     let Some(m) = meta else {
-        return Ok(VaultStatusDto {
-            initialized: false,
-            unlocked: false,
-            vault_id: String::new(),
-            item_count: 0,
-            recovery_keys_remaining: 0,
-            auto_lock_minutes: 15,
-            clipboard_clear_seconds: 25,
-            lockout_remaining_seconds: 0,
-        });
+        return Ok(uninitialized_vault_status());
     };
 
     let item_count: i64 = conn
@@ -1387,8 +1497,10 @@ mod win_clipboard {
 
 #[tauri::command]
 pub fn vault_get_status(state: State<'_, AppState>) -> Result<VaultStatusDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    build_status(&state, &conn)
+    if !vault_storage_exists(&state)? {
+        return Ok(uninitialized_vault_status());
+    }
+    with_vault_db(&state, |conn| build_status(&state, conn))
 }
 
 #[tauri::command]
@@ -1409,72 +1521,73 @@ fn vault_setup_sync(
     master_password: String,
 ) -> Result<VaultRecoveryKitDto, String> {
     validate_master_password(&master_password)?;
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    if load_vault_meta(&conn)?.is_some() {
-        return Err("Vault is already initialized.".into());
-    }
-
-    let now = now_unix();
-    let vault_id = new_id();
-    let master_salt = random_bytes::<16>();
-    let dek = Zeroizing::new(random_bytes::<32>());
-
-    let master_key = derive_master_key(
-        &master_password,
-        &master_salt,
-        KDF_DEFAULT_MEM_KIB,
-        KDF_DEFAULT_ITERATIONS,
-        KDF_DEFAULT_PARALLELISM,
-    )?;
-    let aad = format!("atelier-vault-dek-v1:{vault_id}");
-    let (dek_nonce, wrapped_dek) = aead_encrypt(&master_key, dek.as_ref(), aad.as_bytes())?;
-
-    conn.execute_batch("BEGIN IMMEDIATE;")
-        .map_err(|e| format!("tx begin failed: {e}"))?;
-
-    let tx_res: Result<Vec<String>, String> = (|| {
-        conn.execute(
-            "INSERT INTO vault_meta (
-                id, vault_id, kdf_alg, kdf_mem_kib, kdf_iterations, kdf_parallelism,
-                master_salt, wrapped_dek_nonce, wrapped_dek_ciphertext,
-                auto_lock_minutes, clipboard_clear_seconds, created_at, updated_at
-             ) VALUES (1, ?1, 'argon2id', ?2, ?3, ?4, ?5, ?6, ?7, 15, 25, ?8, ?8)",
-            params![
-                vault_id,
-                KDF_DEFAULT_MEM_KIB as i64,
-                KDF_DEFAULT_ITERATIONS as i64,
-                KDF_DEFAULT_PARALLELISM as i64,
-                BASE64.encode(master_salt),
-                BASE64.encode(dek_nonce),
-                BASE64.encode(wrapped_dek),
-                now
-            ],
-        )
-        .map_err(|e| format!("failed to create vault_meta: {e}"))?;
-
-        generate_and_store_recovery_keys(&conn, &vault_id, &*dek, now)
-    })();
-
-    let recovery_codes = match tx_res {
-        Ok(codes) => {
-            conn.execute_batch("COMMIT;")
-                .map_err(|e| format!("tx commit failed: {e}"))?;
-            codes
+    with_vault_db(&state, |conn| {
+        if load_vault_meta(conn)?.is_some() {
+            return Err("Vault is already initialized.".into());
         }
-        Err(e) => {
-            let _ = conn.execute_batch("ROLLBACK;");
-            return Err(e);
-        }
-    };
 
-    record_auth_success(&state, dek);
-    let status = build_status(&state, &conn)?;
-    let recovery_kit_text = format_recovery_kit_text(&vault_id, &recovery_codes, false);
+        let now = now_unix();
+        let vault_id = new_id();
+        let master_salt = random_bytes::<16>();
+        let dek = Zeroizing::new(random_bytes::<32>());
 
-    Ok(VaultRecoveryKitDto {
-        status,
-        recovery_codes,
-        recovery_kit_text,
+        let master_key = derive_master_key(
+            &master_password,
+            &master_salt,
+            KDF_DEFAULT_MEM_KIB,
+            KDF_DEFAULT_ITERATIONS,
+            KDF_DEFAULT_PARALLELISM,
+        )?;
+        let aad = format!("atelier-vault-dek-v1:{vault_id}");
+        let (dek_nonce, wrapped_dek) = aead_encrypt(&master_key, dek.as_ref(), aad.as_bytes())?;
+
+        conn.execute_batch("BEGIN IMMEDIATE;")
+            .map_err(|e| format!("tx begin failed: {e}"))?;
+
+        let tx_res: Result<Vec<String>, String> = (|| {
+            conn.execute(
+                "INSERT INTO vault_meta (
+                    id, vault_id, kdf_alg, kdf_mem_kib, kdf_iterations, kdf_parallelism,
+                    master_salt, wrapped_dek_nonce, wrapped_dek_ciphertext,
+                    auto_lock_minutes, clipboard_clear_seconds, created_at, updated_at
+                 ) VALUES (1, ?1, 'argon2id', ?2, ?3, ?4, ?5, ?6, ?7, 15, 25, ?8, ?8)",
+                params![
+                    vault_id,
+                    KDF_DEFAULT_MEM_KIB as i64,
+                    KDF_DEFAULT_ITERATIONS as i64,
+                    KDF_DEFAULT_PARALLELISM as i64,
+                    BASE64.encode(master_salt),
+                    BASE64.encode(dek_nonce),
+                    BASE64.encode(wrapped_dek),
+                    now
+                ],
+            )
+            .map_err(|e| format!("failed to create vault_meta: {e}"))?;
+
+            generate_and_store_recovery_keys(conn, &vault_id, &*dek, now)
+        })();
+
+        let recovery_codes = match tx_res {
+            Ok(codes) => {
+                conn.execute_batch("COMMIT;")
+                    .map_err(|e| format!("tx commit failed: {e}"))?;
+                codes
+            }
+            Err(e) => {
+                let _ = conn.execute_batch("ROLLBACK;");
+                return Err(e);
+            }
+        };
+
+        record_auth_success(&state, dek);
+        let status = build_status(&state, conn)?;
+        let recovery_kit_text = format_recovery_kit_text(&vault_id, &recovery_codes, false);
+
+        Ok(VaultRecoveryKitDto {
+            status,
+            recovery_codes,
+            recovery_kit_text,
+        })
     })
 }
 
@@ -1486,20 +1599,18 @@ pub async fn vault_unlock(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         check_rate_limit(&state)?;
-        let meta = {
-            let conn = state.db.lock().map_err(|e| e.to_string())?;
-            let Some(meta) = load_vault_meta(&conn)? else {
+        let meta = with_vault_db(&state, |conn| {
+            let Some(meta) = load_vault_meta(conn)? else {
                 return Err("Vault is not set up yet.".into());
             };
-            meta
-        };
+            Ok(meta)
+        })?;
 
         // Run Argon2id KDF WITHOUT holding the SQLite lock
         match unwrap_dek_with_password(&meta, &master_password) {
             Ok(dek) => {
                 record_auth_success(&state, dek);
-                let conn = state.db.lock().map_err(|e| e.to_string())?;
-                build_status(&state, &conn)
+                with_vault_db(&state, |conn| build_status(&state, conn))
             }
             Err(e) => {
                 record_auth_failure(&state);
@@ -1516,21 +1627,27 @@ pub fn vault_lock(state: State<'_, AppState>) -> Result<VaultStatusDto, String> 
     if let Ok(mut guard) = state.vault.lock() {
         guard.lock();
     }
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    build_status(&state, &conn)
+    if !vault_storage_exists(&state)? {
+        return Ok(uninitialized_vault_status());
+    }
+    with_vault_db(&state, |conn| build_status(&state, conn))
 }
 
 #[tauri::command]
 pub fn vault_touch(state: State<'_, AppState>) -> Result<VaultStatusDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let meta = load_vault_meta(&conn)?;
-    check_auto_lock(&state, meta.as_ref());
-    if let Ok(mut guard) = state.vault.lock() {
-        if guard.dek.is_some() {
-            guard.last_activity = Some(Instant::now());
-        }
+    if !vault_storage_exists(&state)? {
+        return Ok(uninitialized_vault_status());
     }
-    build_status(&state, &conn)
+    with_vault_db(&state, |conn| {
+        let meta = load_vault_meta(conn)?;
+        check_auto_lock(&state, meta.as_ref());
+        if let Ok(mut guard) = state.vault.lock() {
+            if guard.dek.is_some() {
+                guard.last_activity = Some(Instant::now());
+            }
+        }
+        build_status(&state, conn)
+    })
 }
 
 #[tauri::command]
@@ -1563,99 +1680,100 @@ fn vault_recover_with_code_sync(
         }
     };
 
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let Some(meta) = load_vault_meta(&conn)? else {
-        return Err("Vault is not set up yet.".into());
-    };
-
-    let mut stmt = conn
-        .prepare("SELECT id, salt, nonce, wrapped_dek FROM vault_recovery_keys")
-        .map_err(|e| format!("failed to query recovery keys: {e}"))?;
-    let rows: Vec<(String, String, String, String)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-        .map_err(|e| e.to_string())?
-        .filter_map(Result::ok)
-        .collect();
-    drop(stmt);
-
-    let mut matched: Option<(String, Zeroizing<[u8; 32]>)> = None;
-    for (rec_id, salt_b64, nonce_b64, wrapped_b64) in rows {
-        let (Ok(salt), Ok(nonce), Ok(wrapped)) = (
-            BASE64.decode(&salt_b64),
-            BASE64.decode(&nonce_b64),
-            BASE64.decode(&wrapped_b64),
-        ) else {
-            continue;
+    with_vault_db(&state, |conn| {
+        let Some(meta) = load_vault_meta(conn)? else {
+            return Err("Vault is not set up yet.".into());
         };
-        if let Ok(wrap_key) = derive_recovery_wrap_key(&normalized, &salt) {
-            let aad = format!("atelier-vault-recovery-v1:{}:{rec_id}", meta.vault_id);
-            if let Ok(pt) = aead_decrypt(&wrap_key, &nonce, &wrapped, aad.as_bytes()) {
-                if pt.len() == 32 {
-                    let mut dek = Zeroizing::new([0u8; 32]);
-                    dek.copy_from_slice(&pt);
-                    matched = Some((rec_id, dek));
-                    break;
+
+        let mut stmt = conn
+            .prepare("SELECT id, salt, nonce, wrapped_dek FROM vault_recovery_keys")
+            .map_err(|e| format!("failed to query recovery keys: {e}"))?;
+        let rows: Vec<(String, String, String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .collect();
+        drop(stmt);
+
+        let mut matched: Option<(String, Zeroizing<[u8; 32]>)> = None;
+        for (rec_id, salt_b64, nonce_b64, wrapped_b64) in rows {
+            let (Ok(salt), Ok(nonce), Ok(wrapped)) = (
+                BASE64.decode(&salt_b64),
+                BASE64.decode(&nonce_b64),
+                BASE64.decode(&wrapped_b64),
+            ) else {
+                continue;
+            };
+            if let Ok(wrap_key) = derive_recovery_wrap_key(&normalized, &salt) {
+                let aad = format!("atelier-vault-recovery-v1:{}:{rec_id}", meta.vault_id);
+                if let Ok(pt) = aead_decrypt(&wrap_key, &nonce, &wrapped, aad.as_bytes()) {
+                    if pt.len() == 32 {
+                        let mut dek = Zeroizing::new([0u8; 32]);
+                        dek.copy_from_slice(&pt);
+                        matched = Some((rec_id, dek));
+                        break;
+                    }
                 }
             }
         }
-    }
 
-    let Some((used_rec_id, dek)) = matched else {
-        record_auth_failure(&state);
-        return Err("Invalid or already-used Recovery Key.".into());
-    };
+        let Some((used_rec_id, dek)) = matched else {
+            record_auth_failure(&state);
+            return Err("Invalid or already-used Recovery Key.".into());
+        };
 
-    // Re-wrap DEK under new Master Password and permanently burn the used recovery key
-    let now = now_unix();
-    let new_salt = random_bytes::<16>();
-    let new_master_key = derive_master_key(
-        &new_master_password,
-        &new_salt,
-        KDF_DEFAULT_MEM_KIB,
-        KDF_DEFAULT_ITERATIONS,
-        KDF_DEFAULT_PARALLELISM,
-    )?;
-    let aad = format!("atelier-vault-dek-v1:{}", meta.vault_id);
-    let (new_nonce, new_wrapped) = aead_encrypt(&new_master_key, dek.as_ref(), aad.as_bytes())?;
+        // Re-wrap DEK under new Master Password and permanently burn the used recovery key
+        let now = now_unix();
+        let new_salt = random_bytes::<16>();
+        let new_master_key = derive_master_key(
+            &new_master_password,
+            &new_salt,
+            KDF_DEFAULT_MEM_KIB,
+            KDF_DEFAULT_ITERATIONS,
+            KDF_DEFAULT_PARALLELISM,
+        )?;
+        let aad = format!("atelier-vault-dek-v1:{}", meta.vault_id);
+        let (new_nonce, new_wrapped) = aead_encrypt(&new_master_key, dek.as_ref(), aad.as_bytes())?;
 
-    conn.execute_batch("BEGIN IMMEDIATE;")
-        .map_err(|e| format!("tx begin failed: {e}"))?;
-    let tx_res: Result<(), String> = (|| {
-        conn.execute(
-            "UPDATE vault_meta
-             SET kdf_mem_kib = ?1, kdf_iterations = ?2, kdf_parallelism = ?3,
-                 master_salt = ?4, wrapped_dek_nonce = ?5, wrapped_dek_ciphertext = ?6,
-                 updated_at = ?7
-             WHERE id = 1",
-            params![
-                KDF_DEFAULT_MEM_KIB as i64,
-                KDF_DEFAULT_ITERATIONS as i64,
-                KDF_DEFAULT_PARALLELISM as i64,
-                BASE64.encode(new_salt),
-                BASE64.encode(new_nonce),
-                BASE64.encode(new_wrapped),
-                now
-            ],
-        )
-        .map_err(|e| format!("failed to update master key: {e}"))?;
+        conn.execute_batch("BEGIN IMMEDIATE;")
+            .map_err(|e| format!("tx begin failed: {e}"))?;
+        let tx_res: Result<(), String> = (|| {
+            conn.execute(
+                "UPDATE vault_meta
+                 SET kdf_mem_kib = ?1, kdf_iterations = ?2, kdf_parallelism = ?3,
+                     master_salt = ?4, wrapped_dek_nonce = ?5, wrapped_dek_ciphertext = ?6,
+                     updated_at = ?7
+                 WHERE id = 1",
+                params![
+                    KDF_DEFAULT_MEM_KIB as i64,
+                    KDF_DEFAULT_ITERATIONS as i64,
+                    KDF_DEFAULT_PARALLELISM as i64,
+                    BASE64.encode(new_salt),
+                    BASE64.encode(new_nonce),
+                    BASE64.encode(new_wrapped),
+                    now
+                ],
+            )
+            .map_err(|e| format!("failed to update master key: {e}"))?;
 
-        conn.execute(
-            "DELETE FROM vault_recovery_keys WHERE id = ?1",
-            params![used_rec_id],
-        )
-        .map_err(|e| format!("failed to burn used recovery key: {e}"))?;
-        Ok(())
-    })();
+            conn.execute(
+                "DELETE FROM vault_recovery_keys WHERE id = ?1",
+                params![used_rec_id],
+            )
+            .map_err(|e| format!("failed to burn used recovery key: {e}"))?;
+            Ok(())
+        })();
 
-    if let Err(e) = tx_res {
-        let _ = conn.execute_batch("ROLLBACK;");
-        return Err(e);
-    }
-    conn.execute_batch("COMMIT;")
-        .map_err(|e| format!("tx commit failed: {e}"))?;
+        if let Err(e) = tx_res {
+            let _ = conn.execute_batch("ROLLBACK;");
+            return Err(e);
+        }
+        conn.execute_batch("COMMIT;")
+            .map_err(|e| format!("tx commit failed: {e}"))?;
 
-    record_auth_success(&state, dek);
-    build_status(&state, &conn)
+        record_auth_success(&state, dek);
+        build_status(&state, conn)
+    })
 }
 
 #[tauri::command]
@@ -1663,41 +1781,42 @@ pub fn vault_regenerate_recovery_keys(
     state: State<'_, AppState>,
     current_master_password: String,
 ) -> Result<VaultRecoveryKitDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let _ = require_dek(&state, &conn)?;
-    let Some(meta) = load_vault_meta(&conn)? else {
-        return Err("Vault is not initialized.".into());
-    };
+    with_vault_db(&state, |conn| {
+        let _ = require_dek(&state, conn)?;
+        let Some(meta) = load_vault_meta(conn)? else {
+            return Err("Vault is not initialized.".into());
+        };
 
-    // Re-authenticate with current Master Password before rotating recovery keys
-    let dek = unwrap_dek_with_password(&meta, &current_master_password)?;
-    let now = now_unix();
+        // Re-authenticate with current Master Password before rotating recovery keys
+        let dek = unwrap_dek_with_password(&meta, &current_master_password)?;
+        let now = now_unix();
 
-    conn.execute_batch("BEGIN IMMEDIATE;")
-        .map_err(|e| format!("tx begin failed: {e}"))?;
-    let codes = match generate_and_store_recovery_keys(&conn, &meta.vault_id, &*dek, now) {
-        Ok(c) => {
-            let _ = conn.execute(
-                "UPDATE vault_meta SET updated_at = ?1 WHERE id = 1",
-                params![now],
-            );
-            conn.execute_batch("COMMIT;")
-                .map_err(|e| format!("tx commit failed: {e}"))?;
-            c
-        }
-        Err(e) => {
-            let _ = conn.execute_batch("ROLLBACK;");
-            return Err(e);
-        }
-    };
+        conn.execute_batch("BEGIN IMMEDIATE;")
+            .map_err(|e| format!("tx begin failed: {e}"))?;
+        let codes = match generate_and_store_recovery_keys(conn, &meta.vault_id, &*dek, now) {
+            Ok(c) => {
+                let _ = conn.execute(
+                    "UPDATE vault_meta SET updated_at = ?1 WHERE id = 1",
+                    params![now],
+                );
+                conn.execute_batch("COMMIT;")
+                    .map_err(|e| format!("tx commit failed: {e}"))?;
+                c
+            }
+            Err(e) => {
+                let _ = conn.execute_batch("ROLLBACK;");
+                return Err(e);
+            }
+        };
 
-    let status = build_status(&state, &conn)?;
-    let recovery_kit_text = format_recovery_kit_text(&meta.vault_id, &codes, true);
+        let status = build_status(&state, conn)?;
+        let recovery_kit_text = format_recovery_kit_text(&meta.vault_id, &codes, true);
 
-    Ok(VaultRecoveryKitDto {
-        status,
-        recovery_codes: codes,
-        recovery_kit_text,
+        Ok(VaultRecoveryKitDto {
+            status,
+            recovery_codes: codes,
+            recovery_kit_text,
+        })
     })
 }
 
@@ -1721,44 +1840,45 @@ fn vault_change_master_password_sync(
     new_master_password: String,
 ) -> Result<VaultStatusDto, String> {
     validate_master_password(&new_master_password)?;
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let _ = require_dek(&state, &conn)?;
-    let Some(meta) = load_vault_meta(&conn)? else {
-        return Err("Vault is not initialized.".into());
-    };
+    with_vault_db(&state, |conn| {
+        let _ = require_dek(&state, conn)?;
+        let Some(meta) = load_vault_meta(conn)? else {
+            return Err("Vault is not initialized.".into());
+        };
 
-    let dek = unwrap_dek_with_password(&meta, &current_master_password)?;
-    let now = now_unix();
-    let new_salt = random_bytes::<16>();
-    let new_master_key = derive_master_key(
-        &new_master_password,
-        &new_salt,
-        KDF_DEFAULT_MEM_KIB,
-        KDF_DEFAULT_ITERATIONS,
-        KDF_DEFAULT_PARALLELISM,
-    )?;
-    let aad = format!("atelier-vault-dek-v1:{}", meta.vault_id);
-    let (new_nonce, new_wrapped) = aead_encrypt(&new_master_key, dek.as_ref(), aad.as_bytes())?;
+        let dek = unwrap_dek_with_password(&meta, &current_master_password)?;
+        let now = now_unix();
+        let new_salt = random_bytes::<16>();
+        let new_master_key = derive_master_key(
+            &new_master_password,
+            &new_salt,
+            KDF_DEFAULT_MEM_KIB,
+            KDF_DEFAULT_ITERATIONS,
+            KDF_DEFAULT_PARALLELISM,
+        )?;
+        let aad = format!("atelier-vault-dek-v1:{}", meta.vault_id);
+        let (new_nonce, new_wrapped) = aead_encrypt(&new_master_key, dek.as_ref(), aad.as_bytes())?;
 
-    conn.execute(
-        "UPDATE vault_meta
-         SET kdf_mem_kib = ?1, kdf_iterations = ?2, kdf_parallelism = ?3,
-             master_salt = ?4, wrapped_dek_nonce = ?5, wrapped_dek_ciphertext = ?6,
-             updated_at = ?7
-         WHERE id = 1",
-        params![
-            KDF_DEFAULT_MEM_KIB as i64,
-            KDF_DEFAULT_ITERATIONS as i64,
-            KDF_DEFAULT_PARALLELISM as i64,
-            BASE64.encode(new_salt),
-            BASE64.encode(new_nonce),
-            BASE64.encode(new_wrapped),
-            now
-        ],
-    )
-    .map_err(|e| format!("failed to update Master Password: {e}"))?;
+        conn.execute(
+            "UPDATE vault_meta
+             SET kdf_mem_kib = ?1, kdf_iterations = ?2, kdf_parallelism = ?3,
+                 master_salt = ?4, wrapped_dek_nonce = ?5, wrapped_dek_ciphertext = ?6,
+                 updated_at = ?7
+             WHERE id = 1",
+            params![
+                KDF_DEFAULT_MEM_KIB as i64,
+                KDF_DEFAULT_ITERATIONS as i64,
+                KDF_DEFAULT_PARALLELISM as i64,
+                BASE64.encode(new_salt),
+                BASE64.encode(new_nonce),
+                BASE64.encode(new_wrapped),
+                now
+            ],
+        )
+        .map_err(|e| format!("failed to update Master Password: {e}"))?;
 
-    build_status(&state, &conn)
+        build_status(&state, conn)
+    })
 }
 
 #[tauri::command]
@@ -1767,20 +1887,21 @@ pub fn vault_update_settings(
     auto_lock_minutes: i64,
     clipboard_clear_seconds: i64,
 ) -> Result<VaultStatusDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let _ = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let _ = require_dek(&state, conn)?;
 
-    let lock_min = auto_lock_minutes.clamp(0, 240);
-    let clip_sec = clipboard_clear_seconds.clamp(0, 300);
-    let now = now_unix();
+        let lock_min = auto_lock_minutes.clamp(0, 240);
+        let clip_sec = clipboard_clear_seconds.clamp(0, 300);
+        let now = now_unix();
 
-    conn.execute(
-        "UPDATE vault_meta SET auto_lock_minutes = ?1, clipboard_clear_seconds = ?2, updated_at = ?3 WHERE id = 1",
-        params![lock_min, clip_sec, now],
-    )
-    .map_err(|e| format!("failed to update vault settings: {e}"))?;
+        conn.execute(
+            "UPDATE vault_meta SET auto_lock_minutes = ?1, clipboard_clear_seconds = ?2, updated_at = ?3 WHERE id = 1",
+            params![lock_min, clip_sec, now],
+        )
+        .map_err(|e| format!("failed to update vault settings: {e}"))?;
 
-    build_status(&state, &conn)
+        build_status(&state, conn)
+    })
 }
 
 #[tauri::command]
@@ -1819,18 +1940,15 @@ fn vault_wipe_sync(
     if confirmation.trim() != "WIPE VAULT" {
         return Err("Type WIPE VAULT exactly to confirm permanent erasure.".into());
     }
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
 
-    conn.execute_batch(
-        "BEGIN IMMEDIATE;
-         DELETE FROM vault_items;
-         DELETE FROM vault_item_history;
-         DELETE FROM vault_folders;
-         DELETE FROM vault_recovery_keys;
-         DELETE FROM vault_meta;
-         COMMIT;",
-    )
-    .map_err(|e| format!("failed to wipe vault tables: {e}"))?;
+    // Close & drop isolated vault plugin.db handle before deleting the folder on Windows
+    state.module_dbs.close(VAULT_MODULE_ID);
+
+
+    let db_dir = vault_db_dir(&state);
+    if db_dir.is_dir() {
+        let _ = fs::remove_dir_all(&db_dir);
+    }
 
     let dir = vault_files_dir(&state);
     if dir.is_dir() {
@@ -1841,37 +1959,38 @@ fn vault_wipe_sync(
         guard.reset_all();
     }
 
-    build_status(&state, &conn)
+    Ok(uninitialized_vault_status())
 }
 
 #[tauri::command]
 pub fn vault_list_folders(state: State<'_, AppState>) -> Result<Vec<VaultFolderDto>, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let dek = require_dek(&state, conn)?;
 
-    let mut stmt = conn
-        .prepare("SELECT id, nonce, ciphertext, created_at, updated_at FROM vault_folders")
-        .map_err(|e| format!("failed to list vault folders: {e}"))?;
+        let mut stmt = conn
+            .prepare("SELECT id, nonce, ciphertext, created_at, updated_at FROM vault_folders")
+            .map_err(|e| format!("failed to list vault folders: {e}"))?;
 
-    let rows: Vec<(String, String, String, i64, i64)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
-        .map_err(|e| e.to_string())?
-        .filter_map(Result::ok)
-        .collect();
+        let rows: Vec<(String, String, String, i64, i64)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .collect();
 
-    let mut folders = Vec::with_capacity(rows.len());
-    for (id, nonce_b64, ct_b64, created_at, updated_at) in rows {
-        let dto = decrypt_folder_row(&*dek, id, &nonce_b64, &ct_b64, created_at, updated_at)?;
-        folders.push(dto);
-    }
+        let mut folders = Vec::with_capacity(rows.len());
+        for (id, nonce_b64, ct_b64, created_at, updated_at) in rows {
+            let dto = decrypt_folder_row(&*dek, id, &nonce_b64, &ct_b64, created_at, updated_at)?;
+            folders.push(dto);
+        }
 
-    folders.sort_by(|a, b| {
-        a.name
-            .to_lowercase()
-            .cmp(&b.name.to_lowercase())
-            .then_with(|| a.created_at.cmp(&b.created_at))
-    });
-    Ok(folders)
+        folders.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.created_at.cmp(&b.created_at))
+        });
+        Ok(folders)
+    })
 }
 
 #[tauri::command]
@@ -1880,28 +1999,29 @@ pub fn vault_create_folder(
     name: String,
 ) -> Result<VaultFolderDto, String> {
     let clean_name = validate_folder_name(&name)?;
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let dek = require_dek(&state, conn)?;
 
-    let id = new_id();
-    let now = now_unix();
-    let payload = VaultFolderPayload {
-        name: clean_name.clone(),
-    };
-    let (nonce_b64, ct_b64) = encrypt_folder_payload(&*dek, &id, &payload)?;
+        let id = new_id();
+        let now = now_unix();
+        let payload = VaultFolderPayload {
+            name: clean_name.clone(),
+        };
+        let (nonce_b64, ct_b64) = encrypt_folder_payload(&*dek, &id, &payload)?;
 
-    conn.execute(
-        "INSERT INTO vault_folders (id, nonce, ciphertext, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?4)",
-        params![id, nonce_b64, ct_b64, now],
-    )
-    .map_err(|e| format!("failed to create vault folder: {e}"))?;
+        conn.execute(
+            "INSERT INTO vault_folders (id, nonce, ciphertext, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?4)",
+            params![id, nonce_b64, ct_b64, now],
+        )
+        .map_err(|e| format!("failed to create vault folder: {e}"))?;
 
-    Ok(VaultFolderDto {
-        id,
-        name: clean_name,
-        created_at: now,
-        updated_at: now,
+        Ok(VaultFolderDto {
+            id,
+            name: clean_name,
+            created_at: now,
+            updated_at: now,
+        })
     })
 }
 
@@ -1912,175 +2032,178 @@ pub fn vault_rename_folder(
     name: String,
 ) -> Result<VaultFolderDto, String> {
     let clean_name = validate_folder_name(&name)?;
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let dek = require_dek(&state, conn)?;
 
-    let created_at: Option<i64> = conn
-        .query_row(
-            "SELECT created_at FROM vault_folders WHERE id = ?1",
-            params![id],
-            |r| r.get(0),
+        let created_at: Option<i64> = conn
+            .query_row(
+                "SELECT created_at FROM vault_folders WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+
+        let Some(created_at) = created_at else {
+            return Err("Vault folder not found.".into());
+        };
+
+        let now = now_unix();
+        let payload = VaultFolderPayload {
+            name: clean_name.clone(),
+        };
+        let (nonce_b64, ct_b64) = encrypt_folder_payload(&*dek, &id, &payload)?;
+
+        conn.execute(
+            "UPDATE vault_folders SET nonce = ?1, ciphertext = ?2, updated_at = ?3 WHERE id = ?4",
+            params![nonce_b64, ct_b64, now, id],
         )
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("failed to rename vault folder: {e}"))?;
 
-    let Some(created_at) = created_at else {
-        return Err("Vault folder not found.".into());
-    };
-
-    let now = now_unix();
-    let payload = VaultFolderPayload {
-        name: clean_name.clone(),
-    };
-    let (nonce_b64, ct_b64) = encrypt_folder_payload(&*dek, &id, &payload)?;
-
-    conn.execute(
-        "UPDATE vault_folders SET nonce = ?1, ciphertext = ?2, updated_at = ?3 WHERE id = ?4",
-        params![nonce_b64, ct_b64, now, id],
-    )
-    .map_err(|e| format!("failed to rename vault folder: {e}"))?;
-
-    Ok(VaultFolderDto {
-        id,
-        name: clean_name,
-        created_at,
-        updated_at: now,
+        Ok(VaultFolderDto {
+            id,
+            name: clean_name,
+            created_at,
+            updated_at: now,
+        })
     })
 }
 
 #[tauri::command]
 pub fn vault_delete_folder(state: State<'_, AppState>, id: String) -> Result<u64, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
-    let now = now_unix();
+    with_vault_db(&state, |conn| {
+        let dek = require_dek(&state, conn)?;
+        let now = now_unix();
 
-    // Find and unfile any items currently referencing this folder (never deletes items)
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, item_type, workspace_id, pinned, blob_size_bytes, nonce, ciphertext, created_at, updated_at
-             FROM vault_items",
-        )
-        .map_err(|e| format!("failed to scan vault items: {e}"))?;
-    let rows: Vec<(String, String, String, i64, i64, String, String, i64, i64)> = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get(5)?,
-                r.get(6)?,
-                r.get(7)?,
-                r.get(8)?,
-            ))
-        })
-        .map_err(|e| e.to_string())?
-        .filter_map(Result::ok)
-        .collect();
-    drop(stmt);
+        // Find and unfile any items currently referencing this folder (never deletes items)
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, item_type, workspace_id, pinned, blob_size_bytes, nonce, ciphertext, created_at, updated_at
+                 FROM vault_items",
+            )
+            .map_err(|e| format!("failed to scan vault items: {e}"))?;
+        let rows: Vec<(String, String, String, i64, i64, String, String, i64, i64)> = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .collect();
+        drop(stmt);
 
-    let mut reencrypted: Vec<(String, String, String)> = Vec::new();
-    for (item_id, item_type, ws_id, pinned, blob_sz, nonce_b64, ct_b64, created_at, updated_at) in
-        rows
-    {
-        if let Ok(mut dto) = decrypt_item_row(
-            &*dek,
-            item_id.clone(),
-            item_type.clone(),
-            ws_id,
-            pinned != 0,
-            blob_sz.max(0) as u64,
-            &nonce_b64,
-            &ct_b64,
-            created_at,
-            updated_at,
-        ) {
-            if dto.payload.folder_id == id {
-                dto.payload.folder_id.clear();
-                let (new_nonce, new_ct) =
-                    encrypt_item_payload(&*dek, &item_id, &item_type, &dto.payload)?;
-                reencrypted.push((item_id, new_nonce, new_ct));
+        let mut reencrypted: Vec<(String, String, String)> = Vec::new();
+        for (item_id, item_type, ws_id, pinned, blob_sz, nonce_b64, ct_b64, created_at, updated_at) in
+            rows
+        {
+            if let Ok(mut dto) = decrypt_item_row(
+                &*dek,
+                item_id.clone(),
+                item_type.clone(),
+                ws_id,
+                pinned != 0,
+                blob_sz.max(0) as u64,
+                &nonce_b64,
+                &ct_b64,
+                created_at,
+                updated_at,
+            ) {
+                if dto.payload.folder_id == id {
+                    dto.payload.folder_id.clear();
+                    let (new_nonce, new_ct) =
+                        encrypt_item_payload(&*dek, &item_id, &item_type, &dto.payload)?;
+                    reencrypted.push((item_id, new_nonce, new_ct));
+                }
             }
         }
-    }
 
-    let unfiled_count = reencrypted.len() as u64;
+        let unfiled_count = reencrypted.len() as u64;
 
-    conn.execute_batch("BEGIN IMMEDIATE;")
-        .map_err(|e| format!("tx begin failed: {e}"))?;
-    let tx_res: Result<(), String> = (|| {
-        for (item_id, new_nonce, new_ct) in reencrypted {
-            conn.execute(
-                "UPDATE vault_items SET nonce = ?1, ciphertext = ?2, updated_at = ?3 WHERE id = ?4",
-                params![new_nonce, new_ct, now, item_id],
-            )
-            .map_err(|e| format!("failed to unfile vault item: {e}"))?;
+        conn.execute_batch("BEGIN IMMEDIATE;")
+            .map_err(|e| format!("tx begin failed: {e}"))?;
+        let tx_res: Result<(), String> = (|| {
+            for (item_id, new_nonce, new_ct) in reencrypted {
+                conn.execute(
+                    "UPDATE vault_items SET nonce = ?1, ciphertext = ?2, updated_at = ?3 WHERE id = ?4",
+                    params![new_nonce, new_ct, now, item_id],
+                )
+                .map_err(|e| format!("failed to unfile vault item: {e}"))?;
+            }
+            conn.execute("DELETE FROM vault_folders WHERE id = ?1", params![id])
+                .map_err(|e| format!("failed to delete vault folder: {e}"))?;
+            Ok(())
+        })();
+
+        if let Err(e) = tx_res {
+            let _ = conn.execute_batch("ROLLBACK;");
+            return Err(e);
         }
-        conn.execute("DELETE FROM vault_folders WHERE id = ?1", params![id])
-            .map_err(|e| format!("failed to delete vault folder: {e}"))?;
-        Ok(())
-    })();
+        conn.execute_batch("COMMIT;")
+            .map_err(|e| format!("tx commit failed: {e}"))?;
 
-    if let Err(e) = tx_res {
-        let _ = conn.execute_batch("ROLLBACK;");
-        return Err(e);
-    }
-    conn.execute_batch("COMMIT;")
-        .map_err(|e| format!("tx commit failed: {e}"))?;
-
-    Ok(unfiled_count)
+        Ok(unfiled_count)
+    })
 }
 
 #[tauri::command]
 pub fn vault_list_items(state: State<'_, AppState>) -> Result<Vec<VaultItemDto>, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let dek = require_dek(&state, conn)?;
 
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, item_type, workspace_id, pinned, blob_size_bytes, nonce, ciphertext, created_at, updated_at
-             FROM vault_items
-             ORDER BY pinned DESC, updated_at DESC",
-        )
-        .map_err(|e| format!("failed to list vault items: {e}"))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, item_type, workspace_id, pinned, blob_size_bytes, nonce, ciphertext, created_at, updated_at
+                 FROM vault_items
+                 ORDER BY pinned DESC, updated_at DESC",
+            )
+            .map_err(|e| format!("failed to list vault items: {e}"))?;
 
-    let rows: Vec<(String, String, String, i64, i64, String, String, i64, i64)> = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get(5)?,
-                r.get(6)?,
-                r.get(7)?,
-                r.get(8)?,
-            ))
-        })
-        .map_err(|e| e.to_string())?
-        .filter_map(Result::ok)
-        .collect();
+        let rows: Vec<(String, String, String, i64, i64, String, String, i64, i64)> = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .collect();
 
-    let mut items = Vec::with_capacity(rows.len());
-    for (id, item_type, ws_id, pinned, blob_sz, nonce_b64, ct_b64, created_at, updated_at) in rows {
-        let dto = decrypt_item_row(
-            &*dek,
-            id,
-            item_type,
-            ws_id,
-            pinned != 0,
-            blob_sz.max(0) as u64,
-            &nonce_b64,
-            &ct_b64,
-            created_at,
-            updated_at,
-        )?;
-        items.push(dto);
-    }
+        let mut items = Vec::with_capacity(rows.len());
+        for (id, item_type, ws_id, pinned, blob_sz, nonce_b64, ct_b64, created_at, updated_at) in rows {
+            let dto = decrypt_item_row(
+                &*dek,
+                id,
+                item_type,
+                ws_id,
+                pinned != 0,
+                blob_sz.max(0) as u64,
+                &nonce_b64,
+                &ct_b64,
+                created_at,
+                updated_at,
+            )?;
+            items.push(dto);
+        }
 
-    Ok(items)
+        Ok(items)
+    })
 }
 
 #[tauri::command]
@@ -2092,44 +2215,45 @@ pub fn vault_create_item(
     if item_type == "file" {
         return Err("Use vault_import_file or vault_create_text_file for file items.".into());
     }
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let dek = require_dek(&state, conn)?;
 
-    let id = new_id();
-    let now = now_unix();
-    let ws_id = input.workspace_id.unwrap_or_default().trim().to_string();
-    let pinned = input.pinned.unwrap_or(false);
-    let mut payload = input.payload;
-    if payload.title.trim().is_empty() {
-        payload.title = "Untitled".into();
-    }
+        let id = new_id();
+        let now = now_unix();
+        let ws_id = input.workspace_id.unwrap_or_default().trim().to_string();
+        let pinned = input.pinned.unwrap_or(false);
+        let mut payload = input.payload;
+        if payload.title.trim().is_empty() {
+            payload.title = "Untitled".into();
+        }
 
-    let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &id, &item_type, &payload)?;
+        let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &id, &item_type, &payload)?;
 
-    conn.execute(
-        "INSERT INTO vault_items (id, item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, '', 0, ?5, ?6, ?7, ?7)",
-        params![
+        conn.execute(
+            "INSERT INTO vault_items (id, item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, '', 0, ?5, ?6, ?7, ?7)",
+            params![
+                id,
+                item_type,
+                ws_id,
+                if pinned { 1i64 } else { 0i64 },
+                nonce_b64,
+                ct_b64,
+                now
+            ],
+        )
+        .map_err(|e| format!("failed to insert vault item: {e}"))?;
+
+        Ok(VaultItemDto {
             id,
             item_type,
-            ws_id,
-            if pinned { 1i64 } else { 0i64 },
-            nonce_b64,
-            ct_b64,
-            now
-        ],
-    )
-    .map_err(|e| format!("failed to insert vault item: {e}"))?;
-
-    Ok(VaultItemDto {
-        id,
-        item_type,
-        workspace_id: ws_id,
-        pinned,
-        blob_size_bytes: 0,
-        payload,
-        created_at: now,
-        updated_at: now,
+            workspace_id: ws_id,
+            pinned,
+            blob_size_bytes: 0,
+            payload,
+            created_at: now,
+            updated_at: now,
+        })
     })
 }
 
@@ -2138,89 +2262,91 @@ pub fn vault_update_item(
     state: State<'_, AppState>,
     input: UpdateVaultItemInput,
 ) -> Result<VaultItemDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let dek = require_dek(&state, conn)?;
 
-    let existing: Option<(String, String, i64, i64, i64, String, String)> = conn
-        .query_row(
-            "SELECT item_type, workspace_id, pinned, blob_size_bytes, created_at, nonce, ciphertext FROM vault_items WHERE id = ?1",
-            params![input.id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
-        )
-        .optional()
-        .map_err(|e| e.to_string())?;
+        let existing: Option<(String, String, i64, i64, i64, String, String)> = conn
+            .query_row(
+                "SELECT item_type, workspace_id, pinned, blob_size_bytes, created_at, nonce, ciphertext FROM vault_items WHERE id = ?1",
+                params![input.id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
 
-    let Some((cur_type, cur_ws, cur_pinned, blob_sz, created_at, old_nonce, old_ciphertext)) = existing else {
-        return Err("Vault item not found.".into());
-    };
-
-    let item_type = if cur_type == "file" {
-        "file".to_string()
-    } else if let Some(t) = input.item_type {
-        normalize_item_type(&t)?
-    } else {
-        cur_type.clone()
-    };
-    let ws_id = input
-        .workspace_id
-        .map(|s| s.trim().to_string())
-        .unwrap_or(cur_ws.clone());
-    let pinned = input.pinned.unwrap_or(cur_pinned != 0);
-    let now = now_unix();
-
-    let mut payload = input.payload;
-    if payload.title.trim().is_empty() {
-        payload.title = if !payload.file_name.is_empty() {
-            payload.file_name.clone()
-        } else {
-            "Untitled".into()
+        let Some((cur_type, cur_ws, cur_pinned, blob_sz, created_at, old_nonce, old_ciphertext)) = existing else {
+            return Err("Vault item not found.".into());
         };
-    }
 
-    let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &input.id, &item_type, &payload)?;
+        let item_type = if cur_type == "file" {
+            "file".to_string()
+        } else if let Some(t) = input.item_type {
+            normalize_item_type(&t)?
+        } else {
+            cur_type.clone()
+        };
+        let ws_id = input
+            .workspace_id
+            .map(|s| s.trim().to_string())
+            .unwrap_or(cur_ws.clone());
+        let pinned = input.pinned.unwrap_or(cur_pinned != 0);
+        let now = now_unix();
 
-    if cur_type != "file" {
-        conn.execute("INSERT INTO vault_item_history (id,item_id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![new_id(),input.id,cur_type,cur_ws,cur_pinned,blob_sz,old_nonce,old_ciphertext,now]).map_err(|e|format!("failed to save encrypted Vault history: {e}"))?;
-        conn.execute("DELETE FROM vault_item_history WHERE id IN (SELECT id FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC LIMIT -1 OFFSET 30)",params![input.id]).map_err(|e|e.to_string())?;
-    }
+        let mut payload = input.payload;
+        if payload.title.trim().is_empty() {
+            payload.title = if !payload.file_name.is_empty() {
+                payload.file_name.clone()
+            } else {
+                "Untitled".into()
+            };
+        }
 
-    conn.execute(
-        "UPDATE vault_items
-         SET item_type = ?1, workspace_id = ?2, pinned = ?3, nonce = ?4, ciphertext = ?5, updated_at = ?6
-         WHERE id = ?7",
-        params![
+        let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &input.id, &item_type, &payload)?;
+
+        if cur_type != "file" {
+            conn.execute("INSERT INTO vault_item_history (id,item_id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![new_id(),input.id,cur_type,cur_ws,cur_pinned,blob_sz,old_nonce,old_ciphertext,now]).map_err(|e|format!("failed to save encrypted Vault history: {e}"))?;
+            conn.execute("DELETE FROM vault_item_history WHERE id IN (SELECT id FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC LIMIT -1 OFFSET 30)",params![input.id]).map_err(|e|e.to_string())?;
+        }
+
+        conn.execute(
+            "UPDATE vault_items
+             SET item_type = ?1, workspace_id = ?2, pinned = ?3, nonce = ?4, ciphertext = ?5, updated_at = ?6
+             WHERE id = ?7",
+            params![
+                item_type,
+                ws_id,
+                if pinned { 1i64 } else { 0i64 },
+                nonce_b64,
+                ct_b64,
+                now,
+                input.id
+            ],
+        )
+        .map_err(|e| format!("failed to update vault item: {e}"))?;
+
+        Ok(VaultItemDto {
+            id: input.id,
             item_type,
-            ws_id,
-            if pinned { 1i64 } else { 0i64 },
-            nonce_b64,
-            ct_b64,
-            now,
-            input.id
-        ],
-    )
-    .map_err(|e| format!("failed to update vault item: {e}"))?;
-
-    Ok(VaultItemDto {
-        id: input.id,
-        item_type,
-        workspace_id: ws_id,
-        pinned,
-        blob_size_bytes: blob_sz.max(0) as u64,
-        payload,
-        created_at,
-        updated_at: now,
+            workspace_id: ws_id,
+            pinned,
+            blob_size_bytes: blob_sz.max(0) as u64,
+            payload,
+            created_at,
+            updated_at: now,
+        })
     })
 }
 
 #[tauri::command]
 pub fn vault_list_item_history(state: State<'_, AppState>, item_id: String) -> Result<Vec<VaultHistoryDto>, String> {
-    let conn=state.db.lock().map_err(|e|e.to_string())?;
-    let dek=require_dek(&state,&conn)?;
-    let mut stmt=conn.prepare("SELECT id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC").map_err(|e|e.to_string())?;
-    let rows=stmt.query_map(params![item_id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?,r.get::<_,i64>(4)?,r.get::<_,String>(5)?,r.get::<_,String>(6)?,r.get::<_,i64>(7)?))).map_err(|e|e.to_string())?;
-    let mut out=Vec::new();
-    for row in rows { let (history_id,ty,ws,pin,size,nonce,ct,at)=row.map_err(|e|e.to_string())?; out.push(VaultHistoryDto { id:history_id, item:decrypt_item_row(&*dek,item_id.clone(),ty,ws,pin!=0,size.max(0) as u64,&nonce,&ct,at,at)? }); }
-    Ok(out)
+    with_vault_db(&state, |conn| {
+        let dek=require_dek(&state,conn)?;
+        let mut stmt=conn.prepare("SELECT id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC").map_err(|e|e.to_string())?;
+        let rows=stmt.query_map(params![item_id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?,r.get::<_,i64>(4)?,r.get::<_,String>(5)?,r.get::<_,String>(6)?,r.get::<_,i64>(7)?))).map_err(|e|e.to_string())?;
+        let mut out=Vec::new();
+        for row in rows { let (history_id,ty,ws,pin,size,nonce,ct,at)=row.map_err(|e|e.to_string())?; out.push(VaultHistoryDto { id:history_id, item:decrypt_item_row(&*dek,item_id.clone(),ty,ws,pin!=0,size.max(0) as u64,&nonce,&ct,at,at)? }); }
+        Ok(out)
+    })
 }
 
 #[derive(Debug,Clone,Serialize)]
@@ -2229,47 +2355,49 @@ pub struct VaultHistoryDto { pub id:String, pub item:VaultItemDto }
 
 #[tauri::command]
 pub fn vault_restore_item_history(state: State<'_, AppState>, item_id: String, history_id: String) -> Result<VaultItemDto, String> {
-    let conn=state.db.lock().map_err(|e|e.to_string())?;
-    let dek=require_dek(&state,&conn)?;
-    let current:Option<(String,String,i64,i64,String,String)>=conn.query_row("SELECT item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext FROM vault_items WHERE id=?1",params![item_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).optional().map_err(|e|e.to_string())?;
-    let row:(String,String,i64,i64,String,String,i64)=conn.query_row("SELECT item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at FROM vault_item_history WHERE id=?1 AND item_id=?2",params![history_id,item_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?))).map_err(|e|e.to_string())?;
-    if let Some((ty,ws,pin,size,nonce,ct))=current { let now=now_unix(); conn.execute("INSERT INTO vault_item_history(id,item_id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![new_id(),item_id,ty,ws,pin,size,nonce,ct,now]).map_err(|e|e.to_string())?; conn.execute("DELETE FROM vault_item_history WHERE id IN (SELECT id FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC LIMIT -1 OFFSET 30)",params![item_id]).map_err(|e|e.to_string())?; }
-    let restored=decrypt_item_row(&*dek,item_id.clone(),row.0.clone(),row.1.clone(),row.2!=0,row.3.max(0) as u64,&row.4,&row.5,row.6,row.6)?;
-    let (nonce,ct)=encrypt_item_payload(&*dek,&item_id,&row.0,&restored.payload)?;
-    let now=now_unix();
-    conn.execute("UPDATE vault_items SET item_type=?1,workspace_id=?2,pinned=?3,nonce=?4,ciphertext=?5,updated_at=?6 WHERE id=?7",params![row.0,row.1,row.2,nonce,ct,now,item_id]).map_err(|e|e.to_string())?;
-    Ok(VaultItemDto { updated_at:now,..restored })
+    with_vault_db(&state, |conn| {
+        let dek=require_dek(&state,conn)?;
+        let current:Option<(String,String,i64,i64,String,String)>=conn.query_row("SELECT item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext FROM vault_items WHERE id=?1",params![item_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).optional().map_err(|e|e.to_string())?;
+        let row:(String,String,i64,i64,String,String,i64)=conn.query_row("SELECT item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at FROM vault_item_history WHERE id=?1 AND item_id=?2",params![history_id,item_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?))).map_err(|e|e.to_string())?;
+        if let Some((ty,ws,pin,size,nonce,ct))=current { let now=now_unix(); conn.execute("INSERT INTO vault_item_history(id,item_id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![new_id(),item_id,ty,ws,pin,size,nonce,ct,now]).map_err(|e|e.to_string())?; conn.execute("DELETE FROM vault_item_history WHERE id IN (SELECT id FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC LIMIT -1 OFFSET 30)",params![item_id]).map_err(|e|e.to_string())?; }
+        let restored=decrypt_item_row(&*dek,item_id.clone(),row.0.clone(),row.1.clone(),row.2!=0,row.3.max(0) as u64,&row.4,&row.5,row.6,row.6)?;
+        let (nonce,ct)=encrypt_item_payload(&*dek,&item_id,&row.0,&restored.payload)?;
+        let now=now_unix();
+        conn.execute("UPDATE vault_items SET item_type=?1,workspace_id=?2,pinned=?3,nonce=?4,ciphertext=?5,updated_at=?6 WHERE id=?7",params![row.0,row.1,row.2,nonce,ct,now,item_id]).map_err(|e|e.to_string())?;
+        Ok(VaultItemDto { updated_at:now,..restored })
+    })
 }
 
 #[tauri::command]
 pub fn vault_delete_item(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let _ = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let _ = require_dek(&state, conn)?;
 
-    let blob_rel: Option<String> = conn
-        .query_row(
-            "SELECT blob_rel_path FROM vault_items WHERE id = ?1",
-            params![id],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|e| e.to_string())?;
+        let blob_rel: Option<String> = conn
+            .query_row(
+                "SELECT blob_rel_path FROM vault_items WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
 
-    conn.execute("DELETE FROM vault_items WHERE id = ?1", params![id])
-        .map_err(|e| format!("failed to delete vault item: {e}"))?;
-    conn.execute("DELETE FROM vault_item_history WHERE item_id = ?1", params![id])
-        .map_err(|e| format!("failed to delete Vault history: {e}"))?;
+        conn.execute("DELETE FROM vault_items WHERE id = ?1", params![id])
+            .map_err(|e| format!("failed to delete vault item: {e}"))?;
+        conn.execute("DELETE FROM vault_item_history WHERE item_id = ?1", params![id])
+            .map_err(|e| format!("failed to delete Vault history: {e}"))?;
 
-    if let Some(rel) = blob_rel {
-        if !rel.trim().is_empty() {
-            let abs = resolve_stored_path(&rel);
-            if abs.is_file() {
-                let _ = fs::remove_file(&abs);
+        if let Some(rel) = blob_rel {
+            if !rel.trim().is_empty() {
+                let abs = resolve_stored_path(&rel);
+                if abs.is_file() {
+                    let _ = fs::remove_file(&abs);
+                }
             }
         }
-    }
 
-    Ok(())
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -2291,10 +2419,7 @@ pub async fn vault_import_file(
         }
 
         // Briefly lock DB to verify unlocked DEK, then drop lock BEFORE encrypting the file
-        let dek = {
-            let conn = state.db.lock().map_err(|e| e.to_string())?;
-            require_dek(&state, &conn)?
-        };
+        let dek = with_vault_db(&state, |conn| require_dek(&state, conn))?;
 
         let file_name = src
             .file_name()
@@ -2336,8 +2461,7 @@ pub async fn vault_import_file(
 
         let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &id, "file", &payload)?;
 
-        {
-            let conn = state.db.lock().map_err(|e| e.to_string())?;
+        with_vault_db(&state, |conn| {
             if let Err(e) = conn.execute(
                 "INSERT INTO vault_items (id, item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at)
                  VALUES (?1, 'file', ?2, 0, ?3, ?4, ?5, ?6, ?7, ?7)",
@@ -2346,7 +2470,8 @@ pub async fn vault_import_file(
                 let _ = fs::remove_file(&blob_abs);
                 return Err(format!("failed to save encrypted file record: {e}"));
             }
-        }
+            Ok(())
+        })?;
 
         if delete_original.unwrap_or(false) {
             let _ = fs::remove_file(&src);
@@ -2383,68 +2508,69 @@ pub fn vault_create_text_file(
         return Err("File name cannot be empty.".into());
     }
 
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let dek = require_dek(&state, conn)?;
 
-    let file_ext = Path::new(&clean_name)
-        .extension()
-        .map(|s| s.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_else(|| {
-            if clean_name.starts_with('.') {
-                clean_name.trim_start_matches('.').to_ascii_lowercase()
-            } else {
-                "txt".into()
-            }
-        });
+        let file_ext = Path::new(&clean_name)
+            .extension()
+            .map(|s| s.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_else(|| {
+                if clean_name.starts_with('.') {
+                    clean_name.trim_start_matches('.').to_ascii_lowercase()
+                } else {
+                    "txt".into()
+                }
+            });
 
-    let id = new_id();
-    let blob_name = format!("{id}.enc");
-    let blob_abs = vault_files_dir(&state).join(&blob_name);
-    let blob_rel = format!(".atelier/vault_files/{blob_name}");
+        let id = new_id();
+        let blob_name = format!("{id}.enc");
+        let blob_abs = vault_files_dir(&state).join(&blob_name);
+        let blob_rel = format!(".atelier/vault_files/{blob_name}");
 
-    let (orig_size, sha256) =
-        encrypt_reader_to_blob(content.as_bytes(), &blob_abs, &*dek, &id)?;
+        let (orig_size, sha256) =
+            encrypt_reader_to_blob(content.as_bytes(), &blob_abs, &*dek, &id)?;
 
-    let now = now_unix();
-    let ws_id = workspace_id.unwrap_or_default().trim().to_string();
-    let display_title = title
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| clean_name.clone());
+        let now = now_unix();
+        let ws_id = workspace_id.unwrap_or_default().trim().to_string();
+        let display_title = title
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| clean_name.clone());
 
-    let payload = VaultItemPayload {
-        title: display_title,
-        folder_id: folder_id.unwrap_or_default().trim().to_string(),
-        file_name: clean_name,
-        file_ext,
-        mime_type: "text/plain; charset=utf-8".into(),
-        original_size_bytes: orig_size,
-        sha256,
-        notes: notes.unwrap_or_default(),
-        tags: tags.unwrap_or_default(),
-        ..Default::default()
-    };
+        let payload = VaultItemPayload {
+            title: display_title,
+            folder_id: folder_id.unwrap_or_default().trim().to_string(),
+            file_name: clean_name,
+            file_ext,
+            mime_type: "text/plain; charset=utf-8".into(),
+            original_size_bytes: orig_size,
+            sha256,
+            notes: notes.unwrap_or_default(),
+            tags: tags.unwrap_or_default(),
+            ..Default::default()
+        };
 
-    let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &id, "file", &payload)?;
+        let (nonce_b64, ct_b64) = encrypt_item_payload(&*dek, &id, "file", &payload)?;
 
-    if let Err(e) = conn.execute(
-        "INSERT INTO vault_items (id, item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at)
-         VALUES (?1, 'file', ?2, 0, ?3, ?4, ?5, ?6, ?7, ?7)",
-        params![id, ws_id, blob_rel, orig_size as i64, nonce_b64, ct_b64, now],
-    ) {
-        let _ = fs::remove_file(&blob_abs);
-        return Err(format!("failed to save encrypted file record: {e}"));
-    }
+        if let Err(e) = conn.execute(
+            "INSERT INTO vault_items (id, item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at)
+             VALUES (?1, 'file', ?2, 0, ?3, ?4, ?5, ?6, ?7, ?7)",
+            params![id, ws_id, blob_rel, orig_size as i64, nonce_b64, ct_b64, now],
+        ) {
+            let _ = fs::remove_file(&blob_abs);
+            return Err(format!("failed to save encrypted file record: {e}"));
+        }
 
-    Ok(VaultItemDto {
-        id,
-        item_type: "file".into(),
-        workspace_id: ws_id,
-        pinned: false,
-        blob_size_bytes: orig_size,
-        payload,
-        created_at: now,
-        updated_at: now,
+        Ok(VaultItemDto {
+            id,
+            item_type: "file".into(),
+            workspace_id: ws_id,
+            pinned: false,
+            blob_size_bytes: orig_size,
+            payload,
+            created_at: now,
+            updated_at: now,
+        })
     })
 }
 
@@ -2455,9 +2581,8 @@ pub async fn vault_read_file_preview(
 ) -> Result<VaultFilePreviewDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let (dek, row) = {
-            let conn = state.db.lock().map_err(|e| e.to_string())?;
-            let dek = require_dek(&state, &conn)?;
+        let (dek, row) = with_vault_db(&state, |conn| {
+            let dek = require_dek(&state, conn)?;
             let row: Option<(String, String, i64, String, i64, String, String, i64, i64)> = conn
                 .query_row(
                     "SELECT item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at
@@ -2479,8 +2604,8 @@ pub async fn vault_read_file_preview(
                 )
                 .optional()
                 .map_err(|e| e.to_string())?;
-            (dek, row)
-        };
+            Ok((dek, row))
+        })?;
 
         let Some((item_type, ws_id, pinned, blob_rel, blob_sz, nonce_b64, ct_b64, created_at, updated_at)) = row else {
             return Err("Vault file not found.".into());
@@ -2580,70 +2705,71 @@ pub fn vault_update_text_file_content(
     id: String,
     content: String,
 ) -> Result<VaultItemDto, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    let dek = require_dek(&state, &conn)?;
+    with_vault_db(&state, |conn| {
+        let dek = require_dek(&state, conn)?;
 
-    let row: Option<(String, String, i64, String, i64, String, String, i64, i64)> = conn
-        .query_row(
-            "SELECT item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at
-             FROM vault_items WHERE id = ?1",
-            params![id],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                    r.get(7)?,
-                    r.get(8)?,
-                ))
-            },
+        let row: Option<(String, String, i64, String, i64, String, String, i64, i64)> = conn
+            .query_row(
+                "SELECT item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at
+                 FROM vault_items WHERE id = ?1",
+                params![id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                        r.get(7)?,
+                        r.get(8)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+
+        let Some((item_type, ws_id, pinned, blob_rel, blob_sz, nonce_b64, ct_b64, created_at, updated_at)) = row else {
+            return Err("Vault file not found.".into());
+        };
+        if item_type != "file" || blob_rel.trim().is_empty() {
+            return Err("Item is not an encrypted file.".into());
+        }
+
+        let mut item = decrypt_item_row(
+            &*dek,
+            id.clone(),
+            item_type,
+            ws_id.clone(),
+            pinned != 0,
+            blob_sz.max(0) as u64,
+            &nonce_b64,
+            &ct_b64,
+            created_at,
+            updated_at,
+        )?;
+
+        let blob_abs = resolve_stored_path(&blob_rel);
+        let (new_size, new_sha) =
+            encrypt_reader_to_blob(content.as_bytes(), &blob_abs, &*dek, &id)?;
+
+        item.payload.original_size_bytes = new_size;
+        item.payload.sha256 = new_sha;
+        let now = now_unix();
+        let (new_nonce_b64, new_ct_b64) =
+            encrypt_item_payload(&*dek, &id, "file", &item.payload)?;
+
+        conn.execute(
+            "UPDATE vault_items SET blob_size_bytes = ?1, nonce = ?2, ciphertext = ?3, updated_at = ?4 WHERE id = ?5",
+            params![new_size as i64, new_nonce_b64, new_ct_b64, now, id],
         )
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("failed to update vault file metadata: {e}"))?;
 
-    let Some((item_type, ws_id, pinned, blob_rel, blob_sz, nonce_b64, ct_b64, created_at, updated_at)) = row else {
-        return Err("Vault file not found.".into());
-    };
-    if item_type != "file" || blob_rel.trim().is_empty() {
-        return Err("Item is not an encrypted file.".into());
-    }
-
-    let mut item = decrypt_item_row(
-        &*dek,
-        id.clone(),
-        item_type,
-        ws_id.clone(),
-        pinned != 0,
-        blob_sz.max(0) as u64,
-        &nonce_b64,
-        &ct_b64,
-        created_at,
-        updated_at,
-    )?;
-
-    let blob_abs = resolve_stored_path(&blob_rel);
-    let (new_size, new_sha) =
-        encrypt_reader_to_blob(content.as_bytes(), &blob_abs, &*dek, &id)?;
-
-    item.payload.original_size_bytes = new_size;
-    item.payload.sha256 = new_sha;
-    let now = now_unix();
-    let (new_nonce_b64, new_ct_b64) =
-        encrypt_item_payload(&*dek, &id, "file", &item.payload)?;
-
-    conn.execute(
-        "UPDATE vault_items SET blob_size_bytes = ?1, nonce = ?2, ciphertext = ?3, updated_at = ?4 WHERE id = ?5",
-        params![new_size as i64, new_nonce_b64, new_ct_b64, now, id],
-    )
-    .map_err(|e| format!("failed to update vault file metadata: {e}"))?;
-
-    item.blob_size_bytes = new_size;
-    item.updated_at = now;
-    Ok(item)
+        item.blob_size_bytes = new_size;
+        item.updated_at = now;
+        Ok(item)
+    })
 }
 
 #[tauri::command]
@@ -2660,9 +2786,8 @@ pub async fn vault_export_file(
         }
 
         // Briefly lock DB to get DEK + blob path, then drop lock BEFORE decrypting to disk
-        let (dek, rel) = {
-            let conn = state.db.lock().map_err(|e| e.to_string())?;
-            let dek = require_dek(&state, &conn)?;
+        let (dek, rel) = with_vault_db(&state, |conn| {
+            let dek = require_dek(&state, conn)?;
             let blob_rel: Option<String> = conn
                 .query_row(
                     "SELECT blob_rel_path FROM vault_items WHERE id = ?1 AND item_type = 'file'",
@@ -2674,8 +2799,8 @@ pub async fn vault_export_file(
             let Some(rel) = blob_rel.filter(|s| !s.trim().is_empty()) else {
                 return Err("Vault file not found.".into());
             };
-            (dek, rel)
-        };
+            Ok((dek, rel))
+        })?;
 
         let blob_abs = resolve_stored_path(&rel);
         if let Some(parent) = dest.parent() {
@@ -2694,13 +2819,12 @@ pub async fn vault_export_file(
 
 #[tauri::command]
 pub fn vault_copy_secret(state: State<'_, AppState>, secret: String) -> Result<i64, String> {
-    let clear_secs = {
-        let conn = state.db.lock().map_err(|e| e.to_string())?;
-        let _ = require_dek(&state, &conn)?;
-        load_vault_meta(&conn)?
+    let clear_secs = with_vault_db(&state, |conn| {
+        let _ = require_dek(&state, conn)?;
+        Ok(load_vault_meta(conn)?
             .map(|m| m.clipboard_clear_seconds)
-            .unwrap_or(25)
-    };
+            .unwrap_or(25))
+    })?;
 
     win_clipboard::write_secret(&secret)?;
 
@@ -2913,5 +3037,62 @@ mod tests {
         )
         .unwrap();
         assert_eq!(item_dto.payload.folder_id, folder_id);
+    }
+
+    #[test]
+    fn test_app_state_vault_db_isolated_and_resets_on_root_switch() {
+        let _root_guard = crate::core::db::lock_active_root_for_test();
+        let base = std::env::temp_dir().join(format!("atelier_vault_iso_{}", new_id()));
+        let bootstrap = base.join("bootstrap");
+        let root_a = base.join("root_a");
+        let root_b = base.join("root_b");
+        fs::create_dir_all(&bootstrap).unwrap();
+
+        let state = AppState::init(bootstrap).unwrap();
+        state
+            .configure_root(&root_a.to_string_lossy(), false)
+            .unwrap();
+
+        // Before Vault is initialized, vault.db should not exist on disk
+        assert!(!vault_storage_exists(&state).unwrap());
+        assert!(!vault_db_path(&state).exists());
+
+        // Writing through with_vault_db creates isolated .atelier/vault/vault.db
+        with_vault_db(&state, |conn| {
+            conn.execute(
+                "INSERT INTO vault_meta (
+                    id, vault_id, kdf_alg, kdf_mem_kib, kdf_iterations, kdf_parallelism,
+                    master_salt, wrapped_dek_nonce, wrapped_dek_ciphertext,
+                    auto_lock_minutes, clipboard_clear_seconds, created_at, updated_at
+                 ) VALUES (1, 'vault-a', 'argon2id', 16384, 1, 1, 's', 'n', 'w', 15, 25, 1, 1)",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+        .unwrap();
+
+        assert!(root_a
+            .join(".atelier")
+            .join("plugin_data")
+            .join("vault")
+            .join("plugin.db")
+            .is_file());
+
+        // Switching to Root B must release Root A's vault_db handle and see an uninitialized Vault
+        state
+            .configure_root(&root_b.to_string_lossy(), false)
+            .unwrap();
+        assert!(!vault_storage_exists(&state).unwrap());
+        assert!(!root_b
+            .join(".atelier")
+            .join("plugin_data")
+            .join("vault")
+            .join("plugin.db")
+            .exists());
+
+        // Drop handles before cleanup on Windows
+        drop(state);
+        let _ = fs::remove_dir_all(&base);
     }
 }

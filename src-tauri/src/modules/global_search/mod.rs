@@ -453,294 +453,309 @@ fn global_search_sync(
         }
     }
 
-    // 4. Embedded YouTube
-    if allow("youtube") {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, workspace_id, title, note, url
-                 FROM embedded_youtube ORDER BY created_at DESC",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, String>(4)?,
-                ))
-            })
-            .map_err(|e| e.to_string())?;
-        for (id, ws_id, title, note, url) in rows.flatten() {
-            if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
-                continue;
-            }
-            let score = score_text(&title, &tokens, 100, 50)
-                + score_text(&note, &tokens, 50, 26)
-                + score_text(&url, &tokens, 30, 15);
-            if score > 0 {
-                let ws_name = ws_names
-                    .get(&ws_id)
-                    .cloned()
-                    .unwrap_or_else(|| "YouTube".to_string());
-                hits.push(GlobalSearchHitDto {
-                    kind: "youtube".to_string(),
-                    id,
-                    workspace_id: ws_id,
-                    workspace_name: ws_name,
-                    title: if title.trim().is_empty() { url.clone() } else { title },
-                    subtitle: "YouTube Shelf".to_string(),
-                    snippet: extract_snippet(&note, &tokens),
-                    score,
-                    rel_path: None,
-                    category: None,
-                    ext: None,
-                    board_id: None,
-                    url: Some(url),
-                    tags: Vec::new(),
-                });
-            }
-        }
-    }
+    // Release main atelier.db lock before querying isolated optional plugin databases
+    drop(conn);
 
-    // 5. Expenses / Studio Ledger
-    if allow("expense") {
-        let mut wallet_names: HashMap<String, String> = HashMap::new();
-        if let Ok(mut wstmt) = conn.prepare("SELECT id, name FROM expense_wallets") {
-            if let Ok(wrows) = wstmt.query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            }) {
-                for (wid, wname) in wrows.flatten() {
-                    wallet_names.insert(wid, wname);
+    // 4. Embedded YouTube (isolated .atelier/plugin_data/youtube/plugin.db)
+    if allow("youtube") {
+        let _ = crate::modules::youtube::with_youtube_db_if_exists(&state, |pconn| {
+            let mut stmt = pconn
+                .prepare(
+                    "SELECT id, workspace_id, title, note, url
+                     FROM embedded_youtube ORDER BY created_at DESC",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            for (id, ws_id, title, note, url) in rows.flatten() {
+                if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
+                    continue;
                 }
-            }
-        }
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, workspace_id, wallet_id, kind, amount, currency, category, title, vendor, date, tags_json, note
-                 FROM expenses ORDER BY date DESC",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, f64>(4)?,
-                    row.get::<_, String>(5)?,
-                    row.get::<_, String>(6)?,
-                    row.get::<_, String>(7)?,
-                    row.get::<_, String>(8)?,
-                    row.get::<_, String>(9)?,
-                    row.get::<_, String>(10)?,
-                    row.get::<_, String>(11)?,
-                ))
-            })
-            .map_err(|e| e.to_string())?;
-        for (
-            id,
-            ws_id,
-            wallet_id,
-            entry_kind,
-            amount,
-            currency,
-            category,
-            title,
-            vendor,
-            date,
-            tags_json,
-            note,
-        ) in rows.flatten()
-        {
-            if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
-                continue;
-            }
-            let wallet_name = wallet_names
-                .get(&wallet_id)
-                .cloned()
-                .unwrap_or_default();
-            let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
-            let score = score_text(&title, &tokens, 105, 52)
-                + score_text(&wallet_name, &tokens, 85, 45)
-                + score_text(&vendor, &tokens, 80, 42)
-                + score_text(&category, &tokens, 75, 38)
-                + score_text(&date, &tokens, 60, 30)
-                + score_text(&tags.join(" "), &tokens, 70, 35)
-                + score_text(&note, &tokens, 40, 22);
-            if score > 0 {
-                let sign = match entry_kind.as_str() {
-                    "income" => "+",
-                    "transfer" => "⇄",
-                    _ => "-",
-                };
-                let ws_name = if ws_id.is_empty() {
-                    "Personal".to_string()
-                } else {
-                    ws_names
+                let score = score_text(&title, &tokens, 100, 50)
+                    + score_text(&note, &tokens, 50, 26)
+                    + score_text(&url, &tokens, 30, 15);
+                if score > 0 {
+                    let ws_name = ws_names
                         .get(&ws_id)
                         .cloned()
-                        .unwrap_or_else(|| "Ledger".to_string())
-                };
-                let wallet_part = if wallet_name.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · {wallet_name}")
-                };
-                hits.push(GlobalSearchHitDto {
-                    kind: "expense".to_string(),
-                    id,
-                    workspace_id: ws_id,
-                    workspace_name: ws_name,
-                    title,
-                    subtitle: format!("{date}{wallet_part} · {category} · {sign}{amount:.2} {currency}"),
-                    snippet: if !vendor.is_empty() && !note.is_empty() {
-                        format!("{vendor} — {}", extract_snippet(&note, &tokens))
-                    } else if !vendor.is_empty() {
-                        vendor
+                        .unwrap_or_else(|| "YouTube".to_string());
+                    hits.push(GlobalSearchHitDto {
+                        kind: "youtube".to_string(),
+                        id,
+                        workspace_id: ws_id,
+                        workspace_name: ws_name,
+                        title: if title.trim().is_empty() { url.clone() } else { title },
+                        subtitle: "YouTube Shelf".to_string(),
+                        snippet: extract_snippet(&note, &tokens),
+                        score,
+                        rel_path: None,
+                        category: None,
+                        ext: None,
+                        board_id: None,
+                        url: Some(url),
+                        tags: Vec::new(),
+                    });
+                }
+            }
+            Ok(())
+        })?;
+    }
+
+    // 5. Expenses / Studio Ledger (isolated .atelier/plugin_data/expenses/plugin.db)
+    if allow("expense") {
+        let _ = crate::modules::expenses::with_expenses_db_if_exists(&state, |pconn| {
+            let mut wallet_names: HashMap<String, String> = HashMap::new();
+            if let Ok(mut wstmt) = pconn.prepare("SELECT id, name FROM expense_wallets") {
+                if let Ok(wrows) = wstmt.query_map([], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                }) {
+                    for (wid, wname) in wrows.flatten() {
+                        wallet_names.insert(wid, wname);
+                    }
+                }
+            }
+            let mut stmt = pconn
+                .prepare(
+                    "SELECT id, workspace_id, wallet_id, kind, amount, currency, category, title, vendor, date, tags_json, note
+                     FROM expenses ORDER BY date DESC",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, f64>(4)?,
+                        row.get::<_, String>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, String>(7)?,
+                        row.get::<_, String>(8)?,
+                        row.get::<_, String>(9)?,
+                        row.get::<_, String>(10)?,
+                        row.get::<_, String>(11)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            for (
+                id,
+                ws_id,
+                wallet_id,
+                entry_kind,
+                amount,
+                currency,
+                category,
+                title,
+                vendor,
+                date,
+                tags_json,
+                note,
+            ) in rows.flatten()
+            {
+                if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
+                    continue;
+                }
+                let wallet_name = wallet_names
+                    .get(&wallet_id)
+                    .cloned()
+                    .unwrap_or_default();
+                let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+                let score = score_text(&title, &tokens, 105, 52)
+                    + score_text(&wallet_name, &tokens, 85, 45)
+                    + score_text(&vendor, &tokens, 80, 42)
+                    + score_text(&category, &tokens, 75, 38)
+                    + score_text(&date, &tokens, 60, 30)
+                    + score_text(&tags.join(" "), &tokens, 70, 35)
+                    + score_text(&note, &tokens, 40, 22);
+                if score > 0 {
+                    let sign = match entry_kind.as_str() {
+                        "income" => "+",
+                        "transfer" => "⇄",
+                        _ => "-",
+                    };
+                    let ws_name = if ws_id.is_empty() {
+                        "Personal".to_string()
                     } else {
-                        extract_snippet(&note, &tokens)
-                    },
-                    score,
-                    rel_path: None,
-                    category: Some(entry_kind),
-                    ext: None,
-                    board_id: None,
-                    url: None,
-                    tags,
-                });
-            }
-        }
-    }
-
-    // 6. Tasks
-    if allow("task") {
-        if let Ok(mut stmt) = conn.prepare(
-            "SELECT id, workspace_id, title, description, status, priority, due_date, tags_json
-             FROM tasks ORDER BY updated_at DESC",
-        ) {
-            if let Ok(rows) = stmt.query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, String>(4)?,
-                    row.get::<_, String>(5)?,
-                    row.get::<_, String>(6)?,
-                    row.get::<_, String>(7)?,
-                ))
-            }) {
-                for (id, ws_id, title, description, status, priority, due_date, tags_json) in
-                    rows.flatten()
-                {
-                    if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
-                        continue;
-                    }
-                    let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
-                    let score = score_text(&title, &tokens, 110, 55)
-                        + score_text(&description, &tokens, 45, 24)
-                        + score_text(&tags.join(" "), &tokens, 70, 35)
-                        + score_text(&status, &tokens, 35, 18);
-                    if score > 0 {
-                        let ws_name = ws_names
+                        ws_names
                             .get(&ws_id)
                             .cloned()
-                            .unwrap_or_else(|| "Tasks".to_string());
-                        let due_part = if due_date.is_empty() {
-                            String::new()
+                            .unwrap_or_else(|| "Ledger".to_string())
+                    };
+                    let wallet_part = if wallet_name.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {wallet_name}")
+                    };
+                    hits.push(GlobalSearchHitDto {
+                        kind: "expense".to_string(),
+                        id,
+                        workspace_id: ws_id,
+                        workspace_name: ws_name,
+                        title,
+                        subtitle: format!("{date}{wallet_part} · {category} · {sign}{amount:.2} {currency}"),
+                        snippet: if !vendor.is_empty() && !note.is_empty() {
+                            format!("{vendor} — {}", extract_snippet(&note, &tokens))
+                        } else if !vendor.is_empty() {
+                            vendor
                         } else {
-                            format!(" · due {due_date}")
-                        };
-                        hits.push(GlobalSearchHitDto {
-                            kind: "task".to_string(),
-                            id,
-                            workspace_id: ws_id,
-                            workspace_name: ws_name,
-                            title,
-                            subtitle: format!("{} · {}{}", status.to_uppercase(), priority.to_uppercase(), due_part),
-                            snippet: extract_snippet(&description, &tokens),
-                            score,
-                            rel_path: None,
-                            category: Some(status),
-                            ext: None,
-                            board_id: None,
-                            url: None,
-                            tags,
-                        });
-                    }
+                            extract_snippet(&note, &tokens)
+                        },
+                        score,
+                        rel_path: None,
+                        category: Some(entry_kind),
+                        ext: None,
+                        board_id: None,
+                        url: None,
+                        tags,
+                    });
                 }
             }
-        }
+            Ok(())
+        })?;
     }
 
-    // 7. Bookmarks
-    if allow("bookmark") {
-        if let Ok(mut stmt) = conn.prepare(
-            "SELECT id, workspace_id, url, title, description, site_name, category, tags_json, note
-             FROM bookmarks ORDER BY pinned DESC, created_at DESC",
-        ) {
-            if let Ok(rows) = stmt.query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, String>(4)?,
-                    row.get::<_, String>(5)?,
-                    row.get::<_, String>(6)?,
-                    row.get::<_, String>(7)?,
-                    row.get::<_, String>(8)?,
-                ))
-            }) {
-                for (id, ws_id, url, title, description, site_name, category, tags_json, note) in
-                    rows.flatten()
-                {
-                    if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
-                        continue;
-                    }
-                    let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
-                    let score = score_text(&title, &tokens, 110, 55)
-                        + score_text(&url, &tokens, 60, 30)
-                        + score_text(&site_name, &tokens, 55, 28)
-                        + score_text(&description, &tokens, 45, 22)
-                        + score_text(&tags.join(" "), &tokens, 75, 38)
-                        + score_text(&note, &tokens, 50, 25);
-                    if score > 0 {
-                        let ws_name = ws_names
-                            .get(&ws_id)
-                            .cloned()
-                            .unwrap_or_else(|| "Bookmarks".to_string());
-                        hits.push(GlobalSearchHitDto {
-                            kind: "bookmark".to_string(),
-                            id,
-                            workspace_id: ws_id,
-                            workspace_name: ws_name,
-                            title: if title.is_empty() { url.clone() } else { title },
-                            subtitle: if site_name.is_empty() {
-                                category.clone()
+    // 6. Tasks (isolated .atelier/plugin_data/tasks/plugin.db)
+    if allow("task") {
+        let _ = crate::modules::tasks::with_tasks_db_if_exists(&state, |pconn| {
+            if let Ok(mut stmt) = pconn.prepare(
+                "SELECT id, workspace_id, title, description, status, priority, due_date, tags_json
+                 FROM tasks ORDER BY updated_at DESC",
+            ) {
+                if let Ok(rows) = stmt.query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, String>(7)?,
+                    ))
+                }) {
+                    for (id, ws_id, title, description, status, priority, due_date, tags_json) in
+                        rows.flatten()
+                    {
+                        if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
+                            continue;
+                        }
+                        let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+                        let score = score_text(&title, &tokens, 110, 55)
+                            + score_text(&description, &tokens, 45, 24)
+                            + score_text(&tags.join(" "), &tokens, 70, 35)
+                            + score_text(&status, &tokens, 35, 18);
+                        if score > 0 {
+                            let ws_name = ws_names
+                                .get(&ws_id)
+                                .cloned()
+                                .unwrap_or_else(|| "Tasks".to_string());
+                            let due_part = if due_date.is_empty() {
+                                String::new()
                             } else {
-                                format!("{site_name} · {category}")
-                            },
-                            snippet: if !note.is_empty() {
-                                extract_snippet(&note, &tokens)
-                            } else {
-                                extract_snippet(&description, &tokens)
-                            },
-                            score,
-                            rel_path: None,
-                            category: Some(category),
-                            ext: None,
-                            board_id: None,
-                            url: Some(url),
-                            tags,
-                        });
+                                format!(" · due {due_date}")
+                            };
+                            hits.push(GlobalSearchHitDto {
+                                kind: "task".to_string(),
+                                id,
+                                workspace_id: ws_id,
+                                workspace_name: ws_name,
+                                title,
+                                subtitle: format!("{} · {}{}", status.to_uppercase(), priority.to_uppercase(), due_part),
+                                snippet: extract_snippet(&description, &tokens),
+                                score,
+                                rel_path: None,
+                                category: Some(status),
+                                ext: None,
+                                board_id: None,
+                                url: None,
+                                tags,
+                            });
+                        }
                     }
                 }
             }
-        }
+            Ok(())
+        })?;
+    }
+
+    // 7. Bookmarks (isolated .atelier/plugin_data/bookmarks/plugin.db)
+    if allow("bookmark") {
+        let _ = crate::modules::bookmarks::with_bookmarks_db_if_exists(&state, |pconn| {
+            if let Ok(mut stmt) = pconn.prepare(
+                "SELECT id, workspace_id, url, title, description, site_name, category, tags_json, note
+                 FROM bookmarks ORDER BY pinned DESC, created_at DESC",
+            ) {
+                if let Ok(rows) = stmt.query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, String>(7)?,
+                        row.get::<_, String>(8)?,
+                    ))
+                }) {
+                    for (id, ws_id, url, title, description, site_name, category, tags_json, note) in
+                        rows.flatten()
+                    {
+                        if !scope_all && !ws_id.is_empty() && ws_id != active_ws {
+                            continue;
+                        }
+                        let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+                        let score = score_text(&title, &tokens, 110, 55)
+                            + score_text(&url, &tokens, 60, 30)
+                            + score_text(&site_name, &tokens, 55, 28)
+                            + score_text(&description, &tokens, 45, 22)
+                            + score_text(&tags.join(" "), &tokens, 75, 38)
+                            + score_text(&note, &tokens, 50, 25);
+                        if score > 0 {
+                            let ws_name = ws_names
+                                .get(&ws_id)
+                                .cloned()
+                                .unwrap_or_else(|| "Bookmarks".to_string());
+                            hits.push(GlobalSearchHitDto {
+                                kind: "bookmark".to_string(),
+                                id,
+                                workspace_id: ws_id,
+                                workspace_name: ws_name,
+                                title: if title.is_empty() { url.clone() } else { title },
+                                subtitle: if site_name.is_empty() {
+                                    category.clone()
+                                } else {
+                                    format!("{site_name} · {category}")
+                                },
+                                snippet: if !note.is_empty() {
+                                    extract_snippet(&note, &tokens)
+                                } else {
+                                    extract_snippet(&description, &tokens)
+                                },
+                                score,
+                                rel_path: None,
+                                category: Some(category),
+                                ext: None,
+                                board_id: None,
+                                url: Some(url),
+                                tags,
+                            });
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })?;
     }
 
     hits.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.title.cmp(&b.title)));

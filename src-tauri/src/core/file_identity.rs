@@ -294,7 +294,16 @@ pub fn rewrite_related_file_paths(
     let old_abs_fwd = old_abs_str.replace('\\', "/");
     let new_abs_fwd = new_abs_str.replace('\\', "/");
 
-    // 1. Expenses receipts (can store rel_path + receipt_workspace_id OR absolute path)
+    // 1. Expenses receipts (isolated expenses plugin.db + best-effort legacy fallback on conn)
+    crate::modules::expenses::rewrite_receipt_paths_for_active_root(
+        old_workspace_id,
+        new_workspace_id,
+        old_rel,
+        new_rel,
+        &old_abs_str,
+        &new_abs_str,
+        &old_abs_fwd,
+    );
     let _ = conn.execute(
         "UPDATE expenses
          SET receipt_path = ?1, receipt_workspace_id = ?2
@@ -308,7 +317,15 @@ pub fn rewrite_related_file_paths(
         params![&new_abs_str, new_workspace_id, &old_abs_str, &old_abs_fwd],
     );
 
-    // 2. Color palettes source_file
+    // 2. Color palettes source_file (isolated swatches plugin.db + best-effort legacy fallback on conn)
+    crate::modules::swatches::rewrite_source_file_paths_for_active_root(
+        old_workspace_id,
+        old_rel,
+        new_rel,
+        &old_abs_str,
+        &new_abs_str,
+        &old_abs_fwd,
+    );
     let _ = conn.execute(
         "UPDATE color_palettes
          SET source_file = ?1
@@ -696,7 +713,17 @@ where
             rows.push(r);
         }
 
-        // Check secondary references (expenses receipts & color palettes) so referenced files count as meaningful
+        // Check secondary references (isolated expenses & swatches DBs + legacy fallback on conn)
+        for p in crate::modules::expenses::collect_referenced_receipt_paths_for_active_root(
+            workspace_id,
+        ) {
+            referenced_rels.insert(p);
+        }
+        for p in crate::modules::swatches::collect_referenced_palette_paths_for_active_root(
+            workspace_id,
+        ) {
+            referenced_rels.insert(p);
+        }
         if let Ok(mut estmt) = conn.prepare(
             "SELECT receipt_path FROM expenses WHERE receipt_workspace_id = ?1 AND receipt_path != ''",
         ) {

@@ -33,15 +33,36 @@ com.example.hello-studio/
 ### Supported Permissions
 | Permission | Capability |
 | :--- | :--- |
-| `storage:kv` | Scoped SQLite key-value storage (`sdk.createPluginStorage(id)`) |
+| `storage:kv` | Lightweight JSON key-value storage (`sdk.createPluginStorage(id)`, up to 2 MiB per key) |
+| `storage:files` | Plugin-private text files under `<AtelierRoot>/.atelier/plugin_data/<plugin-id>/files/` (`sdk.createPluginDataFs(id)`) |
+| `storage:sqlite` | Dedicated per-plugin SQLite database at `<AtelierRoot>/.atelier/plugin_data/<plugin-id>/plugin.db` (`sdk.createPluginDb(id)`) |
 | `fs:workspace-read` | Read text files strictly inside the active workspace (`sdk.createPluginFs(id).readText`) |
 | `fs:workspace-write` | Write text files strictly inside the active workspace (`sdk.createPluginFs(id).writeText`) |
+
+> **Storage isolation & upgrades:** Plugin data stored via `storage:sqlite` and `storage:files` lives under `<AtelierRoot>/.atelier/plugin_data/<plugin-id>/` (separate from the code directory `.atelier/plugins/<plugin-id>/`), so reinstalling or upgrading a plugin preserves its data, while uninstalling removes it cleanly.
 
 ---
 
 ## 2. Host SDK (`window.__ATELIER_SDK__`)
 
 External plugins share Atelier's `React` instance, UI components, and CSS theme variables (`--bg-canvas`, `--bg-surface`, `--ink-primary`, `--accent`, `--rule`) via `window.__ATELIER_SDK__`:
+
+- **`createPluginStorage(pluginId)`** (`storage:kv`): Simple JSON KV for plugin settings and small state (`get`, `set`, `remove`).
+- **`createPluginDataFs(pluginId)`** (`storage:files`): Private plugin files (`readText`, `writeText`, `remove`, `list`).
+- **`createPluginDb(pluginId)`** (`storage:sqlite`): Isolated per-plugin SQLite database (`execute`, `query`, `transaction`).
+
+```js
+// Example: using isolated per-plugin SQLite (requires "storage:sqlite" permission)
+const db = window.__ATELIER_SDK__.createPluginDb(PLUGIN_ID);
+await db.execute(
+  "CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)"
+);
+await db.transaction([
+  { sql: "INSERT INTO entries (title) VALUES (?1)", params: ["Draft 1"] },
+  { sql: "INSERT INTO entries (title) VALUES (?1)", params: ["Draft 2"] },
+]);
+const rows = await db.query("SELECT id, title FROM entries ORDER BY id DESC");
+```
 
 ```js
 // index.js (ESM)

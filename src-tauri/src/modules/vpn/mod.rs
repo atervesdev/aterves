@@ -12,6 +12,53 @@ use crate::core::db::{
     new_id, normalize_win_path, now_unix, resolve_stored_path, to_stored_relative_path, AppState,
 };
 
+const VPN_MODULE_ID: &str = "vpn";
+
+fn init_vpn_schema(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS vpn_profiles (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            tunnel_name TEXT NOT NULL UNIQUE,
+            provider TEXT NOT NULL DEFAULT 'custom',
+            region_label TEXT NOT NULL DEFAULT '',
+            endpoint TEXT NOT NULL DEFAULT '',
+            address TEXT NOT NULL DEFAULT '',
+            dns TEXT NOT NULL DEFAULT '',
+            allowed_ips TEXT NOT NULL DEFAULT '0.0.0.0/0',
+            public_key TEXT NOT NULL DEFAULT '',
+            has_preshared_key INTEGER NOT NULL DEFAULT 0,
+            config_path TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            service_installed INTEGER NOT NULL DEFAULT 0,
+            acl_granted INTEGER NOT NULL DEFAULT 0,
+            last_connected_at INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_vpn_profiles_updated ON vpn_profiles(updated_at DESC);",
+    )
+    .map_err(|e| format!("failed to initialize vpn plugin.db schema: {e}"))
+}
+
+fn with_vpn_db<T>(
+    state: &AppState,
+    f: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<T, String> {
+    state
+        .module_dbs
+        .with_db(state, VPN_MODULE_ID, init_vpn_schema, f)
+}
+
+fn with_vpn_db_if_exists<T>(
+    state: &AppState,
+    f: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    state
+        .module_dbs
+        .with_db_if_exists(state, VPN_MODULE_ID, init_vpn_schema, f)
+}
+
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -843,13 +890,11 @@ fn vpn_config_dir(state: &AppState) -> Result<PathBuf, String> {
 }
 
 fn build_runtime_status(state: &AppState) -> Result<VpnRuntimeStatusDto, String> {
-    let (wireguard_found, wireguard_path, wg_found, wg_path, rows) = {
+    let (wireguard_found, wireguard_path, wg_found, wg_path) = {
         let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        let (wg_gui_found, wg_gui_path, wg_cli_found, wg_cli_path) =
-            resolve_wireguard_binaries(&conn);
-        let rows = fetch_all_profile_rows(&conn)?;
-        (wg_gui_found, wg_gui_path, wg_cli_found, wg_cli_path, rows)
+        resolve_wireguard_binaries(&conn)
     };
+    let rows = with_vpn_db_if_exists(state, fetch_all_profile_rows)?.unwrap_or_default();
 
     let profiles: Vec<VpnProfileDto> = rows.into_iter().map(enrich_profile).collect();
 
@@ -1008,9 +1053,8 @@ pub fn vpn_import_config(
 
     let vpn_dir = vpn_config_dir(&state)?;
 
-    let row = {
-        let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        let tunnel_name = unique_tunnel_name(&conn, &display_name);
+    let row = with_vpn_db(&state, |conn| {
+        let tunnel_name = unique_tunnel_name(conn, &display_name);
         let conf_abs = vpn_dir.join(format!("{tunnel_name}.conf"));
         fs::write(&conf_abs, raw_text.replace("\r\n", "\n"))
             .map_err(|e| format!("failed to save WireGuard config: {e}"))?;
@@ -1044,8 +1088,8 @@ pub fn vpn_import_config(
         )
         .map_err(|e| format!("failed to insert VPN profile: {e}"))?;
 
-        fetch_profile_row(&conn, &id)?
-    };
+        fetch_profile_row(conn, &id)
+    })?;
 
     Ok(enrich_profile(row))
 }
@@ -1055,10 +1099,7 @@ pub fn vpn_read_config(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<VpnRawConfigDto, String> {
-    let row = {
-        let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        fetch_profile_row(&conn, &id)?
-    };
+    let row = with_vpn_db(&state, |conn| fetch_profile_row(conn, &id))?;
     let abs = resolve_stored_path(&row.config_path);
     let raw_config = fs::read_to_string(&abs)
         .map_err(|e| format!("failed to read WireGuard config {}: {e}", abs.display()))?;
@@ -1074,9 +1115,8 @@ pub fn vpn_update_profile(
     state: State<'_, AppState>,
     req: VpnUpdateProfileReq,
 ) -> Result<VpnProfileDto, String> {
-    let row = {
-        let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        let existing = fetch_profile_row(&conn, &req.id)?;
+    let row = with_vpn_db(&state, |conn| {
+        let existing = fetch_profile_row(conn, &req.id)?;
 
         let name = req
             .name
@@ -1152,8 +1192,8 @@ pub fn vpn_update_profile(
         )
         .map_err(|e| format!("failed to update VPN profile: {e}"))?;
 
-        fetch_profile_row(&conn, &req.id)?
-    };
+        fetch_profile_row(conn, &req.id)
+    })?;
 
     Ok(enrich_profile(row))
 }
@@ -1164,11 +1204,11 @@ pub fn vpn_delete_profile(
     id: String,
     uninstall_service: Option<bool>,
 ) -> Result<(), String> {
-    let (row, wg_found, wg_path) = {
+    let row = with_vpn_db(&state, |conn| fetch_profile_row(conn, &id))?;
+    let (wg_found, wg_path) = {
         let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        let row = fetch_profile_row(&conn, &id)?;
         let (wg_found, wg_path, _, _) = resolve_wireguard_binaries(&conn);
-        (row, wg_found, wg_path)
+        (wg_found, wg_path)
     };
 
     let should_uninstall = uninstall_service.unwrap_or(true);
@@ -1185,9 +1225,11 @@ pub fn vpn_delete_profile(
     let abs = resolve_stored_path(&row.config_path);
     let _ = fs::remove_file(&abs);
 
-    let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-    conn.execute("DELETE FROM vpn_profiles WHERE id = ?1", params![id])
-        .map_err(|e| format!("failed to delete VPN profile: {e}"))?;
+    with_vpn_db(&state, |conn| {
+        conn.execute("DELETE FROM vpn_profiles WHERE id = ?1", params![id])
+            .map_err(|e| format!("failed to delete VPN profile: {e}"))?;
+        Ok(())
+    })?;
 
     Ok(())
 }
@@ -1197,11 +1239,11 @@ pub fn vpn_authorize_profile(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<VpnProfileDto, String> {
-    let (row, wg_found, wg_path) = {
+    let row = with_vpn_db(&state, |conn| fetch_profile_row(conn, &id))?;
+    let (wg_found, wg_path) = {
         let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        let row = fetch_profile_row(&conn, &id)?;
         let (wg_found, wg_path, _, _) = resolve_wireguard_binaries(&conn);
-        (row, wg_found, wg_path)
+        (wg_found, wg_path)
     };
 
     if !wg_found {
@@ -1226,15 +1268,14 @@ pub fn vpn_authorize_profile(
         return Err("Windows WireGuard service authorization is only supported on Windows".to_string());
     }
 
-    let updated = {
-        let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
+    let updated = with_vpn_db(&state, |conn| {
         conn.execute(
             "UPDATE vpn_profiles SET service_installed = 1, acl_granted = 1, updated_at = ?1 WHERE id = ?2",
             params![now_unix(), id],
         )
         .map_err(|e| format!("failed to update profile authorization state: {e}"))?;
-        fetch_profile_row(&conn, &id)?
-    };
+        fetch_profile_row(conn, &id)
+    })?;
 
     Ok(enrich_profile(updated))
 }
@@ -1244,11 +1285,11 @@ pub fn vpn_uninstall_service(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<VpnProfileDto, String> {
-    let (row, wg_found, wg_path) = {
+    let row = with_vpn_db(&state, |conn| fetch_profile_row(conn, &id))?;
+    let (wg_found, wg_path) = {
         let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        let row = fetch_profile_row(&conn, &id)?;
         let (wg_found, wg_path, _, _) = resolve_wireguard_binaries(&conn);
-        (row, wg_found, wg_path)
+        (wg_found, wg_path)
     };
 
     if !wg_found {
@@ -1264,15 +1305,14 @@ pub fn vpn_uninstall_service(
         let _ = &wg_path;
     }
 
-    let updated = {
-        let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
+    let updated = with_vpn_db(&state, |conn| {
         conn.execute(
             "UPDATE vpn_profiles SET service_installed = 0, acl_granted = 0, updated_at = ?1 WHERE id = ?2",
             params![now_unix(), id],
         )
         .map_err(|e| format!("failed to update profile state: {e}"))?;
-        fetch_profile_row(&conn, &id)?
-    };
+        fetch_profile_row(conn, &id)
+    })?;
 
     Ok(enrich_profile(updated))
 }
@@ -1282,12 +1322,15 @@ pub fn vpn_connect(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<VpnRuntimeStatusDto, String> {
-    let (target, all_rows, wg_found, wg_path) = {
+    let (target, all_rows) = with_vpn_db(&state, |conn| {
+        let target = fetch_profile_row(conn, &id)?;
+        let all_rows = fetch_all_profile_rows(conn)?;
+        Ok((target, all_rows))
+    })?;
+    let (wg_found, wg_path) = {
         let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        let target = fetch_profile_row(&conn, &id)?;
-        let all_rows = fetch_all_profile_rows(&conn)?;
         let (wg_found, wg_path, _, _) = resolve_wireguard_binaries(&conn);
-        (target, all_rows, wg_found, wg_path)
+        (wg_found, wg_path)
     };
 
     if !wg_found {
@@ -1364,8 +1407,7 @@ pub fn vpn_connect(
     }
 
     let now = now_unix();
-    {
-        let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
+    let _ = with_vpn_db(&state, |conn| {
         if granted_now {
             let _ = conn.execute(
                 "UPDATE vpn_profiles SET service_installed = 1, acl_granted = 1, last_connected_at = ?1, updated_at = ?1 WHERE id = ?2",
@@ -1377,7 +1419,8 @@ pub fn vpn_connect(
                 params![now, target.id],
             );
         }
-    }
+        Ok(())
+    });
 
     if let Ok(mut rt) = state.vpn.lock() {
         rt.active_tunnel = Some(target.tunnel_name.clone());
@@ -1395,13 +1438,10 @@ pub fn vpn_disconnect(
     state: State<'_, AppState>,
     id: Option<String>,
 ) -> Result<VpnRuntimeStatusDto, String> {
-    let targets: Vec<RawProfileRow> = {
-        let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        if let Some(ref specific_id) = id {
-            vec![fetch_profile_row(&conn, specific_id)?]
-        } else {
-            fetch_all_profile_rows(&conn)?
-        }
+    let targets: Vec<RawProfileRow> = if let Some(ref specific_id) = id {
+        vec![with_vpn_db(&state, |conn| fetch_profile_row(conn, specific_id))?]
+    } else {
+        with_vpn_db_if_exists(&state, fetch_all_profile_rows)?.unwrap_or_default()
     };
 
     for row in &targets {
@@ -1643,10 +1683,7 @@ pub fn vpn_export_config(
     id: String,
     dest_path: String,
 ) -> Result<(), String> {
-    let row = {
-        let conn = state.db.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        fetch_profile_row(&conn, &id)?
-    };
+    let row = with_vpn_db(&state, |conn| fetch_profile_row(conn, &id))?;
     let src = resolve_stored_path(&row.config_path);
     fs::copy(&src, &dest_path)
         .map_err(|e| format!("failed to export WireGuard config: {e}"))?;
