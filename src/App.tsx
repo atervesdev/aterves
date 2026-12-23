@@ -2117,6 +2117,9 @@ export function App() {
             onOpenFileLocation={(item) => {
               locateWorkspaceRelPath(item.relPath);
             }}
+            onCopyItems={(selected) => ws.copyItemsToClipboard(selected, "copy")}
+            onCutItems={(selected) => ws.copyItemsToClipboard(selected, "cut")}
+            onFlickItemsToAshtray={(selected) => void flickManyToAshAndSyncTabs(selected)}
             onNavigateUp={navigateUp}
             onRefresh={() => void ws.refreshCurrent()}
             onContextMenu={(e, item) => {

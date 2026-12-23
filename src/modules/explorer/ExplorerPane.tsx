@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Folder,
+  FolderOpen,
   FileCode2,
   Film,
   Music,
   Image as ImageIcon,
   FileText,
   AlertTriangle,
+  Copy,
   Download,
+  Flame,
+  MoreHorizontal,
+  Scissors,
 } from "lucide-react";
 import type { PackageProjectStatusDto } from "../package-runner";
 import type { Dictionary } from "../../core/i18n";
@@ -25,6 +30,7 @@ import {
   compareExplorerItems,
   EXPLORER_FILTER_OPTIONS,
   ExplorerCommandStrip,
+  FloatingSelectionDock,
   getIconGridConfig,
   ImageThumbnailTile,
   isIconGridView,
@@ -53,6 +59,9 @@ interface ExplorerPaneProps {
   onSelectIds: (ids: string[], anchorId?: string | null) => void;
   onOpenItem: (item: WorkspaceItem) => void;
   onOpenFileLocation: (item: WorkspaceItem) => void;
+  onCopyItems?: (items: WorkspaceItem[]) => void;
+  onCutItems?: (items: WorkspaceItem[]) => void;
+  onFlickItemsToAshtray?: (items: WorkspaceItem[]) => void;
   onNavigateUp: () => void;
   onContextMenu: (e: React.MouseEvent, item: WorkspaceItem | null) => void;
   onRefresh: () => void;
@@ -109,6 +118,9 @@ export function ExplorerPane({
   onSelectIds,
   onOpenItem,
   onOpenFileLocation,
+  onCopyItems,
+  onCutItems,
+  onFlickItemsToAshtray,
   onNavigateUp,
   onContextMenu,
   onRefresh,
@@ -905,6 +917,111 @@ export function ExplorerPane({
           </div>
         ) : null}
       </div>
+
+      {/* Floating Multi-select Action Dock (zero layout shift) */}
+      <FloatingSelectionDock
+        count={selectedIds.length}
+        totalCount={filtered.length}
+        onSelectAll={() => {
+          const allIds = filtered.map((it) => it.id);
+          onSelectIds(allIds, allIds[0] ?? null);
+        }}
+        onClear={() => onSelectIds([], null)}
+      >
+        {selectedIds.length === 1 && (() => {
+          const single = items.find((it) => it.id === selectedIds[0]);
+          if (!single) return null;
+          return (
+            <button
+              type="button"
+              onClick={() => onOpenItem(single)}
+              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
+              style={{
+                borderColor: "var(--accent)",
+                backgroundColor: "var(--accent)",
+                color: "var(--accent-ink)",
+              }}
+            >
+              <FolderOpen className="w-3 h-3 stroke-[1.4]" />
+              <span>Open</span>
+            </button>
+          );
+        })()}
+
+        {onCopyItems && (
+          <button
+            type="button"
+            onClick={() => {
+              const selected = items.filter((it) => selectedIds.includes(it.id));
+              if (selected.length > 0) onCopyItems(selected);
+            }}
+            className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule-strong)",
+              backgroundColor: "var(--bg-surface)",
+              color: "var(--ink-primary)",
+            }}
+          >
+            <Copy className="w-3 h-3 stroke-[1.35]" />
+            <span>Copy</span>
+          </button>
+        )}
+
+        {onCutItems && (
+          <button
+            type="button"
+            onClick={() => {
+              const selected = items.filter((it) => selectedIds.includes(it.id));
+              if (selected.length > 0) onCutItems(selected);
+            }}
+            className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule-strong)",
+              backgroundColor: "var(--bg-surface)",
+              color: "var(--ink-primary)",
+            }}
+          >
+            <Scissors className="w-3 h-3 stroke-[1.35]" />
+            <span>Cut</span>
+          </button>
+        )}
+
+        {onFlickItemsToAshtray && (
+          <button
+            type="button"
+            onClick={() => {
+              const selected = items.filter((it) => selectedIds.includes(it.id));
+              if (selected.length > 0) onFlickItemsToAshtray(selected);
+            }}
+            className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{
+              borderColor: "var(--rule-strong)",
+              backgroundColor: "var(--bg-surface)",
+              color: "var(--ink-secondary)",
+            }}
+          >
+            <Flame className="w-3 h-3 stroke-[1.35]" />
+            <span>Ashtray</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={(e) => {
+            const target = items.find((it) => it.id === selectedIds[0]) ?? null;
+            onContextMenu(e, target);
+          }}
+          className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+          style={{
+            borderColor: "var(--rule-strong)",
+            backgroundColor: "var(--bg-surface)",
+            color: "var(--ink-primary)",
+          }}
+        >
+          <MoreHorizontal className="w-3 h-3 stroke-[1.4]" />
+          <span>More</span>
+        </button>
+      </FloatingSelectionDock>
 
       {/* Marquee Selection Box */}
       {marqueeRect && (

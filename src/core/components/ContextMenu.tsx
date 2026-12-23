@@ -104,6 +104,45 @@ interface MenuPanelProps {
   depth: number;
 }
 
+function SubmenuWrapper({
+  openLeft,
+  children,
+}: {
+  openLeft: boolean;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [offsetY, setOffsetY] = useState(-5);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const pad = 8;
+    const overflowBottom = rect.bottom - (window.innerHeight - pad);
+    if (overflowBottom > 0) {
+      setOffsetY((prev) => Math.max(prev - overflowBottom, -rect.top + prev + pad));
+    } else if (rect.top < pad) {
+      setOffsetY((prev) => prev + (pad - rect.top));
+    }
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className="absolute z-50"
+      style={{
+        top: offsetY,
+        ...(openLeft
+          ? { right: "calc(100% + 2px)" }
+          : { left: "calc(100% + 2px)" }),
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 function MenuPanel({
   t,
   nodes,
@@ -117,9 +156,9 @@ function MenuPanel({
   return (
     <div
       role="menu"
-      className="min-w-[200px] max-w-[264px] w-max border rounded-[6px] py-1 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.22)]"
+      className="min-w-[200px] max-w-[264px] w-max border rounded-[6px] py-1 shadow-[0_8px_24px_rgba(0,0,0,0.22)]"
       style={{
-        backgroundColor: "var(--bg-glass)",
+        backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--rule-strong)",
       }}
     >
@@ -189,14 +228,7 @@ function MenuPanel({
             </button>
 
             {hasChildren && isHovered && action.children && (
-              <div
-                className="absolute top-[-5px] z-50"
-                style={
-                  openLeft
-                    ? { right: "calc(100% + 2px)" }
-                    : { left: "calc(100% + 2px)" }
-                }
-              >
+              <SubmenuWrapper openLeft={openLeft}>
                 <MenuPanel
                   t={t}
                   nodes={action.children}
@@ -206,7 +238,7 @@ function MenuPanel({
                   }
                   depth={depth + 1}
                 />
-              </div>
+              </SubmenuWrapper>
             )}
           </div>
         );
@@ -255,7 +287,7 @@ export function ContextMenu({
         : Math.max(pad, x);
     const nextTop =
       y + rect.height > window.innerHeight - pad
-        ? Math.max(pad, y - rect.height)
+        ? Math.max(pad, Math.min(window.innerHeight - rect.height - pad, y - rect.height))
         : Math.max(pad, y);
     setPos({ left: nextLeft, top: nextTop });
   }, [x, y, groupedActions.length]);
