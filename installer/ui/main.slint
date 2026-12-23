@@ -1,0 +1,925 @@
+import { ScrollView } from "std-widgets.slint";
+
+component AtelierCheckbox inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    width: 15px;
+    height: 15px;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: !root.enabled ? #11111228 : root.checked ? #d93829 : #11111250;
+    background: !root.enabled ? #11111208 : root.checked ? #d93829 : #ffffff;
+
+    animate background, border-color { duration: 120ms; }
+
+    // Minimalist vector checkmark
+    if root.checked : Path {
+        width: 9px;
+        height: 9px;
+        x: 3px;
+        y: 3px;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        stroke: #ffffff;
+        stroke-width: 1.8px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: "M 2 6.5 L 5 9.5 L 10.2 3";
+    }
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+component WindowControlButton inherits Rectangle {
+    in property <string> symbol;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    width: 38px;
+    height: 36px;
+    background: !root.enabled
+        ? transparent
+        : ta.has-hover
+            ? (root.danger ? #d93829 : #11111210)
+            : transparent;
+
+    animate background { duration: 100ms; }
+
+    Text {
+        text: root.symbol;
+        font-family: "Segoe UI";
+        font-size: root.danger ? 14px : 12px;
+        font-weight: 400;
+        color: !root.enabled
+            ? #11111230
+            : (ta.has-hover && root.danger)
+                ? #ffffff
+                : #525256;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component GhostButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    height: 36px;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: ta.has-hover && root.enabled ? #11111245 : #11111222;
+    background: ta.has-hover && root.enabled ? #11111208 : #ffffff;
+
+    animate background, border-color { duration: 110ms; }
+
+    Text {
+        text: root.label;
+        font-family: "Segoe UI";
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 1px;
+        color: root.enabled ? #111112 : #8a8a90;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PrimaryButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <color> accent: #d93829;
+    in property <color> accent-hover: #c32f21;
+    callback clicked;
+
+    height: 42px;
+    border-radius: 2px;
+    background: !root.enabled
+        ? #1111121c
+        : ta.pressed
+            ? root.accent-hover.darker(0.08)
+            : ta.has-hover
+                ? root.accent-hover
+                : root.accent;
+
+    animate background { duration: 120ms; }
+
+    Text {
+        text: root.label;
+        font-family: "Segoe UI";
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 2.4px;
+        color: root.enabled ? #ffffff : #8a8a90;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : not-allowed;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SetupWindow inherits Window {
+    title: "Atelier Setup";
+    icon: @image-url("../assets/icon.png");
+    no-frame: true;
+    preferred-width: 960px;
+    preferred-height: 560px;
+    width: 960px;
+    height: 560px;
+    background: #fafafa;
+
+    // App & metadata properties
+    in property <string> product-name: "Atelier";
+    in property <string> version: "0.1.0";
+    in property <string> mode-badge: "NEW INSTALL";
+    in property <string> primary-cta: "INSTALL";
+    in property <string> existing-version: "";
+    in property <string> license-text: "";
+    in property <bool> dry-run: false;
+
+    // Interactive state
+    // "ready" | "installing" | "done" | "error"
+    in-out property <string> stage: "ready";
+    in-out property <string> install-dir: "";
+    in-out property <bool> create-desktop-shortcut: true;
+    in-out property <bool> agree-license: true;
+    in-out property <bool> show-license: false;
+
+    // Progress & result state
+    in-out property <float> progress: 0.0;
+    in-out property <int> progress-percent: 0;
+    in-out property <string> status-text: "Preparing installation…";
+    in-out property <string> error-message: "";
+
+    // Callbacks handled by Rust
+    callback minimize-window();
+    callback close-window();
+    callback browse-folder();
+    callback start-install();
+    callback launch-app();
+    callback retry-install();
+
+    // Full-bleed editorial Japanese calligraphy hero artwork
+    Image {
+        width: 100%;
+        height: 100%;
+        source: @image-url("../assets/hero.png");
+        image-fit: cover;
+    }
+
+    // Crisp 1px outer frame border for frameless contrast on any wallpaper
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-width: 1px;
+        border-color: #11111220;
+        background: transparent;
+    }
+
+    // =========================================================================
+    // TOP DRAGGABLE CHROME
+    // =========================================================================
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 44px;
+        background: transparent;
+
+        WindowMoveArea {
+            x: 0;
+            y: 0;
+            width: parent.width - 84px;
+            height: parent.height;
+        }
+
+        // Top-left minimal label
+        HorizontalLayout {
+            x: 28px;
+            y: 0;
+            width: 300px;
+            height: 44px;
+            spacing: 8px;
+            alignment: start;
+
+            Rectangle {
+                y: 19px;
+                width: 6px;
+                height: 6px;
+                background: #d93829;
+            }
+
+            Text {
+                text: "ATELIER";
+                font-family: "Segoe UI";
+                font-size: 10.5px;
+                font-weight: 600;
+                letter-spacing: 2.4px;
+                color: #111112;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: root.dry-run ? "/ PREVIEW" : "/ SETUP";
+                font-family: "Consolas";
+                font-size: 10px;
+                letter-spacing: 1.5px;
+                color: #8a8a90;
+                vertical-alignment: center;
+            }
+        }
+
+        // Top-right window controls
+        HorizontalLayout {
+            x: parent.width - 78px;
+            y: 4px;
+            width: 76px;
+            height: 36px;
+            spacing: 0px;
+
+            WindowControlButton {
+                symbol: "—";
+                clicked => { root.minimize-window(); }
+            }
+
+            WindowControlButton {
+                symbol: "×";
+                danger: true;
+                enabled: root.stage != "installing";
+                clicked => { root.close-window(); }
+            }
+        }
+    }
+
+    // =========================================================================
+    // HERO BRAND LOCKUP (LEFT COLUMN)
+    // =========================================================================
+    VerticalLayout {
+        x: 72px;
+        y: 132px;
+        width: 410px;
+        height: 276px;
+        spacing: 0px;
+
+        // Icon mark + subtle drafting frame
+        Rectangle {
+            width: 68px;
+            height: 68px;
+            border-width: 1px;
+            border-color: #11111218;
+            background: transparent;
+
+            Image {
+                x: 5px;
+                y: 5px;
+                width: 58px;
+                height: 58px;
+                source: @image-url("../assets/icon.png");
+                image-fit: contain;
+            }
+        }
+
+        Rectangle { height: 28px; }
+
+        // Wordmark
+        Text {
+            text: "ATELIER";
+            font-family: "Segoe UI";
+            font-size: 46px;
+            font-weight: 600;
+            letter-spacing: 9px;
+            color: #111112;
+        }
+
+        Rectangle { height: 12px; }
+
+        // Surgical ember horizontal rule
+        Rectangle {
+            width: 42px;
+            height: 2px;
+            background: #d93829;
+        }
+
+        Rectangle { height: 18px; }
+
+        // Quiet descriptor
+        Text {
+            text: "A quiet, architectural desktop workspace for your files, notes, and creative tools.";
+            font-family: "Segoe UI";
+            font-size: 13.5px;
+            font-weight: 400;
+            color: #525256;
+            wrap: word-wrap;
+        }
+
+        Rectangle { height: 24px; }
+
+        // Version + platform + mode badges
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            Rectangle {
+                height: 24px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: #1111121c;
+                background: #ffffffc8;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: "v" + root.version;
+                        font-family: "Consolas";
+                        font-size: 10.5px;
+                        color: #525256;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 24px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: #1111121c;
+                background: #ffffffc8;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: "WIN · X64";
+                        font-family: "Consolas";
+                        font-size: 10.5px;
+                        color: #8a8a90;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 24px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: root.existing-version != "" ? #d9382950 : #1111121c;
+                background: root.existing-version != "" ? #d9382914 : #ffffffc8;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: root.mode-badge;
+                        font-family: "Consolas";
+                        font-size: 10.5px;
+                        color: root.existing-version != "" ? #d93829 : #525256;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // BOTTOM HOYOPLAY-STYLE FLOATING ACTION DECK
+    // =========================================================================
+    Rectangle {
+        x: 1px;
+        y: 432px;
+        width: parent.width - 2px;
+        height: 127px;
+        background: #ffffffeb;
+        border-width: 0px;
+
+        // Top hairline divider
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 1px;
+            background: #11111216;
+        }
+
+        // --- STATE: READY ---
+        if root.stage == "ready" : HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding-left: 44px;
+            padding-right: 44px;
+            padding-top: 28px;
+            padding-bottom: 28px;
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: 14px;
+                alignment: center;
+
+                // Checkboxes row: License + Desktop shortcut
+                HorizontalLayout {
+                    spacing: 22px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 9px;
+                        alignment: start;
+
+                        AtelierCheckbox {
+                            y: 1px;
+                            checked <=> root.agree-license;
+                        }
+
+                        Text {
+                            text: "I agree to the";
+                            font-family: "Segoe UI";
+                            font-size: 12px;
+                            color: #525256;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            height: 19px;
+                            Text {
+                                text: "Apache-2.0 License";
+                                font-family: "Segoe UI";
+                                font-size: 12px;
+                                font-weight: 500;
+                                color: lic-ta.has-hover ? #b52a1d : #d93829;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                y: parent.height - 1px;
+                                width: 100%;
+                                height: 1px;
+                                background: #d9382970;
+                            }
+                            lic-ta := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.show-license = true; }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        AtelierCheckbox {
+                            y: 1px;
+                            checked <=> root.create-desktop-shortcut;
+                        }
+
+                        Text {
+                            text: "Desktop shortcut";
+                            font-family: "Segoe UI";
+                            font-size: 12px;
+                            color: #525256;
+                            vertical-alignment: center;
+                            TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.create-desktop-shortcut = !root.create-desktop-shortcut;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Direct folder picker trigger + quiet path preview
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+
+                    Rectangle {
+                        height: 20px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: "▸";
+                                font-family: "Segoe UI";
+                                font-size: 10.5px;
+                                color: #d93829;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: "Change folder";
+                                font-family: "Segoe UI";
+                                font-size: 11.5px;
+                                font-weight: 500;
+                                color: opt-ta.has-hover ? #111112 : #525256;
+                                vertical-alignment: center;
+                            }
+                        }
+                        opt-ta := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => { root.browse-folder(); }
+                        }
+                    }
+
+                    Text {
+                        max-width: 460px;
+                        text: root.install-dir;
+                        font-family: "Consolas";
+                        font-size: 10.5px;
+                        color: path-ta.has-hover ? #111112 : #8a8a90;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        path-ta := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => { root.browse-folder(); }
+                        }
+                    }
+                }
+            }
+
+            // Primary CTA
+            VerticalLayout {
+                alignment: center;
+                PrimaryButton {
+                    width: 218px;
+                    height: 46px;
+                    label: root.primary-cta;
+                    enabled: root.agree-license && root.install-dir != "";
+                    clicked => {
+                        root.start-install();
+                    }
+                }
+            }
+        }
+
+        // --- STATE: INSTALLING ---
+        if root.stage == "installing" : VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding-left: 44px;
+            padding-right: 44px;
+            padding-top: 30px;
+            padding-bottom: 28px;
+            spacing: 14px;
+            alignment: center;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.status-text;
+                    font-family: "Segoe UI";
+                    font-size: 13px;
+                    font-weight: 500;
+                    color: #111112;
+                }
+                Text {
+                    text: root.progress-percent + "%";
+                    font-family: "Consolas";
+                    font-size: 12px;
+                    color: #d93829;
+                }
+            }
+
+            // Sleek architectural progress track
+            Rectangle {
+                height: 4px;
+                border-radius: 1px;
+                background: #11111214;
+
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: Math.max(4px, parent.width * Math.clamp(root.progress, 0.0, 1.0));
+                    height: 100%;
+                    border-radius: 1px;
+                    background: #d93829;
+
+                    animate width { duration: 160ms; easing: ease-out; }
+                }
+            }
+
+            Text {
+                text: "Installing to " + root.install-dir;
+                font-family: "Consolas";
+                font-size: 10.5px;
+                color: #8a8a90;
+                overflow: elide;
+            }
+        }
+
+        // --- STATE: DONE ---
+        if root.stage == "done" : HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding-left: 44px;
+            padding-right: 44px;
+            padding-top: 28px;
+            padding-bottom: 28px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+
+                // Crisp square checkmark seal
+                Rectangle {
+                    y: 16px;
+                    width: 38px;
+                    height: 38px;
+                    border-radius: 2px;
+                    border-width: 1px;
+                    border-color: #d93829;
+                    background: #d9382912;
+
+                    Path {
+                        x: 10px;
+                        y: 10px;
+                        width: 18px;
+                        height: 18px;
+                        viewbox-x: 0;
+                        viewbox-y: 0;
+                        viewbox-width: 16;
+                        viewbox-height: 16;
+                        stroke: #d93829;
+                        stroke-width: 1.8px;
+                        stroke-line-cap: round;
+                        stroke-line-join: round;
+                        commands: "M 3 8.5 L 6.6 12 L 13.2 4.5";
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 5px;
+                    Text {
+                        text: root.dry-run ? "Preview complete" : "Atelier is ready";
+                        font-family: "Segoe UI";
+                        font-size: 15px;
+                        font-weight: 600;
+                        color: #111112;
+                    }
+                    Text {
+                        text: root.install-dir;
+                        font-family: "Consolas";
+                        font-size: 10.5px;
+                        color: #8a8a90;
+                        max-width: 440px;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: end;
+
+                GhostButton {
+                    y: 12px;
+                    width: 92px;
+                    height: 46px;
+                    label: "CLOSE";
+                    clicked => { root.close-window(); }
+                }
+
+                PrimaryButton {
+                    y: 12px;
+                    width: 204px;
+                    height: 46px;
+                    label: "LAUNCH ATELIER";
+                    accent: #111112;
+                    accent-hover: #2a2a2d;
+                    clicked => { root.launch-app(); }
+                }
+            }
+        }
+
+        // --- STATE: ERROR ---
+        if root.stage == "error" : HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding-left: 44px;
+            padding-right: 44px;
+            padding-top: 28px;
+            padding-bottom: 28px;
+            alignment: space-between;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 5px;
+                max-width: 520px;
+
+                Text {
+                    text: "Installation failed";
+                    font-family: "Segoe UI";
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: #d93829;
+                }
+                Text {
+                    text: root.error-message;
+                    font-family: "Consolas";
+                    font-size: 10.5px;
+                    color: #525256;
+                    wrap: word-wrap;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: end;
+
+                GhostButton {
+                    y: 12px;
+                    width: 92px;
+                    height: 46px;
+                    label: "CLOSE";
+                    clicked => { root.close-window(); }
+                }
+
+                PrimaryButton {
+                    y: 12px;
+                    width: 144px;
+                    height: 46px;
+                    label: "RETRY";
+                    clicked => { root.retry-install(); }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // INLINE LICENSE MODAL (works completely offline)
+    // =========================================================================
+    if root.show-license : Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        background: #11111240;
+
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            clicked => { root.show-license = false; }
+        }
+
+        Rectangle {
+            x: 90px;
+            y: 60px;
+            width: 780px;
+            height: 440px;
+            border-radius: 2px;
+            border-width: 1px;
+            border-color: #11111228;
+            background: #fafafa;
+
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            VerticalLayout {
+                // Modal Header
+                Rectangle {
+                    height: 44px;
+                    background: #ffffff;
+                    border-width: 0px;
+
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 12px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                y: 21px;
+                                width: 10px;
+                                height: 1px;
+                                background: #d93829;
+                            }
+                            Text {
+                                text: "APACHE-2.0 LICENSE";
+                                font-family: "Segoe UI";
+                                font-size: 11px;
+                                font-weight: 600;
+                                letter-spacing: 1.8px;
+                                color: #111112;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        WindowControlButton {
+                            y: 4px;
+                            symbol: "×";
+                            danger: true;
+                            clicked => { root.show-license = false; }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 0;
+                        y: parent.height - 1px;
+                        width: 100%;
+                        height: 1px;
+                        background: #11111214;
+                    }
+                }
+
+                // Scrollable License Content
+                ScrollView {
+                    vertical-stretch: 1;
+                    HorizontalLayout {
+                        padding: 18px;
+                        Text {
+                            text: root.license-text;
+                            font-family: "Consolas";
+                            font-size: 10px;
+                            color: #525256;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Modal Footer
+                Rectangle {
+                    height: 54px;
+                    background: #ffffff;
+
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: 1px;
+                        background: #11111214;
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 10px;
+                        alignment: end;
+
+                        GhostButton {
+                            y: 11px;
+                            width: 82px;
+                            height: 32px;
+                            label: "CLOSE";
+                            clicked => { root.show-license = false; }
+                        }
+
+                        PrimaryButton {
+                            y: 11px;
+                            width: 148px;
+                            height: 32px;
+                            label: "AGREE & CLOSE";
+                            clicked => {
+                                root.agree-license = true;
+                                root.show-license = false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
