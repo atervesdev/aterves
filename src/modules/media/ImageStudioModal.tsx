@@ -301,22 +301,40 @@ export function ImageStudioModal({
 
         {/* Output Filename & Submit */}
         <div className="pt-3 border-t border-rule flex items-end gap-3">
-          <div className="flex-1 min-w-0">
-            <SectionLabel as="label" className="text-[9.5px] mb-1.5">
-              OUTPUT FILE
-            </SectionLabel>
-            <Input
-              type="text"
-              size="sm"
-              mono
-              value={outputFilename}
-              onChange={(e) => {
-                setOutputFilename(e.target.value);
-                setManualName(true);
-              }}
-              className="w-full"
-            />
-          </div>
+          {batchItems ? (
+            <div className="flex-1 min-w-0">
+              <SectionLabel className="text-[9.5px] mb-1.5">
+                BATCH OUTPUT ({batchItems.length} FILES)
+              </SectionLabel>
+              <div
+                className="h-8 px-2.5 rounded-[2px] border flex items-center font-mono-tech text-[11px] truncate"
+                style={{
+                  borderColor: "var(--rule)",
+                  backgroundColor: "var(--bg-elevated)",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                {`{name}.${format} (or {name}_opt.${format} if already .${format})`}
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 min-w-0">
+              <SectionLabel as="label" className="text-[9.5px] mb-1.5">
+                OUTPUT FILE
+              </SectionLabel>
+              <Input
+                type="text"
+                size="sm"
+                mono
+                value={outputFilename}
+                onChange={(e) => {
+                  setOutputFilename(e.target.value);
+                  setManualName(true);
+                }}
+                className="w-full"
+              />
+            </div>
+          )}
 
           <Button variant="ghost" onClick={onClose} className="px-3">
             {t.newFileCancel}
@@ -325,11 +343,15 @@ export function ImageStudioModal({
           <Button
             type="submit"
             variant="accent"
-            disabled={!outputFilename.trim() || outputFilename.trim() === item.name}
+            disabled={
+              batchItems
+                ? false
+                : !outputFilename.trim() || outputFilename.trim() === item.name
+            }
             className="px-4"
           >
             <Play className="w-3 h-3 stroke-[1.6]" />
-            <span>{t.mediaRun}</span>
+            <span>{batchItems ? `Run (${batchItems.length})` : t.mediaRun}</span>
           </Button>
         </div>
       </form>

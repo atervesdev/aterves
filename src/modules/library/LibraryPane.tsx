@@ -111,6 +111,9 @@ interface LibraryPaneProps {
   onWorkspaceMutated: () => Promise<void>;
   onThisPcMutated?: () => void;
   onOpenInAtelier: (item: WorkspaceItem, siblings?: WorkspaceItem[]) => void;
+  onOpenImageStudio?: (items: WorkspaceItem[]) => void;
+  onOpenMediaStudio?: (items: WorkspaceItem[]) => void;
+  onOpenWaifu2x?: (items: WorkspaceItem[]) => void;
   onDossierSelectionChange?: (item: WorkspaceItem | null) => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
@@ -234,6 +237,9 @@ export function LibraryPane({
   onWorkspaceMutated,
   onThisPcMutated,
   onOpenInAtelier,
+  onOpenImageStudio,
+  onOpenMediaStudio,
+  onOpenWaifu2x,
   onDossierSelectionChange,
   inspectorOpen,
   onToggleInspector,
@@ -1059,6 +1065,10 @@ export function LibraryPane({
       !ctxItem.isDir &&
       (ctxItem.ext.toLowerCase() === "html" || ctxItem.ext.toLowerCase() === "htm");
     const hasFiles = targets.some((it) => !it.isDir);
+    const imageTargets = targets.filter((it) => !it.isDir && it.category === "image");
+    const mediaTargets = targets.filter(
+      (it) => !it.isDir && (it.category === "video" || it.category === "audio")
+    );
 
     const actions: ContextAction[] = [
       {
@@ -1075,6 +1085,41 @@ export function LibraryPane({
         moduleId: "library",
         labelKey: "ctxOpenInBrowser",
         group: "core",
+      });
+    }
+    if (imageTargets.length > 0 && (onOpenImageStudio || onOpenWaifu2x)) {
+      if (onOpenImageStudio) {
+        actions.push({
+          id: "lib:image-studio",
+          moduleId: "media-ffmpeg",
+          label:
+            imageTargets.length > 1
+              ? `Image Studio (${imageTargets.length})`
+              : "Image Studio",
+          group: "media",
+        });
+      }
+      if (onOpenWaifu2x) {
+        actions.push({
+          id: "lib:waifu2x",
+          moduleId: "waifu2x",
+          label:
+            imageTargets.length > 1
+              ? `AI Upscale (${imageTargets.length})`
+              : "AI Upscale (Waifu2x)",
+          group: "media",
+        });
+      }
+    }
+    if (mediaTargets.length > 0 && onOpenMediaStudio) {
+      actions.push({
+        id: "lib:media-studio",
+        moduleId: "media-ffmpeg",
+        label:
+          mediaTargets.length > 1
+            ? `Media Studio (${mediaTargets.length})`
+            : "Media Studio",
+        group: "media",
       });
     }
     if (!ctxItem.isDir) {
@@ -1225,6 +1270,9 @@ export function LibraryPane({
     contextMenu,
     fileClipboard,
     onMoveToVault,
+    onOpenImageStudio,
+    onOpenMediaStudio,
+    onOpenWaifu2x,
     selectedItems,
     selection.selectedSet,
   ]);
@@ -1241,6 +1289,27 @@ export function LibraryPane({
       case "lib:open":
         if (ctxItem) handleOpenItem(ctxItem);
         break;
+      case "lib:image-studio": {
+        const imgs = targets
+          .filter((it) => !it.isDir && it.category === "image")
+          .map(toPseudoWorkspaceItem);
+        if (imgs.length > 0) onOpenImageStudio?.(imgs);
+        break;
+      }
+      case "lib:waifu2x": {
+        const imgs = targets
+          .filter((it) => !it.isDir && it.category === "image")
+          .map(toPseudoWorkspaceItem);
+        if (imgs.length > 0) onOpenWaifu2x?.(imgs);
+        break;
+      }
+      case "lib:media-studio": {
+        const media = targets
+          .filter((it) => !it.isDir && (it.category === "video" || it.category === "audio"))
+          .map(toPseudoWorkspaceItem);
+        if (media.length > 0) onOpenMediaStudio?.(media);
+        break;
+      }
       case "lib:open-browser":
         if (ctxItem) void openInBrowser(ctxItem.path);
         break;

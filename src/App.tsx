@@ -2006,6 +2006,13 @@ export function App() {
             onWorkspaceMutated={ws.refreshCurrent}
             onThisPcMutated={bumpThisPc}
             onOpenInAtelier={openItem}
+            onOpenImageStudio={(items) =>
+              openModal(IMAGE_STUDIO_MODAL_ID, { item: items[0], items })
+            }
+            onOpenMediaStudio={(items) =>
+              openModal(MEDIA_STUDIO_MODAL_ID, { item: items[0], items })
+            }
+            onOpenWaifu2x={(items) => openModal(WAIFU2X_MODAL_ID, items)}
             onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })}
             inspectorOpen={prefs.inspectorOpen}
             onToggleInspector={prefs.toggleInspector}
@@ -2020,7 +2027,7 @@ export function App() {
       }
       case "library-custom": {
         const bucket = tab.libraryFolder ?? "";
-        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAtelier={openItem} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
+        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAtelier={openItem} onOpenImageStudio={(items) => openModal(IMAGE_STUDIO_MODAL_ID, { item: items[0], items })} onOpenMediaStudio={(items) => openModal(MEDIA_STUDIO_MODAL_ID, { item: items[0], items })} onOpenWaifu2x={(items) => openModal(WAIFU2X_MODAL_ID, items)} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
       }
       case "ashtray":
         return (

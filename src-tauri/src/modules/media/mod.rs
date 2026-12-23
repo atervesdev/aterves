@@ -716,6 +716,10 @@ pub fn run_image_job(
             filters.push("format=gray".into());
         }
 
+        if request.format == "avif" {
+            filters.push("scale=trunc(iw/2)*2:trunc(ih/2)*2".into());
+        }
+
         if !filters.is_empty() {
             args.push("-vf".into());
             args.push(filters.join(","));
@@ -747,8 +751,14 @@ pub fn run_image_job(
                     "libaom-av1".into(),
                     "-still-picture".into(),
                     "1".into(),
+                    "-pix_fmt".into(),
+                    "yuv420p".into(),
+                    "-b:v".into(),
+                    "0".into(),
                     "-crf".into(),
                     crf.to_string(),
+                    "-cpu-used".into(),
+                    "4".into(),
                 ]);
             }
             _ => {
