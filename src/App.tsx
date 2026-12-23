@@ -946,7 +946,7 @@ export function App() {
       setScreen("workspace");
       if (siblings && siblings.length > 0) {
         editorSiblingsRef.current.set(item.path, siblings);
-      } else if (activeTab?.kind === "editor") {
+      } else if (activeTab?.kind === "editor" && activeTab.item) {
         const inherited = editorSiblingsRef.current.get(activeTab.item.path);
         if (inherited) {
           editorSiblingsRef.current.set(item.path, inherited);
