@@ -1237,27 +1237,47 @@ body,
 
 .atelier-sidebar-shell {
   transition: width var(--sidebar-duration) var(--sidebar-ease);
-  will-change: width;
 }
 
 .atelier-sidebar-layer {
   transition:
-    opacity 180ms ease,
+    opacity 160ms ease,
     transform var(--sidebar-duration) var(--sidebar-ease);
-  will-change: opacity, transform;
 }
 
 .atelier-sidebar-layer-enter {
   transition:
-    opacity 220ms ease 50ms,
+    opacity 200ms ease,
     transform var(--sidebar-duration) var(--sidebar-ease);
-  will-change: opacity, transform;
+}
+
+.atelier-right-panel {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-left-style: solid;
+  border-left-width: 1px;
+  transition:
+    width 240ms var(--sidebar-ease),
+    border-left-color 200ms ease;
+}
+
+.atelier-right-panel[data-open="false"] {
+  border-left-color: transparent !important;
+}
+
+.atelier-right-panel-inner {
+  height: 100%;
+  contain: layout style paint;
+  transition: opacity 180ms var(--sidebar-ease);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .atelier-sidebar-shell,
   .atelier-sidebar-layer,
-  .atelier-sidebar-layer-enter {
+  .atelier-sidebar-layer-enter,
+  .atelier-right-panel,
+  .atelier-right-panel-inner {
     transition-duration: 0ms !important;
     transition-delay: 0ms !important;
   }

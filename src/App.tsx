@@ -1899,8 +1899,7 @@ export function App() {
     prefs.inspectorOpen &&
     !ashtrayOpen &&
     activeTab?.kind !== "plugin" &&
-    !activeEditorModule?.hideInspectorWhenEditing &&
-    (homeOpen || Boolean(activeLibraryBucket) || Boolean(inspectedItem));
+    !activeEditorModule?.hideInspectorWhenEditing;
 
   const pendingCloseTab = pendingCloseTabId
     ? tabState.tabs.find((tab) => tab.id === pendingCloseTabId) ?? null

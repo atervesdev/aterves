@@ -123,6 +123,17 @@ export function StatusBar({
       onRefreshPackageStatus
   );
   const panelVisible = canShowGitPanel || canShowPkgPanel;
+  const occupiedHeightPx = panelVisible ? panelHeight + 24 : 24;
+
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--status-bar-height",
+      `${occupiedHeightPx}px`
+    );
+    return () => {
+      document.documentElement.style.setProperty("--status-bar-height", "0px");
+    };
+  }, [occupiedHeightPx]);
 
   useEffect(() => {
     if (!panelVisible) return;

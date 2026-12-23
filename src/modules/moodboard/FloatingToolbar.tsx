@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { FloatingBottomDock } from "../../core/components/FloatingBottomDock";
 import {
   AlignCenter,
   AlignCenterHorizontal,
@@ -879,11 +880,11 @@ export function FloatingToolbar({
   const contextBarContent = renderContextBar();
 
   return (
-    <div
-      data-mb-ui="true"
+    <FloatingBottomDock
+      dataAttr={{ "data-mb-ui": "true" }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2 pointer-events-none max-w-[calc(100%-24px)]"
+      className="flex flex-col items-center gap-2 pointer-events-none"
     >
       {/* Floating Contextual Sub-Bar */}
       {contextBarContent && (
@@ -1027,6 +1028,6 @@ export function FloatingToolbar({
           )}
         </DockButton>
       </div>
-    </div>
+    </FloatingBottomDock>
   );
 }

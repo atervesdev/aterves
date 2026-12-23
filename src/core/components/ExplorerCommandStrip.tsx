@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FloatingBottomDock } from "./FloatingBottomDock";
 import {
   ArrowDownWideNarrow,
   ArrowUpDown,
@@ -467,18 +468,19 @@ export function FloatingSelectionDock({
   totalCount,
   onSelectAll,
   onClear,
-  bottomClassName = "bottom-4",
+  bottomClassName,
   children,
 }: FloatingSelectionDockProps) {
   if (count <= 0) return null;
 
   return (
-    <div
-      className={`absolute ${bottomClassName} left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-24px)] pointer-events-auto`}
+    <FloatingBottomDock
+      bottomClassName={bottomClassName}
+      className="pointer-events-auto"
       onClick={(e) => e.stopPropagation()}
     >
       <div
-        className="px-3 py-1.5 rounded-[3px] border backdrop-blur-xl flex flex-wrap items-center justify-center gap-2 shadow-[0_12px_32px_rgba(0,0,0,0.26)]"
+        className="min-h-[60px] px-2.5 py-2 rounded-[8px] border backdrop-blur-xl flex flex-wrap items-center justify-center gap-2 shadow-xl"
         style={{
           backgroundColor: "var(--bg-glass)",
           borderColor: "var(--rule-strong)",
@@ -525,6 +527,6 @@ export function FloatingSelectionDock({
 
         <div className="flex flex-wrap items-center gap-1.5">{children}</div>
       </div>
-    </div>
+    </FloatingBottomDock>
   );
 }

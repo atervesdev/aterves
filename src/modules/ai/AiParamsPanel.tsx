@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RightSidebarShell } from "../../core/components/RightSidebarShell";
 import { ChevronDown, ChevronRight, RotateCcw, Save, User, X } from "lucide-react";
 import type { AiGenParams, AiProviderMode, AiSettingsConfig } from "./types";
 import { DEFAULT_AI_GEN_PARAMS } from "./types";
@@ -203,25 +204,11 @@ export function AiParamsPanel({
   };
 
   return (
-    <aside
-      aria-hidden={!open}
-      inert={!open || undefined}
-      className="atelier-sidebar-shell shrink-0 overflow-hidden"
-      style={{
-        width: open ? 292 : 0,
-      }}
+    <RightSidebarShell
+      open={open}
+      width={292}
+      innerClassName="flex flex-col overflow-hidden"
     >
-      <div
-        className={`w-[292px] h-full border-l flex flex-col overflow-hidden ${
-          open
-            ? "atelier-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
-            : "atelier-sidebar-layer opacity-0 translate-x-4 pointer-events-none"
-        }`}
-        style={{
-          backgroundColor: "var(--bg-surface)",
-          borderColor: "var(--rule)",
-        }}
-      >
       {/* 46px Header */}
       <div
         className="h-[46px] shrink-0 px-4 border-b flex items-center justify-between select-none"
@@ -793,7 +780,6 @@ export function AiParamsPanel({
           <span>Save Defaults</span>
         </button>
       </div>
-      </div>
-    </aside>
+    </RightSidebarShell>
   );
 }

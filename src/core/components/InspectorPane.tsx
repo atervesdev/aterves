@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RightSidebarShell } from "./RightSidebarShell";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { probeMedia, type VideoSubtitleStream } from "../../modules/media/api";
 import {
@@ -188,7 +189,6 @@ export function InspectorPane({
   aiAutoTaggingId,
   aiSupportsVision = false,
   onTriggerMediaJob,
-  isHome = false,
   libraryActions = null,
 }: InspectorPaneProps) {
   const [editingMeta, setEditingMeta] = useState(false);
@@ -244,25 +244,11 @@ export function InspectorPane({
   };
 
   return (
-    <aside
-      aria-hidden={!open}
-      inert={!open || undefined}
-      className="atelier-sidebar-shell shrink-0 overflow-hidden"
-      style={{
-        width: open ? 296 : 0,
-      }}
+    <RightSidebarShell
+      open={open}
+      width={296}
+      innerClassName="flex flex-col overflow-y-auto"
     >
-      <div
-        className={`w-[296px] h-full border-l flex flex-col overflow-y-auto ${
-          open
-            ? "atelier-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
-            : "atelier-sidebar-layer opacity-0 translate-x-4 pointer-events-none"
-        }`}
-        style={{
-          backgroundColor: "var(--bg-surface)",
-          borderColor: "var(--rule)",
-        }}
-      >
       {/* Header with Edit Metadata + Collapse Button */}
       <div
         className="h-[46px] shrink-0 px-5 border-b flex items-center justify-between"
@@ -443,7 +429,7 @@ export function InspectorPane({
             </div>
           )}
         </div>
-      ) : !item && isHome ? (
+      ) : !item ? (
         <div className="flex-1 flex flex-col justify-between p-5 gap-4 select-none">
           {/* Top: Extensible Module Quick Actions + Recent Notes */}
           <div className="space-y-4">
@@ -683,7 +669,7 @@ export function InspectorPane({
             </div>
           </div>
         </div>
-      ) : !item ? null : (
+      ) : (
         <div className="flex-1 flex flex-col p-5 space-y-5">
           {/* Media Preview Stage: real scaled thumbnail for images/videos, dark stage for audio */}
           {item.category === "image" && isTauriRuntime() && !thumbFailed ? (
@@ -812,10 +798,16 @@ export function InspectorPane({
               className="flex items-center justify-between gap-2 pt-2.5 border-t"
               style={{ borderColor: "var(--rule)" }}
             >
-              <div className="flex items-center gap-1.5 font-mono-tech text-[10.5px]">
-                <span style={{ color: "var(--ink-faint)" }}>{t.metaFileId}</span>
-                <span style={{ color: "var(--ink-secondary)" }}>
-                  {item.id.toUpperCase()}
+              <div className="flex items-center gap-1.5 font-mono-tech text-[10.5px] min-w-0">
+                <span className="shrink-0" style={{ color: "var(--ink-faint)" }}>
+                  {t.metaFileId}
+                </span>
+                <span
+                  className="truncate"
+                  style={{ color: "var(--ink-secondary)" }}
+                  title={item.id}
+                >
+                  {item.id.replace(/^(?:lazy|pc):|^lib:[^:]+:/i, "").toUpperCase()}
                 </span>
               </div>
               <button
@@ -1391,7 +1383,6 @@ export function InspectorPane({
           </div>
         </div>
       )}
-      </div>
-    </aside>
+    </RightSidebarShell>
   );
 }
