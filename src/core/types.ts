@@ -299,6 +299,8 @@ export interface ModuleEditorProps {
   onToggleInspector: () => void;
   onClose: () => void;
   ctx: ModuleRuntimeContext;
+  /** Optional sibling list from the source view (e.g. Library / This PC) for next/prev navigation */
+  siblings?: WorkspaceItem[];
   /** True when this editor's tab is currently visible/active */
   isActive?: boolean;
   /** Report unsaved-changes state to the tab bar */
@@ -386,7 +388,7 @@ export interface ModuleRuntimeContext {
   setSelectedId: (id: string | null) => void;
   setSelectedIds: (ids: string[], anchorId?: string | null) => void;
   setItems: Dispatch<SetStateAction<WorkspaceItem[]>>;
-  openInEditor: (item: WorkspaceItem) => void;
+  openInEditor: (item: WorkspaceItem, siblings?: WorkspaceItem[], replaceActive?: boolean) => void;
   closeEditor: () => void;
   openItem: (item: WorkspaceItem) => void;
   openWorkspaceRelPath: (relPath: string) => void;

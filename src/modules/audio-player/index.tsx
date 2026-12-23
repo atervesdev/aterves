@@ -49,8 +49,9 @@ export const audioPlayerModule: AtelierModule = {
       ctx.openInEditor(item);
     }
   },
-  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx, isActive }) => {
-    const siblingAudios = ctx.items.filter((i) => i.category === "audio");
+  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx, siblings, isActive }) => {
+    const sourceItems = siblings ?? ctx.items;
+    const siblingAudios = sourceItems.filter((i) => i.category === "audio");
     return (
       <AudioPlayerPane
         t={t}
@@ -58,7 +59,7 @@ export const audioPlayerModule: AtelierModule = {
         siblingAudios={siblingAudios}
         inspectorOpen={inspectorOpen}
         onToggleInspector={onToggleInspector}
-        onSelectAudio={(next) => ctx.openInEditor(next)}
+        onSelectAudio={(next) => ctx.openInEditor(next, siblings, true)}
         onClose={onClose}
         isActive={isActive}
         onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}

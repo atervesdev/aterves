@@ -262,6 +262,38 @@ export function ImageEditorPane({
   useEffect(() => {
     if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+        siblingImages.length > 1 &&
+        onSelectImage
+      ) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        const idx = siblingImages.findIndex((s) => s.path === item.path || s.id === item.id);
+        const currentIdx = idx >= 0 ? idx : 0;
+        const delta = e.key === "ArrowRight" ? 1 : -1;
+        const nextIdx = (currentIdx + delta + siblingImages.length) % siblingImages.length;
+        const next = siblingImages[nextIdx];
+        if (next) {
+          e.preventDefault();
+          e.stopPropagation();
+          onSelectImage(next);
+        }
+        return;
+      }
+
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const isZoomIn =
         e.key === "+" ||
@@ -292,7 +324,7 @@ export function ImageEditorPane({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [isActive, stepZoom, resetZoom]);
+  }, [isActive, item.id, item.path, onSelectImage, resetZoom, siblingImages, stepZoom]);
 
   // Pointer drag panning
   useEffect(() => {
@@ -972,6 +1004,7 @@ export function ImageEditorPane({
           >
             {imgSrc ? (
               <img
+                key={item.path}
                 ref={imgRef}
                 src={imgSrc}
                 alt={item.name}

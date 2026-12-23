@@ -48,17 +48,18 @@ export const videoPlayerModule: AtelierModule = {
       ctx.openInEditor(item);
     }
   },
-  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx, isActive }) => {
-    const siblingVideos = ctx.items.filter((i) => i.category === "video");
+  renderEditor: ({ item, t, inspectorOpen, onToggleInspector, onClose, ctx, siblings, isActive }) => {
+    const sourceItems = siblings ?? ctx.items;
+    const siblingVideos = sourceItems.filter((i) => i.category === "video");
     return (
       <VideoPlayerPane
         t={t}
         item={item}
         siblingVideos={siblingVideos}
-        subtitleFiles={ctx.items.filter((i) => ["srt", "vtt", "ass"].includes(i.ext.toLowerCase()))}
+        subtitleFiles={sourceItems.filter((i) => ["srt", "vtt", "ass"].includes(i.ext.toLowerCase()))}
         inspectorOpen={inspectorOpen}
         onToggleInspector={onToggleInspector}
-        onSelectVideo={(next) => ctx.openInEditor(next)}
+        onSelectVideo={(next) => ctx.openInEditor(next, siblings, true)}
         onClose={onClose}
         isActive={isActive}
         onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}

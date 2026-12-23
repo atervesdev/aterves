@@ -939,13 +939,23 @@ export function App() {
     tabState.openExplorerTab(parentRel);
   }, [ws.activeRelDir, ws.navigateUp, tabState.openExplorerTab]);
 
+  const editorSiblingsRef = useRef<Map<string, WorkspaceItem[]>>(new Map());
+
   const openInEditor = useCallback(
-    (item: WorkspaceItem) => {
+    (item: WorkspaceItem, siblings?: WorkspaceItem[], replaceActive = false) => {
       setScreen("workspace");
+      if (siblings && siblings.length > 0) {
+        editorSiblingsRef.current.set(item.path, siblings);
+      } else if (activeTab?.kind === "editor") {
+        const inherited = editorSiblingsRef.current.get(activeTab.item.path);
+        if (inherited) {
+          editorSiblingsRef.current.set(item.path, inherited);
+        }
+      }
       ws.setSelectedId(item.id);
-      tabState.openEditorTab(item);
+      tabState.openEditorTab(item, replaceActive);
     },
-    [ws.setSelectedId, tabState.openEditorTab]
+    [activeTab, ws.setSelectedId, tabState.openEditorTab]
   );
 
   const closeEditor = useCallback(() => {
@@ -955,11 +965,11 @@ export function App() {
   }, [activeTab, requestCloseTab]);
 
   const openItem = useCallback(
-    (item: WorkspaceItem) => {
+    (item: WorkspaceItem, siblings?: WorkspaceItem[]) => {
       if (item.category === "folder") {
         navigateToDir(item.relPath);
       } else if (resolveEditorModule(item)) {
-        openInEditor(item);
+        openInEditor(item, siblings);
       } else {
         void openWithDefault(item.path).catch((err) => {
           console.error(err);
@@ -2057,6 +2067,7 @@ export function App() {
                 onToggleInspector: prefs.toggleInspector,
                 onClose: () => requestCloseTab(tab.id),
                 ctx: moduleCtx,
+                siblings: editorSiblingsRef.current.get(tab.item.path),
                 isActive,
                 onDirtyChange: (dirty) => tabState.setTabDirty(tab.id, dirty),
               })}

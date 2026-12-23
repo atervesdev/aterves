@@ -81,20 +81,23 @@ export const imageEditorModule: AtelierModule = {
       ctx.openInEditor(item);
     }
   },
-  renderEditor: ({ item, t, onClose, ctx, isActive }) => (
-    <ImageEditorPane
-      t={t}
-      item={item}
-      siblingImages={ctx.items.filter((i) => i.category === "image")}
-      onSelectImage={(next) => ctx.openInEditor(next)}
-      isActive={isActive}
-      onClose={onClose}
-      onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}
-      onExport={(req) => void executeImageEdit(req, ctx)}
-      onSplit={(req) => void executeSplitImage(req, ctx)}
-      onOpenWaifu2x={() => ctx.openModal(WAIFU2X_MODAL_ID, [item])}
-      workspaceId={ctx.activeWorkspaceId}
-      onOpenSwatches={ctx.openSwatches}
-    />
-  ),
+  renderEditor: ({ item, t, onClose, ctx, siblings, isActive }) => {
+    const sourceItems = siblings ?? ctx.items;
+    return (
+      <ImageEditorPane
+        t={t}
+        item={item}
+        siblingImages={sourceItems.filter((i) => i.category === "image")}
+        onSelectImage={(next) => ctx.openInEditor(next, siblings, true)}
+        isActive={isActive}
+        onClose={onClose}
+        onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}
+        onExport={(req) => void executeImageEdit(req, ctx)}
+        onSplit={(req) => void executeSplitImage(req, ctx)}
+        onOpenWaifu2x={() => ctx.openModal(WAIFU2X_MODAL_ID, [item])}
+        workspaceId={ctx.activeWorkspaceId}
+        onOpenSwatches={ctx.openSwatches}
+      />
+    );
+  },
 };

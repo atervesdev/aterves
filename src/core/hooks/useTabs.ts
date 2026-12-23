@@ -215,7 +215,7 @@ export function useTabs(activeWorkspaceId: string, _hydrated?: boolean) {
   );
 
   const openEditorTab = useCallback(
-    (item: WorkspaceItem) => {
+    (item: WorkspaceItem, replaceActive = false) => {
       mutateBucket((curr, wsId) => {
         const existing = curr.tabs.find(
           (t) =>
@@ -230,6 +230,19 @@ export function useTabs(activeWorkspaceId: string, _hydrated?: boolean) {
             activeTabId: existing.id,
             history: pushHistory(curr.history, existing.id),
           };
+        }
+
+        if (replaceActive) {
+          const active = curr.tabs.find((t) => t.id === curr.activeTabId);
+          if (active && active.kind === "editor" && !active.dirty) {
+            return {
+              tabs: curr.tabs.map((t) =>
+                t.id === active.id ? { ...t, item, dirty: false } : t
+              ),
+              activeTabId: active.id,
+              history: curr.history,
+            };
+          }
         }
 
         const newTab: WorkspaceTab = {

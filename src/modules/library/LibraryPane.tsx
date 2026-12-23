@@ -110,7 +110,7 @@ interface LibraryPaneProps {
   onRemoveCustomLibrary?: () => Promise<void>;
   onWorkspaceMutated: () => Promise<void>;
   onThisPcMutated?: () => void;
-  onOpenInAtelier: (item: WorkspaceItem) => void;
+  onOpenInAtelier: (item: WorkspaceItem, siblings?: WorkspaceItem[]) => void;
   onDossierSelectionChange?: (item: WorkspaceItem | null) => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
@@ -470,9 +470,12 @@ export function LibraryPane({
         selection.clearSelection();
         return;
       }
-      onOpenInAtelier(toPseudoWorkspaceItem(item));
+      onOpenInAtelier(
+        toPseudoWorkspaceItem(item),
+        filtered.map(toPseudoWorkspaceItem)
+      );
     },
-    [onOpenInAtelier, selection]
+    [filtered, onOpenInAtelier, selection]
   );
 
   const handleNavigateUp = useCallback(() => {
