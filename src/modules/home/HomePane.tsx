@@ -487,20 +487,9 @@ export function HomePane({
       setBaseCurrency(code);
       if (customAmount !== undefined) {
         setAmountInput(customAmount);
-      } else if (currency) {
-        const converted = convertCurrency(parsedAmount || 1, baseCurrency, code, currency);
-        if (code === "IDR") {
-          setAmountInput(String(Math.round(converted)));
-        } else if (code === "JPY" || code === "VND") {
-          setAmountInput(String(Math.round(converted * 10) / 10));
-        } else {
-          setAmountInput(String(Math.round(converted * 100) / 100));
-        }
-      } else {
-        setAmountInput(CURRENCY_META[code].defaultAmount);
       }
     },
-    [baseCurrency, currency, parsedAmount]
+    []
   );
 
   const isSyncing = weatherLoading || currencyLoading;
@@ -1585,7 +1574,12 @@ export function HomePane({
             </div>
 
             <div className="flex flex-wrap items-center gap-1">
-              {CURRENCY_META[baseCurrency].presets.map((preset) => {
+              {(() => {
+                const basePresets = CURRENCY_META[baseCurrency].presets;
+                const presets = basePresets.some((p) => p.value === "1")
+                  ? basePresets
+                  : [{ label: "1", value: "1" }, ...basePresets];
+                return presets.map((preset) => {
                 const isSelected = amountInput.replace(/,/g, "").trim() === preset.value;
                 return (
                   <button
@@ -1602,7 +1596,8 @@ export function HomePane({
                     {preset.label}
                   </button>
                 );
-              })}
+                });
+              })()}
             </div>
           </div>
 

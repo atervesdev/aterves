@@ -238,11 +238,21 @@ export function ImageEditorPane({
     const el = stageRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      zoomAt(zoomRef.current * factor, e.clientX, e.clientY);
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+        zoomAt(zoomRef.current * factor, e.clientX, e.clientY);
+        return;
+      }
+
+      if (zoomRef.current > 1) {
+        e.preventDefault();
+        e.stopPropagation();
+        const dx = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
+        const dy = e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY;
+        setPan((prev) => ({ x: prev.x - dx, y: prev.y - dy }));
+      }
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
