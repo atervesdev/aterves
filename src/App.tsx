@@ -18,6 +18,7 @@ import {
   getEnabledModules,
   getModuleById,
   getModulesSnapshot,
+  getOptionalModuleIds,
   getQuickActions,
   hydrateDisabledModules,
   resolveEditorModule,
@@ -161,6 +162,10 @@ export function App() {
   const registeredModules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
   const gitEnabled = registeredModules.some((m) => m.id === "git" && m.enabled);
   const pkgEnabled = registeredModules.some((m) => m.id === "package-runner" && m.enabled);
+  const vaultEnabled = registeredModules.some((m) => m.id === "vault" && m.enabled);
+  const vpnEnabled = registeredModules.some((m) => m.id === "vpn" && m.enabled);
+  const focusEnabled = registeredModules.some((m) => m.id === "focus" && m.enabled);
+  const calculatorEnabled = registeredModules.some((m) => m.id === "calculator" && m.enabled);
   const pluginListenersRef = useRef<Map<string, Set<(payload?: unknown) => void>>>(new Map());
   const pluginEvents = useMemo(
     () => ({
@@ -240,6 +245,8 @@ export function App() {
         } catch {
           /* ignore malformed disabledPlugins */
         }
+      } else {
+        hydrateDisabledModules(getOptionalModuleIds());
       }
     },
     [prefs.applyLoadedPreferences]
@@ -362,6 +369,10 @@ export function App() {
 
   // Keep Vault status synced (initial boot, root switch, and auto-lock check while unlocked)
   useEffect(() => {
+    if (!vaultEnabled) {
+      setVaultStatus(null);
+      return;
+    }
     let active = true;
     void vaultGetStatus()
       .then((s) => {
@@ -371,20 +382,24 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [ws.rootStatus.rootDir]);
+  }, [ws.rootStatus.rootDir, vaultEnabled]);
 
   useEffect(() => {
-    if (!vaultStatus?.unlocked) return;
+    if (!vaultEnabled || !vaultStatus?.unlocked) return;
     const timer = window.setInterval(() => {
       void vaultGetStatus()
         .then((s) => setVaultStatus(s))
         .catch(() => {});
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [vaultStatus?.unlocked]);
+  }, [vaultEnabled, vaultStatus?.unlocked]);
 
   // Keep VPN runtime status synced on boot and while a tunnel is active
   useEffect(() => {
+    if (!vpnEnabled) {
+      setVpnStatus(null);
+      return;
+    }
     let active = true;
     void vpnGetRuntimeStatus()
       .then((s) => {
@@ -394,17 +409,17 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [ws.rootStatus.rootDir]);
+  }, [ws.rootStatus.rootDir, vpnEnabled]);
 
   useEffect(() => {
-    if (!vpnStatus || vpnStatus.connectionState === "disconnected" || vpnOpen) return;
+    if (!vpnEnabled || !vpnStatus || vpnStatus.connectionState === "disconnected" || vpnOpen) return;
     const timer = window.setInterval(() => {
       void vpnGetRuntimeStatus()
         .then((s) => setVpnStatus(s))
         .catch(() => {});
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [vpnStatus?.connectionState, vpnOpen]);
+  }, [vpnEnabled, vpnStatus?.connectionState, vpnOpen]);
 
   // Refresh local-only Git status for the currently open folder (detects nested repos like Projects/apps/atelier; never runs git fetch)
   const refreshGitStatus = useCallback(async () => {
@@ -2211,8 +2226,10 @@ export function App() {
         jpStyle={prefs.jpStyle}
         onCycleJpStyle={prefs.cycleJpStyle}
         settingsOpen={screen === "settings"}
+        showCalculator={calculatorEnabled}
         calculatorOpen={floatingCalcOpen}
         onToggleCalculator={toggleFloatingCalculator}
+        showFocus={focusEnabled}
         focusOpen={floatingFocusOpen}
         onToggleFocus={toggleFloatingFocus}
         onOpenGlobalSearch={() => {
@@ -2330,6 +2347,10 @@ export function App() {
           theme={prefs.theme}
           onThemeChange={prefs.setThemePersisted}
           onFinishSetup={async (options) => {
+            for (const id of getOptionalModuleIds()) {
+              setModuleEnabled(id, options.enabledPluginIds.includes(id));
+            }
+            void savePreference("disabledPlugins", JSON.stringify(getDisabledModuleIds()));
             if (options.walletName || options.walletType) {
               if (!options.walletName || !options.walletType) throw new Error("Enter both wallet name and type, or leave both blank.");
               await createExpenseWallet({ name: options.walletName, walletType: options.walletType, currency: prefs.currency, initialBalance: 0 });
@@ -2337,7 +2358,8 @@ export function App() {
             if (options.libraryFolder) await addLibraryFolder(options.libraryFolder);
             setOnboardingInitialStep(undefined);
             setScreen("workspace");
-            if (options.openVault) openVault();
+            if (options.openPluginsSettings) openSettings("modules");
+            else if (options.openVault) openVault();
             else if (options.openAi) openSettings("ai");
           }}
           onEnterWorkspace={() => {
@@ -2474,6 +2496,7 @@ export function App() {
 
       <StatusBar
         sidebarCollapsed={prefs.sidebarCollapsed}
+        focusEnabled={focusEnabled}
         focusTabActive={focusOpen}
         onOpenFocus={openFocus}
         gitEnabled={gitEnabled}
@@ -2491,9 +2514,11 @@ export function App() {
         onRunPackageScript={handleRunPackageScript}
         onInstallPackageDeps={handleInstallPackageDeps}
         onRefreshPackageStatus={refreshPackageStatus}
+        vaultEnabled={vaultEnabled}
         vaultUnlocked={Boolean(vaultStatus?.unlocked)}
         onOpenVault={openVault}
         onLockVault={lockVault}
+        vpnEnabled={vpnEnabled}
         vpnStatus={vpnStatus}
         onOpenVpn={openVpn}
         onDisconnectVpn={disconnectVpn}

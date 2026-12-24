@@ -30,7 +30,15 @@ interface OnboardingViewProps {
   onConfigureRoot: (rootPath: string, migrateLegacy: boolean) => Promise<AtelierRootStatus>;
   onCreateWorkspace: (name: string) => Promise<void>;
   onEnterWorkspace: () => void;
-  onFinishSetup: (options: { walletName: string; walletType: string; libraryFolder: string; openVault: boolean; openAi: boolean }) => Promise<void>;
+  onFinishSetup: (options: {
+    enabledPluginIds: string[];
+    openPluginsSettings: boolean;
+    walletName: string;
+    walletType: string;
+    libraryFolder: string;
+    openVault: boolean;
+    openAi: boolean;
+  }) => Promise<void>;
   city: CityPreference;
   comparisonCity: CityPreference;
   homeCurrencies: CurrencyPreference[];
@@ -46,7 +54,16 @@ interface OnboardingViewProps {
   onThemeChange: (theme: ThemeMode) => void;
 }
 
-type OnboardingStep = "root" | "workspace" | "appearance" | "language" | "city" | "currency" | "date-time" | "wallet" | "library" | "vault" | "ai";
+type OnboardingStep = "root" | "workspace" | "appearance" | "language" | "city" | "currency" | "date-time" | "plugins" | "wallet" | "library" | "vault" | "ai";
+
+const FEATURED_ONBOARDING_PLUGINS = [
+  { id: "vault", name: "Vault", tag: "E2EE", desc: "Passwords, TOTP 2FA & encrypted files" },
+  { id: "calculator", name: "Calculator", tag: "Alt+C", desc: "Quick floating math & conversions" },
+  { id: "focus", name: "Focus Timer", tag: "Alt+P", desc: "Pomodoro & session tracking" },
+  { id: "git", name: "Git", tag: "Status Bar", desc: "Branches, commits & diff history" },
+  { id: "expenses", name: "Expenses", tag: "Ledger", desc: "Local wallets, budgets & receipts" },
+  { id: "tasks", name: "Tasks", tag: "Kanban", desc: "Project boards & checklists" },
+] as const;
 
 function OnboardingChoice({ label, detail, selected, onClick }: { label: string; detail?: string; selected: boolean; onClick: () => void }) {
   return (
@@ -116,7 +133,15 @@ export function OnboardingView({
   const [walletName, setWalletName] = useState("");
   const [walletType, setWalletType] = useState("");
   const [libraryFolder, setLibraryFolder] = useState("");
+  const [selectedPlugins, setSelectedPlugins] = useState<string[]>([]);
+  const [openPluginsAfter, setOpenPluginsAfter] = useState(false);
   const [openVaultAfter, setOpenVaultAfter] = useState(false);
+
+  const toggleOnboardingPlugin = (id: string) => {
+    setSelectedPlugins((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
   useEffect(() => {
     if (!rootStatus.configured) {
@@ -217,7 +242,20 @@ export function OnboardingView({
     /[\\/]+$/,
     ""
   );
-  const setupSteps: OnboardingStep[] = ["appearance", "language", "city", "currency", "date-time", "wallet", "library", "vault", "ai"];
+  const hasExpenses = selectedPlugins.includes("expenses");
+  const hasVault = selectedPlugins.includes("vault");
+  const setupSteps: OnboardingStep[] = [
+    "appearance",
+    "language",
+    "city",
+    "currency",
+    "date-time",
+    "plugins",
+    ...(hasExpenses ? (["wallet"] as const) : []),
+    "library",
+    ...(hasVault ? (["vault"] as const) : []),
+    "ai",
+  ];
   const setupStepIndex = setupSteps.indexOf(step);
   const setupCopy: Partial<Record<OnboardingStep, { eyebrow: string; title: string; description: string }>> = {
     appearance: { eyebrow: "01 / LOOK & FEEL", title: "How should Atelier look?", description: "Choose a starting appearance. You can refine colors and typography later." },
@@ -225,14 +263,23 @@ export function OnboardingView({
     city: { eyebrow: "03 / CITY & TIME", title: "Choose your Home cities.", description: "Set the main and secondary clocks side by side." },
     currency: { eyebrow: "04 / CURRENCY", title: "Choose your Home currencies.", description: "The first currency is also the default for new wallets and expenses." },
     "date-time": { eyebrow: "05 / DATE & TIME", title: "Choose how dates appear.", description: "The regional default follows your selected city. Timestamps use its time zone." },
-    wallet: { eyebrow: "06 / WALLET · OPTIONAL", title: "Add your first wallet?", description: "Skip this if you’d rather start with an empty ledger." },
-    library: { eyebrow: "07 / LIBRARY · OPTIONAL", title: "Create a Library folder?", description: "Documents, Pictures, Audio, and Videos are already included." },
-    vault: { eyebrow: "08 / VAULT · OPTIONAL", title: "Set up your Vault now?", description: "Vault setup will open after you finish this guide." },
-    ai: { eyebrow: "09 / AI · OPTIONAL", title: "Set up Atelier AI now?", description: "AI settings will open after you finish this guide." },
+    plugins: { eyebrow: "06 / PLUGINS · OPTIONAL", title: "Pick optional plugins.", description: "All optional plugins start disabled for a clean workspace. Enable the ones you want now, or browse all 16 later in Settings." },
+    wallet: { eyebrow: "WALLET · OPTIONAL", title: "Add your first wallet?", description: "Skip this if you’d rather start with an empty ledger." },
+    library: { eyebrow: "LIBRARY · OPTIONAL", title: "Create a Library folder?", description: "Documents, Pictures, Audio, and Videos are already included." },
+    vault: { eyebrow: "VAULT · OPTIONAL", title: "Set up your Vault now?", description: "Vault setup will open after you finish this guide." },
+    ai: { eyebrow: "AI · OPTIONAL", title: "Set up Atelier AI now?", description: "AI settings will open after you finish this guide." },
   };
   const finishSetup = (openAi: boolean) => {
     setBusy(true);
-    void onFinishSetup({ walletName: walletName.trim(), walletType: walletType.trim(), libraryFolder: libraryFolder.trim(), openVault: openVaultAfter, openAi })
+    void onFinishSetup({
+      enabledPluginIds: selectedPlugins,
+      openPluginsSettings: openPluginsAfter,
+      walletName: hasExpenses ? walletName.trim() : "",
+      walletType: hasExpenses ? walletType.trim() : "",
+      libraryFolder: libraryFolder.trim(),
+      openVault: hasVault && openVaultAfter,
+      openAi,
+    })
       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setBusy(false));
   };
@@ -249,6 +296,10 @@ export function OnboardingView({
   };
   const skipSetup = () => {
     setError(null);
+    if (step === "plugins") {
+      setSelectedPlugins([]);
+      setOpenPluginsAfter(false);
+    }
     if (step === "wallet") { setWalletName(""); setWalletType(""); }
     if (step === "library") setLibraryFolder("");
     if (step === "vault") { setOpenVaultAfter(false); setStep("ai"); return; }
@@ -669,6 +720,71 @@ export function OnboardingView({
               </div>
             )}
             {step === "date-time" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="City default" detail="Use the selected city’s regional date format" selected={dateFormat === "system"} onClick={() => onDateFormatChange("system")} /><OnboardingChoice label="Month / day / year" detail="12/31/2026" selected={dateFormat === "mdy"} onClick={() => onDateFormatChange("mdy")} /><OnboardingChoice label="Day / month / year" detail="31/12/2026" selected={dateFormat === "dmy"} onClick={() => onDateFormatChange("dmy")} /><OnboardingChoice label="Year-month-day" detail="2026-12-31" selected={dateFormat === "ymd"} onClick={() => onDateFormatChange("ymd")} /></div>}
+            {step === "plugins" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {FEATURED_ONBOARDING_PLUGINS.map((plugin) => {
+                    const selected = selectedPlugins.includes(plugin.id);
+                    return (
+                      <button
+                        key={plugin.id}
+                        type="button"
+                        onClick={() => toggleOnboardingPlugin(plugin.id)}
+                        className="group w-full p-3.5 border rounded-[2px] text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{
+                          borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
+                          backgroundColor: selected ? "var(--accent-soft)" : "var(--bg-surface)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[13.5px] font-light truncate" style={{ color: "var(--ink-primary)" }}>
+                              {plugin.name}
+                            </span>
+                            <span
+                              className="font-mono-tech text-[9px] uppercase px-1.5 py-[1px] rounded-[2px] shrink-0"
+                              style={{
+                                backgroundColor: "var(--bg-base)",
+                                color: selected ? "var(--accent)" : "var(--ink-faint)",
+                              }}
+                            >
+                              {plugin.tag}
+                            </span>
+                          </div>
+                          <span
+                            className="w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0"
+                            style={{
+                              borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
+                              backgroundColor: selected ? "var(--accent)" : "transparent",
+                              color: "var(--accent-ink, #fff)",
+                            }}
+                          >
+                            {selected && <Check className="w-2.5 h-2.5 stroke-[2.2]" />}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 text-[11px] font-light leading-snug" style={{ color: "var(--ink-muted)" }}>
+                          {plugin.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <label
+                  className="px-3.5 py-2.5 border rounded-[2px] flex items-center gap-2.5 text-[11.5px] cursor-pointer select-none"
+                  style={{
+                    borderColor: openPluginsAfter ? "var(--accent)" : "var(--rule)",
+                    backgroundColor: "var(--bg-surface)",
+                    color: "var(--ink-secondary)",
+                  }}
+                >
+                  <Checkbox
+                    checked={openPluginsAfter}
+                    onChange={(e) => setOpenPluginsAfter(e.target.checked)}
+                  />
+                  <span>Open Settings → Plugins after setup to browse all 16 optional plugins</span>
+                </label>
+              </div>
+            )}
             {step === "wallet" && (
               <div className="grid grid-cols-1 gap-2.5">
                 <Input

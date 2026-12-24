@@ -15,6 +15,7 @@ import { NotificationToasts } from "./NotificationToasts";
 
 interface StatusBarProps {
   sidebarCollapsed?: boolean;
+  focusEnabled?: boolean;
   focusTabActive?: boolean;
   onOpenFocus?: () => void;
   gitEnabled?: boolean;
@@ -32,9 +33,11 @@ interface StatusBarProps {
   onRunPackageScript?: (script: string, overridePm?: PackageManagerId) => Promise<void>;
   onInstallPackageDeps?: (overridePm?: PackageManagerId) => Promise<void>;
   onRefreshPackageStatus?: () => Promise<void>;
+  vaultEnabled?: boolean;
   vaultUnlocked?: boolean;
   onOpenVault?: () => void;
   onLockVault?: () => void;
+  vpnEnabled?: boolean;
   vpnStatus?: VpnRuntimeStatus | null;
   onOpenVpn?: () => void;
   onDisconnectVpn?: () => void;
@@ -63,6 +66,7 @@ function readInitialPanelHeight(): number {
 /** VS Code-style docked bottom status bar aligned to the right of the sidebar, with a resizable full-width drawer for Git & Package Runner. */
 export function StatusBar({
   sidebarCollapsed = false,
+  focusEnabled = false,
   focusTabActive,
   onOpenFocus,
   gitEnabled = false,
@@ -80,9 +84,11 @@ export function StatusBar({
   onRunPackageScript,
   onInstallPackageDeps,
   onRefreshPackageStatus,
+  vaultEnabled = false,
   vaultUnlocked,
   onOpenVault,
   onLockVault,
+  vpnEnabled = false,
   vpnStatus,
   onOpenVpn,
   onDisconnectVpn,
@@ -415,7 +421,7 @@ export function StatusBar({
 
           {/* Right group: App / Session status (VPN, Vault, Focus) */}
           <div className="flex items-center gap-1.5 shrink-0 h-full">
-            {vpnStatus && onOpenVpn && onDisconnectVpn && (
+            {vpnEnabled && vpnStatus && onOpenVpn && onDisconnectVpn && (
               <div className="flex items-center h-full scale-[0.9] origin-right">
                 <VpnStatusPill
                   status={vpnStatus}
@@ -425,7 +431,7 @@ export function StatusBar({
               </div>
             )}
 
-            {vaultUnlocked && onLockVault && (
+            {vaultEnabled && vaultUnlocked && onLockVault && (
               <div className="flex items-center gap-1.5 h-full px-1.5">
                 <button
                   type="button"
@@ -449,7 +455,7 @@ export function StatusBar({
               </div>
             )}
 
-            {onOpenFocus && (
+            {focusEnabled && onOpenFocus && (
               <div className="flex items-center h-full scale-[0.9] origin-right">
                 <FocusStatusPill hideWhenActive={focusTabActive} onOpenFocus={onOpenFocus} />
               </div>

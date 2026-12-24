@@ -480,12 +480,19 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
             {group.items.map((mod) => {
               const isExpanded = expandedId === mod.id;
               const capabilities: string[] = [];
-              if (mod.contextActions && mod.contextActions.length > 0) {
-                capabilities.push(`${mod.contextActions.length} ctx`);
+              if (mod.sidebar) capabilities.push("Sidebar");
+              if (["git", "package-runner", "vault", "vpn", "focus"].includes(mod.id)) {
+                capabilities.push("Status Bar");
               }
-              if (mod.renderEditor) capabilities.push("editor");
-              if (mod.renderModal) capabilities.push("modal");
-              if (mod.onKeyDown) capabilities.push("shortcut");
+              if (["focus", "calculator"].includes(mod.id)) {
+                capabilities.push("Title Bar");
+              }
+              if (mod.contextActions && mod.contextActions.length > 0) {
+                capabilities.push(`Right-click (${mod.contextActions.length})`);
+              }
+              if (mod.renderEditor) capabilities.push("Editor");
+              if (mod.renderModal) capabilities.push("Modal");
+              if (mod.onKeyDown) capabilities.push("Shortcut");
 
               return (
                 <div key={mod.id} style={{ borderColor: "var(--rule)" }}>

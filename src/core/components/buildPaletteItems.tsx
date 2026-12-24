@@ -47,7 +47,13 @@ import {
   Youtube,
 } from "lucide-react";
 import { dictionaries, type Dictionary, type Locale } from "../i18n";
-import { dispatchModuleAction, getContextActionsFor, getEnabledModules, getModuleById } from "../registry";
+import {
+  dispatchModuleAction,
+  getContextActionsFor,
+  getEnabledModules,
+  getModuleById,
+  isModuleEnabled,
+} from "../registry";
 import { resolvePluginIcon } from "../pluginIcons";
 import type { AccentMode, CursorMode, FontSizeMode, ThemeMode } from "../theme";
 import type {
@@ -326,25 +332,27 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       run: () => clearNotificationLog(),
     });
 
-    result.push({
-      id: "cmd:quick-calculator",
-      section: "commands",
-      filterKind: "command",
-      label: p.t.calcQuickTitle,
-      subLabel: p.t.calcQuickDesc,
-      keywords: [
-        otherDict.calcQuickTitle,
-        "calc",
-        "calculator",
-        "math",
-        "float",
-        "電卓",
-        "計算",
-      ],
-      shortcut: "alt+c",
-      icon: <Calculator className={ICON_CLS} />,
-      run: () => openFloatingCalculator(),
-    });
+    if (isModuleEnabled("calculator")) {
+      result.push({
+        id: "cmd:quick-calculator",
+        section: "commands",
+        filterKind: "command",
+        label: p.t.calcQuickTitle,
+        subLabel: p.t.calcQuickDesc,
+        keywords: [
+          otherDict.calcQuickTitle,
+          "calc",
+          "calculator",
+          "math",
+          "float",
+          "電卓",
+          "計算",
+        ],
+        shortcut: "alt+c",
+        icon: <Calculator className={ICON_CLS} />,
+        run: () => openFloatingCalculator(),
+      });
+    }
 
     result.push({
       id: "cmd:global-search",
@@ -359,96 +367,110 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       run: () => p.moduleCtx.openModal(GLOBAL_SEARCH_MODAL_ID),
     });
 
-    result.push({
-      id: "cmd:quick-focus",
-      section: "commands",
-      filterKind: "command",
-      label: p.t.focusQuickTitle,
-      subLabel: p.t.focusQuickDesc,
-      keywords: [otherDict.focusQuickTitle, "focus", "pomodoro", "timer", "stopwatch", "集中", "タイマー"],
-      shortcut: "alt+p",
-      icon: <Timer className={ICON_CLS} />,
-      run: () => openFloatingFocus(),
-    });
+    if (isModuleEnabled("focus")) {
+      result.push({
+        id: "cmd:quick-focus",
+        section: "commands",
+        filterKind: "command",
+        label: p.t.focusQuickTitle,
+        subLabel: p.t.focusQuickDesc,
+        keywords: [otherDict.focusQuickTitle, "focus", "pomodoro", "timer", "stopwatch", "集中", "タイマー"],
+        shortcut: "alt+p",
+        icon: <Timer className={ICON_CLS} />,
+        run: () => openFloatingFocus(),
+      });
 
-    result.push({
-      id: "nav:focus",
-      section: "navigation",
-      filterKind: "place",
-      label: p.t.focusTitle,
-      subLabel: p.bilingual ? otherDict.focusTitle : undefined,
-      keywords: [otherDict.focusTitle, "focus", "pomodoro", "session", "timer", "集中"],
-      shortcut: "alt+shift+p",
-      icon: <Timer className={ICON_CLS} />,
-      run: () => p.onOpenFocus(),
-    });
+      result.push({
+        id: "nav:focus",
+        section: "navigation",
+        filterKind: "place",
+        label: p.t.focusTitle,
+        subLabel: p.bilingual ? otherDict.focusTitle : undefined,
+        keywords: [otherDict.focusTitle, "focus", "pomodoro", "session", "timer", "集中"],
+        shortcut: "alt+shift+p",
+        icon: <Timer className={ICON_CLS} />,
+        run: () => p.onOpenFocus(),
+      });
+    }
 
-    result.push({
-      id: "nav:expenses",
-      section: "navigation",
-      filterKind: "place",
-      label: p.t.expensesTitle,
-      subLabel: p.bilingual ? otherDict.expensesTitle : undefined,
-      keywords: [otherDict.expensesTitle, "expense", "budget", "ledger", "money", "finance", "receipt", "出納帳", "家計簿"],
-      shortcut: "alt+e",
-      icon: <Wallet className={ICON_CLS} />,
-      run: () => p.onOpenExpenses(),
-    });
+    if (isModuleEnabled("expenses")) {
+      result.push({
+        id: "nav:expenses",
+        section: "navigation",
+        filterKind: "place",
+        label: p.t.expensesTitle,
+        subLabel: p.bilingual ? otherDict.expensesTitle : undefined,
+        keywords: [otherDict.expensesTitle, "expense", "budget", "ledger", "money", "finance", "receipt", "出納帳", "家計簿"],
+        shortcut: "alt+e",
+        icon: <Wallet className={ICON_CLS} />,
+        run: () => p.onOpenExpenses(),
+      });
+    }
 
-    result.push({
-      id: "nav:tasks",
-      section: "navigation",
-      filterKind: "place",
-      label: "Tasks / Kanban",
-      subLabel: p.bilingual ? "課題" : undefined,
-      keywords: ["tasks", "kanban", "todo", "board", "checklist", "課題"],
-      icon: <CheckSquare className={ICON_CLS} />,
-      run: () => p.onOpenTasks(),
-    });
+    if (isModuleEnabled("tasks")) {
+      result.push({
+        id: "nav:tasks",
+        section: "navigation",
+        filterKind: "place",
+        label: "Tasks / Kanban",
+        subLabel: p.bilingual ? "課題" : undefined,
+        keywords: ["tasks", "kanban", "todo", "board", "checklist", "課題"],
+        icon: <CheckSquare className={ICON_CLS} />,
+        run: () => p.onOpenTasks(),
+      });
+    }
 
-    result.push({
-      id: "nav:bookmarks",
-      section: "navigation",
-      filterKind: "place",
-      label: "Reference Bookmarks",
-      subLabel: p.bilingual ? "栞" : undefined,
-      keywords: ["bookmarks", "clippings", "links", "web", "references", "栞"],
-      icon: <Bookmark className={ICON_CLS} />,
-      run: () => p.onOpenBookmarks(),
-    });
+    if (isModuleEnabled("bookmarks")) {
+      result.push({
+        id: "nav:bookmarks",
+        section: "navigation",
+        filterKind: "place",
+        label: "Reference Bookmarks",
+        subLabel: p.bilingual ? "栞" : undefined,
+        keywords: ["bookmarks", "clippings", "links", "web", "references", "栞"],
+        icon: <Bookmark className={ICON_CLS} />,
+        run: () => p.onOpenBookmarks(),
+      });
+    }
 
-    result.push({
-      id: "nav:swatches",
-      section: "navigation",
-      filterKind: "place",
-      label: "Color Swatch Vault",
-      subLabel: p.bilingual ? "色彩" : undefined,
-      keywords: ["swatches", "color", "palette", "oklch", "wcag", "tailwind", "css", "色彩"],
-      icon: <Palette className={ICON_CLS} />,
-      run: () => p.onOpenSwatches(),
-    });
+    if (isModuleEnabled("swatches")) {
+      result.push({
+        id: "nav:swatches",
+        section: "navigation",
+        filterKind: "place",
+        label: "Color Swatch Vault",
+        subLabel: p.bilingual ? "色彩" : undefined,
+        keywords: ["swatches", "color", "palette", "oklch", "wcag", "tailwind", "css", "色彩"],
+        icon: <Palette className={ICON_CLS} />,
+        run: () => p.onOpenSwatches(),
+      });
+    }
 
-    result.push({
-      id: "nav:compare",
-      section: "navigation",
-      filterKind: "place",
-      label: "Compare / Diff",
-      subLabel: p.bilingual ? "差分比較" : undefined,
-      keywords: ["compare", "diff", "before", "after", "slider", "patch", "差分"],
-      icon: <GitCompare className={ICON_CLS} />,
-      run: () => p.onOpenCompare(),
-    });
+    if (isModuleEnabled("compare")) {
+      result.push({
+        id: "nav:compare",
+        section: "navigation",
+        filterKind: "place",
+        label: "Compare / Diff",
+        subLabel: p.bilingual ? "差分比較" : undefined,
+        keywords: ["compare", "diff", "before", "after", "slider", "patch", "差分"],
+        icon: <GitCompare className={ICON_CLS} />,
+        run: () => p.onOpenCompare(),
+      });
+    }
 
-    result.push({
-      id: "nav:storage",
-      section: "navigation",
-      filterKind: "place",
-      label: "Storage & Duplicates",
-      subLabel: p.bilingual ? "容量解析" : undefined,
-      keywords: ["storage", "disk", "size", "duplicates", "sha256", "cleanup", "容量"],
-      icon: <HardDrive className={ICON_CLS} />,
-      run: () => p.onOpenStorage(),
-    });
+    if (isModuleEnabled("storage")) {
+      result.push({
+        id: "nav:storage",
+        section: "navigation",
+        filterKind: "place",
+        label: "Storage & Duplicates",
+        subLabel: p.bilingual ? "容量解析" : undefined,
+        keywords: ["storage", "disk", "size", "duplicates", "sha256", "cleanup", "容量"],
+        icon: <HardDrive className={ICON_CLS} />,
+        run: () => p.onOpenStorage(),
+      });
+    }
 
     if (p.gitEnabled) {
       result.push({
@@ -515,42 +537,46 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       }
     }
 
-    result.push({
-      id: "nav:devtools",
-      section: "navigation",
-      filterKind: "place",
-      label: "Dev Utility Belt",
-      subLabel: p.bilingual ? "工具" : undefined,
-      keywords: ["devtools", "json", "yaml", "regex", "base64", "jwt", "uuid", "hash", "timestamp", "工具"],
-      shortcut: "alt+u",
-      icon: <Wrench className={ICON_CLS} />,
-      run: () => p.onOpenDevTools(),
-    });
-
-    result.push({
-      id: "nav:vpn",
-      section: "navigation",
-      filterKind: "place",
-      label: p.vpnConnected ? "VPN (Connected)" : "VPN",
-      subLabel: p.bilingual ? "通信" : "WireGuard tunnels & exit IP",
-      keywords: ["vpn", "wireguard", "tunnel", "oracle", "oci", "proxy", "ip", "通信"],
-      shortcut: "alt+v",
-      icon: <Shield className={ICON_CLS} />,
-      run: () => p.onOpenVpn(),
-    });
-
-    if (p.vpnConnected && p.onDisconnectVpn) {
-      const disconnectVpn = p.onDisconnectVpn;
+    if (isModuleEnabled("devtools")) {
       result.push({
-        id: "cmd:vpn-disconnect",
-        section: "commands",
-        filterKind: "command",
-        label: "Disconnect VPN",
-        subLabel: "Stop active WireGuard tunnel",
-        keywords: ["vpn", "disconnect", "stop", "wireguard", "通信"],
-        icon: <ShieldOff className={ICON_CLS} />,
-        run: () => disconnectVpn(),
+        id: "nav:devtools",
+        section: "navigation",
+        filterKind: "place",
+        label: "Dev Utility Belt",
+        subLabel: p.bilingual ? "工具" : undefined,
+        keywords: ["devtools", "json", "yaml", "regex", "base64", "jwt", "uuid", "hash", "timestamp", "工具"],
+        shortcut: "alt+u",
+        icon: <Wrench className={ICON_CLS} />,
+        run: () => p.onOpenDevTools(),
       });
+    }
+
+    if (isModuleEnabled("vpn")) {
+      result.push({
+        id: "nav:vpn",
+        section: "navigation",
+        filterKind: "place",
+        label: p.vpnConnected ? "VPN (Connected)" : "VPN",
+        subLabel: p.bilingual ? "通信" : "WireGuard tunnels & exit IP",
+        keywords: ["vpn", "wireguard", "tunnel", "oracle", "oci", "proxy", "ip", "通信"],
+        shortcut: "alt+v",
+        icon: <Shield className={ICON_CLS} />,
+        run: () => p.onOpenVpn(),
+      });
+
+      if (p.vpnConnected && p.onDisconnectVpn) {
+        const disconnectVpn = p.onDisconnectVpn;
+        result.push({
+          id: "cmd:vpn-disconnect",
+          section: "commands",
+          filterKind: "command",
+          label: "Disconnect VPN",
+          subLabel: "Stop active WireGuard tunnel",
+          keywords: ["vpn", "disconnect", "stop", "wireguard", "通信"],
+          icon: <ShieldOff className={ICON_CLS} />,
+          run: () => disconnectVpn(),
+        });
+      }
     }
 
     result.push({
@@ -725,30 +751,32 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       run: () => p.onOpenNotes(),
     });
 
-    result.push({
-      id: "nav:vault",
-      section: "navigation",
-      filterKind: "place",
-      label: p.t.vaultTitle,
-      subLabel: p.bilingual ? otherDict.vaultTitle : undefined,
-      keywords: [otherDict.vaultTitle, "vault", "password", "secret", "e2ee", "totp", "env", "keys", "files", "bitwarden"],
-      badge: p.vaultUnlocked ? "UNLOCKED" : "LOCKED",
-      icon: <Lock className={ICON_CLS} />,
-      run: () => p.onOpenVault(),
-    });
-
-    if (p.vaultUnlocked) {
+    if (isModuleEnabled("vault")) {
       result.push({
-        id: "vault:lock",
-        section: "commands",
-        filterKind: "command",
-        label: "Lock Vault",
-        subLabel: p.bilingual ? "金庫を施錠" : undefined,
-        keywords: ["vault", "lock", "security", "password", "施錠"],
-        shortcut: "Ctrl+Shift+L",
+        id: "nav:vault",
+        section: "navigation",
+        filterKind: "place",
+        label: p.t.vaultTitle,
+        subLabel: p.bilingual ? otherDict.vaultTitle : undefined,
+        keywords: [otherDict.vaultTitle, "vault", "password", "secret", "e2ee", "totp", "env", "keys", "files", "bitwarden"],
+        badge: p.vaultUnlocked ? "UNLOCKED" : "LOCKED",
         icon: <Lock className={ICON_CLS} />,
-        run: () => p.onLockVault(),
+        run: () => p.onOpenVault(),
       });
+
+      if (p.vaultUnlocked) {
+        result.push({
+          id: "vault:lock",
+          section: "commands",
+          filterKind: "command",
+          label: "Lock Vault",
+          subLabel: p.bilingual ? "金庫を施錠" : undefined,
+          keywords: ["vault", "lock", "security", "password", "施錠"],
+          shortcut: "Ctrl+Shift+L",
+          icon: <Lock className={ICON_CLS} />,
+          run: () => p.onLockVault(),
+        });
+      }
     }
 
     if (p.onOpenLibraryBucket) {

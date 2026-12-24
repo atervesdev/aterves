@@ -19,8 +19,10 @@ interface TitleBarProps {
   onToggleSettings: () => void;
   onOpenPalette: () => void;
   onOpenGlobalSearch: () => void;
+  showCalculator?: boolean;
   calculatorOpen: boolean;
   onToggleCalculator: () => void;
+  showFocus?: boolean;
   focusOpen: boolean;
   onToggleFocus: () => void;
 }
@@ -50,8 +52,10 @@ export function TitleBar({
   onToggleSettings,
   onOpenPalette,
   onOpenGlobalSearch,
+  showCalculator = true,
   calculatorOpen,
   onToggleCalculator,
+  showFocus = true,
   focusOpen,
   onToggleFocus,
 }: TitleBarProps) {
@@ -144,29 +148,33 @@ export function TitleBar({
           </span>
         </button>
 
-        <button
-          onClick={onToggleFocus}
-          className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
-          style={{
-            color: focusOpen ? "var(--accent)" : "var(--ink-muted)",
-          }}
-          title={`${t.focusQuickTitle} (Alt+P)`}
-          aria-label={t.focusQuickTitle}
-        >
-          <Timer className="w-3.5 h-3.5 stroke-[1.3]" />
-        </button>
+        {showFocus && (
+          <button
+            onClick={onToggleFocus}
+            className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+            style={{
+              color: focusOpen ? "var(--accent)" : "var(--ink-muted)",
+            }}
+            title={`${t.focusQuickTitle} (Alt+P)`}
+            aria-label={t.focusQuickTitle}
+          >
+            <Timer className="w-3.5 h-3.5 stroke-[1.3]" />
+          </button>
+        )}
 
-        <button
-          onClick={onToggleCalculator}
-          className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
-          style={{
-            color: calculatorOpen ? "var(--accent)" : "var(--ink-muted)",
-          }}
-          title={`${t.calcQuickTitle} (Alt+C)`}
-          aria-label={t.calcQuickTitle}
-        >
-          <Calculator className="w-3.5 h-3.5 stroke-[1.3]" />
-        </button>
+        {showCalculator && (
+          <button
+            onClick={onToggleCalculator}
+            className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+            style={{
+              color: calculatorOpen ? "var(--accent)" : "var(--ink-muted)",
+            }}
+            title={`${t.calcQuickTitle} (Alt+C)`}
+            aria-label={t.calcQuickTitle}
+          >
+            <Calculator className="w-3.5 h-3.5 stroke-[1.3]" />
+          </button>
+        )}
 
         <button
           onClick={toggleNotificationCenter}

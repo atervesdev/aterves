@@ -125,6 +125,15 @@ export function getModuleById(id: string): AtelierModule | undefined {
   return registeredModules.find((m) => m.id === id);
 }
 
+export function isModuleEnabled(id: string): boolean {
+  const mod = registeredModules.find((m) => m.id === id);
+  return Boolean(mod?.enabled);
+}
+
+export function getOptionalModuleIds(): string[] {
+  return registeredModules.filter((m) => !m.core).map((m) => m.id);
+}
+
 const GROUP_ORDER: Record<ContextAction["group"], number> = {
   core: 0,
   create: 1,
