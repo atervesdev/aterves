@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, X, Settings, Search, Calculator, Timer, Bell } from "lucide-react";
+import { Minus, Square, X, Settings, Search, Bell } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { JpStyleMode } from "../theme";
 import {
@@ -19,12 +19,7 @@ interface TitleBarProps {
   onToggleSettings: () => void;
   onOpenPalette: () => void;
   onOpenGlobalSearch: () => void;
-  showCalculator?: boolean;
-  calculatorOpen: boolean;
-  onToggleCalculator: () => void;
-  showFocus?: boolean;
-  focusOpen: boolean;
-  onToggleFocus: () => void;
+  pluginActions?: ReactNode;
 }
 
 const JP_STYLE_BADGE: Record<JpStyleMode, { jp: string; en: string }> = {
@@ -52,12 +47,7 @@ export function TitleBar({
   onToggleSettings,
   onOpenPalette,
   onOpenGlobalSearch,
-  showCalculator = true,
-  calculatorOpen,
-  onToggleCalculator,
-  showFocus = true,
-  focusOpen,
-  onToggleFocus,
+  pluginActions,
 }: TitleBarProps) {
   const badge = JP_STYLE_BADGE[jpStyle];
   const notifState = useSyncExternalStore(
@@ -148,33 +138,7 @@ export function TitleBar({
           </span>
         </button>
 
-        {showFocus && (
-          <button
-            onClick={onToggleFocus}
-            className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
-            style={{
-              color: focusOpen ? "var(--accent)" : "var(--ink-muted)",
-            }}
-            title={`${t.focusQuickTitle} (Alt+P)`}
-            aria-label={t.focusQuickTitle}
-          >
-            <Timer className="w-3.5 h-3.5 stroke-[1.3]" />
-          </button>
-        )}
-
-        {showCalculator && (
-          <button
-            onClick={onToggleCalculator}
-            className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
-            style={{
-              color: calculatorOpen ? "var(--accent)" : "var(--ink-muted)",
-            }}
-            title={`${t.calcQuickTitle} (Alt+C)`}
-            aria-label={t.calcQuickTitle}
-          >
-            <Calculator className="w-3.5 h-3.5 stroke-[1.3]" />
-          </button>
-        )}
+        {pluginActions}
 
         <button
           onClick={toggleNotificationCenter}

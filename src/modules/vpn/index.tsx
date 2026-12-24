@@ -25,6 +25,26 @@ export const vpnModule: AtelierModule = {
     icon: "shield",
     order: 70,
   },
+  statusBarItems: [
+    {
+      id: "vpn:status-pill",
+      align: "right",
+      order: 10,
+      render: (ctx) => {
+        const status = ctx.shell?.vpnStatus;
+        if (!status) return null;
+        return (
+          <div className="flex items-center h-full scale-[0.9] origin-right">
+            <VpnStatusPill
+              status={status}
+              onOpenVpn={ctx.openVpn}
+              onDisconnect={() => void ctx.disconnectVpn?.()}
+            />
+          </div>
+        );
+      },
+    },
+  ],
   renderPane: ({ ctx }) => (
     <VpnPane
       t={ctx.t}

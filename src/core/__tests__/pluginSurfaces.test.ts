@@ -5,12 +5,14 @@ import {
   getEnabledModules,
   getOptionalModuleIds,
   getQuickActions,
+  getStatusBarItems,
+  getTitleBarActions,
   hydrateDisabledModules,
   isModuleEnabled,
   registerModules,
   setModuleEnabled,
 } from "../registry";
-import type { AtelierModule } from "../types";
+import type { AtelierModule, ModuleRuntimeContext } from "../types";
 
 const OPTIONAL_IDS = [
   "storage",
@@ -44,6 +46,21 @@ function makeModule(id: string, core: boolean): AtelierModule {
       label: id,
       icon: "sparkles",
     },
+    titleBarActions: [
+      {
+        id: `${id}:tb`,
+        order: id === "focus" ? 1 : 50,
+        render: () => null,
+      },
+    ],
+    statusBarItems: [
+      {
+        id: `${id}:sb`,
+        align: id === "git" ? "left" : "right",
+        order: id === "vpn" ? 1 : 50,
+        render: () => null,
+      },
+    ],
     contextActions: [
       {
         id: `${id}:ctx`,
@@ -124,5 +141,51 @@ describe("Plugin registry surface contract", () => {
   test("core modules cannot be disabled", () => {
     setModuleEnabled("explorer", false);
     expect(isModuleEnabled("explorer")).toBe(true);
+  });
+
+  test("titleBarActions and statusBarItems respect enabled state and order", () => {
+    hydrateDisabledModules(getOptionalModuleIds());
+    expect(getTitleBarActions().map((e) => e.module.id)).not.toContain("calculator");
+    expect(getStatusBarItems("right").map((e) => e.module.id)).not.toContain("vpn");
+    expect(getStatusBarItems("left").map((e) => e.module.id)).not.toContain("git");
+
+    setModuleEnabled("calculator", true);
+    setModuleEnabled("focus", true);
+    setModuleEnabled("vpn", true);
+    setModuleEnabled("git", true);
+
+    const tbIds = getTitleBarActions()
+      .filter((e) => !e.module.core)
+      .map((e) => e.module.id);
+    expect(tbIds[0]).toBe("focus");
+    expect(tbIds).toContain("calculator");
+
+    expect(getStatusBarItems("left").map((e) => e.module.id)).toContain("git");
+    const rightIds = getStatusBarItems("right")
+      .filter((e) => !e.module.core)
+      .map((e) => e.module.id);
+    expect(rightIds[0]).toBe("vpn");
+  });
+
+  test("setModuleEnabled forwards ctx to onActivate and calls onDeactivate", () => {
+    let receivedCtx: ModuleRuntimeContext | undefined;
+    let deactivated = false;
+    registerModules([
+      {
+        ...makeModule("lifecycle-probe", false),
+        onActivate: (ctx) => {
+          receivedCtx = ctx;
+        },
+        onDeactivate: () => {
+          deactivated = true;
+        },
+      },
+    ]);
+    setModuleEnabled("lifecycle-probe", false);
+    expect(deactivated).toBe(true);
+
+    const fakeCtx = { activeWorkspaceId: "ws-1" } as ModuleRuntimeContext;
+    setModuleEnabled("lifecycle-probe", true, fakeCtx);
+    expect(receivedCtx?.activeWorkspaceId).toBe("ws-1");
   });
 });

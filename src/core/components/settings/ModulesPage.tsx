@@ -481,13 +481,9 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
               const isExpanded = expandedId === mod.id;
               const capabilities: string[] = [];
               if (mod.sidebar) capabilities.push("Sidebar");
-              if (["git", "package-runner", "vault", "vpn", "focus"].includes(mod.id)) {
-                capabilities.push("Status Bar");
-              }
-              if (["focus", "calculator"].includes(mod.id)) {
-                capabilities.push("Title Bar");
-              }
-              if (mod.contextActions && mod.contextActions.length > 0) {
+              if (mod.statusBarItems?.length) capabilities.push("Status Bar");
+              if (mod.titleBarActions?.length) capabilities.push("Title Bar");
+              if (mod.contextActions?.length) {
                 capabilities.push(`Right-click (${mod.contextActions.length})`);
               }
               if (mod.renderEditor) capabilities.push("Editor");
@@ -1563,6 +1559,12 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                   ))}
                 </ul>
               )}
+              <p
+                className="pt-2 border-t text-[10.5px] leading-relaxed"
+                style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+              >
+                External plugins run as trusted local code inside Atelier. Only install plugins from authors you trust.
+              </p>
             </div>
 
             <div className="flex items-center justify-end gap-2">

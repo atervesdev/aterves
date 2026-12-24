@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { GitBranch, Lock, LockOpen, Package, X } from "lucide-react";
-import { FocusStatusPill } from "../../modules/focus";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { GitBranch, Package, X } from "lucide-react";
 import {
   GitStatusPopover,
   type GitStatusDto,
@@ -10,14 +9,10 @@ import {
   type PackageManagerId,
   type PackageProjectStatusDto,
 } from "../../modules/package-runner";
-import { VpnStatusPill, type VpnRuntimeStatus } from "../../modules/vpn";
 import { NotificationToasts } from "./NotificationToasts";
 
 interface StatusBarProps {
   sidebarCollapsed?: boolean;
-  focusEnabled?: boolean;
-  focusTabActive?: boolean;
-  onOpenFocus?: () => void;
   gitEnabled?: boolean;
   gitStatus?: GitStatusDto | null;
   gitWorkspaceName?: string;
@@ -33,14 +28,8 @@ interface StatusBarProps {
   onRunPackageScript?: (script: string, overridePm?: PackageManagerId) => Promise<void>;
   onInstallPackageDeps?: (overridePm?: PackageManagerId) => Promise<void>;
   onRefreshPackageStatus?: () => Promise<void>;
-  vaultEnabled?: boolean;
-  vaultUnlocked?: boolean;
-  onOpenVault?: () => void;
-  onLockVault?: () => void;
-  vpnEnabled?: boolean;
-  vpnStatus?: VpnRuntimeStatus | null;
-  onOpenVpn?: () => void;
-  onDisconnectVpn?: () => void;
+  pluginLeftItems?: ReactNode;
+  pluginRightItems?: ReactNode;
   bottomOffset?: boolean;
 }
 
@@ -66,9 +55,6 @@ function readInitialPanelHeight(): number {
 /** VS Code-style docked bottom status bar aligned to the right of the sidebar, with a resizable full-width drawer for Git & Package Runner. */
 export function StatusBar({
   sidebarCollapsed = false,
-  focusEnabled = false,
-  focusTabActive,
-  onOpenFocus,
   gitEnabled = false,
   gitStatus,
   gitWorkspaceName = "",
@@ -84,14 +70,8 @@ export function StatusBar({
   onRunPackageScript,
   onInstallPackageDeps,
   onRefreshPackageStatus,
-  vaultEnabled = false,
-  vaultUnlocked,
-  onOpenVault,
-  onLockVault,
-  vpnEnabled = false,
-  vpnStatus,
-  onOpenVpn,
-  onDisconnectVpn,
+  pluginLeftItems,
+  pluginRightItems,
   bottomOffset = false,
 }: StatusBarProps) {
   const [openPanel, setOpenPanel] = useState<BottomPanelId>(null);
@@ -417,49 +397,13 @@ export function StatusBar({
                 )}
               </button>
             )}
+
+            {pluginLeftItems}
           </div>
 
-          {/* Right group: App / Session status (VPN, Vault, Focus) */}
+          {/* Right group: Plugin status items (VPN, Vault, Focus, external plugins) */}
           <div className="flex items-center gap-1.5 shrink-0 h-full">
-            {vpnEnabled && vpnStatus && onOpenVpn && onDisconnectVpn && (
-              <div className="flex items-center h-full scale-[0.9] origin-right">
-                <VpnStatusPill
-                  status={vpnStatus}
-                  onOpenVpn={onOpenVpn}
-                  onDisconnect={onDisconnectVpn}
-                />
-              </div>
-            )}
-
-            {vaultEnabled && vaultUnlocked && onLockVault && (
-              <div className="flex items-center gap-1.5 h-full px-1.5">
-                <button
-                  type="button"
-                  onClick={onOpenVault}
-                  className="flex items-center gap-1 hover:opacity-80 cursor-pointer"
-                  title="Open Vault"
-                >
-                  <LockOpen className="w-3 h-3 stroke-[1.5]" style={{ color: "var(--accent)" }} />
-                  <span style={{ color: "var(--ink-primary)" }}>VAULT</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onLockVault}
-                  className="h-4 px-1 rounded-[2px] flex items-center gap-0.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-                  style={{ color: "var(--accent)" }}
-                  title="Lock Vault (Ctrl+Shift+L)"
-                >
-                  <Lock className="w-2.5 h-2.5 stroke-[1.6]" />
-                  <span>LOCK</span>
-                </button>
-              </div>
-            )}
-
-            {focusEnabled && onOpenFocus && (
-              <div className="flex items-center h-full scale-[0.9] origin-right">
-                <FocusStatusPill hideWhenActive={focusTabActive} onOpenFocus={onOpenFocus} />
-              </div>
-            )}
+            {pluginRightItems}
           </div>
         </div>
       </footer>

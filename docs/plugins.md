@@ -34,10 +34,12 @@ com.example.hello-studio/
 | Permission | Capability |
 | :--- | :--- |
 | `storage:kv` | Lightweight JSON key-value storage (`sdk.createPluginStorage(id)`, up to 2 MiB per key) |
-| `storage:files` | Plugin-private text files under `<AtelierRoot>/.atelier/plugin_data/<plugin-id>/files/` (`sdk.createPluginDataFs(id)`) |
+| `storage:files` | Plugin-private text & binary files under `<AtelierRoot>/.atelier/plugin_data/<plugin-id>/files/` (`sdk.createPluginDataFs(id)`) |
 | `storage:sqlite` | Dedicated per-plugin SQLite database at `<AtelierRoot>/.atelier/plugin_data/<plugin-id>/plugin.db` (`sdk.createPluginDb(id)`) |
-| `fs:workspace-read` | Read text files strictly inside the active workspace (`sdk.createPluginFs(id).readText`) |
-| `fs:workspace-write` | Write text files strictly inside the active workspace (`sdk.createPluginFs(id).writeText`) |
+| `fs:workspace-read` | Read text & binary files strictly inside the active workspace (`sdk.createPluginFs(id).readText` / `readBytes`) |
+| `fs:workspace-write` | Write text & binary files strictly inside the active workspace (`sdk.createPluginFs(id).writeText` / `writeBytes`) |
+
+> **Security model (Trusted Local Code):** External plugins load as ES modules inside Atelier's WebView. Permissions are enforced on all SDK-provided Rust commands, and Atelier displays a **Trusted Local Code** notice on install — only install plugins from authors you trust.
 
 > **Storage isolation & upgrades:** Plugin data stored via `storage:sqlite` and `storage:files` lives under `<AtelierRoot>/.atelier/plugin_data/<plugin-id>/` (separate from the code directory `.atelier/plugins/<plugin-id>/`), so reinstalling or upgrading a plugin preserves its data, while uninstalling removes it cleanly.
 
@@ -48,8 +50,22 @@ com.example.hello-studio/
 External plugins share Atelier's `React` instance, UI components, and CSS theme variables (`--bg-canvas`, `--bg-surface`, `--ink-primary`, `--accent`, `--rule`) via `window.__ATELIER_SDK__`:
 
 - **`createPluginStorage(pluginId)`** (`storage:kv`): Simple JSON KV for plugin settings and small state (`get`, `set`, `remove`).
-- **`createPluginDataFs(pluginId)`** (`storage:files`): Private plugin files (`readText`, `writeText`, `remove`, `list`).
+- **`createPluginDataFs(pluginId)`** (`storage:files`): Private plugin files (`readText`, `writeText`, `readBytes`, `writeBytes`, `remove`, `list`).
 - **`createPluginDb(pluginId)`** (`storage:sqlite`): Isolated per-plugin SQLite database (`execute`, `query`, `transaction`).
+- **`createPluginFs(pluginId)`** (`fs:workspace-read` / `fs:workspace-write`): Workspace text & binary files (`readText`, `writeText`, `readBytes`, `writeBytes`, 8 MiB limit).
+- **`notifications`**: `{ info, success, error }` to push toasts & log entries into Atelier's Notification Center.
+- **`dialogs`**: `{ open, save }` native OS file pickers.
+- **`clipboard`**: `{ writeText }` clipboard helper.
+- **`events`**: `{ on, emit }` lightweight pub/sub event bus.
+
+### Declarative UI Slots on `AtelierModule`
+Plugins never need to edit core files (`TitleBar.tsx`, `StatusBar.tsx`, `Sidebar.tsx`, or `buildPaletteItems.tsx`):
+- `sidebar` & `tab` + `renderPane`: Registers a Sidebar entry, Tab bar view, and automatic Command Palette `Open <Plugin>` entry.
+- `titleBarActions`: Renders buttons in the TitleBar while enabled.
+- `statusBarItems`: Renders left- or right-aligned pills in the StatusBar while enabled.
+- `contextActions` / `quickActions`: Adds right-click menu items and Quick Actions.
+- `renderEditor` / `renderModal`: Provides inline file editors and plugin-owned modals.
+- `onKeyDown` / `onActivate(ctx)` / `onDeactivate()`: Global shortcuts and lifecycle hooks.
 
 ```js
 // Example: using isolated per-plugin SQLite (requires "storage:sqlite" permission)

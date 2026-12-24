@@ -3,6 +3,8 @@ import type {
   ContextAction,
   FileCategory,
   ModuleRuntimeContext,
+  ModuleStatusBarItem,
+  ModuleTitleBarAction,
   QuickAction,
   WorkspaceItem,
 } from "./types";
@@ -53,7 +55,11 @@ export function getDisabledModuleIds(): string[] {
   return Array.from(disabledModuleIds);
 }
 
-export function setModuleEnabled(id: string, enabled: boolean): void {
+export function setModuleEnabled(
+  id: string,
+  enabled: boolean,
+  ctx?: ModuleRuntimeContext
+): void {
   const mod = registeredModules.find((m) => m.id === id);
   if (!mod || mod.core) return;
   if (enabled) {
@@ -64,7 +70,7 @@ export function setModuleEnabled(id: string, enabled: boolean): void {
   if (mod.enabled === enabled) return;
   mod.enabled = enabled;
   if (enabled) {
-    void Promise.resolve(mod.onActivate?.()).catch((err) => {
+    void Promise.resolve(mod.onActivate?.(ctx)).catch((err) => {
       console.error(`[plugin:${mod.id}] onActivate failed:`, err);
     });
   } else {
@@ -285,4 +291,24 @@ export function dispatchModuleKeyDown(
     }
   }
   return false;
+}
+
+export function getTitleBarActions(): Array<{ module: AtelierModule; action: ModuleTitleBarAction }> {
+  return getEnabledModules()
+    .flatMap((module) =>
+      (module.titleBarActions ?? []).map((action) => ({ module, action }))
+    )
+    .sort((a, b) => (a.action.order ?? 100) - (b.action.order ?? 100));
+}
+
+export function getStatusBarItems(
+  align: "left" | "right"
+): Array<{ module: AtelierModule; item: ModuleStatusBarItem }> {
+  return getEnabledModules()
+    .flatMap((module) =>
+      (module.statusBarItems ?? [])
+        .filter((item) => item.align === align)
+        .map((item) => ({ module, item }))
+    )
+    .sort((a, b) => (a.item.order ?? 100) - (b.item.order ?? 100));
 }

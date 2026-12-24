@@ -355,6 +355,8 @@ export interface ModuleRuntimeContext {
   selectionAnchorId: string | null;
   fileClipboard: FileClipboardState | null;
   editingItemId: string | null;
+  activePluginId?: string | null;
+  isPluginOpen?: (pluginId: string) => boolean;
   explorerOpen: boolean;
   homeOpen: boolean;
   ashtrayOpen: boolean;
@@ -409,6 +411,7 @@ export interface ModuleRuntimeContext {
   ) => Promise<void>;
   openAi: (chatId?: string | null) => void;
   openVault: () => void;
+  lockVault?: () => void;
   openThisPc?: () => void;
   moveItemsToVault: (items: WorkspaceItem[], copyMode?: boolean) => Promise<void>;
   notifyVaultChanged: () => void;
@@ -424,6 +427,7 @@ export interface ModuleRuntimeContext {
   openBookmarks: () => void;
   openDevTools: () => void;
   openVpn: () => void;
+  disconnectVpn?: () => void;
   openPluginTab: (pluginId: string, state?: unknown) => void;
   events: {
     emit: (event: string, payload?: unknown) => void;
@@ -513,6 +517,19 @@ export interface ModuleSidebarConfig {
   order?: number;
 }
 
+export interface ModuleTitleBarAction {
+  id: string;
+  order?: number;
+  render: (ctx: ModuleRuntimeContext) => ReactNode;
+}
+
+export interface ModuleStatusBarItem {
+  id: string;
+  align: "left" | "right";
+  order?: number;
+  render: (ctx: ModuleRuntimeContext) => ReactNode;
+}
+
 export interface ModulePaneProps {
   ctx: ModuleRuntimeContext;
   tab: WorkspaceTab;
@@ -547,6 +564,10 @@ export interface AtelierModule {
   tab?: ModuleTabConfig;
   /** Optional sidebar entry rendered dynamically by Core */
   sidebar?: ModuleSidebarConfig;
+  /** Optional TitleBar action buttons rendered dynamically by Core when enabled */
+  titleBarActions?: ModuleTitleBarAction[];
+  /** Optional StatusBar pills/items rendered dynamically by Core when enabled */
+  statusBarItems?: ModuleStatusBarItem[];
   /** Render the module's full-page pane inside a `"plugin"` tab */
   renderPane?: (props: ModulePaneProps) => ReactNode;
   /** Lifecycle hook called when plugin is enabled/loaded */

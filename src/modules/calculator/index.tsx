@@ -1,11 +1,30 @@
+import { useSyncExternalStore } from "react";
+import { Calculator } from "lucide-react";
 import type { AtelierModule } from "../../core/types";
 import { CalculatorPane } from "./CalculatorPane";
 import { FloatingCalculator } from "./FloatingCalculator";
 import {
   closeFloatingCalculator,
+  getCalculatorState,
   openFloatingCalculator,
+  subscribeCalculator,
   toggleFloatingCalculator,
 } from "./store";
+
+function CalculatorTitleBarButton({ title }: { title: string }) {
+  const open = useSyncExternalStore(subscribeCalculator, getCalculatorState).floatingOpen;
+  return (
+    <button
+      onClick={toggleFloatingCalculator}
+      className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+      style={{ color: open ? "var(--accent)" : "var(--ink-muted)" }}
+      title={`${title} (Alt+C)`}
+      aria-label={title}
+    >
+      <Calculator className="w-3.5 h-3.5 stroke-[1.3]" />
+    </button>
+  );
+}
 
 export {
   closeFloatingCalculator,
@@ -36,6 +55,13 @@ export const calculatorModule: AtelierModule = {
     icon: "calculator",
     order: 10,
   },
+  titleBarActions: [
+    {
+      id: "calculator:toggle-floating",
+      order: 20,
+      render: (ctx) => <CalculatorTitleBarButton title={ctx.t.calcQuickTitle} />,
+    },
+  ],
   renderPane: ({ ctx }) => (
     <CalculatorPane
       t={ctx.t}

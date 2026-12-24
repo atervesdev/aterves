@@ -1,11 +1,30 @@
+import { useSyncExternalStore } from "react";
+import { Timer } from "lucide-react";
 import type { AtelierModule } from "../../core/types";
-import { FloatingFocusTimer } from "./FloatingFocusTimer";
+import { FloatingFocusTimer, FocusStatusPill } from "./FloatingFocusTimer";
 import { FocusPane } from "./FocusPane";
 import {
   closeFloatingFocus,
+  getFocusState,
   openFloatingFocus,
+  subscribeFocus,
   toggleFloatingFocus,
 } from "./store";
+
+function FocusTitleBarButton({ title }: { title: string }) {
+  const open = useSyncExternalStore(subscribeFocus, getFocusState).floatingOpen;
+  return (
+    <button
+      onClick={toggleFloatingFocus}
+      className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+      style={{ color: open ? "var(--accent)" : "var(--ink-muted)" }}
+      title={`${title} (Alt+P)`}
+      aria-label={title}
+    >
+      <Timer className="w-3.5 h-3.5 stroke-[1.3]" />
+    </button>
+  );
+}
 
 export { FocusPane } from "./FocusPane";
 export { FocusStatusPill } from "./FloatingFocusTimer";
@@ -41,6 +60,28 @@ export const focusModule: AtelierModule = {
     icon: "timer",
     order: 20,
   },
+  titleBarActions: [
+    {
+      id: "focus:toggle-floating",
+      order: 10,
+      render: (ctx) => <FocusTitleBarButton title={ctx.t.focusQuickTitle} />,
+    },
+  ],
+  statusBarItems: [
+    {
+      id: "focus:status-pill",
+      align: "right",
+      order: 30,
+      render: (ctx) => (
+        <div className="flex items-center h-full scale-[0.9] origin-right">
+          <FocusStatusPill
+            hideWhenActive={Boolean(ctx.isPluginOpen?.("focus") ?? ctx.focusOpen)}
+            onOpenFocus={ctx.openFocus}
+          />
+        </div>
+      ),
+    },
+  ],
   renderPane: ({ ctx }) => (
     <FocusPane
       t={ctx.t}

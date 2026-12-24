@@ -2,6 +2,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use chrono::Utc;
 use rusqlite::config::DbConfig;
 use rusqlite::limits::Limit;
@@ -532,6 +533,112 @@ pub fn plugin_fs_write_text(
     fs::write(&target, content).map_err(|e| format!("Failed to write file: {e}"))
 }
 
+#[tauri::command]
+pub fn plugin_fs_read_bytes(
+    state: State<'_, AppState>,
+    plugin_id: String,
+    workspace_id: String,
+    rel_path: String,
+) -> Result<String, String> {
+    require_plugin_permission(&plugin_id, "fs:workspace-read")?;
+    let ws_root = {
+        let conn = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+        let stored: String = conn
+            .query_row(
+                "SELECT path FROM workspaces WHERE id = ?1",
+                params![workspace_id],
+                |row| row.get(0),
+            )
+            .map_err(|_| "Workspace not found".to_string())?;
+        resolve_stored_path(&stored)
+    };
+    let target = ensure_within_workspace_read(&ws_root, &rel_path)?;
+    let meta = fs::metadata(&target).map_err(|e| format!("Failed to stat file: {e}"))?;
+    if meta.len() > MAX_FS_WRITE_BYTES as u64 {
+        return Err("File read exceeds 8 MiB limit".to_string());
+    }
+    let bytes = fs::read(&target).map_err(|e| format!("Failed to read file: {e}"))?;
+    Ok(BASE64.encode(bytes))
+}
+
+#[tauri::command]
+pub fn plugin_fs_write_bytes(
+    state: State<'_, AppState>,
+    plugin_id: String,
+    workspace_id: String,
+    rel_path: String,
+    base64_data: String,
+) -> Result<(), String> {
+    require_plugin_permission(&plugin_id, "fs:workspace-write")?;
+    let bytes = decode_plugin_base64_bytes(&base64_data)?;
+    let ws_root = {
+        let conn = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+        let stored: String = conn
+            .query_row(
+                "SELECT path FROM workspaces WHERE id = ?1",
+                params![workspace_id],
+                |row| row.get(0),
+            )
+            .map_err(|_| "Workspace not found".to_string())?;
+        resolve_stored_path(&stored)
+    };
+    let target = ensure_within_workspace_write(&ws_root, &rel_path)?;
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create parent dir: {e}"))?;
+    }
+    fs::write(&target, bytes).map_err(|e| format!("Failed to write file: {e}"))
+}
+
+fn decode_plugin_base64_bytes(base64_data: &str) -> Result<Vec<u8>, String> {
+    // Reject absurdly large encoded strings before decoding
+    if base64_data.len() > MAX_FS_WRITE_BYTES * 2 {
+        return Err("Binary write exceeds 8 MiB limit".to_string());
+    }
+    let bytes = BASE64
+        .decode(base64_data.trim())
+        .map_err(|e| format!("Invalid base64 payload: {e}"))?;
+    if bytes.len() > MAX_FS_WRITE_BYTES {
+        return Err("Binary write exceeds 8 MiB limit".to_string());
+    }
+    Ok(bytes)
+}
+
+#[tauri::command]
+pub fn plugin_data_read_bytes(plugin_id: String, rel_path: String) -> Result<String, String> {
+    require_plugin_permission(&plugin_id, "storage:files")?;
+    let files_root = plugin_private_files_dir(&plugin_id)?;
+    if !files_root.is_dir() {
+        return Err("File not found".to_string());
+    }
+    let target = ensure_within_workspace_read(&files_root, &rel_path)
+        .map_err(|e| e.replace("workspace root", "plugin data root"))?;
+    let meta = fs::metadata(&target).map_err(|e| format!("Failed to stat plugin file: {e}"))?;
+    if meta.len() > MAX_FS_WRITE_BYTES as u64 {
+        return Err("Plugin file read exceeds 8 MiB limit".to_string());
+    }
+    let bytes = fs::read(&target).map_err(|e| format!("Failed to read plugin file: {e}"))?;
+    Ok(BASE64.encode(bytes))
+}
+
+#[tauri::command]
+pub fn plugin_data_write_bytes(
+    plugin_id: String,
+    rel_path: String,
+    base64_data: String,
+) -> Result<(), String> {
+    require_plugin_permission(&plugin_id, "storage:files")?;
+    let bytes = decode_plugin_base64_bytes(&base64_data)?;
+    let files_root = plugin_private_files_dir(&plugin_id)?;
+    fs::create_dir_all(&files_root)
+        .map_err(|e| format!("Failed to create plugin files dir: {e}"))?;
+    let target = ensure_within_workspace_write(&files_root, &rel_path)
+        .map_err(|e| e.replace("workspace root", "plugin data root"))?;
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create parent dir: {e}"))?;
+    }
+    fs::write(&target, bytes).map_err(|e| format!("Failed to write plugin file: {e}"))
+}
+
 // ============================================================================
 // Plugin-Private File Storage (storage:files -> .atelier/plugin_data/<id>/files/)
 // ============================================================================
@@ -907,6 +1014,24 @@ pub fn plugin_db_transaction(
     let db_path = plugin_sqlite_path(&plugin_id)?;
     let conn = open_plugin_sqlite(&db_path)?;
     run_plugin_db_transaction(&conn, &statements)
+}
+
+#[cfg(test)]
+mod plugin_host_binary_tests {
+    use super::*;
+
+    #[test]
+    fn test_decode_plugin_base64_bytes_roundtrip_and_limit() {
+        let sample = vec![0u8, 1, 2, 127, 128, 254, 255];
+        let encoded = BASE64.encode(&sample);
+        let decoded = decode_plugin_base64_bytes(&encoded).unwrap();
+        assert_eq!(decoded, sample);
+
+        assert!(decode_plugin_base64_bytes("!!!not-base64!!!").is_err());
+
+        let too_large = BASE64.encode(vec![42u8; MAX_FS_WRITE_BYTES + 1]);
+        assert!(decode_plugin_base64_bytes(&too_large).is_err());
+    }
 }
 
 #[cfg(test)]

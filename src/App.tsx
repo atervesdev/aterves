@@ -20,6 +20,8 @@ import {
   getModulesSnapshot,
   getOptionalModuleIds,
   getQuickActions,
+  getStatusBarItems,
+  getTitleBarActions,
   hydrateDisabledModules,
   resolveEditorModule,
   setModuleEnabled,
@@ -99,18 +101,12 @@ import {
 import { spawnStickyNote } from "./modules/notes";
 import { hydrateNoteColorFromPreferences } from "./modules/notes/colors";
 import {
-  getCalculatorState,
   hydrateCalculatorFromPreferences,
   openFloatingCalculator,
-  subscribeCalculator,
-  toggleFloatingCalculator,
 } from "./modules/calculator/store";
 import {
-  getFocusState,
   openFloatingFocus,
   setFocusWorkspaceContext,
-  subscribeFocus,
-  toggleFloatingFocus,
 } from "./modules/focus";
 import { hydrateFocusFromPreferences } from "./modules/focus/store";
 import { createExpenseWallet, hydrateExpensePrefsFromPreferences, saveExpenseDisplayCurrency } from "./modules/expenses/api";
@@ -164,8 +160,6 @@ export function App() {
   const pkgEnabled = registeredModules.some((m) => m.id === "package-runner" && m.enabled);
   const vaultEnabled = registeredModules.some((m) => m.id === "vault" && m.enabled);
   const vpnEnabled = registeredModules.some((m) => m.id === "vpn" && m.enabled);
-  const focusEnabled = registeredModules.some((m) => m.id === "focus" && m.enabled);
-  const calculatorEnabled = registeredModules.some((m) => m.id === "calculator" && m.enabled);
   const pluginListenersRef = useRef<Map<string, Set<(payload?: unknown) => void>>>(new Map());
   const pluginEvents = useMemo(
     () => ({
@@ -334,14 +328,6 @@ export function App() {
   const vpnOpen = activePluginId === "vpn";
   const youtubeOpen = activePluginId === "youtube";
   const ashtrayOpen = activeTab?.kind === "ashtray";
-  const floatingCalcOpen = useSyncExternalStore(
-    subscribeCalculator,
-    getCalculatorState
-  ).floatingOpen;
-  const floatingFocusOpen = useSyncExternalStore(
-    subscribeFocus,
-    getFocusState
-  ).floatingOpen;
   const audioDeck = useSyncExternalStore(subscribeAudioDeck, getAudioDeckState);
   const [expensesRefreshTick, setExpensesRefreshTick] = useState(0);
   const [tasksRefreshTick, setTasksRefreshTick] = useState(0);
@@ -1506,6 +1492,8 @@ export function App() {
     selectionAnchorId: ws.selectionAnchorId,
     fileClipboard: ws.fileClipboard,
     editingItemId,
+    activePluginId,
+    isPluginOpen: (id) => activePluginId === id,
     explorerOpen,
     homeOpen,
     ashtrayOpen,
@@ -1555,6 +1543,7 @@ export function App() {
     openAi,
     openThisPc,
     openVault,
+    lockVault,
     moveItemsToVault,
     notifyVaultChanged,
     openLibraryBucket,
@@ -1569,6 +1558,7 @@ export function App() {
     openBookmarks,
     openDevTools,
     openVpn,
+    disconnectVpn,
     openPluginTab: tabState.openPluginTab,
     events: pluginEvents,
     city: prefs.city,
@@ -1888,6 +1878,7 @@ export function App() {
     openAi,
     openThisPc,
     openVault,
+    lockVault,
     moveItemsToVault,
     notifyVaultChanged,
     openLibraryBucket,
@@ -1895,6 +1886,7 @@ export function App() {
     openFocus,
     openExpenses,
     openVpn,
+    disconnectVpn,
     disconnectVpn,
     vpnStatus?.connectionState,
     openSettings,
@@ -2226,12 +2218,11 @@ export function App() {
         jpStyle={prefs.jpStyle}
         onCycleJpStyle={prefs.cycleJpStyle}
         settingsOpen={screen === "settings"}
-        showCalculator={calculatorEnabled}
-        calculatorOpen={floatingCalcOpen}
-        onToggleCalculator={toggleFloatingCalculator}
-        showFocus={focusEnabled}
-        focusOpen={floatingFocusOpen}
-        onToggleFocus={toggleFloatingFocus}
+        pluginActions={getTitleBarActions().map(({ module, action }) => (
+          <PluginErrorBoundary key={`${module.id}:${action.id}`} pluginId={module.id} pluginName={module.name}>
+            {action.render(moduleCtx)}
+          </PluginErrorBoundary>
+        ))}
         onOpenGlobalSearch={() => {
           setContextMenu(null);
           openModal(GLOBAL_SEARCH_MODAL_ID);
@@ -2496,9 +2487,6 @@ export function App() {
 
       <StatusBar
         sidebarCollapsed={prefs.sidebarCollapsed}
-        focusEnabled={focusEnabled}
-        focusTabActive={focusOpen}
-        onOpenFocus={openFocus}
         gitEnabled={gitEnabled}
         gitStatus={gitStatus}
         gitWorkspaceName={ws.activeWorkspace?.name ?? ""}
@@ -2514,14 +2502,16 @@ export function App() {
         onRunPackageScript={handleRunPackageScript}
         onInstallPackageDeps={handleInstallPackageDeps}
         onRefreshPackageStatus={refreshPackageStatus}
-        vaultEnabled={vaultEnabled}
-        vaultUnlocked={Boolean(vaultStatus?.unlocked)}
-        onOpenVault={openVault}
-        onLockVault={lockVault}
-        vpnEnabled={vpnEnabled}
-        vpnStatus={vpnStatus}
-        onOpenVpn={openVpn}
-        onDisconnectVpn={disconnectVpn}
+        pluginLeftItems={getStatusBarItems("left").map(({ module, item }) => (
+          <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
+            {item.render(moduleCtx)}
+          </PluginErrorBoundary>
+        ))}
+        pluginRightItems={getStatusBarItems("right").map(({ module, item }) => (
+          <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
+            {item.render(moduleCtx)}
+          </PluginErrorBoundary>
+        ))}
         bottomOffset={Boolean(
           audioDeck.track && editingItem?.path !== audioDeck.track.path
         )}

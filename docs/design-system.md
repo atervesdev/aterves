@@ -50,14 +50,16 @@ Tokens are defined in `src/styles/index.css` and mapped into Tailwind v4 via `@t
 ## Geometry & Motion
 - **Border radius:** `2px` for controls/inputs/buttons, `3px` for modal/popover shells
 - **Elevation:** Flat surfaces separated by `1px` hairline rules (`border-rule` / `border-rule-strong`); translucent `bg-glass backdrop-blur-xl` for modals
-- **Window Header:** Razor-thin custom frameless titlebar (`30px`)
+- **Window Header:** Razor-thin custom frameless titlebar (`32px`)
 - **Transitions:** `80–120ms` crisp ease-out; zero spring/bounce animations
 
 ## Core UI Primitives (`src/core/ui/`)
 Shared primitives live in `src/core/ui/` and are exported from `src/core/ui/index.ts`:
-- `Modal` — Backdrop overlay, Escape-key capture, glass shell, header with icon/title/subtitle/close button
+- `Modal` — Backdrop overlay, Escape-key capture, glass shell, header with icon/title/subtitle/close button; sizes: `sm`, `md`, `lg`, `xl`, `2xl`
 - `Button` — Variants: `primary` (ink fill), `accent` (accent fill), `outline`, `ghost`, `icon`, `danger`; sizes: `sm`, `md`
-- `Input`, `Textarea`, `Select` — Standardized hairline-bordered controls with `mono` and `size` options
+- `Input`, `Textarea` — Standardized hairline-bordered controls with `mono` and `size` options
+- `Dropdown` — Portal-rendered select menu with `toolbar` and `field` variants, option `hint`s, icons, and keyboard navigation
+- `Checkbox`, `Slider` — Standardized form toggle and range controls
 - `SectionLabel` — Uppercase micro-label (`tracking-[0.16em]`), with optional bilingual `//` sub-label
 - `SegmentedButton` — Compact toggle chips/pills for mode/preset selection (`ink` or `accent` active styles)
 - `Kbd`, `Badge` — Monospace keycaps and compact inline tags

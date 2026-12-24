@@ -1,3 +1,4 @@
+import { Lock, LockOpen } from "lucide-react";
 import type { AtelierModule, WorkspaceItem } from "../../core/types";
 import { VaultMoveUnlockModal } from "./VaultModals";
 import { VaultPane } from "./VaultPane";
@@ -32,6 +33,39 @@ export const vaultModule: AtelierModule = {
     icon: "lock",
     order: 60,
   },
+  statusBarItems: [
+    {
+      id: "vault:status-pill",
+      align: "right",
+      order: 20,
+      render: (ctx) => {
+        if (!ctx.shell?.vaultStatus?.unlocked) return null;
+        return (
+          <div className="flex items-center gap-1.5 h-full px-1.5">
+            <button
+              type="button"
+              onClick={ctx.openVault}
+              className="flex items-center gap-1 hover:opacity-80 cursor-pointer"
+              title="Open Vault"
+            >
+              <LockOpen className="w-3 h-3 stroke-[1.5]" style={{ color: "var(--accent)" }} />
+              <span style={{ color: "var(--ink-primary)" }}>VAULT</span>
+            </button>
+            <button
+              type="button"
+              onClick={ctx.lockVault}
+              className="h-4 px-1 rounded-[2px] flex items-center gap-0.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{ color: "var(--accent)" }}
+              title="Lock Vault (Ctrl+Shift+L)"
+            >
+              <Lock className="w-2.5 h-2.5 stroke-[1.6]" />
+              <span>LOCK</span>
+            </button>
+          </div>
+        );
+      },
+    },
+  ],
   renderPane: ({ ctx }) => {
     const s = ctx.shell;
     if (!s) return null;
