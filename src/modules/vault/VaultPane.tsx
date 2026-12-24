@@ -68,6 +68,7 @@ import {
   evaluatePasswordStrength,
   NewVaultTextFileModal,
   PasswordGeneratorModal,
+  VaultImportPasswordsModal,
   VaultSecurityModal,
 } from "./VaultModals";
 import {
@@ -270,6 +271,7 @@ export function VaultPane({
   >(null);
   const [securityOpen, setSecurityOpen] = useState(false);
   const [newTextFileOpen, setNewTextFileOpen] = useState(false);
+  const [importPasswordsOpen, setImportPasswordsOpen] = useState(false);
 
   const syncStatus = useCallback(
     (next: VaultStatus) => {
@@ -2330,6 +2332,22 @@ export function VaultPane({
 
                 <button
                   type="button"
+                  onClick={() => {
+                    setNewMenuOpen(false);
+                    setImportPasswordsOpen(true);
+                  }}
+                  className="w-full px-3 h-8 flex items-center gap-2 text-left text-[12px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ color: "var(--ink-primary)" }}
+                >
+                  <Upload
+                    className="w-3.5 h-3.5 stroke-[1.35]"
+                    style={{ color: "var(--accent)" }}
+                  />
+                  <span>Import Passwords…</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => void handleImportFilesFromDisk()}
                   className="w-full px-3 h-8 flex items-center gap-2 text-left text-[12px] hover:bg-[var(--bg-hover)] cursor-pointer"
                   style={{ color: "var(--ink-primary)" }}
@@ -2442,6 +2460,13 @@ export function VaultPane({
                     onClick={() => startCreateItem("login")}
                   >
                     + Login
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setImportPasswordsOpen(true)}
+                  >
+                    Import Passwords
                   </Button>
                   <Button
                     variant="outline"
@@ -4027,6 +4052,27 @@ export function VaultPane({
           setSelectedId(created.id);
           setEditing(false);
           showToast(`Encrypted file "${created.payload.fileName}" created.`);
+        }}
+        onToast={showToast}
+      />
+
+      <VaultImportPasswordsModal
+        open={importPasswordsOpen}
+        folders={folders}
+        workspaceId={scopeCurrentWs ? activeWorkspaceId : ""}
+        onClose={() => setImportPasswordsOpen(false)}
+        onImported={async (result) => {
+          await refreshItems();
+          const fresh = await vaultGetStatus();
+          syncStatus(fresh);
+          const parts: string[] = [];
+          if (result.importedCount > 0) parts.push(`${result.importedCount} imported`);
+          if (result.updatedCount > 0) parts.push(`${result.updatedCount} updated`);
+          if (result.skippedCount > 0) parts.push(`${result.skippedCount} skipped`);
+          if (result.createdFoldersCount > 0) {
+            parts.push(`${result.createdFoldersCount} folder${result.createdFoldersCount === 1 ? "" : "s"} created`);
+          }
+          showToast(parts.length > 0 ? `Import complete: ${parts.join(", ")}.` : "Import complete.");
         }}
         onToast={showToast}
       />

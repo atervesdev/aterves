@@ -106,6 +106,47 @@ export interface PasswordGenOptions {
   includeNumber?: boolean;
 }
 
+export type VaultImportFormat =
+  | "auto"
+  | "bitwarden_json"
+  | "bitwarden_csv"
+  | "browser_csv"
+  | "atelier_json";
+
+export type VaultImportDuplicateStrategy = "skip" | "overwrite" | "keep_both";
+
+export interface VaultImportPreviewItem {
+  itemType: VaultItemType;
+  title: string;
+  username: string;
+  primaryUrl: string;
+  folderName: string;
+  isDuplicate: boolean;
+  existingItemId: string | null;
+}
+
+export interface VaultImportPreview {
+  detectedFormat: Exclude<VaultImportFormat, "auto">;
+  totalRecords: number;
+  loginCount: number;
+  noteCount: number;
+  otherCount: number;
+  duplicateCount: number;
+  newFolders: string[];
+  skippedCount: number;
+  warnings: string[];
+  sampleItems: VaultImportPreviewItem[];
+}
+
+export interface VaultImportResult {
+  detectedFormat: Exclude<VaultImportFormat, "auto">;
+  importedCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  createdFoldersCount: number;
+  warnings: string[];
+}
+
 export function createEmptyPayload(overrides: Partial<VaultItemPayload> = {}): VaultItemPayload {
   return {
     title: "",

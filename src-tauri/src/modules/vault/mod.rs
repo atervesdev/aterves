@@ -3222,6 +3222,1221 @@ pub async fn vault_export_data(
 }
 
 // ============================================================================
+// Password Import (Google Password Manager CSV, Bitwarden JSON/CSV, Atelier JSON)
+// ============================================================================
+
+const MAX_IMPORT_FILE_BYTES: u64 = 25 * 1024 * 1024; // 25 MiB
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultImportPreviewItemDto {
+    pub item_type: String,
+    pub title: String,
+    pub username: String,
+    pub primary_url: String,
+    pub folder_name: String,
+    pub is_duplicate: bool,
+    pub existing_item_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultImportPreviewDto {
+    pub detected_format: String,
+    pub total_records: usize,
+    pub login_count: usize,
+    pub note_count: usize,
+    pub other_count: usize,
+    pub duplicate_count: usize,
+    pub new_folders: Vec<String>,
+    pub skipped_count: usize,
+    pub warnings: Vec<String>,
+    pub sample_items: Vec<VaultImportPreviewItemDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultImportResultDto {
+    pub detected_format: String,
+    pub imported_count: usize,
+    pub updated_count: usize,
+    pub skipped_count: usize,
+    pub created_folders_count: usize,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+struct ParsedImportFolder {
+    name: String,
+}
+
+#[derive(Debug, Clone)]
+struct ParsedImportItem {
+    item_type: String,
+    pinned: bool,
+    /// Folder name (resolved case-insensitively on import)
+    folder_name: String,
+    payload: VaultItemPayload,
+}
+
+#[derive(Debug, Clone)]
+struct ParsedImportBundle {
+    detected_format: String,
+    folders: Vec<ParsedImportFolder>,
+    items: Vec<ParsedImportItem>,
+    skipped_count: usize,
+    warnings: Vec<String>,
+}
+
+fn strip_utf8_bom(s: &str) -> &str {
+    s.strip_prefix('\u{feff}').unwrap_or(s)
+}
+
+fn parse_rfc4180_csv(input: &str) -> Result<Vec<Vec<String>>, String> {
+    let text = strip_utf8_bom(input);
+    let bytes = text.as_bytes();
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut row: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut i = 0usize;
+    let mut in_quotes = false;
+    let mut chars = text.char_indices().peekable();
+
+    let _ = bytes;
+    while let Some((idx, ch)) = chars.next() {
+        i = idx;
+        if in_quotes {
+            if ch == '"' {
+                if let Some(&(_, '"')) = chars.peek() {
+                    field.push('"');
+                    chars.next();
+                } else {
+                    in_quotes = false;
+                }
+            } else {
+                field.push(ch);
+            }
+        } else {
+            match ch {
+                '"' if field.is_empty() => {
+                    in_quotes = true;
+                }
+                ',' => {
+                    row.push(std::mem::take(&mut field));
+                }
+                '\r' => {
+                    if let Some(&(_, '\n')) = chars.peek() {
+                        chars.next();
+                    }
+                    row.push(std::mem::take(&mut field));
+                    if !(row.len() == 1 && row[0].is_empty()) {
+                        rows.push(std::mem::take(&mut row));
+                    } else {
+                        row.clear();
+                    }
+                }
+                '\n' => {
+                    row.push(std::mem::take(&mut field));
+                    if !(row.len() == 1 && row[0].is_empty()) {
+                        rows.push(std::mem::take(&mut row));
+                    } else {
+                        row.clear();
+                    }
+                }
+                other => {
+                    field.push(other);
+                }
+            }
+        }
+    }
+    let _ = i;
+
+    if in_quotes {
+        return Err("Malformed CSV: unterminated quoted field.".into());
+    }
+
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        if !(row.len() == 1 && row[0].is_empty()) {
+            rows.push(row);
+        }
+    }
+
+    Ok(rows)
+}
+
+fn extract_totp_secret(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if trimmed.to_ascii_lowercase().starts_with("otpauth://") {
+        if let Some(q_idx) = trimmed.find('?') {
+            let query = &trimmed[q_idx + 1..];
+            for part in query.split('&') {
+                if let Some((k, v)) = part.split_once('=') {
+                    if k.eq_ignore_ascii_case("secret") {
+                        return v.trim().to_string();
+                    }
+                }
+            }
+        }
+    }
+    trimmed.to_string()
+}
+
+fn primary_url_host(urls: &[String]) -> String {
+    let Some(first) = urls.iter().map(|u| u.trim()).find(|u| !u.is_empty()) else {
+        return String::new();
+    };
+    let without_scheme = first
+        .strip_prefix("https://")
+        .or_else(|| first.strip_prefix("http://"))
+        .or_else(|| {
+            first
+                .find("://")
+                .map(|idx| &first[idx + 3..])
+        })
+        .unwrap_or(first);
+    let host_part = without_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or(without_scheme);
+    host_part
+        .trim()
+        .trim_start_matches("www.")
+        .to_ascii_lowercase()
+}
+
+fn build_item_dedup_key(item_type: &str, payload: &VaultItemPayload) -> String {
+    let title = payload.title.trim().to_ascii_lowercase();
+    if item_type == "login" {
+        let user = payload.username.trim().to_ascii_lowercase();
+        let host = primary_url_host(&payload.urls);
+        format!("login|{title}|{user}|{host}")
+    } else {
+        format!("{}|{title}", item_type.trim().to_ascii_lowercase())
+    }
+}
+
+fn apply_bitwarden_extra_fields(
+    item_type: &mut String,
+    payload: &mut VaultItemPayload,
+    fields: &[(String, String)],
+) {
+    let mut has_api = false;
+    let mut has_license = false;
+    let mut has_recovery = false;
+
+    for (raw_name, value) in fields {
+        let name = raw_name.trim();
+        let lower = name.to_ascii_lowercase();
+        if lower == "provider" {
+            payload.provider = value.trim().to_string();
+        } else if lower == "api key" {
+            payload.api_key = value.clone();
+            has_api = true;
+        } else if let Some(env_key) = name.strip_prefix("ENV: ").or_else(|| name.strip_prefix("env: ")) {
+            let ek = env_key.trim();
+            if !ek.is_empty() {
+                payload.env_entries.push(VaultEnvEntry {
+                    key: ek.to_string(),
+                    value: value.clone(),
+                });
+                has_api = true;
+            }
+        } else if lower == "license key" {
+            payload.license_key = value.clone();
+            has_license = true;
+        } else if lower == "registered email" {
+            payload.registered_email = value.trim().to_string();
+        } else if lower == "expires at" {
+            payload.expires_at = value.trim().to_string();
+        } else if lower == "recovery key" {
+            payload.recovery_key = value.clone();
+            has_recovery = true;
+        } else if lower == "recovery codes" {
+            let codes: Vec<VaultRecoveryCodeEntry> = value
+                .split(',')
+                .map(|c| c.trim())
+                .filter(|c| !c.is_empty())
+                .map(|c| {
+                    if let Some(stripped) = c.strip_suffix("(used)") {
+                        VaultRecoveryCodeEntry {
+                            code: stripped.trim().to_string(),
+                            used: true,
+                        }
+                    } else {
+                        VaultRecoveryCodeEntry {
+                            code: c.to_string(),
+                            used: false,
+                        }
+                    }
+                })
+                .collect();
+            if !codes.is_empty() {
+                payload.recovery_codes = codes;
+                has_recovery = true;
+            }
+        } else if lower == "tags" {
+            let tags: Vec<String> = value
+                .split(',')
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty())
+                .collect();
+            if !tags.is_empty() {
+                payload.tags = tags;
+            }
+        } else if lower == "encrypted file" || lower == "file sha-256" {
+            // Skip read-only file metadata exported from Atelier
+        } else if !name.is_empty() && !value.is_empty() {
+            let line = format!("{name}: {value}");
+            if payload.notes.is_empty() {
+                payload.notes = line;
+            } else {
+                payload.notes.push('\n');
+                payload.notes.push_str(&line);
+            }
+        }
+    }
+
+    if *item_type == "note" {
+        if has_api {
+            *item_type = "api_key".into();
+        } else if has_license {
+            *item_type = "license".into();
+        } else if has_recovery {
+            *item_type = "recovery_key".into();
+        }
+    }
+}
+
+fn detect_import_format(content: &str, format_hint: Option<&str>) -> Result<String, String> {
+    let hint = format_hint
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_else(|| "auto".into());
+    if !hint.is_empty() && hint != "auto" {
+        return match hint.as_str() {
+            "bitwarden_json" | "bitwarden_csv" | "browser_csv" | "atelier_json" => Ok(hint),
+            other => Err(format!(
+                "Unsupported import format '{other}' (use 'auto', 'bitwarden_json', 'bitwarden_csv', 'browser_csv', or 'atelier_json')."
+            )),
+        };
+    }
+
+    let trimmed = strip_utf8_bom(content).trim_start();
+    if trimmed.is_empty() {
+        return Err("The selected import file is empty.".into());
+    }
+
+    if trimmed.starts_with('{') {
+        let val: serde_json::Value = serde_json::from_str(trimmed)
+            .map_err(|e| format!("Invalid JSON import file: {e}"))?;
+        if val.get("format").and_then(|v| v.as_str()) == Some("atelier-vault-export-v1") {
+            return Ok("atelier_json".into());
+        }
+        if val.get("encrypted").and_then(|v| v.as_bool()) == Some(true) {
+            return Err("Encrypted Bitwarden JSON exports are not supported yet. Please export an unencrypted JSON or CSV file and try again.".into());
+        }
+        if val.get("items").and_then(|v| v.as_array()).is_some() {
+            return Ok("bitwarden_json".into());
+        }
+        return Err("Unrecognized JSON structure. Expected a Bitwarden JSON export or Atelier Vault JSON backup.".into());
+    }
+
+    let rows = parse_rfc4180_csv(trimmed)?;
+    let Some(header) = rows.first() else {
+        return Err("The selected CSV file has no header row.".into());
+    };
+    let cols: Vec<String> = header
+        .iter()
+        .map(|c| c.trim().to_ascii_lowercase())
+        .collect();
+
+    if cols.iter().any(|c| c == "login_username") && cols.iter().any(|c| c == "login_password") {
+        return Ok("bitwarden_csv".into());
+    }
+    if cols.iter().any(|c| c == "password" || c == "pass")
+        && cols.iter().any(|c| {
+            matches!(
+                c.as_str(),
+                "url" | "origin" | "uri" | "login_uri" | "username" | "user" | "email" | "name" | "title"
+            )
+        })
+    {
+        return Ok("browser_csv".into());
+    }
+
+    Err("Unrecognized CSV format. Expected a Google Password Manager / Chrome CSV, Firefox CSV, Safari CSV, or Bitwarden CSV export.".into())
+}
+
+fn parse_atelier_json(content: &str) -> Result<ParsedImportBundle, String> {
+    let trimmed = strip_utf8_bom(content).trim_start();
+    let doc: serde_json::Value = serde_json::from_str(trimmed)
+        .map_err(|e| format!("Invalid Atelier Vault JSON: {e}"))?;
+    if doc.get("format").and_then(|v| v.as_str()) != Some("atelier-vault-export-v1") {
+        return Err("This file is not an Atelier Vault export (atelier-vault-export-v1).".into());
+    }
+
+    let folders: Vec<VaultFolderDto> = doc
+        .get("folders")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| format!("Invalid folders array in Atelier Vault JSON: {e}"))?
+        .unwrap_or_default();
+
+    let raw_items: Vec<VaultItemDto> = doc
+        .get("items")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| format!("Invalid items array in Atelier Vault JSON: {e}"))?
+        .unwrap_or_default();
+
+    let mut folder_id_to_name = std::collections::HashMap::new();
+    let parsed_folders: Vec<ParsedImportFolder> = folders
+        .into_iter()
+        .filter(|f| !f.name.trim().is_empty())
+        .map(|f| {
+            let clean = f.name.trim().to_string();
+            folder_id_to_name.insert(f.id.clone(), clean.clone());
+            ParsedImportFolder {
+                name: clean,
+            }
+        })
+        .collect();
+
+    let mut items = Vec::with_capacity(raw_items.len());
+    let mut skipped_count = 0usize;
+    let mut skipped_files = 0usize;
+    let mut warnings = Vec::new();
+
+    for it in raw_items {
+        let Ok(item_type) = normalize_item_type(&it.item_type) else {
+            skipped_count += 1;
+            continue;
+        };
+        if item_type == "file" {
+            skipped_count += 1;
+            skipped_files += 1;
+            continue;
+        }
+        let mut payload = it.payload;
+        let folder_name = folder_id_to_name
+            .get(payload.folder_id.trim())
+            .cloned()
+            .unwrap_or_default();
+        payload.folder_id.clear();
+        if payload.title.trim().is_empty() {
+            payload.title = primary_url_host(&payload.urls);
+            if payload.title.is_empty() {
+                payload.title = "Untitled".into();
+            }
+        }
+        payload.totp_secret = extract_totp_secret(&payload.totp_secret);
+        items.push(ParsedImportItem {
+            item_type,
+            pinned: it.pinned,
+            folder_name,
+            payload,
+        });
+    }
+
+    if skipped_files > 0 {
+        warnings.push(format!(
+            "Skipped {skipped_files} encrypted file metadata record(s); Atelier JSON exports do not include binary .enc file blobs."
+        ));
+    }
+
+    Ok(ParsedImportBundle {
+        detected_format: "atelier_json".into(),
+        folders: parsed_folders,
+        items,
+        skipped_count,
+        warnings,
+    })
+}
+
+fn parse_bitwarden_json(content: &str) -> Result<ParsedImportBundle, String> {
+    let trimmed = strip_utf8_bom(content).trim_start();
+    let doc: serde_json::Value = serde_json::from_str(trimmed)
+        .map_err(|e| format!("Invalid Bitwarden JSON: {e}"))?;
+
+    if doc.get("encrypted").and_then(|v| v.as_bool()) == Some(true) {
+        return Err("Encrypted Bitwarden JSON exports are not supported yet. Please export an unencrypted JSON or CSV file and try again.".into());
+    }
+
+    let Some(raw_items) = doc.get("items").and_then(|v| v.as_array()) else {
+        return Err("Bitwarden JSON is missing an 'items' array.".into());
+    };
+
+    let mut folder_id_to_name = std::collections::HashMap::new();
+    let mut parsed_folders = Vec::new();
+    if let Some(raw_folders) = doc.get("folders").and_then(|v| v.as_array()) {
+        for rf in raw_folders {
+            let id = rf
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let name = rf
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if !name.is_empty() {
+                if !id.is_empty() {
+                    folder_id_to_name.insert(id.clone(), name.clone());
+                }
+                parsed_folders.push(ParsedImportFolder { name });
+            }
+        }
+    }
+
+    let mut items = Vec::with_capacity(raw_items.len());
+    let mut skipped_count = 0usize;
+    let mut warnings = Vec::new();
+    let mut skipped_other_types = 0usize;
+
+    for ri in raw_items {
+        let bw_type = ri.get("type").and_then(|v| v.as_i64()).unwrap_or(1);
+        let mut item_type = match bw_type {
+            1 => "login".to_string(),
+            2 => "note".to_string(),
+            3 | 4 => {
+                // Card (3) or Identity (4) -> import as secure note so no data is lost
+                "note".to_string()
+            }
+            _ => {
+                skipped_count += 1;
+                skipped_other_types += 1;
+                continue;
+            }
+        };
+
+        let title = ri
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let notes = ri
+            .get("notes")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let pinned = ri
+            .get("favorite")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let folder_id = ri
+            .get("folderId")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        let folder_name = folder_id_to_name
+            .get(folder_id)
+            .cloned()
+            .unwrap_or_default();
+
+        let mut payload = VaultItemPayload {
+            title,
+            notes,
+            ..Default::default()
+        };
+
+        if bw_type == 1 {
+            if let Some(login) = ri.get("login").and_then(|v| v.as_object()) {
+                payload.username = login
+                    .get("username")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                payload.password = login
+                    .get("password")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                payload.totp_secret = login
+                    .get("totp")
+                    .and_then(|v| v.as_str())
+                    .map(extract_totp_secret)
+                    .unwrap_or_default();
+                if let Some(uris) = login.get("uris").and_then(|v| v.as_array()) {
+                    for u in uris {
+                        if let Some(uri_str) = u.get("uri").and_then(|v| v.as_str()) {
+                            let clean = uri_str.trim();
+                            if !clean.is_empty() {
+                                payload.urls.push(clean.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(raw_fields) = ri.get("fields").and_then(|v| v.as_array()) {
+            let pairs: Vec<(String, String)> = raw_fields
+                .iter()
+                .filter_map(|f| {
+                    let k = f.get("name").and_then(|v| v.as_str())?.to_string();
+                    let v = f
+                        .get("value")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    Some((k, v))
+                })
+                .collect();
+            apply_bitwarden_extra_fields(&mut item_type, &mut payload, &pairs);
+        }
+
+        if payload.title.trim().is_empty() {
+            let host = primary_url_host(&payload.urls);
+            payload.title = if !host.is_empty() {
+                host
+            } else {
+                "Untitled".into()
+            };
+        }
+
+        items.push(ParsedImportItem {
+            item_type,
+            pinned,
+            folder_name,
+            payload,
+        });
+    }
+
+    if skipped_other_types > 0 {
+        warnings.push(format!(
+            "Skipped {skipped_other_types} unsupported Bitwarden item(s)."
+        ));
+    }
+
+    Ok(ParsedImportBundle {
+        detected_format: "bitwarden_json".into(),
+        folders: parsed_folders,
+        items,
+        skipped_count,
+        warnings,
+    })
+}
+
+fn parse_bitwarden_csv(content: &str) -> Result<ParsedImportBundle, String> {
+    let rows = parse_rfc4180_csv(content)?;
+    if rows.is_empty() {
+        return Err("Bitwarden CSV is empty.".into());
+    }
+
+    let header: std::collections::HashMap<String, usize> = rows[0]
+        .iter()
+        .enumerate()
+        .map(|(idx, h)| (h.trim().to_ascii_lowercase(), idx))
+        .collect();
+
+    let get_col = |row: &[String], name: &str| -> String {
+        header
+            .get(name)
+            .and_then(|&idx| row.get(idx))
+            .map(|s| s.clone())
+            .unwrap_or_default()
+    };
+
+    let mut folder_seen = std::collections::HashSet::new();
+    let mut parsed_folders = Vec::new();
+    let mut items = Vec::new();
+    let mut skipped_count = 0usize;
+
+    for row in rows.iter().skip(1) {
+        let folder_name = get_col(row, "folder").trim().to_string();
+        let favorite_raw = get_col(row, "favorite");
+        let pinned = matches!(
+            favorite_raw.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes"
+        );
+        let type_raw = get_col(row, "type").trim().to_ascii_lowercase();
+        let mut item_type = if type_raw == "note" || type_raw == "securenote" || type_raw == "secure_note" {
+            "note".to_string()
+        } else {
+            "login".to_string()
+        };
+
+        let title = get_col(row, "name").trim().to_string();
+        let notes = get_col(row, "notes");
+        let fields_raw = get_col(row, "fields");
+        let uri_raw = get_col(row, "login_uri");
+        let username = get_col(row, "login_username");
+        let password = get_col(row, "login_password");
+        let totp = extract_totp_secret(&get_col(row, "login_totp"));
+
+        let urls: Vec<String> = uri_raw
+            .split([',', '\n', ';'])
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty())
+            .collect();
+
+        if title.is_empty()
+            && username.trim().is_empty()
+            && password.is_empty()
+            && urls.is_empty()
+            && notes.trim().is_empty()
+            && fields_raw.trim().is_empty()
+        {
+            skipped_count += 1;
+            continue;
+        }
+
+        if !folder_name.is_empty() {
+            let key = folder_name.to_ascii_lowercase();
+            if folder_seen.insert(key) {
+                parsed_folders.push(ParsedImportFolder {
+                    name: folder_name.clone(),
+                });
+            }
+        }
+
+        let mut payload = VaultItemPayload {
+            title,
+            username,
+            password,
+            urls,
+            totp_secret: totp,
+            notes,
+            ..Default::default()
+        };
+
+        if !fields_raw.trim().is_empty() {
+            let mut pairs = Vec::new();
+            for line in fields_raw.lines() {
+                if let Some((k, v)) = line.split_once(':') {
+                    pairs.push((k.trim().to_string(), v.trim().to_string()));
+                }
+            }
+            apply_bitwarden_extra_fields(&mut item_type, &mut payload, &pairs);
+        }
+
+        if payload.title.trim().is_empty() {
+            let host = primary_url_host(&payload.urls);
+            payload.title = if !host.is_empty() {
+                host
+            } else {
+                "Untitled".into()
+            };
+        }
+
+        items.push(ParsedImportItem {
+            item_type,
+            pinned,
+            folder_name,
+            payload,
+        });
+    }
+
+    Ok(ParsedImportBundle {
+        detected_format: "bitwarden_csv".into(),
+        folders: parsed_folders,
+        items,
+        skipped_count,
+        warnings: Vec::new(),
+    })
+}
+
+fn parse_browser_csv(content: &str) -> Result<ParsedImportBundle, String> {
+    let rows = parse_rfc4180_csv(content)?;
+    if rows.is_empty() {
+        return Err("CSV file is empty.".into());
+    }
+
+    let header: std::collections::HashMap<String, usize> = rows[0]
+        .iter()
+        .enumerate()
+        .map(|(idx, h)| (h.trim().to_ascii_lowercase(), idx))
+        .collect();
+
+    let find_col = |aliases: &[&str]| -> Option<usize> {
+        aliases.iter().find_map(|a| header.get(*a).copied())
+    };
+
+    let idx_title = find_col(&["name", "title", "account", "website"]);
+    let idx_url = find_col(&["url", "origin", "uri", "login_uri", "website"]);
+    let idx_user = find_col(&["username", "user", "email", "login_username", "login"]);
+    let idx_pass = find_col(&["password", "pass", "login_password"]);
+    let idx_notes = find_col(&["note", "notes", "comment", "comments", "extra"]);
+    let idx_totp = find_col(&["otpauth", "totp", "login_totp", "otp"]);
+    let idx_folder = find_col(&["folder", "group", "category"]);
+
+    if idx_pass.is_none() {
+        return Err("CSV is missing a 'password' column.".into());
+    }
+
+    let get_opt = |row: &[String], idx: Option<usize>| -> String {
+        idx.and_then(|i| row.get(i))
+            .cloned()
+            .unwrap_or_default()
+    };
+
+    let mut folder_seen = std::collections::HashSet::new();
+    let mut parsed_folders = Vec::new();
+    let mut items = Vec::new();
+    let mut skipped_count = 0usize;
+
+    for row in rows.iter().skip(1) {
+        let mut title = get_opt(row, idx_title).trim().to_string();
+        let url_raw = get_opt(row, idx_url).trim().to_string();
+        let username = get_opt(row, idx_user);
+        let password = get_opt(row, idx_pass);
+        let notes = get_opt(row, idx_notes);
+        let totp_secret = extract_totp_secret(&get_opt(row, idx_totp));
+        let folder_name = get_opt(row, idx_folder).trim().to_string();
+
+        let urls: Vec<String> = if url_raw.is_empty() {
+            Vec::new()
+        } else {
+            vec![url_raw]
+        };
+
+        if title.is_empty() && username.trim().is_empty() && password.is_empty() && urls.is_empty() {
+            skipped_count += 1;
+            continue;
+        }
+
+        if title.is_empty() {
+            let host = primary_url_host(&urls);
+            title = if !host.is_empty() {
+                host
+            } else {
+                "Untitled".into()
+            };
+        }
+
+        if !folder_name.is_empty() {
+            let key = folder_name.to_ascii_lowercase();
+            if folder_seen.insert(key) {
+                parsed_folders.push(ParsedImportFolder {
+                    name: folder_name.clone(),
+                });
+            }
+        }
+
+        items.push(ParsedImportItem {
+            item_type: "login".into(),
+            pinned: false,
+            folder_name,
+            payload: VaultItemPayload {
+                title,
+                username,
+                password,
+                urls,
+                totp_secret,
+                notes,
+                ..Default::default()
+            },
+        });
+    }
+
+    Ok(ParsedImportBundle {
+        detected_format: "browser_csv".into(),
+        folders: parsed_folders,
+        items,
+        skipped_count,
+        warnings: Vec::new(),
+    })
+}
+
+fn parse_import_content(content: &str, format_hint: Option<&str>) -> Result<ParsedImportBundle, String> {
+    let fmt = detect_import_format(content, format_hint)?;
+    match fmt.as_str() {
+        "atelier_json" => parse_atelier_json(content),
+        "bitwarden_json" => parse_bitwarden_json(content),
+        "bitwarden_csv" => parse_bitwarden_csv(content),
+        "browser_csv" => parse_browser_csv(content),
+        other => Err(format!("Unsupported import format: {other}")),
+    }
+}
+
+fn read_import_file(source_path: &str) -> Result<String, String> {
+    let path = PathBuf::from(source_path.trim());
+    if path.as_os_str().is_empty() {
+        return Err("Import file path is empty.".into());
+    }
+    let meta = fs::metadata(&path).map_err(|e| format!("Could not access import file: {e}"))?;
+    if !meta.is_file() {
+        return Err("Selected import path is not a file.".into());
+    }
+    if meta.len() > MAX_IMPORT_FILE_BYTES {
+        return Err("Import file exceeds the 25 MiB limit.".into());
+    }
+    fs::read_to_string(&path).map_err(|e| format!("Failed to read import file as UTF-8 text: {e}"))
+}
+
+fn load_existing_for_import(
+    conn: &Connection,
+    dek: &[u8; 32],
+) -> Result<(Vec<VaultFolderDto>, std::collections::HashMap<String, (String, String, String, i64, i64, String, String)>), String> {
+    let mut fstmt = conn
+        .prepare("SELECT id, nonce, ciphertext, created_at, updated_at FROM vault_folders")
+        .map_err(|e| format!("failed to read vault folders: {e}"))?;
+    let frows: Vec<(String, String, String, i64, i64)> = fstmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .collect();
+    drop(fstmt);
+
+    let mut folders = Vec::with_capacity(frows.len());
+    for (id, nonce_b64, ct_b64, created_at, updated_at) in frows {
+        folders.push(decrypt_folder_row(&*dek, id, &nonce_b64, &ct_b64, created_at, updated_at)?);
+    }
+
+    let mut istmt = conn
+        .prepare(
+            "SELECT id, item_type, workspace_id, pinned, blob_size_bytes, nonce, ciphertext, created_at, updated_at
+             FROM vault_items",
+        )
+        .map_err(|e| format!("failed to read vault items: {e}"))?;
+    let irows: Vec<(String, String, String, i64, i64, String, String, i64, i64)> = istmt
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .collect();
+    drop(istmt);
+
+    let mut dedup_map = std::collections::HashMap::with_capacity(irows.len());
+    for (id, item_type, ws_id, pinned, blob_sz, nonce_b64, ct_b64, created_at, updated_at) in irows {
+        if let Ok(dto) = decrypt_item_row(
+            &*dek,
+            id.clone(),
+            item_type.clone(),
+            ws_id.clone(),
+            pinned != 0,
+            blob_sz.max(0) as u64,
+            &nonce_b64,
+            &ct_b64,
+            created_at,
+            updated_at,
+        ) {
+            let key = build_item_dedup_key(&dto.item_type, &dto.payload);
+            dedup_map.insert(key, (id, item_type, ws_id, pinned, blob_sz, nonce_b64, ct_b64));
+        }
+    }
+
+    Ok((folders, dedup_map))
+}
+
+fn execute_vault_import(
+    conn: &Connection,
+    dek: &[u8; 32],
+    bundle: ParsedImportBundle,
+    duplicate_strategy: &str,
+    target_folder_id: Option<&str>,
+    workspace_id: &str,
+) -> Result<VaultImportResultDto, String> {
+    let strategy = match duplicate_strategy.trim().to_ascii_lowercase().as_str() {
+        "skip" => "skip",
+        "overwrite" => "overwrite",
+        "keep_both" => "keep_both",
+        other => {
+            return Err(format!(
+                "Unsupported duplicate strategy '{other}' (use 'skip', 'overwrite', or 'keep_both')."
+            ))
+        }
+    };
+
+    let (existing_folders, mut dedup_map) = load_existing_for_import(conn, dek)?;
+    let mut folder_name_to_id: std::collections::HashMap<String, String> = existing_folders
+        .into_iter()
+        .map(|f| (f.name.trim().to_ascii_lowercase(), f.id))
+        .collect();
+
+    let override_folder = target_folder_id
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty());
+
+    let now = now_unix();
+    let ws_id = workspace_id.trim().to_string();
+    let mut created_folders_count = 0usize;
+    let mut imported_count = 0usize;
+    let mut updated_count = 0usize;
+    let mut skipped_count = bundle.skipped_count;
+
+    conn.execute_batch("BEGIN IMMEDIATE;")
+        .map_err(|e| format!("tx begin failed: {e}"))?;
+
+    let tx_res: Result<(), String> = (|| {
+        // Create missing folders only when preserving imported folder structure
+        if override_folder.is_none() {
+            for pf in &bundle.folders {
+                let clean = match validate_folder_name(&pf.name) {
+                    Ok(n) => n,
+                    Err(_) => continue,
+                };
+                let key = clean.to_ascii_lowercase();
+                if folder_name_to_id.contains_key(&key) {
+                    continue;
+                }
+                let fid = new_id();
+                let fpayload = VaultFolderPayload { name: clean };
+                let (fn_b64, fct_b64) = encrypt_folder_payload(dek, &fid, &fpayload)?;
+                conn.execute(
+                    "INSERT INTO vault_folders (id, nonce, ciphertext, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?4)",
+                    params![fid, fn_b64, fct_b64, now],
+                )
+                .map_err(|e| format!("failed to create imported folder: {e}"))?;
+                folder_name_to_id.insert(key, fid);
+                created_folders_count += 1;
+            }
+        }
+
+        for item in bundle.items {
+            let mut payload = item.payload;
+            payload.folder_id = if let Some(ov) = override_folder {
+                if ov == "__unfiled__" {
+                    String::new()
+                } else {
+                    ov.to_string()
+                }
+            } else if !item.folder_name.trim().is_empty() {
+                folder_name_to_id
+                    .get(&item.folder_name.trim().to_ascii_lowercase())
+                    .cloned()
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+
+            let dedup_key = build_item_dedup_key(&item.item_type, &payload);
+            if let Some((existing_id, old_type, old_ws, old_pinned, old_blob_sz, old_nonce, old_ct)) =
+                dedup_map.get(&dedup_key).cloned()
+            {
+                match strategy {
+                    "skip" => {
+                        skipped_count += 1;
+                        continue;
+                    }
+                    "overwrite" => {
+                        if old_type != "file" {
+                            conn.execute(
+                                "INSERT INTO vault_item_history (id,item_id,item_type,workspace_id,pinned,blob_size_bytes,nonce,ciphertext,created_at)
+                                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                                params![new_id(), existing_id, old_type, old_ws, old_pinned, old_blob_sz, old_nonce, old_ct, now],
+                            )
+                            .map_err(|e| format!("failed to snapshot item history: {e}"))?;
+                            let _ = conn.execute(
+                                "DELETE FROM vault_item_history WHERE id IN (SELECT id FROM vault_item_history WHERE item_id=?1 ORDER BY created_at DESC LIMIT -1 OFFSET 30)",
+                                params![existing_id],
+                            );
+                        }
+                        let (nonce_b64, ct_b64) =
+                            encrypt_item_payload(dek, &existing_id, &item.item_type, &payload)?;
+                        conn.execute(
+                            "UPDATE vault_items
+                             SET item_type = ?1, pinned = ?2, nonce = ?3, ciphertext = ?4, updated_at = ?5
+                             WHERE id = ?6",
+                            params![
+                                item.item_type,
+                                if item.pinned { 1i64 } else { 0i64 },
+                                nonce_b64,
+                                ct_b64,
+                                now,
+                                existing_id
+                            ],
+                        )
+                        .map_err(|e| format!("failed to overwrite vault item: {e}"))?;
+                        dedup_map.insert(
+                            dedup_key,
+                            (existing_id, item.item_type, old_ws, if item.pinned { 1 } else { 0 }, old_blob_sz, nonce_b64, ct_b64),
+                        );
+                        updated_count += 1;
+                        continue;
+                    }
+                    _ => {
+                        // keep_both falls through to insert
+                    }
+                }
+            }
+
+            let new_item_id = new_id();
+            let (nonce_b64, ct_b64) =
+                encrypt_item_payload(dek, &new_item_id, &item.item_type, &payload)?;
+            conn.execute(
+                "INSERT INTO vault_items (id, item_type, workspace_id, pinned, blob_rel_path, blob_size_bytes, nonce, ciphertext, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, '', 0, ?5, ?6, ?7, ?7)",
+                params![
+                    new_item_id,
+                    item.item_type,
+                    ws_id,
+                    if item.pinned { 1i64 } else { 0i64 },
+                    nonce_b64,
+                    ct_b64,
+                    now
+                ],
+            )
+            .map_err(|e| format!("failed to insert imported vault item: {e}"))?;
+            dedup_map.insert(
+                dedup_key,
+                (
+                    new_item_id,
+                    item.item_type,
+                    ws_id.clone(),
+                    if item.pinned { 1 } else { 0 },
+                    0,
+                    nonce_b64,
+                    ct_b64,
+                ),
+            );
+            imported_count += 1;
+        }
+
+        Ok(())
+    })();
+
+    if let Err(e) = tx_res {
+        let _ = conn.execute_batch("ROLLBACK;");
+        return Err(e);
+    }
+    conn.execute_batch("COMMIT;")
+        .map_err(|e| format!("tx commit failed: {e}"))?;
+
+    Ok(VaultImportResultDto {
+        detected_format: bundle.detected_format,
+        imported_count,
+        updated_count,
+        skipped_count,
+        created_folders_count,
+        warnings: bundle.warnings,
+    })
+}
+
+#[tauri::command]
+pub async fn vault_preview_import(
+    app: AppHandle,
+    source_path: String,
+    format_hint: Option<String>,
+) -> Result<VaultImportPreviewDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let content = read_import_file(&source_path)?;
+        let bundle = parse_import_content(&content, format_hint.as_deref())?;
+
+        let (existing_folders, dedup_map) = with_vault_db(&state, |conn| {
+            let dek = require_dek(&state, conn)?;
+            load_existing_for_import(conn, &*dek)
+        })?;
+
+        let existing_folder_names: std::collections::HashSet<String> = existing_folders
+            .into_iter()
+            .map(|f| f.name.trim().to_ascii_lowercase())
+            .collect();
+
+        let mut new_folders = Vec::new();
+        let mut seen_new = std::collections::HashSet::new();
+        for pf in &bundle.folders {
+            let clean = pf.name.trim();
+            if clean.is_empty() {
+                continue;
+            }
+            let lower = clean.to_ascii_lowercase();
+            if !existing_folder_names.contains(&lower) && seen_new.insert(lower) {
+                new_folders.push(clean.to_string());
+            }
+        }
+
+        let mut login_count = 0usize;
+        let mut note_count = 0usize;
+        let mut other_count = 0usize;
+        let mut duplicate_count = 0usize;
+        let mut sample_items = Vec::with_capacity(bundle.items.len().min(200));
+
+        for item in &bundle.items {
+            match item.item_type.as_str() {
+                "login" => login_count += 1,
+                "note" => note_count += 1,
+                _ => other_count += 1,
+            }
+            let key = build_item_dedup_key(&item.item_type, &item.payload);
+            let existing_id = dedup_map.get(&key).map(|entry| entry.0.clone());
+            let is_duplicate = existing_id.is_some();
+            if is_duplicate {
+                duplicate_count += 1;
+            }
+            if sample_items.len() < 200 {
+                sample_items.push(VaultImportPreviewItemDto {
+                    item_type: item.item_type.clone(),
+                    title: item.payload.title.clone(),
+                    username: item.payload.username.clone(),
+                    primary_url: item.payload.urls.first().cloned().unwrap_or_default(),
+                    folder_name: item.folder_name.clone(),
+                    is_duplicate,
+                    existing_item_id: existing_id,
+                });
+            }
+        }
+
+        Ok(VaultImportPreviewDto {
+            detected_format: bundle.detected_format,
+            total_records: bundle.items.len(),
+            login_count,
+            note_count,
+            other_count,
+            duplicate_count,
+            new_folders,
+            skipped_count: bundle.skipped_count,
+            warnings: bundle.warnings,
+            sample_items,
+        })
+    })
+    .await
+    .map_err(|e| format!("vault preview import task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn vault_import_passwords(
+    app: AppHandle,
+    source_path: String,
+    format_hint: Option<String>,
+    duplicate_strategy: String,
+    target_folder_id: Option<String>,
+    workspace_id: Option<String>,
+) -> Result<VaultImportResultDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let content = read_import_file(&source_path)?;
+        let bundle = parse_import_content(&content, format_hint.as_deref())?;
+
+        with_vault_db(&state, |conn| {
+            let dek = require_dek(&state, conn)?;
+            execute_vault_import(
+                conn,
+                &*dek,
+                bundle,
+                &duplicate_strategy,
+                target_folder_id.as_deref(),
+                workspace_id.as_deref().unwrap_or(""),
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("vault import task failed: {e}"))?
+}
+
+// ============================================================================
 // Unit Tests
 // ============================================================================
 
@@ -3541,5 +4756,195 @@ mod tests {
         assert_eq!(full["format"], "atelier-vault-export-v1");
         assert_eq!(full["vaultId"], "vid-1");
         assert_eq!(full["items"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_parse_rfc4180_csv_edge_cases() {
+        let raw = "\u{feff}name,url,username,password,note\r\n\
+\"My, Site\",https://example.com,user,\"p\"\"a,ss\",\"line1\r\nline2\"\r\n\r\n";
+        let rows = parse_rfc4180_csv(raw).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0][0], "name");
+        assert_eq!(rows[1][0], "My, Site");
+        assert_eq!(rows[1][3], "p\"a,ss");
+        assert_eq!(rows[1][4], "line1\r\nline2");
+    }
+
+    #[test]
+    fn test_vault_import_google_password_manager_and_browser_csv() {
+        let gpm_csv = "\u{feff}name,url,username,password,note\r\n\
+github.com,https://github.com/login,kur@example.com,\"s3cr3t,pass\",dev acct\r\n\
+,https://www.linear.app/login,kur,lin-pw,\r\n";
+        let bundle = parse_import_content(gpm_csv, Some("auto")).unwrap();
+        assert_eq!(bundle.detected_format, "browser_csv");
+        assert_eq!(bundle.items.len(), 2);
+        assert_eq!(bundle.items[0].item_type, "login");
+        assert_eq!(bundle.items[0].payload.title, "github.com");
+        assert_eq!(bundle.items[0].payload.password, "s3cr3t,pass");
+        assert_eq!(bundle.items[1].payload.title, "linear.app");
+
+        let safari_csv = "Title,URL,Username,Password,Notes,OTPAuth\n\
+AWS,https://console.aws.amazon.com,admin,aws-pw,prod,otpauth://totp/AWS:admin?secret=JBSWY3DPEHPK3PXP&issuer=AWS\n";
+        let safari = parse_import_content(safari_csv, None).unwrap();
+        assert_eq!(safari.detected_format, "browser_csv");
+        assert_eq!(safari.items[0].payload.totp_secret, "JBSWY3DPEHPK3PXP");
+    }
+
+    #[test]
+    fn test_vault_import_roundtrip_bitwarden_and_atelier_json() {
+        let folders = vec![VaultFolderDto {
+            id: "f-work".into(),
+            name: "Work".into(),
+            created_at: 10,
+            updated_at: 10,
+        }];
+        let items = vec![
+            VaultItemDto {
+                id: "i-login".into(),
+                item_type: "login".into(),
+                workspace_id: String::new(),
+                pinned: true,
+                blob_size_bytes: 0,
+                payload: VaultItemPayload {
+                    title: "GitHub".into(),
+                    folder_id: "f-work".into(),
+                    username: "kur".into(),
+                    password: "p@ss,word\"1".into(),
+                    urls: vec!["https://github.com".into()],
+                    totp_secret: "JBSWY3DPEHPK3PXP".into(),
+                    notes: "Primary dev account".into(),
+                    tags: vec!["dev".into(), "git".into()],
+                    ..Default::default()
+                },
+                created_at: 10,
+                updated_at: 20,
+            },
+            VaultItemDto {
+                id: "i-api".into(),
+                item_type: "api_key".into(),
+                workspace_id: String::new(),
+                pinned: false,
+                blob_size_bytes: 0,
+                payload: VaultItemPayload {
+                    title: "OpenAI Key".into(),
+                    provider: "OpenAI".into(),
+                    api_key: "sk-test-123".into(),
+                    ..Default::default()
+                },
+                created_at: 10,
+                updated_at: 20,
+            },
+            VaultItemDto {
+                id: "i-file".into(),
+                item_type: "file".into(),
+                workspace_id: String::new(),
+                pinned: false,
+                blob_size_bytes: 128,
+                payload: VaultItemPayload {
+                    title: "secret.pem".into(),
+                    file_name: "secret.pem".into(),
+                    ..Default::default()
+                },
+                created_at: 10,
+                updated_at: 20,
+            },
+        ];
+
+        // Bitwarden JSON round-trip
+        let bw_json =
+            format_vault_export_payload("bitwarden_json", "vid-1", &folders, &items[..2]).unwrap();
+        let bw_parsed = parse_import_content(&bw_json, None).unwrap();
+        assert_eq!(bw_parsed.detected_format, "bitwarden_json");
+        assert_eq!(bw_parsed.folders.len(), 1);
+        assert_eq!(bw_parsed.folders[0].name, "Work");
+        assert_eq!(bw_parsed.items[0].folder_name, "Work");
+        assert!(bw_parsed.items[0].pinned);
+        assert_eq!(bw_parsed.items[0].payload.password, "p@ss,word\"1");
+        assert_eq!(bw_parsed.items[0].payload.tags, vec!["dev", "git"]);
+        assert_eq!(bw_parsed.items[1].item_type, "api_key");
+        assert_eq!(bw_parsed.items[1].payload.api_key, "sk-test-123");
+
+        // Bitwarden CSV round-trip
+        let bw_csv =
+            format_vault_export_payload("bitwarden_csv", "vid-1", &folders, &items[..2]).unwrap();
+        let csv_parsed = parse_import_content(&bw_csv, None).unwrap();
+        assert_eq!(csv_parsed.detected_format, "bitwarden_csv");
+        assert_eq!(csv_parsed.items[0].folder_name, "Work");
+        assert_eq!(csv_parsed.items[0].payload.password, "p@ss,word\"1");
+        assert_eq!(csv_parsed.items[1].item_type, "api_key");
+        assert_eq!(csv_parsed.items[1].payload.api_key, "sk-test-123");
+
+        // Atelier JSON round-trip skips file metadata with warning
+        let full_json =
+            format_vault_export_payload("json", "vid-1", &folders, &items).unwrap();
+        let full_parsed = parse_import_content(&full_json, None).unwrap();
+        assert_eq!(full_parsed.detected_format, "atelier_json");
+        assert_eq!(full_parsed.items.len(), 2);
+        assert_eq!(full_parsed.skipped_count, 1);
+        assert!(!full_parsed.warnings.is_empty());
+    }
+
+    #[test]
+    fn test_vault_import_rejects_encrypted_bitwarden_json() {
+        let enc = r#"{"encrypted": true, "encKeyValidation_DO_NOT_EDIT": "abc", "items": []}"#;
+        let err = parse_import_content(enc, None).unwrap_err();
+        assert!(err.to_lowercase().contains("encrypted"));
+    }
+
+    #[test]
+    fn test_vault_import_duplicate_strategies_in_sqlite() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_vault_schema(&conn).unwrap();
+        let dek = random_bytes::<32>();
+
+        let make_bundle = |pw: &str| ParsedImportBundle {
+            detected_format: "browser_csv".into(),
+            folders: vec![ParsedImportFolder {
+                name: "Work".into(),
+            }],
+            items: vec![ParsedImportItem {
+                item_type: "login".into(),
+                pinned: false,
+                folder_name: "Work".into(),
+                payload: VaultItemPayload {
+                    title: "GitHub".into(),
+                    username: "kur".into(),
+                    password: pw.into(),
+                    urls: vec!["https://github.com".into()],
+                    ..Default::default()
+                },
+            }],
+            skipped_count: 0,
+            warnings: Vec::new(),
+        };
+
+        // First import
+        let r1 = execute_vault_import(&conn, &dek, make_bundle("pw-1"), "skip", None, "").unwrap();
+        assert_eq!(r1.imported_count, 1);
+        assert_eq!(r1.created_folders_count, 1);
+
+        // Skip duplicate
+        let r2 = execute_vault_import(&conn, &dek, make_bundle("pw-2"), "skip", None, "").unwrap();
+        assert_eq!(r2.imported_count, 0);
+        assert_eq!(r2.skipped_count, 1);
+        assert_eq!(r2.created_folders_count, 0);
+
+        // Overwrite duplicate (creates history snapshot)
+        let r3 =
+            execute_vault_import(&conn, &dek, make_bundle("pw-3"), "overwrite", None, "").unwrap();
+        assert_eq!(r3.updated_count, 1);
+        let hist_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM vault_item_history", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(hist_count, 1);
+
+        // Keep both
+        let r4 =
+            execute_vault_import(&conn, &dek, make_bundle("pw-4"), "keep_both", None, "").unwrap();
+        assert_eq!(r4.imported_count, 1);
+        let total: i64 = conn
+            .query_row("SELECT COUNT(*) FROM vault_items", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(total, 2);
     }
 }

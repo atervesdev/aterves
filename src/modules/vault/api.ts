@@ -5,6 +5,10 @@ import type {
   TotpCode,
   VaultFilePreview,
   VaultFolder,
+  VaultImportDuplicateStrategy,
+  VaultImportFormat,
+  VaultImportPreview,
+  VaultImportResult,
   VaultItem,
   VaultItemPayload,
   VaultItemType,
@@ -280,4 +284,46 @@ export async function vaultGeneratePassword(
   options: PasswordGenOptions
 ): Promise<string> {
   return tauriInvoke<string>("vault_generate_password", { options });
+}
+
+export async function vaultPickPasswordImportFile(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const selected = await open({
+    title: "Select password export file (Google Password Manager, Bitwarden, or Atelier)",
+    multiple: false,
+    directory: false,
+    filters: [
+      { name: "Password Exports", extensions: ["csv", "json"] },
+      { name: "CSV", extensions: ["csv"] },
+      { name: "JSON", extensions: ["json"] },
+    ],
+  });
+  if (!selected) return null;
+  return Array.isArray(selected) ? selected[0] ?? null : selected;
+}
+
+export async function vaultPreviewImport(
+  sourcePath: string,
+  formatHint: VaultImportFormat = "auto"
+): Promise<VaultImportPreview> {
+  return tauriInvoke<VaultImportPreview>("vault_preview_import", {
+    sourcePath,
+    formatHint,
+  });
+}
+
+export async function vaultImportPasswords(params: {
+  sourcePath: string;
+  formatHint?: VaultImportFormat;
+  duplicateStrategy: VaultImportDuplicateStrategy;
+  targetFolderId?: string;
+  workspaceId?: string;
+}): Promise<VaultImportResult> {
+  return tauriInvoke<VaultImportResult>("vault_import_passwords", {
+    sourcePath: params.sourcePath,
+    formatHint: params.formatHint ?? "auto",
+    duplicateStrategy: params.duplicateStrategy,
+    targetFolderId: params.targetFolderId ?? null,
+    workspaceId: params.workspaceId ?? "",
+  });
 }

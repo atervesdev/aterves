@@ -342,6 +342,8 @@ pub fn run() {
             modules::vault::vault_generate_totp,
             modules::vault::vault_generate_password,
             modules::vault::vault_export_data,
+            modules::vault::vault_preview_import,
+            modules::vault::vault_import_passwords,
             // WireGuard VPN module (MOD.33)
             modules::vpn::vpn_get_runtime_status,
             modules::vpn::vpn_import_config,
