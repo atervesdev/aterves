@@ -393,18 +393,24 @@ fn get_git_status_sync(
                 .unwrap_or(main_part)
                 .trim()
                 .to_string();
+            let mut upstream_gone = false;
             if let Some(bracket_start) = header.find('[') {
                 if let Some(bracket_end) = header[bracket_start..].find(']') {
                     let info = &header[bracket_start + 1..bracket_start + bracket_end];
                     for part in info.split(',') {
                         let p = part.trim();
-                        if let Some(n) = p.strip_prefix("ahead ") {
+                        if p == "gone" {
+                            upstream_gone = true;
+                        } else if let Some(n) = p.strip_prefix("ahead ") {
                             ahead = n.trim().parse().unwrap_or(0);
                         } else if let Some(n) = p.strip_prefix("behind ") {
                             behind = n.trim().parse().unwrap_or(0);
                         }
                     }
                 }
+            }
+            if upstream_gone {
+                upstream.clear();
             }
             continue;
         }
@@ -600,7 +606,8 @@ pub async fn git_set_remote(
             .to_string();
         let rem = if name.is_empty() { "origin" } else { name.as_str() };
 
-        let (exists, _, _) = run_git(Some(&root), &["remote", "get-url", rem])?;
+        let (exists, old_url, _) = run_git(Some(&root), &["remote", "get-url", rem])?;
+        let url_changed = exists && old_url.trim() != clean_url;
         let action = if exists { "set-url" } else { "add" };
         let (ok, _, stderr) = run_git(Some(&root), &["remote", action, rem, clean_url])?;
         if !ok {
@@ -609,6 +616,16 @@ pub async fn git_set_remote(
             } else {
                 stderr.trim().to_string()
             });
+        }
+        if url_changed {
+            let prefix = format!("refs/remotes/{rem}");
+            if let Ok((true, refs_out, _)) =
+                run_git(Some(&root), &["for-each-ref", "--format=%(refname)", &prefix])
+            {
+                for r in refs_out.lines().map(str::trim).filter(|s| !s.is_empty()) {
+                    let _ = run_git(Some(&root), &["update-ref", "-d", r]);
+                }
+            }
         }
         get_git_status_sync(&state, workspace_id, rel_dir.as_deref(), None)
     })
