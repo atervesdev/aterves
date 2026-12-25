@@ -9,8 +9,8 @@ component AtervesCheckbox inherits Rectangle {
     height: 15px;
     border-radius: 2px;
     border-width: 1px;
-    border-color: !root.enabled ? #11111228 : root.checked ? #d93829 : #11111250;
-    background: !root.enabled ? #11111208 : root.checked ? #d93829 : #ffffff;
+    border-color: !root.enabled ? #f4efe624 : root.checked ? #a8c5ad : #f4efe648;
+    background: !root.enabled ? #f4efe60a : root.checked ? #a8c5ad : #1e1b18;
 
     animate background, border-color { duration: 120ms; }
 
@@ -24,7 +24,7 @@ component AtervesCheckbox inherits Rectangle {
         viewbox-y: 0;
         viewbox-width: 12;
         viewbox-height: 12;
-        stroke: #ffffff;
+        stroke: #161412;
         stroke-width: 1.8px;
         stroke-line-cap: round;
         stroke-line-join: round;
@@ -54,7 +54,7 @@ component WindowControlButton inherits Rectangle {
     background: !root.enabled
         ? transparent
         : ta.has-hover
-            ? (root.danger ? #d93829 : #11111210)
+            ? (root.danger ? #c9574d : #f4efe614)
             : transparent;
 
     animate background { duration: 100ms; }
@@ -65,10 +65,10 @@ component WindowControlButton inherits Rectangle {
         font-size: root.danger ? 14px : 12px;
         font-weight: 400;
         color: !root.enabled
-            ? #11111230
+            ? #f4efe630
             : (ta.has-hover && root.danger)
-                ? #ffffff
-                : #525256;
+                ? #f4efe6
+                : #bab0a2;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -90,8 +90,8 @@ component GhostButton inherits Rectangle {
     height: 36px;
     border-radius: 2px;
     border-width: 1px;
-    border-color: ta.has-hover && root.enabled ? #11111245 : #11111222;
-    background: ta.has-hover && root.enabled ? #11111208 : #ffffff;
+    border-color: ta.has-hover && root.enabled ? #f4efe647 : #f4efe624;
+    background: ta.has-hover && root.enabled ? #f4efe60d : #1e1b18;
 
     animate background, border-color { duration: 110ms; }
 
@@ -101,7 +101,7 @@ component GhostButton inherits Rectangle {
         font-size: 11px;
         font-weight: 500;
         letter-spacing: 1px;
-        color: root.enabled ? #111112 : #8a8a90;
+        color: root.enabled ? #f4efe6 : #877e72;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -118,16 +118,17 @@ component GhostButton inherits Rectangle {
 component PrimaryButton inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
-    in property <color> accent: #d93829;
-    in property <color> accent-hover: #c32f21;
+    in property <color> accent: #a8c5ad;
+    in property <color> accent-hover: #b8d2bc;
+    in property <color> ink: #161412;
     callback clicked;
 
     height: 42px;
     border-radius: 2px;
     background: !root.enabled
-        ? #1111121c
+        ? #f4efe61a
         : ta.pressed
-            ? root.accent-hover.darker(0.08)
+            ? root.accent-hover.darker(0.1)
             : ta.has-hover
                 ? root.accent-hover
                 : root.accent;
@@ -140,7 +141,7 @@ component PrimaryButton inherits Rectangle {
         font-size: 12px;
         font-weight: 600;
         letter-spacing: 2.4px;
-        color: root.enabled ? #ffffff : #8a8a90;
+        color: root.enabled ? root.ink : #877e72;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -162,7 +163,7 @@ export component SetupWindow inherits Window {
     preferred-height: 560px;
     width: 960px;
     height: 560px;
-    background: #fafafa;
+    background: #161412;
 
     // App & metadata properties
     in property <string> product-name: "Aterves";
@@ -211,7 +212,7 @@ export component SetupWindow inherits Window {
         width: 100%;
         height: 100%;
         border-width: 1px;
-        border-color: #11111220;
+        border-color: #f4efe624;
         background: transparent;
     }
 
@@ -245,7 +246,7 @@ export component SetupWindow inherits Window {
                 y: 19px;
                 width: 6px;
                 height: 6px;
-                background: #d93829;
+                background: #a8c5ad;
             }
 
             Text {
@@ -254,7 +255,7 @@ export component SetupWindow inherits Window {
                 font-size: 10.5px;
                 font-weight: 600;
                 letter-spacing: 2.4px;
-                color: #111112;
+                color: #f4efe6;
                 vertical-alignment: center;
             }
 
@@ -263,7 +264,7 @@ export component SetupWindow inherits Window {
                 font-family: "Consolas";
                 font-size: 10px;
                 letter-spacing: 1.5px;
-                color: #8a8a90;
+                color: #877e72;
                 vertical-alignment: center;
             }
         }
@@ -305,7 +306,7 @@ export component SetupWindow inherits Window {
             width: 68px;
             height: 68px;
             border-width: 1px;
-            border-color: #11111218;
+            border-color: #f4efe61c;
             background: transparent;
 
             Image {
@@ -327,16 +328,16 @@ export component SetupWindow inherits Window {
             font-size: 46px;
             font-weight: 600;
             letter-spacing: 9px;
-            color: #111112;
+            color: #f4efe6;
         }
 
         Rectangle { height: 12px; }
 
-        // Surgical ember horizontal rule
+        // Surgical celadon horizontal rule
         Rectangle {
             width: 42px;
             height: 2px;
-            background: #d93829;
+            background: #a8c5ad;
         }
 
         Rectangle { height: 18px; }
@@ -347,7 +348,7 @@ export component SetupWindow inherits Window {
             font-family: "Segoe UI";
             font-size: 13.5px;
             font-weight: 400;
-            color: #525256;
+            color: #bab0a2;
             wrap: word-wrap;
         }
 
@@ -362,8 +363,8 @@ export component SetupWindow inherits Window {
                 height: 24px;
                 border-radius: 2px;
                 border-width: 1px;
-                border-color: #1111121c;
-                background: #ffffffc8;
+                border-color: #f4efe61c;
+                background: #1e1b18cc;
 
                 HorizontalLayout {
                     padding-left: 10px;
@@ -372,7 +373,7 @@ export component SetupWindow inherits Window {
                         text: "v" + root.version;
                         font-family: "Consolas";
                         font-size: 10.5px;
-                        color: #525256;
+                        color: #bab0a2;
                         vertical-alignment: center;
                     }
                 }
@@ -382,8 +383,8 @@ export component SetupWindow inherits Window {
                 height: 24px;
                 border-radius: 2px;
                 border-width: 1px;
-                border-color: #1111121c;
-                background: #ffffffc8;
+                border-color: #f4efe61c;
+                background: #1e1b18cc;
 
                 HorizontalLayout {
                     padding-left: 10px;
@@ -392,7 +393,7 @@ export component SetupWindow inherits Window {
                         text: "WIN · X64";
                         font-family: "Consolas";
                         font-size: 10.5px;
-                        color: #8a8a90;
+                        color: #877e72;
                         vertical-alignment: center;
                     }
                 }
@@ -402,8 +403,8 @@ export component SetupWindow inherits Window {
                 height: 24px;
                 border-radius: 2px;
                 border-width: 1px;
-                border-color: root.existing-version != "" ? #d9382950 : #1111121c;
-                background: root.existing-version != "" ? #d9382914 : #ffffffc8;
+                border-color: root.existing-version != "" ? #a8c5ad59 : #f4efe61c;
+                background: root.existing-version != "" ? #a8c5ad24 : #1e1b18cc;
 
                 HorizontalLayout {
                     padding-left: 10px;
@@ -412,7 +413,7 @@ export component SetupWindow inherits Window {
                         text: root.mode-badge;
                         font-family: "Consolas";
                         font-size: 10.5px;
-                        color: root.existing-version != "" ? #d93829 : #525256;
+                        color: root.existing-version != "" ? #a8c5ad : #bab0a2;
                         vertical-alignment: center;
                     }
                 }
@@ -428,7 +429,7 @@ export component SetupWindow inherits Window {
         y: 432px;
         width: parent.width - 2px;
         height: 127px;
-        background: #ffffffeb;
+        background: #1c1916eb;
         border-width: 0px;
 
         // Top hairline divider
@@ -437,7 +438,7 @@ export component SetupWindow inherits Window {
             y: 0;
             width: 100%;
             height: 1px;
-            background: #11111216;
+            background: #f4efe616;
         }
 
         // --- STATE: READY (INSTALL / UPDATE) ---
@@ -472,7 +473,7 @@ export component SetupWindow inherits Window {
                             text: "I agree to the";
                             font-family: "Segoe UI";
                             font-size: 12px;
-                            color: #525256;
+                            color: #bab0a2;
                             vertical-alignment: center;
                         }
 
@@ -483,14 +484,14 @@ export component SetupWindow inherits Window {
                                 font-family: "Segoe UI";
                                 font-size: 12px;
                                 font-weight: 500;
-                                color: lic-ta.has-hover ? #b52a1d : #d93829;
+                                color: lic-ta.has-hover ? #c2dac6 : #a8c5ad;
                                 vertical-alignment: center;
                             }
                             Rectangle {
                                 y: parent.height - 1px;
                                 width: 100%;
                                 height: 1px;
-                                background: #d9382970;
+                                background: #a8c5ad70;
                             }
                             lic-ta := TouchArea {
                                 width: 100%;
@@ -514,7 +515,7 @@ export component SetupWindow inherits Window {
                             text: "Desktop shortcut";
                             font-family: "Segoe UI";
                             font-size: 12px;
-                            color: #525256;
+                            color: #bab0a2;
                             vertical-alignment: center;
                             TouchArea {
                                 width: 100%;
@@ -541,7 +542,7 @@ export component SetupWindow inherits Window {
                                 text: "▸";
                                 font-family: "Segoe UI";
                                 font-size: 10.5px;
-                                color: #d93829;
+                                color: #a8c5ad;
                                 vertical-alignment: center;
                             }
                             Text {
@@ -549,7 +550,7 @@ export component SetupWindow inherits Window {
                                 font-family: "Segoe UI";
                                 font-size: 11.5px;
                                 font-weight: 500;
-                                color: opt-ta.has-hover ? #111112 : #525256;
+                                color: opt-ta.has-hover ? #f4efe6 : #bab0a2;
                                 vertical-alignment: center;
                             }
                         }
@@ -566,7 +567,7 @@ export component SetupWindow inherits Window {
                         text: root.install-dir;
                         font-family: "Consolas";
                         font-size: 10.5px;
-                        color: path-ta.has-hover ? #111112 : #8a8a90;
+                        color: path-ta.has-hover ? #f4efe6 : #877e72;
                         overflow: elide;
                         vertical-alignment: center;
                         path-ta := TouchArea {
@@ -621,7 +622,7 @@ export component SetupWindow inherits Window {
                         text: "Also remove app config & cache (keeps your Aterves root files)";
                         font-family: "Segoe UI";
                         font-size: 12px;
-                        color: #525256;
+                        color: #bab0a2;
                         vertical-alignment: center;
                         TouchArea {
                             width: 100%;
@@ -639,7 +640,7 @@ export component SetupWindow inherits Window {
                     text: "Removing from " + root.install-dir;
                     font-family: "Consolas";
                     font-size: 10.5px;
-                    color: #8a8a90;
+                    color: #877e72;
                     overflow: elide;
                 }
             }
@@ -684,13 +685,13 @@ export component SetupWindow inherits Window {
                     font-family: "Segoe UI";
                     font-size: 13px;
                     font-weight: 500;
-                    color: #111112;
+                    color: #f4efe6;
                 }
                 Text {
                     text: root.progress-percent + "%";
                     font-family: "Consolas";
                     font-size: 12px;
-                    color: #d93829;
+                    color: #a8c5ad;
                 }
             }
 
@@ -698,7 +699,7 @@ export component SetupWindow inherits Window {
             Rectangle {
                 height: 4px;
                 border-radius: 1px;
-                background: #11111214;
+                background: #f4efe61a;
 
                 Rectangle {
                     x: 0;
@@ -706,7 +707,7 @@ export component SetupWindow inherits Window {
                     width: Math.max(4px, parent.width * Math.clamp(root.progress, 0.0, 1.0));
                     height: 100%;
                     border-radius: 1px;
-                    background: #d93829;
+                    background: #a8c5ad;
 
                     animate width { duration: 160ms; easing: ease-out; }
                 }
@@ -716,7 +717,7 @@ export component SetupWindow inherits Window {
                 text: (root.is-uninstall ? "Removing from " : "Installing to ") + root.install-dir;
                 font-family: "Consolas";
                 font-size: 10.5px;
-                color: #8a8a90;
+                color: #877e72;
                 overflow: elide;
             }
         }
@@ -742,8 +743,8 @@ export component SetupWindow inherits Window {
                     height: 38px;
                     border-radius: 2px;
                     border-width: 1px;
-                    border-color: #d93829;
-                    background: #d9382912;
+                    border-color: #a8c5ad;
+                    background: #a8c5ad1f;
 
                     Path {
                         x: 10px;
@@ -754,7 +755,7 @@ export component SetupWindow inherits Window {
                         viewbox-y: 0;
                         viewbox-width: 16;
                         viewbox-height: 16;
-                        stroke: #d93829;
+                        stroke: #a8c5ad;
                         stroke-width: 1.8px;
                         stroke-line-cap: round;
                         stroke-line-join: round;
@@ -772,7 +773,7 @@ export component SetupWindow inherits Window {
                         font-family: "Segoe UI";
                         font-size: 15px;
                         font-weight: 600;
-                        color: #111112;
+                        color: #f4efe6;
                     }
                     Text {
                         text: root.is-uninstall
@@ -780,7 +781,7 @@ export component SetupWindow inherits Window {
                             : root.install-dir;
                         font-family: root.is-uninstall ? "Segoe UI" : "Consolas";
                         font-size: root.is-uninstall ? 12px : 10.5px;
-                        color: #8a8a90;
+                        color: #877e72;
                         max-width: 440px;
                         overflow: elide;
                     }
@@ -804,8 +805,9 @@ export component SetupWindow inherits Window {
                     width: 204px;
                     height: 46px;
                     label: "LAUNCH ATERVES";
-                    accent: #111112;
-                    accent-hover: #2a2a2d;
+                    accent: #f4efe6;
+                    accent-hover: #e6dfd3;
+                    ink: #161412;
                     clicked => { root.launch-app(); }
                 }
 
@@ -814,8 +816,9 @@ export component SetupWindow inherits Window {
                     width: 168px;
                     height: 46px;
                     label: "FINISH";
-                    accent: #111112;
-                    accent-hover: #2a2a2d;
+                    accent: #f4efe6;
+                    accent-hover: #e6dfd3;
+                    ink: #161412;
                     clicked => { root.close-window(); }
                 }
             }
@@ -841,13 +844,13 @@ export component SetupWindow inherits Window {
                     font-family: "Segoe UI";
                     font-size: 14px;
                     font-weight: 600;
-                    color: #d93829;
+                    color: #e06c62;
                 }
                 Text {
                     text: root.error-message;
                     font-family: "Consolas";
                     font-size: 10.5px;
-                    color: #525256;
+                    color: #bab0a2;
                     wrap: word-wrap;
                 }
             }
@@ -883,7 +886,7 @@ export component SetupWindow inherits Window {
         y: 0;
         width: 100%;
         height: 100%;
-        background: #11111240;
+        background: #0b090899;
 
         TouchArea {
             width: 100%;
@@ -898,8 +901,8 @@ export component SetupWindow inherits Window {
             height: 440px;
             border-radius: 2px;
             border-width: 1px;
-            border-color: #11111228;
-            background: #fafafa;
+            border-color: #f4efe629;
+            background: #161412;
 
             TouchArea {
                 width: 100%;
@@ -910,7 +913,7 @@ export component SetupWindow inherits Window {
                 // Modal Header
                 Rectangle {
                     height: 44px;
-                    background: #ffffff;
+                    background: #1e1b18;
                     border-width: 0px;
 
                     HorizontalLayout {
@@ -924,7 +927,7 @@ export component SetupWindow inherits Window {
                                 y: 21px;
                                 width: 10px;
                                 height: 1px;
-                                background: #d93829;
+                                background: #a8c5ad;
                             }
                             Text {
                                 text: "APACHE-2.0 LICENSE";
@@ -932,7 +935,7 @@ export component SetupWindow inherits Window {
                                 font-size: 11px;
                                 font-weight: 600;
                                 letter-spacing: 1.8px;
-                                color: #111112;
+                                color: #f4efe6;
                                 vertical-alignment: center;
                             }
                         }
@@ -950,7 +953,7 @@ export component SetupWindow inherits Window {
                         y: parent.height - 1px;
                         width: 100%;
                         height: 1px;
-                        background: #11111214;
+                        background: #f4efe614;
                     }
                 }
 
@@ -963,7 +966,7 @@ export component SetupWindow inherits Window {
                             text: root.license-text;
                             font-family: "Consolas";
                             font-size: 10px;
-                            color: #525256;
+                            color: #bab0a2;
                             wrap: word-wrap;
                         }
                     }
@@ -972,14 +975,14 @@ export component SetupWindow inherits Window {
                 // Modal Footer
                 Rectangle {
                     height: 54px;
-                    background: #ffffff;
+                    background: #1e1b18;
 
                     Rectangle {
                         x: 0;
                         y: 0;
                         width: 100%;
                         height: 1px;
-                        background: #11111214;
+                        background: #f4efe614;
                     }
 
                     HorizontalLayout {
