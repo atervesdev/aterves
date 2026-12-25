@@ -1037,6 +1037,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   }
 
   const accents: { id: AccentMode; label: string; other: string }[] = [
+    { id: "celadon", label: p.t.accentCeladon, other: otherDict.accentCeladon },
     { id: "ember", label: p.t.accentEmber, other: otherDict.accentEmber },
     { id: "brass", label: p.t.accentBrass, other: otherDict.accentBrass },
     { id: "mono", label: p.t.accentMono, other: otherDict.accentMono },

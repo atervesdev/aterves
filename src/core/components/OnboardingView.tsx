@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Check,
   Database,
@@ -10,7 +11,7 @@ import {
 } from "lucide-react";
 import type { Dictionary, Locale } from "../i18n";
 import type { AtervesRootStatus } from "../types";
-import type { ThemeMode } from "../theme";
+import { THEME_CATALOG, type ThemeMode } from "../theme";
 import { Checkbox, Dropdown, Input } from "../ui";
 import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../regional";
 import {
@@ -45,6 +46,7 @@ interface OnboardingViewProps {
   currency: CurrencyPreference;
   dateFormat: "system" | "mdy" | "dmy" | "ymd";
   onLocaleChange: (locale: Locale) => void;
+  onBilingualChange: (bilingual: boolean) => void;
   onCityChange: (city: CityPreference) => void;
   onComparisonCityChange: (city: CityPreference) => void;
   onCurrencyChange: (currency: CurrencyPreference) => void;
@@ -54,7 +56,7 @@ interface OnboardingViewProps {
   onThemeChange: (theme: ThemeMode) => void;
 }
 
-type OnboardingStep = "root" | "workspace" | "appearance" | "language" | "city" | "currency" | "date-time" | "plugins" | "wallet" | "library" | "vault" | "ai";
+type OnboardingStep = "root" | "workspace" | "choice" | "appearance" | "language" | "city" | "currency" | "date-time" | "plugins" | "wallet" | "library" | "finish";
 
 const FEATURED_ONBOARDING_PLUGINS = [
   { id: "vault", name: "Vault", tag: "E2EE", desc: "Passwords, TOTP 2FA & encrypted files" },
@@ -94,6 +96,7 @@ export function OnboardingView({
   currency,
   dateFormat,
   onLocaleChange,
+  onBilingualChange,
   onCityChange,
   onComparisonCityChange,
   onCurrencyChange,
@@ -120,7 +123,7 @@ export function OnboardingView({
     onCityChange(nextCity);
   };
   const [step, setStep] = useState<OnboardingStep>(
-    !rootStatus.configured ? "root" : initialStep ?? "workspace"
+    !rootStatus.configured ? "root" : initialStep ?? (hasWorkspaces ? "choice" : "workspace")
   );
   const [rootPath, setRootPath] = useState<string>(
     rootStatus.rootDir || rootStatus.configuredHint || ""
@@ -134,13 +137,16 @@ export function OnboardingView({
   const [walletType, setWalletType] = useState("");
   const [libraryFolder, setLibraryFolder] = useState("");
   const [selectedPlugins, setSelectedPlugins] = useState<string[]>([]);
-  const [openPluginsAfter, setOpenPluginsAfter] = useState(false);
-  const [openVaultAfter, setOpenVaultAfter] = useState(false);
+  const [afterFinish, setAfterFinish] = useState<"none" | "plugins" | "vault" | "ai">("none");
 
   const toggleOnboardingPlugin = (id: string) => {
-    setSelectedPlugins((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setSelectedPlugins((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      if (id === "vault" && !next.includes("vault") && afterFinish === "vault") {
+        setAfterFinish("none");
+      }
+      return next;
+    });
   };
 
   useEffect(() => {
@@ -230,7 +236,7 @@ export function OnboardingView({
     try {
       await onCreateWorkspace(trimmed);
       setWsName("");
-      setStep("appearance");
+      setStep("choice");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -253,8 +259,7 @@ export function OnboardingView({
     "plugins",
     ...(hasExpenses ? (["wallet"] as const) : []),
     "library",
-    ...(hasVault ? (["vault"] as const) : []),
-    "ai",
+    "finish",
   ];
   const setupStepIndex = setupSteps.indexOf(step);
   const setupCopy: Partial<Record<OnboardingStep, { eyebrow: string; title: string; description: string }>> = {
@@ -266,19 +271,18 @@ export function OnboardingView({
     plugins: { eyebrow: "06 / PLUGINS · OPTIONAL", title: "Pick optional plugins.", description: "All optional plugins start disabled for a clean workspace. Enable the ones you want now, or browse all 16 later in Settings." },
     wallet: { eyebrow: "WALLET · OPTIONAL", title: "Add your first wallet?", description: "Skip this if you’d rather start with an empty ledger." },
     library: { eyebrow: "LIBRARY · OPTIONAL", title: "Create a Library folder?", description: "Documents, Pictures, Audio, and Videos are already included." },
-    vault: { eyebrow: "VAULT · OPTIONAL", title: "Set up your Vault now?", description: "Vault setup will open after you finish this guide." },
-    ai: { eyebrow: "AI · OPTIONAL", title: "Set up Aterves AI now?", description: "AI settings will open after you finish this guide." },
+    finish: { eyebrow: "FINISH", title: "You’re all set.", description: "Start in your workspace, or jump straight into one of these." },
   };
-  const finishSetup = (openAi: boolean) => {
+  const finishSetup = () => {
     setBusy(true);
     void onFinishSetup({
       enabledPluginIds: selectedPlugins,
-      openPluginsSettings: openPluginsAfter,
+      openPluginsSettings: afterFinish === "plugins",
       walletName: hasExpenses ? walletName.trim() : "",
       walletType: hasExpenses ? walletType.trim() : "",
       libraryFolder: libraryFolder.trim(),
-      openVault: hasVault && openVaultAfter,
-      openAi,
+      openVault: hasVault && afterFinish === "vault",
+      openAi: afterFinish === "ai",
     })
       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setBusy(false));
@@ -286,27 +290,19 @@ export function OnboardingView({
   const continueSetup = () => {
     setError(null);
     if (step === "wallet" && Boolean(walletName.trim()) !== Boolean(walletType.trim())) {
-      setError("Enter both a wallet name and type, or skip this step.");
+      setError("Enter both a wallet name and type, or leave both blank.");
       return;
     }
-    if (step === "vault") setOpenVaultAfter(true);
-    if (step === "ai") { finishSetup(true); return; }
+    if (step === "finish") { finishSetup(); return; }
     const nextIndex = setupSteps.indexOf(step) + 1;
     if (nextIndex < setupSteps.length) setStep(setupSteps[nextIndex]);
   };
-  const skipSetup = () => {
-    setError(null);
-    if (step === "plugins") {
-      setSelectedPlugins([]);
-      setOpenPluginsAfter(false);
-    }
-    if (step === "wallet") { setWalletName(""); setWalletType(""); }
-    if (step === "library") setLibraryFolder("");
-    if (step === "vault") { setOpenVaultAfter(false); setStep("ai"); return; }
-    if (step === "ai") { finishSetup(false); return; }
-    const nextIndex = setupSteps.indexOf(step) + 1;
-    if (nextIndex < setupSteps.length) setStep(setupSteps[nextIndex]);
-  };
+  const isStepEmptyOptional =
+    (step === "plugins" && selectedPlugins.length === 0) ||
+    (step === "wallet" && !walletName.trim() && !walletType.trim()) ||
+    (step === "library" && !libraryFolder.trim());
+  const primaryActionLabel =
+    step === "finish" ? "Finish" : isStepEmptyOptional ? "Skip" : "Continue";
 
   return (
     <main
@@ -382,7 +378,13 @@ export function OnboardingView({
             className="font-mono-tech text-[10px] tracking-[0.22em]"
             style={{ color: "var(--ink-muted)" }}
           >
-            {step === "root" ? "STEP 01 // ATERVES ROOT" : step === "workspace" ? "STEP 02 // FIRST WORKSPACE" : `STEP ${String(setupStepIndex + 3).padStart(2, "0")} // ${setupCopy[step]?.eyebrow ?? "WORKSPACE SETTINGS"}`}
+            {step === "root"
+              ? "STEP 01 // ATERVES ROOT"
+              : step === "workspace"
+              ? "STEP 02 // FIRST WORKSPACE"
+              : step === "choice"
+              ? "READY // OPTIONAL SETUP"
+              : `STEP ${String(setupStepIndex + 3).padStart(2, "0")} // ${setupCopy[step]?.eyebrow ?? "WORKSPACE SETTINGS"}`}
           </span>
           {bilingual && (
             <ZineKanjiStamp
@@ -686,6 +688,68 @@ export function OnboardingView({
               )}
             </div>
           </form>
+        ) : step === "choice" ? (
+          <div className="w-full max-w-[520px]">
+            <h1
+              className="aterves-display aterves-masthead-title text-[34px] leading-[1.18] mb-3"
+              style={{ color: "var(--ink-primary)" }}
+            >
+              {locale === "ja"
+                ? "ワークスペースの準備が整いました。"
+                : "Your workspace is ready."}
+            </h1>
+
+            {bilingual && (
+              <p
+                className="font-jp-display text-[13px] font-extralight tracking-[0.1em] mb-5"
+                style={{ color: "var(--ink-muted)" }}
+              >
+                {locale === "en"
+                  ? "今すぐ始めることも、先に表示やプラグインを設定することもできます。"
+                  : "Start right away, or customize appearance and plugins first."}
+              </p>
+            )}
+
+            <p
+              className="text-[13px] font-light leading-[1.7] max-w-[500px] mb-8"
+              style={{ color: "var(--ink-secondary)" }}
+            >
+              {locale === "ja"
+                ? "初期設定のまま使い始めるか、外観・言語・都市・通貨・プラグインを今すぐ調整できます。あとから設定画面でいつでも変更できます。"
+                : "Start right away with Aterves defaults, or spend a moment customizing look & feel, language, cities, currencies, and optional plugins. Everything can be changed later in Settings."}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setStep("appearance");
+                }}
+                className="aterves-btn aterves-btn-primary h-10 px-6 flex items-center gap-2 text-[11.5px] font-normal transition-opacity hover:opacity-90 cursor-pointer"
+                style={{
+                  backgroundColor: "var(--ink-primary)",
+                  color: "var(--bg-canvas)",
+                }}
+              >
+                <span>{locale === "ja" ? "今すぐ設定する" : "Configure now"}</span>
+                <ArrowRight className="w-3.5 h-3.5 stroke-[1.6]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onEnterWorkspace}
+                className="aterves-btn aterves-btn-outline h-10 px-5 rounded-[2px] border flex items-center gap-1.5 text-[11.5px] font-light transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                <span>{locale === "ja" ? "あとで設定する" : "Configure later"}</span>
+                <ArrowUpRight className="w-3.5 h-3.5 stroke-[1.35]" />
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="w-full max-w-[520px]">
             <div className="flex gap-1 mb-7" aria-label="Setup progress">
@@ -695,28 +759,374 @@ export function OnboardingView({
             <h1 className="aterves-display aterves-masthead-title text-[34px] leading-[1.18] mb-3" style={{ color: "var(--ink-primary)" }}>{setupCopy[step]?.title}</h1>
             <p className="text-[13px] font-light leading-[1.7] mb-7" style={{ color: "var(--ink-secondary)" }}>{setupCopy[step]?.description}</p>
 
-            {step === "appearance" && <div className="grid grid-cols-1 gap-2">{([["vesper-basalt", "Vesper Basalt · Brand Default", "Dark basalt gray-brown, pearly ivory & pale green"], ["vesper-pearl", "Vesper Pearl · Brand Light", "Pearly ivory-white, dark basalt & pale sage"], ["obsidian-smoke", "Obsidian Smoke · Classic Dark", "Deep obsidian studio canvas"], ["alabaster-paper", "Alabaster Paper · Classic Light", "Quiet archival paper canvas"], ["system", "System Sync", "Follow OS using Vesper Basalt / Vesper Pearl"]] as const).map(([value, label, detail]) => <OnboardingChoice key={value} label={label} detail={detail} selected={theme === value} onClick={() => onThemeChange(value)} />)}</div>}
-            {step === "language" && <div className="grid grid-cols-2 gap-2.5"><OnboardingChoice label="English" detail="EN" selected={locale === "en"} onClick={() => onLocaleChange("en")} /><OnboardingChoice label="日本語" detail="JA" selected={locale === "ja"} onClick={() => onLocaleChange("ja")} /></div>}
+            {step === "appearance" && (
+              <div className="grid grid-cols-1 gap-2">
+                {THEME_CATALOG.map((opt) => {
+                  const selected = theme === opt.id;
+                  const badge =
+                    opt.id === "vesper-basalt"
+                      ? locale === "ja"
+                        ? "標準"
+                        : "Brand Default"
+                      : opt.id === "vesper-pearl"
+                      ? locale === "ja"
+                        ? "ブランド明"
+                        : "Brand Light"
+                      : opt.id === "obsidian-smoke"
+                      ? locale === "ja"
+                        ? "クラシック暗"
+                        : "Classic Dark"
+                      : opt.id === "alabaster-paper"
+                      ? locale === "ja"
+                        ? "クラシック明"
+                        : "Classic Light"
+                      : null;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onThemeChange(opt.id)}
+                      className="group w-full min-h-[76px] p-3 border rounded-[2px] text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer flex items-center gap-3.5"
+                      style={{
+                        borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
+                        backgroundColor: selected ? "var(--accent-soft)" : "var(--bg-surface)",
+                      }}
+                    >
+                      <div
+                        className="w-[74px] h-[48px] shrink-0 rounded-[2px] border flex flex-col justify-between p-1.5 overflow-hidden"
+                        style={{
+                          background: opt.canvas,
+                          borderColor: "var(--rule-strong)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            className="w-7 h-1.5 rounded-[1px]"
+                            style={{ backgroundColor: opt.ink }}
+                          />
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: opt.accent }}
+                          />
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span
+                            className="h-2.5 flex-1 rounded-[1px] border"
+                            style={{
+                              backgroundColor: opt.surface,
+                              borderColor: "rgba(128,128,128,0.22)",
+                            }}
+                          />
+                          <span
+                            className="w-4 h-2.5 rounded-[1px]"
+                            style={{ backgroundColor: opt.accent }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className="text-[14px] font-light"
+                            style={{ color: "var(--ink-primary)" }}
+                          >
+                            {locale === "ja" ? opt.labelJa : opt.labelEn}
+                          </span>
+                          {badge && (
+                            <span
+                              className="font-mono-tech text-[9px] uppercase tracking-[0.08em] px-1.5 py-[1px] rounded-[2px]"
+                              style={{
+                                backgroundColor: "var(--bg-canvas)",
+                                color: selected ? "var(--accent)" : "var(--ink-faint)",
+                              }}
+                            >
+                              {badge}
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className="mt-1 text-[10px] font-mono-tech truncate"
+                          style={{ color: "var(--ink-muted)" }}
+                        >
+                          {locale === "ja" ? opt.noteJa : opt.noteEn}
+                        </div>
+                      </div>
+
+                      <span
+                        className="w-4 h-4 rounded-full border flex items-center justify-center shrink-0"
+                        style={{
+                          borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
+                        }}
+                      >
+                        {selected && (
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: "var(--accent)" }}
+                          />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {step === "language" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <OnboardingChoice
+                    label="English"
+                    detail="EN · Primary English interface"
+                    selected={locale === "en"}
+                    onClick={() => onLocaleChange("en")}
+                  />
+                  <OnboardingChoice
+                    label="日本語"
+                    detail="JA · 日本語メインUI"
+                    selected={locale === "ja"}
+                    onClick={() => onLocaleChange("ja")}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onBilingualChange(!bilingual)}
+                  className="w-full p-3.5 border rounded-[2px] flex items-center justify-between gap-4 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{
+                    borderColor: bilingual ? "var(--accent)" : "var(--rule-strong)",
+                    backgroundColor: bilingual ? "var(--accent-soft)" : "var(--bg-surface)",
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13.5px] font-light" style={{ color: "var(--ink-primary)" }}>
+                        {locale === "ja" ? "日英併記モード" : "Bilingual labels"}
+                      </span>
+                      <span
+                        className="font-mono-tech text-[9px] uppercase tracking-[0.1em] px-1.5 py-[1px] rounded-[2px]"
+                        style={{
+                          backgroundColor: "var(--bg-canvas)",
+                          color: bilingual ? "var(--accent)" : "var(--ink-faint)",
+                        }}
+                      >
+                        {bilingual ? "EN/JP ON" : "SINGLE"}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[11px] font-light" style={{ color: "var(--ink-muted)" }}>
+                      {locale === "ja"
+                        ? "見出しやナビゲーションに英語と日本語を併記します。"
+                        : "Show subtle Japanese subtitles alongside English labels (and vice versa)."}
+                    </div>
+                  </div>
+                  <span
+                    className="w-9 h-5 rounded-full p-0.5 flex items-center transition-colors shrink-0"
+                    style={{
+                      backgroundColor: bilingual ? "var(--accent)" : "var(--rule-strong)",
+                      justifyContent: bilingual ? "flex-end" : "flex-start",
+                    }}
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full"
+                      style={{ backgroundColor: "var(--bg-canvas)" }}
+                    />
+                  </span>
+                </button>
+
+                <div
+                  className="p-3.5 border rounded-[2px] space-y-2.5"
+                  style={{
+                    borderColor: "var(--rule)",
+                    backgroundColor: "var(--bg-surface)",
+                  }}
+                >
+                  <div
+                    className="font-mono-tech text-[9px] tracking-[0.16em]"
+                    style={{ color: "var(--ink-faint)" }}
+                  >
+                    {locale === "ja" ? "プレビュー" : "LIVE EXAMPLE"}
+                  </div>
+                  <div className="flex items-baseline gap-2.5">
+                    <span
+                      className="aterves-display text-[15px] tracking-[0.1em]"
+                      style={{ color: "var(--ink-primary)" }}
+                    >
+                      {locale === "ja" ? "設定" : "SETTINGS"}
+                    </span>
+                    {bilingual && (
+                      <span
+                        className="font-jp-display text-[11px] font-extralight tracking-[0.12em]"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        {locale === "ja" ? "SETTINGS" : "設定"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {(
+                      [
+                        { en: "Workspaces", ja: "ワークスペース" },
+                        { en: "Library", ja: "書庫" },
+                        { en: "Focus Timer", ja: "集中タイマー" },
+                      ] as const
+                    ).map((item) => (
+                      <span
+                        key={item.en}
+                        className="px-2.5 py-1 rounded-[2px] border text-[11px] flex items-center gap-1.5"
+                        style={{
+                          borderColor: "var(--rule)",
+                          backgroundColor: "var(--bg-canvas)",
+                          color: "var(--ink-secondary)",
+                        }}
+                      >
+                        <span>{locale === "ja" ? item.ja : item.en}</span>
+                        {bilingual && (
+                          <span
+                            className="text-[10px]"
+                            style={{ color: "var(--ink-faint)" }}
+                          >
+                            {locale === "ja" ? item.en : item.ja}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
             {step === "city" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1.5 text-[10px] font-mono-tech tracking-[0.1em]" style={{ color: "var(--ink-faint)" }}>
-                  MAIN CITY
-                  <Dropdown variant="field" size="md" value={city} options={REGIONAL_CITIES.map((option) => ({ value: option.id, label: `${option.name} / ${option.country} / ${option.zone}` }))} onChange={(value) => selectPrimaryCity(value as CityPreference)} />
-                </label>
-                <label className="space-y-1.5 text-[10px] font-mono-tech tracking-[0.1em]" style={{ color: "var(--ink-faint)" }}>
-                  SECONDARY CITY
-                  <Dropdown<CityPreference> variant="field" size="md" value={comparisonCity} options={REGIONAL_CITIES.filter((option) => option.id !== city).map((option) => ({ value: option.id, label: `${option.name} / ${option.country} / ${option.zone}` }))} onChange={onComparisonCityChange} />
-                </label>
+              <div className="grid grid-cols-1 gap-3.5">
+                {(
+                  [
+                    {
+                      key: "main",
+                      label: locale === "ja" ? "メイン都市" : "MAIN CITY",
+                      value: city,
+                      options: REGIONAL_CITIES,
+                      onChange: (value: CityPreference) => selectPrimaryCity(value),
+                    },
+                    {
+                      key: "secondary",
+                      label: locale === "ja" ? "比較都市" : "SECONDARY CITY",
+                      value: comparisonCity,
+                      options: REGIONAL_CITIES.filter((option) => option.id !== city),
+                      onChange: onComparisonCityChange,
+                    },
+                  ] as const
+                ).map((slot) => {
+                  const current = REGIONAL_CITIES.find((c) => c.id === slot.value);
+                  return (
+                    <div
+                      key={slot.key}
+                      className="p-3.5 border rounded-[2px] space-y-2"
+                      style={{
+                        borderColor: "var(--rule)",
+                        backgroundColor: "var(--bg-surface)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-[10px] font-mono-tech tracking-[0.14em]"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {slot.label}
+                        </span>
+                        {current && (
+                          <span
+                            className="text-[10.5px] font-mono-tech flex items-center gap-1.5"
+                            style={{ color: "var(--ink-muted)" }}
+                          >
+                            <span
+                              className="font-jp-display text-[10px] px-1 border rounded-[1px]"
+                              style={{
+                                borderColor: "var(--rule-strong)",
+                                color: "var(--ink-secondary)",
+                              }}
+                            >
+                              {current.mark}
+                            </span>
+                            <span>{current.zone}</span>
+                          </span>
+                        )}
+                      </div>
+                      <Dropdown<CityPreference>
+                        variant="field"
+                        size="md"
+                        className="w-full"
+                        value={slot.value}
+                        options={slot.options.map((option) => ({
+                          value: option.id,
+                          label: `${option.name} — ${option.country} (${option.zone})`,
+                        }))}
+                        onChange={slot.onChange}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             )}
             {step === "currency" && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {(["MAIN CURRENCY", "SECOND CURRENCY", "THIRD CURRENCY"] as const).map((label, slot) => (
-                  <label key={label} className="space-y-1.5 text-[10px] font-mono-tech tracking-[0.1em]" style={{ color: "var(--ink-faint)" }}>
-                    {label}
-                    <Dropdown<CurrencyPreference> variant="field" size="md" value={orderedHomeCurrencies[slot]} options={REGIONAL_CURRENCIES.map((option) => ({ value: option.code, label: `${option.code} / ${option.name}`, disabled: slot > 0 && orderedHomeCurrencies.some((selected, index) => selected === option.code && index !== slot) }))} onChange={(value) => selectHomeCurrency(slot, value)} />
-                  </label>
-                ))}
+              <div className="grid grid-cols-1 gap-3">
+                {(
+                  [
+                    {
+                      label: locale === "ja" ? "メイン通貨（既定）" : "MAIN CURRENCY · DEFAULT",
+                      slot: 0,
+                    },
+                    {
+                      label: locale === "ja" ? "第2通貨" : "SECOND CURRENCY",
+                      slot: 1,
+                    },
+                    {
+                      label: locale === "ja" ? "第3通貨" : "THIRD CURRENCY",
+                      slot: 2,
+                    },
+                  ] as const
+                ).map(({ label, slot }) => {
+                  const selectedCode = orderedHomeCurrencies[slot];
+                  const current = REGIONAL_CURRENCIES.find((c) => c.code === selectedCode);
+                  return (
+                    <div
+                      key={slot}
+                      className="p-3.5 border rounded-[2px] space-y-2"
+                      style={{
+                        borderColor: "var(--rule)",
+                        backgroundColor: "var(--bg-surface)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-[10px] font-mono-tech tracking-[0.14em]"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {label}
+                        </span>
+                        {current && (
+                          <span
+                            className="text-[11px] font-mono-tech"
+                            style={{ color: slot === 0 ? "var(--accent)" : "var(--ink-muted)" }}
+                          >
+                            {current.symbol} · {current.code}
+                          </span>
+                        )}
+                      </div>
+                      <Dropdown<CurrencyPreference>
+                        variant="field"
+                        size="md"
+                        className="w-full"
+                        value={selectedCode}
+                        options={REGIONAL_CURRENCIES.map((option) => ({
+                          value: option.code,
+                          label: `${option.code} — ${option.name} (${option.symbol})`,
+                          disabled:
+                            slot > 0 &&
+                            orderedHomeCurrencies.some(
+                              (selected, index) => selected === option.code && index !== slot
+                            ),
+                        }))}
+                        onChange={(value) => selectHomeCurrency(slot, value)}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             )}
             {step === "date-time" && <div className="grid grid-cols-1 gap-2.5"><OnboardingChoice label="City default" detail="Use the selected city’s regional date format" selected={dateFormat === "system"} onClick={() => onDateFormatChange("system")} /><OnboardingChoice label="Month / day / year" detail="12/31/2026" selected={dateFormat === "mdy"} onClick={() => onDateFormatChange("mdy")} /><OnboardingChoice label="Day / month / year" detail="31/12/2026" selected={dateFormat === "dmy"} onClick={() => onDateFormatChange("dmy")} /><OnboardingChoice label="Year-month-day" detail="2026-12-31" selected={dateFormat === "ymd"} onClick={() => onDateFormatChange("ymd")} /></div>}
@@ -769,20 +1179,6 @@ export function OnboardingView({
                     );
                   })}
                 </div>
-                <label
-                  className="px-3.5 py-2.5 border rounded-[2px] flex items-center gap-2.5 text-[11.5px] cursor-pointer select-none"
-                  style={{
-                    borderColor: openPluginsAfter ? "var(--accent)" : "var(--rule)",
-                    backgroundColor: "var(--bg-surface)",
-                    color: "var(--ink-secondary)",
-                  }}
-                >
-                  <Checkbox
-                    checked={openPluginsAfter}
-                    onChange={(e) => setOpenPluginsAfter(e.target.checked)}
-                  />
-                  <span>Open Settings → Plugins after setup to browse all 16 optional plugins</span>
-                </label>
               </div>
             )}
             {step === "wallet" && (
@@ -811,27 +1207,88 @@ export function OnboardingView({
                 className="h-10 bg-surface"
               />
             )}
-            {(step === "vault" || step === "ai") && <div className="border rounded-[2px] p-4 text-[12px] leading-[1.7]" style={{ borderColor: "var(--rule)", color: "var(--ink-muted)", backgroundColor: "var(--bg-surface)" }}>{step === "vault" ? "Initialize an encrypted Vault after this guide. You’ll choose its unlock method in the Vault." : "Open AI settings after this guide to choose a provider and configure a model."}</div>}
+            {step === "finish" && (
+              <div className="grid grid-cols-1 gap-2.5">
+                <OnboardingChoice
+                  label="Open workspace"
+                  detail="Start using Aterves right away"
+                  selected={afterFinish === "none"}
+                  onClick={() => setAfterFinish("none")}
+                />
+                <OnboardingChoice
+                  label="Browse all plugins"
+                  detail="Open Settings → Plugins to explore all 16 optional plugins"
+                  selected={afterFinish === "plugins"}
+                  onClick={() => setAfterFinish("plugins")}
+                />
+                {hasVault && (
+                  <OnboardingChoice
+                    label="Set up Vault"
+                    detail="Initialize an encrypted Vault and choose its unlock method"
+                    selected={afterFinish === "vault"}
+                    onClick={() => setAfterFinish("vault")}
+                  />
+                )}
+                <OnboardingChoice
+                  label="Set up Aterves AI"
+                  detail="Open AI settings to choose a provider and configure a model"
+                  selected={afterFinish === "ai"}
+                  onClick={() => setAfterFinish("ai")}
+                />
+              </div>
+            )}
             {error && <div className="mt-4 font-mono-tech text-[11px]" style={{ color: "var(--accent)" }}>{error}</div>}
-            <div className="flex items-center justify-between gap-3 mt-8 pt-4 border-t" style={{ borderColor: "var(--rule)" }}>
-              <button type="button" onClick={() => { setError(null); setStep(setupSteps[Math.max(0, setupStepIndex - 1)]); }} className="h-9 px-3 flex items-center gap-1.5 text-[11px] hover:bg-[var(--bg-hover)]" style={{ color: "var(--ink-muted)" }}><ArrowLeft className="w-3.5 h-3.5" />Back</button>
-              <div className="flex items-center gap-2">
-                {setupStepIndex >= 5 && <button type="button" disabled={busy} onClick={skipSetup} className="h-9 px-4 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-50" style={{ color: "var(--ink-muted)" }}>Skip</button>}
-                <button type="button" disabled={busy} onClick={continueSetup} className="h-9 px-5 border rounded-[2px] text-[11px] disabled:opacity-50" style={{ borderColor: "var(--ink-primary)", backgroundColor: "var(--ink-primary)", color: "var(--bg-canvas)" }}>{step === "ai" ? "Finish" : "Continue"}</button>
+            <div className="flex items-center justify-between gap-3 mt-8">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setError(null);
+                  setStep(setupStepIndex > 0 ? setupSteps[setupStepIndex - 1] : "choice");
+                }}
+                className="aterves-btn aterves-btn-outline h-10 px-4 rounded-[2px] border flex items-center gap-2 text-[11.5px] font-light transition-colors hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-45"
+                style={{
+                  borderColor: "var(--rule-strong)",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                <ArrowLeft className="w-3.5 h-3.5 stroke-[1.45]" />
+                <span>Back</span>
+              </button>
+              <div className="flex items-center gap-2.5 ml-auto">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={continueSetup}
+                  className="aterves-btn aterves-btn-primary h-10 px-6 flex items-center gap-2 text-[11.5px] font-normal transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-45"
+                  style={{
+                    backgroundColor: "var(--ink-primary)",
+                    color: "var(--bg-canvas)",
+                  }}
+                >
+                  <span>{primaryActionLabel}</span>
+                  {step === "finish" ? (
+                    <Check className="w-3.5 h-3.5 stroke-[1.6]" />
+                  ) : (
+                    <ArrowRight className="w-3.5 h-3.5 stroke-[1.6]" />
+                  )}
+                </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* Hairline Minimal Footer Specs */}
-        <div
-          className="pt-5 border-t flex flex-wrap items-center justify-between gap-4 font-mono-tech text-[10px]"
-          style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
-        >
-          <span>01 // PICK ATERVES ROOT</span>
-          <span>02 // SHARED LIBRARY</span>
-          <span>03 // MANAGED WORKSPACES</span>
-        </div>
+        {/* Hairline Minimal Footer Specs (only on root & workspace steps) */}
+        {(step === "root" || step === "workspace") && (
+          <div
+            className="pt-5 border-t flex flex-wrap items-center justify-between gap-4 font-mono-tech text-[10px]"
+            style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+          >
+            <span>01 // PICK ATERVES ROOT</span>
+            <span>02 // SHARED LIBRARY</span>
+            <span>03 // MANAGED WORKSPACES</span>
+          </div>
+        )}
       </section>
     </main>
   );

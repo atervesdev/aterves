@@ -6,7 +6,7 @@ export type ConcreteThemePalette =
 
 export type ThemeMode = ConcreteThemePalette | "system";
 
-export type AccentMode = "ember" | "brass" | "mono";
+export type AccentMode = "celadon" | "ember" | "brass" | "mono";
 export type FontSizeMode = "small" | "normal" | "large";
 export type CursorMode = "aterves" | "aterves-large" | "system";
 export type JpStyleMode =
@@ -16,11 +16,13 @@ export type JpStyleMode =
   | "cyber-brutal";
 
 export const DEFAULT_THEME_MODE: ThemeMode = "vesper-basalt";
+export const DEFAULT_ACCENT_MODE: AccentMode = "celadon";
 
 export interface ThemeMeta {
   id: ThemeMode;
   group: "brand" | "classic" | "auto";
   polarity: "dark" | "light" | "system";
+  defaultAccent: AccentMode;
   labelEn: string;
   labelJa: string;
   noteEn: string;
@@ -36,6 +38,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
     id: "vesper-basalt",
     group: "brand",
     polarity: "dark",
+    defaultAccent: "celadon",
     labelEn: "Vesper Basalt",
     labelJa: "宵・玄武",
     noteEn: "Basalt gray-brown, pearly ivory & pale green",
@@ -49,6 +52,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
     id: "vesper-pearl",
     group: "brand",
     polarity: "light",
+    defaultAccent: "celadon",
     labelEn: "Vesper Pearl",
     labelJa: "宵・真珠",
     noteEn: "Pearly ivory, dark basalt & pale sage",
@@ -62,6 +66,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
     id: "obsidian-smoke",
     group: "classic",
     polarity: "dark",
+    defaultAccent: "ember",
     labelEn: "Obsidian Smoke",
     labelJa: "黒曜・煙",
     noteEn: "Quiet bar, deep obsidian & ember",
@@ -75,6 +80,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
     id: "alabaster-paper",
     group: "classic",
     polarity: "light",
+    defaultAccent: "ember",
     labelEn: "Alabaster Paper",
     labelJa: "白磁・紙",
     noteEn: "Zine paper, cool ash & ember",
@@ -88,6 +94,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
     id: "system",
     group: "auto",
     polarity: "system",
+    defaultAccent: "celadon",
     labelEn: "System Sync",
     labelJa: "自動・宵",
     noteEn: "Follow OS with Vesper brand pair",
@@ -98,6 +105,13 @@ export const THEME_CATALOG: ThemeMeta[] = [
     accent: "#a8c5ad",
   },
 ];
+
+export function getDefaultAccentForTheme(mode: ThemeMode): AccentMode {
+  return (
+    THEME_CATALOG.find((entry) => entry.id === mode)?.defaultAccent ??
+    DEFAULT_ACCENT_MODE
+  );
+}
 
 export const JP_STYLE_ORDER: JpStyleMode[] = [
   "tokyo-editorial",

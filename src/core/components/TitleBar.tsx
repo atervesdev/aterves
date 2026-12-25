@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X, Settings, Search, Bell } from "lucide-react";
 import type { Dictionary } from "../i18n";
@@ -20,6 +20,7 @@ interface TitleBarProps {
   onOpenPalette: () => void;
   onOpenGlobalSearch: () => void;
   pluginActions?: ReactNode;
+  minimal?: boolean;
 }
 
 const JP_STYLE_BADGE: Record<JpStyleMode, { jp: string; en: string }> = {
@@ -48,6 +49,7 @@ export function TitleBar({
   onOpenPalette,
   onOpenGlobalSearch,
   pluginActions,
+  minimal = false,
 }: TitleBarProps) {
   const badge = JP_STYLE_BADGE[jpStyle];
   const notifState = useSyncExternalStore(
@@ -57,6 +59,37 @@ export function TitleBar({
   const hasUnread = notifState.unreadCount > 0;
   const hasErrors = notifState.unreadErrorCount > 0;
   const hasLiveJobs = notifState.liveJobs.length > 0;
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    try {
+      const win = getCurrentWindow();
+      const sync = () => {
+        void win
+          .isMaximized()
+          .then((maximized) => {
+            if (!cancelled) setIsMaximized(maximized);
+          })
+          .catch(() => {});
+      };
+      sync();
+      void win
+        .onResized(() => sync())
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisten = fn;
+        })
+        .catch(() => {});
+    } catch {
+      // Browser preview fallback
+    }
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   return (
     <header
@@ -80,12 +113,16 @@ export function TitleBar({
         >
           {t.appName}
         </span>
-        {bilingual && <ZineKanjiStamp kanji="宵" label="アテルヴェス" showSlash />}
+        {!minimal && bilingual && (
+          <ZineKanjiStamp kanji="宵" label="アテルヴェス" showSlash />
+        )}
       </div>
 
       {/* Right: Style Variant Switcher + Command Palette + Gear + Window Chrome */}
       <div className="flex items-center gap-0.5">
-        <button
+        {!minimal && (
+          <>
+            <button
           onClick={onCycleJpStyle}
           className="aterves-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
@@ -204,6 +241,8 @@ export function TitleBar({
           className="w-[1px] h-3 mx-1"
           style={{ backgroundColor: "var(--rule)" }}
         />
+          </>
+        )}
 
         <div className="flex items-center">
           <button
@@ -215,12 +254,43 @@ export function TitleBar({
             <Minus className="w-3 h-3 stroke-[1.25]" />
           </button>
           <button
-            onClick={() => runWindowOp((w) => w.toggleMaximize())}
+            onClick={() =>
+              runWindowOp(async (w) => {
+                await w.toggleMaximize();
+                setIsMaximized(await w.isMaximized());
+              })
+            }
             className="w-8 h-[30px] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
             style={{ color: "var(--ink-muted)" }}
-            aria-label="Maximize"
+            title={isMaximized ? "Restore down" : "Maximize"}
+            aria-label={isMaximized ? "Restore down" : "Maximize"}
           >
-            <Square className="w-2.5 h-2.5 stroke-[1.25]" />
+            {isMaximized ? (
+              <svg
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 2.5V1.25H8.75V7H7.5"
+                  stroke="currentColor"
+                  strokeWidth="1.05"
+                />
+                <rect
+                  x="1.25"
+                  y="3"
+                  width="6"
+                  height="6"
+                  stroke="currentColor"
+                  strokeWidth="1.05"
+                />
+              </svg>
+            ) : (
+              <Square className="w-2.5 h-2.5 stroke-[1.25]" />
+            )}
           </button>
           <button
             onClick={() => runWindowOp((w) => w.close())}

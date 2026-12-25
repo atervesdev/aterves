@@ -11,6 +11,7 @@ export interface Dictionary {
   themeVesperPearl: string;
   themeObsidianSmoke: string;
   themeAlabasterPaper: string;
+  accentCeladon: string;
   accentEmber: string;
   accentBrass: string;
   accentMono: string;
@@ -363,6 +364,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     themeVesperPearl: "VESPER PEARL",
     themeObsidianSmoke: "OBSIDIAN SMOKE",
     themeAlabasterPaper: "ALABASTER PAPER",
+    accentCeladon: "CELADON",
     accentEmber: "EMBER",
     accentBrass: "BRASS",
     accentMono: "MONO",
@@ -692,6 +694,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     themeVesperPearl: "宵・真珠",
     themeObsidianSmoke: "黒曜・煙",
     themeAlabasterPaper: "白磁・紙",
+    accentCeladon: "青磁",
     accentEmber: "熾火",
     accentBrass: "真鍮",
     accentMono: "墨",

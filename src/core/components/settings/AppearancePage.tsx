@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import type { Dictionary, Locale } from "../../i18n";
 import {
+  resolveEffectiveTheme,
   THEME_CATALOG,
   type AccentMode,
   type CursorMode,
@@ -60,20 +61,29 @@ interface AppearancePageProps {
 
 const ACCENT_META: Record<
   AccentMode,
-  { color: string; descEn: string; descJa: string }
+  { colorLight: string; colorDark: string; descEn: string; descJa: string }
 > = {
+  celadon: {
+    colorLight: "#52785b",
+    colorDark: "#a8c5ad",
+    descEn: "Pale celadon green",
+    descJa: "薄緑・青磁",
+  },
   ember: {
-    color: "#d93829",
+    colorLight: "#d93829",
+    colorDark: "#ef4b3c",
     descEn: "Matchstick vermilion",
     descJa: "熾火・朱",
   },
   brass: {
-    color: "#9c7844",
+    colorLight: "#9c7844",
+    colorDark: "#cfb07c",
     descEn: "Aged brass & amber",
     descJa: "真鍮・琥珀",
   },
   mono: {
-    color: "#525256",
+    colorLight: "#525256",
+    colorDark: "#d4d4d8",
     descEn: "Sumi ink & ash",
     descJa: "墨・灰のみ",
   },
@@ -271,8 +281,7 @@ export function AppearancePage({
   const secondaryThemes = THEME_CATALOG.filter(
     (item) => item.group !== "brand"
   );
-  const isVesperBrand =
-    theme === "vesper-basalt" || theme === "vesper-pearl" || theme === "system";
+  const isDark = resolveEffectiveTheme(theme) === "dark";
 
   const formatAccentLabel = (raw: string) =>
     locale === "ja"
@@ -280,26 +289,20 @@ export function AppearancePage({
       : raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
 
   const accents: { id: AccentMode; label: string }[] = [
-    {
-      id: "ember",
-      label: isVesperBrand
-        ? locale === "ja"
-          ? "青磁"
-          : "Celadon"
-        : formatAccentLabel(t.accentEmber),
-    },
+    { id: "celadon", label: formatAccentLabel(t.accentCeladon) },
+    { id: "ember", label: formatAccentLabel(t.accentEmber) },
     { id: "brass", label: formatAccentLabel(t.accentBrass) },
     { id: "mono", label: formatAccentLabel(t.accentMono) },
   ];
 
-  const getAccentMeta = (id: AccentMode) =>
-    id === "ember" && isVesperBrand
-      ? {
-          color: theme === "vesper-pearl" ? "#52785b" : "#a8c5ad",
-          descEn: "Pale celadon green",
-          descJa: "薄緑・青磁",
-        }
-      : ACCENT_META[id];
+  const getAccentMeta = (id: AccentMode) => {
+    const meta = ACCENT_META[id];
+    return {
+      color: isDark ? meta.colorDark : meta.colorLight,
+      descEn: meta.descEn,
+      descJa: meta.descJa,
+    };
+  };
 
   const activeAccentMeta = getAccentMeta(accent);
   const activeFontMeta = FONT_SIZE_META[fontSize];
@@ -363,7 +366,7 @@ export function AppearancePage({
                           borderColor: "var(--rule)",
                         }}
                       >
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
                           <span
                             className="w-7 h-1.5 rounded-[1px]"
                             style={{ backgroundColor: opt.ink }}
@@ -485,7 +488,7 @@ export function AppearancePage({
                   : activeAccentMeta.descEn
               }
               control={
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center justify-end gap-1.5 flex-wrap">
                   {accents.map((opt) => {
                     const active = accent === opt.id;
                     const meta = getAccentMeta(opt.id);

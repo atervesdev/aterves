@@ -298,6 +298,30 @@
   --syn-comment: #585860;
 }
 
+/* Accent: Pale Celadon Green */
+:root[data-accent="celadon"] {
+  --accent: #52785b;
+  --accent-soft: rgba(148, 184, 154, 0.24);
+  --accent-ink: #fbf9f5;
+}
+:root[data-theme="dark"][data-accent="celadon"] {
+  --accent: #a8c5ad;
+  --accent-soft: rgba(168, 197, 173, 0.15);
+  --accent-ink: #161412;
+}
+
+/* Accent: Surgical Ember / Vermilion */
+:root[data-accent="ember"] {
+  --accent: #d93829;
+  --accent-soft: rgba(217, 56, 41, 0.09);
+  --accent-ink: #ffffff;
+}
+:root[data-theme="dark"][data-accent="ember"] {
+  --accent: #ef4b3c;
+  --accent-soft: rgba(239, 75, 60, 0.13);
+  --accent-ink: #0b0b0c;
+}
+
 /* Accent: Aged Brass / Champagne */
 :root[data-accent="brass"] {
   --accent: #9c7844;

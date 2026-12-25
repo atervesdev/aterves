@@ -2218,6 +2218,13 @@ export function App() {
         jpStyle={prefs.jpStyle}
         onCycleJpStyle={prefs.cycleJpStyle}
         settingsOpen={screen === "settings"}
+        minimal={
+          !ws.hydrated ||
+          (screen !== "settings" &&
+            (screen === "onboarding" ||
+              !ws.rootStatus.configured ||
+              !ws.activeWorkspace))
+        }
         pluginActions={getTitleBarActions().map(({ module, action }) => (
           <PluginErrorBoundary key={`${module.id}:${action.id}`} pluginId={module.id} pluginName={module.name}>
             {action.render(moduleCtx)}
@@ -2316,11 +2323,15 @@ export function App() {
           t={t}
           locale={prefs.locale}
           bilingual={prefs.bilingual}
+          onBilingualChange={prefs.setBilingualPersisted}
           rootStatus={ws.rootStatus}
           initialStep={onboardingInitialStep}
           hasWorkspaces={ws.workspaces.length > 0}
           onConfigureRoot={ws.configureRoot}
           onCreateWorkspace={async (name) => {
+            if (ws.workspaces.length === 0) {
+              void savePreference("onboardingCompleted", "false");
+            }
             await ws.createNewWorkspace(name, false);
             setOnboardingInitialStep(undefined);
           }}
@@ -2347,6 +2358,7 @@ export function App() {
               await createExpenseWallet({ name: options.walletName, walletType: options.walletType, currency: prefs.currency, initialBalance: 0 });
             }
             if (options.libraryFolder) await addLibraryFolder(options.libraryFolder);
+            void savePreference("onboardingCompleted", "true");
             setOnboardingInitialStep(undefined);
             setScreen("workspace");
             if (options.openPluginsSettings) openSettings("modules");
@@ -2354,6 +2366,7 @@ export function App() {
             else if (options.openAi) openSettings("ai");
           }}
           onEnterWorkspace={() => {
+            void savePreference("onboardingCompleted", "true");
             setOnboardingInitialStep(undefined);
             setScreen("workspace");
           }}

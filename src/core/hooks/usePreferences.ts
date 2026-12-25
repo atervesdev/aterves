@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   applyThemeAttributes,
+  DEFAULT_ACCENT_MODE,
   DEFAULT_THEME_MODE,
+  getDefaultAccentForTheme,
   JP_STYLE_ORDER,
   parseThemeMode,
   type AccentMode,
@@ -22,7 +24,7 @@ import {
 
 export function usePreferences() {
   const [theme, setTheme] = useState<ThemeMode>(DEFAULT_THEME_MODE);
-  const [accent, setAccent] = useState<AccentMode>("ember");
+  const [accent, setAccent] = useState<AccentMode>(DEFAULT_ACCENT_MODE);
   const [fontSize, setFontSize] = useState<FontSizeMode>("normal");
   const [jpStyle, setJpStyle] = useState<JpStyleMode>("tokyo-editorial");
   const [cursorMode, setCursorMode] = useState<CursorMode>("aterves");
@@ -51,8 +53,15 @@ export function usePreferences() {
     if (parsedTheme) {
       setTheme(parsedTheme);
     }
-    if (prefs.accent === "ember" || prefs.accent === "brass" || prefs.accent === "mono") {
+    if (
+      prefs.accent === "celadon" ||
+      prefs.accent === "ember" ||
+      prefs.accent === "brass" ||
+      prefs.accent === "mono"
+    ) {
       setAccent(prefs.accent);
+    } else if (parsedTheme) {
+      setAccent(getDefaultAccentForTheme(parsedTheme));
     }
     if (prefs.fontSize === "small" || prefs.fontSize === "normal" || prefs.fontSize === "large") {
       setFontSize(prefs.fontSize);
@@ -114,8 +123,11 @@ export function usePreferences() {
   }, [theme, accent, fontSize, jpStyle]);
 
   const setThemePersisted = useCallback((next: ThemeMode) => {
+    const nextAccent = getDefaultAccentForTheme(next);
     setTheme(next);
+    setAccent(nextAccent);
     void savePreference("theme", next);
+    void savePreference("accent", nextAccent);
   }, []);
 
   const setAccentPersisted = useCallback((next: AccentMode) => {

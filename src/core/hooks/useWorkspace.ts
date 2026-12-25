@@ -385,7 +385,7 @@ export function useWorkspace({
           ? prefs.activeWorkspaceId
           : wsList[0].id;
       setActiveWorkspaceId(preferredId);
-      setScreen("workspace");
+      setScreen(prefs.onboardingCompleted === "false" ? "onboarding" : "workspace");
     }
   }, [applyLoadedPreferences, setScreen]);
 
