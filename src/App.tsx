@@ -158,6 +158,12 @@ export function App() {
   const registeredModules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
   const gitEnabled = registeredModules.some((m) => m.id === "git" && m.enabled);
   const pkgEnabled = registeredModules.some((m) => m.id === "package-runner" && m.enabled);
+  const aiEnabled = registeredModules.some((m) => m.id === "ai" && m.enabled);
+  const notesEnabled = registeredModules.some((m) => m.id === "notes" && m.enabled);
+  const calculatorEnabled = registeredModules.some((m) => m.id === "calculator" && m.enabled);
+  const focusEnabled = registeredModules.some((m) => m.id === "focus" && m.enabled);
+  const expensesEnabled = registeredModules.some((m) => m.id === "expenses" && m.enabled);
+  const tasksEnabled = registeredModules.some((m) => m.id === "tasks" && m.enabled);
   const vaultEnabled = registeredModules.some((m) => m.id === "vault" && m.enabled);
   const vpnEnabled = registeredModules.some((m) => m.id === "vpn" && m.enabled);
   const pluginListenersRef = useRef<Map<string, Set<(payload?: unknown) => void>>>(new Map());
@@ -1914,6 +1920,7 @@ export function App() {
   const quickActions = getQuickActions();
   const showInspector =
     prefs.inspectorOpen &&
+    !homeOpen &&
     !ashtrayOpen &&
     activeTab?.kind !== "plugin" &&
     !activeEditorModule?.hideInspectorWhenEditing;
@@ -1943,15 +1950,15 @@ export function App() {
             notesCount={ws.notes.length}
             aiCount={ws.aiChats.length}
             onOpenExplorer={openExplorer}
-            onOpenAi={() => openAi()}
-            onOpenQuickNote={() => spawnStickyNote()}
-            onOpenNotesTab={() => openNotes()}
-            onOpenQuickCalculator={() => openFloatingCalculator()}
-            onOpenCalculatorTab={openCalculator}
-            onOpenQuickFocus={() => openFloatingFocus()}
-            onOpenFocusTab={openFocus}
-            onOpenExpenses={openExpenses}
-            onOpenTasks={openTasks}
+            onOpenAi={aiEnabled ? () => openAi() : undefined}
+            onOpenQuickNote={notesEnabled ? () => spawnStickyNote() : undefined}
+            onOpenNotesTab={notesEnabled ? () => openNotes() : undefined}
+            onOpenQuickCalculator={calculatorEnabled ? () => openFloatingCalculator() : undefined}
+            onOpenCalculatorTab={calculatorEnabled ? openCalculator : undefined}
+            onOpenQuickFocus={focusEnabled ? () => openFloatingFocus() : undefined}
+            onOpenFocusTab={focusEnabled ? openFocus : undefined}
+            onOpenExpenses={expensesEnabled ? openExpenses : undefined}
+            onOpenTasks={tasksEnabled ? openTasks : undefined}
             tasksRefreshTick={tasksRefreshTick}
             isActive={isActive}
           />
