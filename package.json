@@ -10,7 +10,7 @@
     "dev:web": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "bun run tauri dev",
+    "tauri": "tauri",
     "build:installer": "bun run tauri build --no-bundle && cargo build --release --manifest-path installer/Cargo.toml && node -e \"console.log('\\nInstaller built at: ' + require('path').resolve('installer/target/release/aterves-setup.exe'))\"",
     "dev:installer": "cargo run --manifest-path installer/Cargo.toml -- --dry-run"
   },
