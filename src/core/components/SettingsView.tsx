@@ -187,7 +187,7 @@ const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     pathEn: "Appearance · Theme & Style",
     pathJa: "外観・言語 · テーマとスタイル",
     keywords:
-      "theme dark light vesper basalt pearl alabaster obsidian system accent celadon ember brass mono color palette テーマ 色 ダーク ライト",
+      "theme dark light vesper basalt pearl classic noir blanc alabaster obsidian system accent celadon ember amber mono color palette テーマ 色 ダーク ライト",
   },
   {
     id: "ui-style",

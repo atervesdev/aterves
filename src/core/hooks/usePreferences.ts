@@ -56,10 +56,12 @@ export function usePreferences() {
     if (
       prefs.accent === "celadon" ||
       prefs.accent === "ember" ||
-      prefs.accent === "brass" ||
+      prefs.accent === "amber" ||
       prefs.accent === "mono"
     ) {
       setAccent(prefs.accent);
+    } else if (prefs.accent === "brass") {
+      setAccent("amber");
     } else if (parsedTheme) {
       setAccent(getDefaultAccentForTheme(parsedTheme));
     }

@@ -13,7 +13,7 @@ export interface Dictionary {
   themeAlabasterPaper: string;
   accentCeladon: string;
   accentEmber: string;
-  accentBrass: string;
+  accentAmber: string;
   accentMono: string;
   bilingualOn: string;
   bilingualOff: string;
@@ -357,16 +357,16 @@ export const dictionaries: Record<Locale, Dictionary> = {
   en: {
     appName: "ATERVES",
     tagline: "MODULAR WORKSPACE ARCHIVE",
-    themeLight: "ALABASTER PAPER",
-    themeDark: "OBSIDIAN SMOKE",
+    themeLight: "CLASSIC BLANC",
+    themeDark: "CLASSIC NOIR",
     themeSystem: "SYSTEM SYNC",
     themeVesperBasalt: "VESPER BASALT",
     themeVesperPearl: "VESPER PEARL",
-    themeObsidianSmoke: "OBSIDIAN SMOKE",
-    themeAlabasterPaper: "ALABASTER PAPER",
+    themeObsidianSmoke: "CLASSIC NOIR",
+    themeAlabasterPaper: "CLASSIC BLANC",
     accentCeladon: "CELADON",
     accentEmber: "EMBER",
-    accentBrass: "BRASS",
+    accentAmber: "AMBER",
     accentMono: "MONO",
     bilingualOn: "EN/JP",
     bilingualOff: "SINGLE",
@@ -687,16 +687,16 @@ export const dictionaries: Record<Locale, Dictionary> = {
   ja: {
     appName: "ATERVES",
     tagline: "モジュラー・ワークスペース書庫",
-    themeLight: "白磁・紙",
-    themeDark: "黒曜・煙",
+    themeLight: "定番・白",
+    themeDark: "定番・黒",
     themeSystem: "自動・宵",
     themeVesperBasalt: "宵・玄武",
     themeVesperPearl: "宵・真珠",
-    themeObsidianSmoke: "黒曜・煙",
-    themeAlabasterPaper: "白磁・紙",
+    themeObsidianSmoke: "定番・黒",
+    themeAlabasterPaper: "定番・白",
     accentCeladon: "青磁",
     accentEmber: "熾火",
-    accentBrass: "真鍮",
+    accentAmber: "琥珀",
     accentMono: "墨",
     bilingualOn: "併記",
     bilingualOff: "単一",

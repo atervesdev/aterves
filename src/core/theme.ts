@@ -6,7 +6,7 @@ export type ConcreteThemePalette =
 
 export type ThemeMode = ConcreteThemePalette | "system";
 
-export type AccentMode = "celadon" | "ember" | "brass" | "mono";
+export type AccentMode = "celadon" | "ember" | "amber" | "mono";
 export type FontSizeMode = "small" | "normal" | "large";
 export type CursorMode = "aterves" | "aterves-large" | "system";
 export type JpStyleMode =
@@ -67,9 +67,9 @@ export const THEME_CATALOG: ThemeMeta[] = [
     group: "classic",
     polarity: "dark",
     defaultAccent: "ember",
-    labelEn: "Obsidian Smoke",
-    labelJa: "黒曜・煙",
-    noteEn: "Quiet bar, deep obsidian & ember",
+    labelEn: "Classic Noir",
+    labelJa: "定番・黒",
+    noteEn: "Quiet bar, deep charcoal & ember",
     noteJa: "静夜・黒曜と熾火",
     canvas: "#0b0b0c",
     surface: "#101012",
@@ -81,8 +81,8 @@ export const THEME_CATALOG: ThemeMeta[] = [
     group: "classic",
     polarity: "light",
     defaultAccent: "ember",
-    labelEn: "Alabaster Paper",
-    labelJa: "白磁・紙",
+    labelEn: "Classic Blanc",
+    labelJa: "定番・白",
     noteEn: "Zine paper, cool ash & ember",
     noteJa: "紙面・白磁と熾火",
     canvas: "#fafafa",

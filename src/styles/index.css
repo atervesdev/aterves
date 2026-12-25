@@ -117,7 +117,7 @@
 
 :root[data-palette="alabaster-paper"] {
   color-scheme: light;
-  /* Classic Light — Alabaster Paper & Cool Ash */
+  /* Classic Light — Classic Blanc & Cool Ash */
   --bg-canvas: #fafafa;
   --bg-surface: #f4f4f3;
   --bg-elevated: #ffffff;
@@ -264,7 +264,7 @@
 
 :root[data-palette="obsidian-smoke"] {
   color-scheme: dark;
-  /* Classic Dark — Obsidian Smoke & Quiet Bar */
+  /* Classic Dark — Classic Noir & Quiet Bar */
   --bg-canvas: #0b0b0c;
   --bg-surface: #101012;
   --bg-elevated: #161618;
@@ -322,15 +322,15 @@
   --accent-ink: #0b0b0c;
 }
 
-/* Accent: Aged Brass / Champagne */
-:root[data-accent="brass"] {
-  --accent: #9c7844;
-  --accent-soft: rgba(156, 120, 68, 0.1);
+/* Accent: Warm Honey Amber */
+:root[data-accent="amber"] {
+  --accent: #a8620c;
+  --accent-soft: rgba(168, 98, 12, 0.11);
   --accent-ink: var(--bg-elevated);
 }
-:root[data-theme="dark"][data-accent="brass"] {
-  --accent: #cfb07c;
-  --accent-soft: rgba(207, 176, 124, 0.14);
+:root[data-theme="dark"][data-accent="amber"] {
+  --accent: #e5a93c;
+  --accent-soft: rgba(229, 169, 60, 0.14);
   --accent-ink: var(--bg-canvas);
 }
 

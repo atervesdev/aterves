@@ -20,7 +20,7 @@
 - **Workspaces, Shared Library & System Access**  
   Create or link multiple local folders as independent workspaces (organized physically or via virtual folders), collect cross-workspace media and documents in **Shared Library** buckets with optional Auto-Sort and OS Intake, and browse any local drive directly via **This PC**.
 - **Restrained Craft Aesthetic**  
-  Guided by a *Tokyo Indie Zine × Quiet Speakeasy × Monospace Craft* visual language: hairline `1px` rules, crisp `2px` geometry, tabular monospace telemetry, Light / Dark / System themes, and three muted accents (**Ember**, **Brass**, **Monochrome**).
+  Guided by a *Tokyo Indie Zine × Quiet Speakeasy × Monospace Craft* visual language: hairline `1px` rules, crisp `2px` geometry, tabular monospace telemetry, Light / Dark / System themes, and three muted accents (**Ember**, **Amber**, **Monochrome**).
 
 ---
 

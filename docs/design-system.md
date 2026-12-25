@@ -17,7 +17,7 @@ Supports **Light (default)**, **Dark**, and **System** modes, plus three selecta
 Tokens are defined in `src/styles/index.css` and mapped into Tailwind v4 via `@theme inline` (e.g., `bg-canvas`, `bg-surface`, `bg-elevated`, `bg-glass`, `hover:bg-hover`, `text-ink-primary`, `text-ink-muted`, `border-rule`, `border-rule-strong`, `bg-accent`, `text-accent-ink`).
 
 ### Surfaces & Ink
-| CSS Token | Tailwind Token | Light ("Alabaster & Cool Ash") | Dark ("Obsidian Smoke & Quiet Bar") |
+| CSS Token | Tailwind Token | Light ("Classic Blanc") | Dark ("Classic Noir") |
 | :--- | :--- | :--- | :--- |
 | `--bg-canvas` | `canvas` | `#fafafa` | `#0b0b0c` |
 | `--bg-surface` | `surface` | `#f4f4f3` | `#101012` |
@@ -36,7 +36,7 @@ Tokens are defined in `src/styles/index.css` and mapped into Tailwind v4 via `@t
 | Preset | Light | Dark | Character |
 | :--- | :--- | :--- | :--- |
 | **Ember** *(default)* | `#d93829` | `#ef4b3c` | Surgical ember / matchstick / vermilion |
-| **Brass** | `#9c7844` | `#caa46c` | Aged brass / champagne / bar trim |
+| **Amber** | `#a8620c` | `#e5a93c` | Warm honey amber |
 | **Monochrome** | `#111112` | `#f2f2f3` | Pure sumi ink & ash only |
 
 ---

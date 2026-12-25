@@ -75,11 +75,11 @@ const ACCENT_META: Record<
     descEn: "Matchstick vermilion",
     descJa: "熾火・朱",
   },
-  brass: {
-    colorLight: "#9c7844",
-    colorDark: "#cfb07c",
-    descEn: "Aged brass & amber",
-    descJa: "真鍮・琥珀",
+  amber: {
+    colorLight: "#a8620c",
+    colorDark: "#e5a93c",
+    descEn: "Warm honey amber",
+    descJa: "温かな琥珀",
   },
   mono: {
     colorLight: "#525256",
@@ -291,7 +291,7 @@ export function AppearancePage({
   const accents: { id: AccentMode; label: string }[] = [
     { id: "celadon", label: formatAccentLabel(t.accentCeladon) },
     { id: "ember", label: formatAccentLabel(t.accentEmber) },
-    { id: "brass", label: formatAccentLabel(t.accentBrass) },
+    { id: "amber", label: formatAccentLabel(t.accentAmber) },
     { id: "mono", label: formatAccentLabel(t.accentMono) },
   ];
 
