@@ -155,7 +155,7 @@ component PrimaryButton inherits Rectangle {
 }
 
 export component SetupWindow inherits Window {
-    title: "Aterves Setup";
+    title: root.is-uninstall ? "Uninstall Aterves" : "Aterves Setup";
     icon: @image-url("../assets/icon.png");
     no-frame: true;
     preferred-width: 960px;
@@ -172,12 +172,14 @@ export component SetupWindow inherits Window {
     in property <string> existing-version: "";
     in property <string> license-text: "";
     in property <bool> dry-run: false;
+    in property <bool> is-uninstall: false;
 
     // Interactive state
     // "ready" | "installing" | "done" | "error"
     in-out property <string> stage: "ready";
     in-out property <string> install-dir: "";
     in-out property <bool> create-desktop-shortcut: true;
+    in-out property <bool> remove-app-config: false;
     in-out property <bool> agree-license: true;
     in-out property <bool> show-license: false;
 
@@ -192,6 +194,7 @@ export component SetupWindow inherits Window {
     callback close-window();
     callback browse-folder();
     callback start-install();
+    callback start-uninstall();
     callback launch-app();
     callback retry-install();
 
@@ -256,7 +259,7 @@ export component SetupWindow inherits Window {
             }
 
             Text {
-                text: root.dry-run ? "/ PREVIEW" : "/ SETUP";
+                text: root.dry-run ? "/ PREVIEW" : root.is-uninstall ? "/ UNINSTALL" : "/ SETUP";
                 font-family: "Consolas";
                 font-size: 10px;
                 letter-spacing: 1.5px;
@@ -437,8 +440,8 @@ export component SetupWindow inherits Window {
             background: #11111216;
         }
 
-        // --- STATE: READY ---
-        if root.stage == "ready" : HorizontalLayout {
+        // --- STATE: READY (INSTALL / UPDATE) ---
+        if root.stage == "ready" && !root.is-uninstall : HorizontalLayout {
             width: parent.width;
             height: parent.height;
             padding-left: 44px;
@@ -591,6 +594,78 @@ export component SetupWindow inherits Window {
             }
         }
 
+        // --- STATE: READY (UNINSTALL) ---
+        if root.stage == "ready" && root.is-uninstall : HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding-left: 44px;
+            padding-right: 44px;
+            padding-top: 28px;
+            padding-bottom: 28px;
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: 12px;
+                alignment: center;
+
+                HorizontalLayout {
+                    spacing: 9px;
+                    alignment: start;
+
+                    AtervesCheckbox {
+                        y: 1px;
+                        checked <=> root.remove-app-config;
+                    }
+
+                    Text {
+                        text: "Also remove app config & cache (keeps your Aterves root files)";
+                        font-family: "Segoe UI";
+                        font-size: 12px;
+                        color: #525256;
+                        vertical-alignment: center;
+                        TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.remove-app-config = !root.remove-app-config;
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    max-width: 520px;
+                    text: "Removing from " + root.install-dir;
+                    font-family: "Consolas";
+                    font-size: 10.5px;
+                    color: #8a8a90;
+                    overflow: elide;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: end;
+
+                GhostButton {
+                    y: 12px;
+                    width: 96px;
+                    height: 46px;
+                    label: "CANCEL";
+                    clicked => { root.close-window(); }
+                }
+
+                PrimaryButton {
+                    y: 12px;
+                    width: 184px;
+                    height: 46px;
+                    label: root.primary-cta;
+                    clicked => { root.start-uninstall(); }
+                }
+            }
+        }
+
         // --- STATE: INSTALLING ---
         if root.stage == "installing" : VerticalLayout {
             width: parent.width;
@@ -638,7 +713,7 @@ export component SetupWindow inherits Window {
             }
 
             Text {
-                text: "Installing to " + root.install-dir;
+                text: (root.is-uninstall ? "Removing from " : "Installing to ") + root.install-dir;
                 font-family: "Consolas";
                 font-size: 10.5px;
                 color: #8a8a90;
@@ -691,16 +766,20 @@ export component SetupWindow inherits Window {
                     alignment: center;
                     spacing: 5px;
                     Text {
-                        text: root.dry-run ? "Preview complete" : "Aterves is ready";
+                        text: root.is-uninstall
+                            ? (root.dry-run ? "Uninstall preview complete" : "Aterves has been removed")
+                            : (root.dry-run ? "Preview complete" : "Aterves is ready");
                         font-family: "Segoe UI";
                         font-size: 15px;
                         font-weight: 600;
                         color: #111112;
                     }
                     Text {
-                        text: root.install-dir;
-                        font-family: "Consolas";
-                        font-size: 10.5px;
+                        text: root.is-uninstall
+                            ? "Your Aterves root files and folders were preserved."
+                            : root.install-dir;
+                        font-family: root.is-uninstall ? "Segoe UI" : "Consolas";
+                        font-size: root.is-uninstall ? 12px : 10.5px;
                         color: #8a8a90;
                         max-width: 440px;
                         overflow: elide;
@@ -712,7 +791,7 @@ export component SetupWindow inherits Window {
                 spacing: 12px;
                 alignment: end;
 
-                GhostButton {
+                if !root.is-uninstall : GhostButton {
                     y: 12px;
                     width: 92px;
                     height: 46px;
@@ -720,7 +799,7 @@ export component SetupWindow inherits Window {
                     clicked => { root.close-window(); }
                 }
 
-                PrimaryButton {
+                if !root.is-uninstall : PrimaryButton {
                     y: 12px;
                     width: 204px;
                     height: 46px;
@@ -728,6 +807,16 @@ export component SetupWindow inherits Window {
                     accent: #111112;
                     accent-hover: #2a2a2d;
                     clicked => { root.launch-app(); }
+                }
+
+                if root.is-uninstall : PrimaryButton {
+                    y: 12px;
+                    width: 168px;
+                    height: 46px;
+                    label: "FINISH";
+                    accent: #111112;
+                    accent-hover: #2a2a2d;
+                    clicked => { root.close-window(); }
                 }
             }
         }
@@ -748,7 +837,7 @@ export component SetupWindow inherits Window {
                 max-width: 520px;
 
                 Text {
-                    text: "Installation failed";
+                    text: root.is-uninstall ? "Uninstallation failed" : "Installation failed";
                     font-family: "Segoe UI";
                     font-size: 14px;
                     font-weight: 600;

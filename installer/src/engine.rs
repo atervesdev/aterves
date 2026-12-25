@@ -1,23 +1,30 @@
 use std::cmp::Ordering;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
+use crate::windows_integration::{
+    close_running_app, create_shortcut, desktop_shortcut_path, ensure_webview2_installed,
+    is_webview2_installed, normalize_compare_path, remove_app_config_data, remove_shortcut,
+    remove_uninstall_registry, schedule_self_delete, start_menu_shortcut_path,
+    write_uninstall_registry,
+};
 
 pub const PRODUCT_NAME: &str = env!("ATERVES_PRODUCT_NAME");
 pub const APP_VERSION: &str = env!("ATERVES_VERSION");
+pub const APP_IDENTIFIER: &str = env!("ATERVES_IDENTIFIER");
+pub const APP_PUBLISHER: &str = env!("ATERVES_PUBLISHER");
 pub const MAIN_BINARY_NAME: &str = "aterves.exe";
+pub const UNINSTALLER_BINARY_NAME: &str = "uninstall.exe";
 pub const LICENSE_TEXT: &str = include_str!(env!("ATERVES_LICENSE_PATH"));
 
 const PAYLOAD_BYTES: &[u8] = include_bytes!(env!("ATERVES_PAYLOAD_PATH"));
 
-fn estimated_bytes() -> u64 {
-    let kb: u64 = env!("ATERVES_ESTIMATED_KB").parse().unwrap_or(28_000);
-    kb.saturating_mul(1024).max(8 * 1024 * 1024)
+fn estimated_kb() -> u64 {
+    env!("ATERVES_ESTIMATED_KB").parse().unwrap_or(24_000)
 }
 
 #[derive(Debug, Clone)]
@@ -35,12 +42,26 @@ pub struct InstallOptions {
 }
 
 #[derive(Debug, Clone)]
+pub struct UninstallOptions {
+    pub install_dir: PathBuf,
+    pub remove_app_config: bool,
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct UninstallOutcome {
+    /// If the running process IS the installed `uninstall.exe`, holds `(uninstaller_exe, install_dir)`
+    /// so `main()` can schedule delayed self-cleanup right before the process exits.
+    pub pending_self_delete: Option<(PathBuf, PathBuf)>,
+}
+
+#[derive(Debug, Clone)]
 pub struct ProgressEvent {
     pub progress: f32,
     pub status: String,
 }
 
-/// Default per-user install location matching Tauri's NSIS `currentUser` mode.
+/// Default per-user install location (`%LOCALAPPDATA%\Aterves`).
 pub fn default_install_dir() -> PathBuf {
     if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
         if !local_app_data.trim().is_empty() {
@@ -48,6 +69,50 @@ pub fn default_install_dir() -> PathBuf {
         }
     }
     PathBuf::from("C:\\").join(PRODUCT_NAME)
+}
+
+/// Determine whether the setup binary was launched in uninstall mode.
+pub fn is_uninstall_invocation(args: &[String], current_exe: Option<&Path>) -> bool {
+    if args
+        .iter()
+        .any(|a| a.eq_ignore_ascii_case("--uninstall") || a.eq_ignore_ascii_case("/uninstall"))
+    {
+        return true;
+    }
+    if let Some(exe) = current_exe {
+        if let Some(stem) = exe.file_stem().and_then(|s| s.to_str()) {
+            if stem.to_ascii_lowercase().starts_with("uninstall") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Determine whether the setup binary was launched in headless quiet mode.
+pub fn is_quiet_invocation(args: &[String]) -> bool {
+    args.iter()
+        .any(|a| a.eq_ignore_ascii_case("--quiet") || a.eq_ignore_ascii_case("/S"))
+}
+
+/// Resolve the install directory to target when uninstalling.
+pub fn resolve_uninstall_dir(
+    existing: Option<&ExistingInstall>,
+    current_exe: Option<&Path>,
+) -> PathBuf {
+    if let Some(dir) = existing.and_then(|e| e.install_dir.clone()) {
+        return dir;
+    }
+    if let Some(exe) = current_exe {
+        if let Some(stem) = exe.file_stem().and_then(|s| s.to_str()) {
+            if stem.to_ascii_lowercase().starts_with("uninstall") {
+                if let Some(parent) = exe.parent() {
+                    return parent.to_path_buf();
+                }
+            }
+        }
+    }
+    default_install_dir()
 }
 
 /// Detect an existing Aterves installation via Windows Uninstall registry.
@@ -106,89 +171,88 @@ pub fn compare_versions(new_ver: &str, existing_ver: &str) -> Ordering {
     Ordering::Equal
 }
 
-/// Build the raw NSIS command line arguments.
-///
-/// Important NSIS rule: `/D=<path>` MUST be the final argument and MUST NOT be quoted,
-/// even when the directory path contains spaces.
-pub fn build_nsis_raw_args(
-    install_dir: &Path,
-    create_desktop_shortcut: bool,
-    is_update: bool,
-) -> String {
-    let mut parts = vec!["/S".to_string()];
-    if !create_desktop_shortcut {
-        parts.push("/NS".to_string());
-    }
-    if is_update {
-        parts.push("/UPDATE".to_string());
+/// Atomically write the embedded `aterves.exe` payload into `target_path` with rollback on failure.
+fn write_binary_atomic(target_path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp_path = target_path.with_extension("exe.tmp");
+    let bak_path = target_path.with_extension("exe.old");
+
+    let _ = fs::remove_file(&tmp_path);
+    let _ = fs::remove_file(&bak_path);
+
+    {
+        let mut f = File::create(&tmp_path)
+            .map_err(|e| format!("Could not create {}: {e}", tmp_path.display()))?;
+        f.write_all(bytes)
+            .map_err(|e| format!("Could not write {}: {e}", tmp_path.display()))?;
+        f.sync_all()
+            .map_err(|e| format!("Could not flush {}: {e}", tmp_path.display()))?;
     }
 
-    let raw_dir = install_dir.to_string_lossy();
-    let trimmed = raw_dir.trim().trim_matches('"');
-    let clean_dir = if trimmed.len() > 3 && trimmed.ends_with('\\') {
-        trimmed.trim_end_matches('\\')
-    } else {
-        trimmed
-    };
-    parts.push(format!("/D={clean_dir}"));
-    parts.join(" ")
-}
-
-/// RAII guard that removes the extracted temporary NSIS payload when dropped.
-struct TempPayloadGuard {
-    path: PathBuf,
-}
-
-impl TempPayloadGuard {
-    fn write_payload() -> Result<Self, String> {
-        let filename = format!("aterves-setup-{}.exe", std::process::id());
-        let path = std::env::temp_dir().join(filename);
-        fs::write(&path, PAYLOAD_BYTES)
-            .map_err(|e| format!("Could not extract installer payload: {e}"))?;
-        Ok(Self { path })
+    let had_existing = target_path.exists();
+    if had_existing {
+        fs::rename(target_path, &bak_path).map_err(|e| {
+            let _ = fs::remove_file(&tmp_path);
+            format!(
+                "Could not replace {} (close Aterves and retry): {e}",
+                target_path.display()
+            )
+        })?;
     }
-}
 
-impl Drop for TempPayloadGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
-}
-
-/// Recursively compute total bytes in a directory (best-effort, skips unreadable entries).
-fn dir_size_bytes(path: &Path, depth: u8) -> u64 {
-    if depth > 6 || !path.exists() {
-        return 0;
-    }
-    let Ok(entries) = fs::read_dir(path) else {
-        return 0;
-    };
-    let mut total = 0u64;
-    for entry in entries.flatten() {
-        let Ok(meta) = entry.metadata() else {
-            continue;
-        };
-        if meta.is_file() {
-            total = total.saturating_add(meta.len());
-        } else if meta.is_dir() {
-            total = total.saturating_add(dir_size_bytes(&entry.path(), depth + 1));
+    if let Err(e) = fs::rename(&tmp_path, target_path) {
+        let _ = fs::remove_file(&tmp_path);
+        if had_existing {
+            let _ = fs::rename(&bak_path, target_path);
         }
+        return Err(format!("Could not finalize {}: {e}", target_path.display()));
     }
-    total
+
+    if had_existing {
+        let _ = fs::remove_file(&bak_path);
+    }
+
+    Ok(())
 }
 
-/// Execute installation (or dry-run preview) synchronously. Intended to be called from a worker thread.
+/// Copy the currently running setup binary into `<install_dir>\uninstall.exe`.
+fn install_self_uninstaller(install_dir: &Path) -> Result<(), String> {
+    let current_exe = std::env::current_exe()
+        .map_err(|e| format!("Could not determine installer executable path: {e}"))?;
+    let dest = install_dir.join(UNINSTALLER_BINARY_NAME);
+
+    // Avoid copying over ourselves if launched from the existing uninstall.exe path.
+    if normalize_compare_path(&current_exe) == normalize_compare_path(&dest) {
+        return Ok(());
+    }
+
+    let tmp_dest = dest.with_extension("exe.tmp");
+    let _ = fs::remove_file(&tmp_dest);
+    fs::copy(&current_exe, &tmp_dest)
+        .map_err(|e| format!("Could not install uninstaller at {}: {e}", dest.display()))?;
+
+    if dest.exists() {
+        let _ = fs::remove_file(&dest);
+    }
+    fs::rename(&tmp_dest, &dest).map_err(|e| {
+        let _ = fs::remove_file(&tmp_dest);
+        format!("Could not finalize uninstaller {}: {e}", dest.display())
+    })?;
+
+    Ok(())
+}
+
+/// Execute native installation (or dry-run preview) synchronously. Intended for a worker thread.
 pub fn run_install<F>(opts: &InstallOptions, mut on_progress: F) -> Result<(), String>
 where
     F: FnMut(ProgressEvent),
 {
     if opts.dry_run {
         let stages = [
-            (0.08, "Preparing workspace preview…"),
-            (0.24, "Extracting setup package…"),
-            (0.46, "Installing Aterves files…"),
-            (0.72, "Registering desktop integration…"),
-            (0.90, "Creating shortcuts…"),
+            (0.10, "Checking WebView2 Runtime…"),
+            (0.28, "Preparing install directory…"),
+            (0.54, "Installing Aterves executable…"),
+            (0.76, "Creating shortcuts…"),
+            (0.92, "Registering in Windows Apps…"),
             (1.00, "Preview complete"),
         ];
         for (p, label) in stages {
@@ -196,97 +260,222 @@ where
                 progress: p,
                 status: label.to_string(),
             });
-            thread::sleep(Duration::from_millis(380));
+            thread::sleep(Duration::from_millis(320));
         }
         return Ok(());
     }
 
+    // 1. Ensure WebView2 Runtime is available (auto-download & install if missing).
     on_progress(ProgressEvent {
         progress: 0.08,
-        status: "Extracting setup payload…".to_string(),
+        status: "Checking WebView2 Runtime…".to_string(),
     });
+    if !is_webview2_installed() {
+        ensure_webview2_installed(|frac, msg| {
+            on_progress(ProgressEvent {
+                progress: 0.08 + frac * 0.40,
+                status: msg,
+            });
+        })?;
+    }
 
-    let payload = TempPayloadGuard::write_payload()?;
-    let raw_args = build_nsis_raw_args(
-        &opts.install_dir,
-        opts.create_desktop_shortcut,
-        opts.is_update,
-    );
-
+    // 2. Gracefully close running Aterves instances inside the target install directory.
     on_progress(ProgressEvent {
-        progress: 0.16,
+        progress: 0.50,
         status: if opts.is_update {
-            "Updating Aterves…".to_string()
+            "Closing running Aterves instances…".to_string()
         } else {
-            "Installing Aterves…".to_string()
+            "Preparing installation folder…".to_string()
         },
     });
+    close_running_app(&opts.install_dir, MAIN_BINARY_NAME)?;
 
-    let mut cmd = Command::new(&payload.path);
-    #[cfg(windows)]
-    {
-        cmd.raw_arg(&raw_args);
+    // 3. Ensure install directory exists.
+    fs::create_dir_all(&opts.install_dir).map_err(|e| {
+        format!(
+            "Could not create install folder {}: {e}",
+            opts.install_dir.display()
+        )
+    })?;
+
+    // 4. Write aterves.exe atomically.
+    on_progress(ProgressEvent {
+        progress: 0.62,
+        status: if opts.is_update {
+            "Updating Aterves binary…".to_string()
+        } else {
+            "Installing Aterves binary…".to_string()
+        },
+    });
+    let main_exe_path = opts.install_dir.join(MAIN_BINARY_NAME);
+    write_binary_atomic(&main_exe_path, PAYLOAD_BYTES)?;
+
+    // 5. Install self-contained uninstaller (`uninstall.exe`).
+    on_progress(ProgressEvent {
+        progress: 0.78,
+        status: "Installing uninstaller…".to_string(),
+    });
+    install_self_uninstaller(&opts.install_dir)?;
+
+    // 6. Create Start Menu and optional Desktop shortcuts via native COM.
+    on_progress(ProgressEvent {
+        progress: 0.88,
+        status: "Creating shortcuts…".to_string(),
+    });
+    let description = "Aterves — Architectural Desktop Workspace";
+    if let Some(start_link) = start_menu_shortcut_path(PRODUCT_NAME) {
+        create_shortcut(&main_exe_path, &start_link, &opts.install_dir, description)?;
     }
-    #[cfg(not(windows))]
-    {
-        for tok in raw_args.split_whitespace() {
-            cmd.arg(tok);
+    if opts.create_desktop_shortcut {
+        if let Some(desktop_link) = desktop_shortcut_path(PRODUCT_NAME) {
+            create_shortcut(&main_exe_path, &desktop_link, &opts.install_dir, description)?;
         }
     }
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Failed to start installer engine: {e}"))?;
-
-    let expected = estimated_bytes() as f32;
-    let started = Instant::now();
-    let mut last_progress = 0.16_f32;
-
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {
-                let bytes = dir_size_bytes(&opts.install_dir, 0) as f32;
-                let disk_ratio = (bytes / expected).clamp(0.0, 1.0);
-                let elapsed_ratio = (started.elapsed().as_secs_f32() / 10.0).clamp(0.0, 0.72);
-                let next = (0.16 + 0.76 * disk_ratio.max(elapsed_ratio * 0.85)).clamp(last_progress, 0.92);
-                last_progress = next;
-
-                let label = if next < 0.45 {
-                    if opts.is_update {
-                        "Updating Aterves files…"
-                    } else {
-                        "Installing Aterves files…"
-                    }
-                } else if next < 0.78 {
-                    "Configuring application…"
-                } else {
-                    "Creating shortcuts & finishing…"
-                };
-
-                on_progress(ProgressEvent {
-                    progress: next,
-                    status: label.to_string(),
-                });
-                thread::sleep(Duration::from_millis(120));
-            }
-            Err(e) => return Err(format!("Error monitoring installer: {e}")),
-        }
-    };
-
-    if !status.success() {
-        let code = status
-            .code()
-            .map(|c| c.to_string())
-            .unwrap_or_else(|| "unknown".to_string());
-        return Err(format!("NSIS exited with status code {code}."));
-    }
+    // 7. Register in Windows Add/Remove Programs (HKCU Uninstall).
+    on_progress(ProgressEvent {
+        progress: 0.95,
+        status: "Registering desktop integration…".to_string(),
+    });
+    write_uninstall_registry(
+        &opts.install_dir,
+        PRODUCT_NAME,
+        APP_VERSION,
+        APP_PUBLISHER,
+        MAIN_BINARY_NAME,
+        UNINSTALLER_BINARY_NAME,
+        estimated_kb(),
+    )?;
 
     on_progress(ProgressEvent {
         progress: 1.0,
-        status: "Installation complete".to_string(),
+        status: if opts.is_update {
+            "Update complete".to_string()
+        } else {
+            "Installation complete".to_string()
+        },
     });
     Ok(())
+}
+
+/// Execute native uninstallation synchronously.
+///
+/// Guarantees:
+/// - NEVER removes any files or folders inside a user's Aterves root directory.
+/// - NEVER recursively deletes `install_dir`; only removes `aterves.exe` and `uninstall.exe`
+///   (and deletes `install_dir` itself only if it becomes completely empty).
+/// - Removes `%LOCALAPPDATA%\<identifier>` only if `opts.remove_app_config` is explicitly enabled.
+pub fn run_uninstall<F>(
+    opts: &UninstallOptions,
+    mut on_progress: F,
+) -> Result<UninstallOutcome, String>
+where
+    F: FnMut(ProgressEvent),
+{
+    if opts.dry_run {
+        let stages = [
+            (0.18, "Checking running Aterves instances…"),
+            (0.42, "Removing shortcuts (preview)…"),
+            (0.68, "Removing Windows registry entry (preview)…"),
+            (0.88, "Removing Aterves executable (preview)…"),
+            (1.00, "Uninstall preview complete"),
+        ];
+        for (p, label) in stages {
+            on_progress(ProgressEvent {
+                progress: p,
+                status: label.to_string(),
+            });
+            thread::sleep(Duration::from_millis(320));
+        }
+        return Ok(UninstallOutcome {
+            pending_self_delete: None,
+        });
+    }
+
+    // 1. Close running Aterves instances in install_dir.
+    on_progress(ProgressEvent {
+        progress: 0.15,
+        status: "Closing running Aterves instances…".to_string(),
+    });
+    close_running_app(&opts.install_dir, MAIN_BINARY_NAME)?;
+
+    // 2. Remove Start Menu & Desktop shortcuts.
+    on_progress(ProgressEvent {
+        progress: 0.35,
+        status: "Removing shortcuts…".to_string(),
+    });
+    if let Some(start_link) = start_menu_shortcut_path(PRODUCT_NAME) {
+        remove_shortcut(&start_link);
+    }
+    if let Some(desktop_link) = desktop_shortcut_path(PRODUCT_NAME) {
+        remove_shortcut(&desktop_link);
+    }
+
+    // 3. Remove HKCU Uninstall registry entry.
+    on_progress(ProgressEvent {
+        progress: 0.55,
+        status: "Removing Windows registration…".to_string(),
+    });
+    remove_uninstall_registry(PRODUCT_NAME)?;
+
+    // 4. Delete only Aterves' own executable & staging files inside install_dir.
+    on_progress(ProgressEvent {
+        progress: 0.72,
+        status: "Removing Aterves executable…".to_string(),
+    });
+    let main_exe = opts.install_dir.join(MAIN_BINARY_NAME);
+    if main_exe.exists() {
+        fs::remove_file(&main_exe)
+            .map_err(|e| format!("Could not remove {}: {e}", main_exe.display()))?;
+    }
+    let _ = fs::remove_file(main_exe.with_extension("exe.tmp"));
+    let _ = fs::remove_file(main_exe.with_extension("exe.old"));
+
+    // 5. Optionally remove local app config/cache (`%LOCALAPPDATA%\com.aterves.workspace`).
+    // Never touches user files/folders inside any configured Aterves root.
+    if opts.remove_app_config {
+        on_progress(ProgressEvent {
+            progress: 0.85,
+            status: "Removing app configuration & cache…".to_string(),
+        });
+        remove_app_config_data(APP_IDENTIFIER)?;
+    }
+
+    // 6. Clean up uninstall.exe (either immediately or scheduled after process exit).
+    on_progress(ProgressEvent {
+        progress: 0.95,
+        status: "Finalizing removal…".to_string(),
+    });
+    let uninstaller_exe = opts.install_dir.join(UNINSTALLER_BINARY_NAME);
+    let current_exe = std::env::current_exe().ok();
+    let running_as_installed_uninstaller = current_exe
+        .as_deref()
+        .map(|cur| normalize_compare_path(cur) == normalize_compare_path(&uninstaller_exe))
+        .unwrap_or(false);
+
+    let pending_self_delete = if running_as_installed_uninstaller {
+        Some((uninstaller_exe, opts.install_dir.clone()))
+    } else {
+        if uninstaller_exe.exists() {
+            let _ = fs::remove_file(&uninstaller_exe);
+        }
+        // Only removes install_dir if it is completely empty (safe: never deletes user files).
+        let _ = fs::remove_dir(&opts.install_dir);
+        None
+    };
+
+    on_progress(ProgressEvent {
+        progress: 1.0,
+        status: "Aterves has been removed".to_string(),
+    });
+    Ok(UninstallOutcome {
+        pending_self_delete,
+    })
+}
+
+/// Schedule post-exit self-cleanup for `uninstall.exe` (called right before the process terminates).
+pub fn finalize_self_delete(uninstaller_exe: &Path, install_dir: &Path) {
+    let _ = schedule_self_delete(uninstaller_exe, install_dir);
 }
 
 /// Launch the installed Aterves executable detached.
@@ -307,31 +496,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nsis_args_keep_d_unquoted_and_last_with_spaces() {
-        let dir = Path::new(r"C:\Users\Test User\AppData\Local\Aterves");
-        let args = build_nsis_raw_args(dir, true, false);
-        assert_eq!(args, r"/S /D=C:\Users\Test User\AppData\Local\Aterves");
-    }
-
-    #[test]
-    fn nsis_args_include_ns_and_update_before_d() {
-        let dir = Path::new(r"D:\Apps\My Aterves\");
-        let args = build_nsis_raw_args(dir, false, true);
-        assert_eq!(args, r"/S /NS /UPDATE /D=D:\Apps\My Aterves");
-    }
-
-    #[test]
-    fn nsis_args_preserve_drive_root_backslash() {
-        let dir = Path::new(r"D:\");
-        let args = build_nsis_raw_args(dir, true, false);
-        assert_eq!(args, r"/S /D=D:\");
-    }
-
-    #[test]
     fn version_comparison_handles_upgrades_and_reinstalls() {
         assert_eq!(compare_versions("0.2.0", "0.1.0"), Ordering::Greater);
         assert_eq!(compare_versions("0.1.0", "0.1.0"), Ordering::Equal);
         assert_eq!(compare_versions("0.1.0", "0.2.0"), Ordering::Less);
         assert_eq!(compare_versions("v1.0.1", "1.0.0"), Ordering::Greater);
+    }
+
+    #[test]
+    fn uninstall_invocation_detects_flag_and_exe_name() {
+        let setup_exe = Path::new(r"C:\Downloads\aterves-setup.exe");
+        let uninstall_exe = Path::new(r"C:\Users\Test\AppData\Local\Aterves\uninstall.exe");
+
+        assert!(!is_uninstall_invocation(&[], Some(setup_exe)));
+        assert!(is_uninstall_invocation(
+            &["--uninstall".to_string()],
+            Some(setup_exe)
+        ));
+        assert!(is_uninstall_invocation(&[], Some(uninstall_exe)));
+    }
+
+    #[test]
+    fn resolve_uninstall_dir_prefers_registry_then_uninstaller_parent() {
+        let existing = ExistingInstall {
+            version: "0.1.0".to_string(),
+            install_dir: Some(PathBuf::from(r"D:\Apps\Aterves")),
+        };
+        let uninstall_exe = Path::new(r"C:\Users\Test\AppData\Local\Aterves\uninstall.exe");
+
+        assert_eq!(
+            resolve_uninstall_dir(Some(&existing), Some(uninstall_exe)),
+            PathBuf::from(r"D:\Apps\Aterves")
+        );
+        assert_eq!(
+            resolve_uninstall_dir(None, Some(uninstall_exe)),
+            PathBuf::from(r"C:\Users\Test\AppData\Local\Aterves")
+        );
+    }
+
+    #[test]
+    fn normalize_compare_path_handles_slashes_and_verbatim_prefix() {
+        assert_eq!(
+            normalize_compare_path(Path::new(r"\\?\C:\Users\Test\Aterves\")),
+            r"c:\users\test\aterves"
+        );
+        assert_eq!(
+            normalize_compare_path(Path::new("C:/Users/Test/Aterves")),
+            r"c:\users\test\aterves"
+        );
     }
 }
