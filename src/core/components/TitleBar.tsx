@@ -9,6 +9,7 @@ import {
   toggleNotificationCenter,
 } from "../notifications";
 import { ZineKanjiStamp } from "./ZineArt";
+import { AtervesMark } from "./AtervesMark";
 
 interface TitleBarProps {
   t: Dictionary;
@@ -101,10 +102,10 @@ export function TitleBar({
       }}
     >
       {/* Left: Brand + Cohesive Japanese Editorial Mark */}
-      <div data-tauri-drag-region className="flex items-center gap-2.5">
-        <span
-          className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
-          style={{ backgroundColor: "var(--accent)" }}
+      <div data-tauri-drag-region className="flex items-center gap-2">
+        <AtervesMark
+          size={15}
+          className="shrink-0 text-[var(--ink-primary)] pointer-events-none"
         />
         <span
           data-tauri-drag-region
