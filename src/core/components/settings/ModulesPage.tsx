@@ -1,6 +1,28 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronDown, ChevronRight, Copy, Database, Download, FolderPlus, Lock, PackagePlus, RotateCw, Search, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  open as openDialog,
+  save as saveDialog,
+} from "@tauri-apps/plugin-dialog";
+import {
+  Check,
+  Copy,
+  Database,
+  Download,
+  FolderPlus,
+  Lock,
+  PackagePlus,
+  RotateCw,
+  Search,
+  ShieldAlert,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   buildAtervesModulesContext,
   getDisabledModuleIds,
@@ -25,23 +47,39 @@ import { resolvePluginIcon } from "../../pluginIcons";
 import type { AtervesModule, ModuleCategory } from "../../types";
 import { Button, Modal } from "../../ui";
 import { savePreference } from "../../../modules/preferences/api";
+import type { RequestedSubTab } from "../SettingsView";
+import {
+  SettingSection,
+  SettingSegment,
+  SettingsSubTabs,
+  SettingSwitch,
+} from "./SettingsPrimitives";
+
+type ModulesSubTab = "workspace" | "editors" | "studio" | "external" | "storage";
 
 interface ModulesPageProps {
   bilingual: boolean;
+  requestedSubTab?: RequestedSubTab;
   onPluginDisabled?: (pluginId: string) => void;
 }
 
-const CATEGORY_GROUPS: {
+const CATEGORY_TABS: {
   id: ModuleCategory;
   label: string;
+  shortLabel: string;
   jpLabel: string;
 }[] = [
-  { id: "workspace", label: "WORKSPACE", jpLabel: "基本領域" },
-  { id: "editors", label: "EDITORS & MEDIA", jpLabel: "編集・変換" },
-  { id: "studio", label: "STUDIO TOOLS", jpLabel: "制作道具" },
+  { id: "workspace", label: "Workspace", shortLabel: "Workspace", jpLabel: "基本領域" },
+  {
+    id: "editors",
+    label: "Editors & Media",
+    shortLabel: "Editors & Media",
+    jpLabel: "編集・変換",
+  },
+  { id: "studio", label: "Studio Tools", shortLabel: "Studio Tools", jpLabel: "制作道具" },
 ];
 
-type PluginFilter = "all" | "external" | "builtin" | "core" | "disabled";
+type PluginFilter = "all" | "builtin" | "core" | "disabled";
 
 type VaultExportFormat = "bitwarden_json" | "bitwarden_csv" | "json";
 type GenericExportFormat = "json" | "csv";
@@ -52,10 +90,39 @@ function formatBytesShort(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
+function getModuleCapabilities(mod: AtervesModule): string[] {
+  const capabilities: string[] = [];
+  if (mod.sidebar) capabilities.push("Sidebar");
+  if (mod.statusBarItems?.length) capabilities.push("Status Bar");
+  if (mod.titleBarActions?.length) capabilities.push("Title Bar");
+  if (mod.contextActions?.length) {
+    capabilities.push(`Right-click (${mod.contextActions.length})`);
+  }
+  if (mod.renderEditor) capabilities.push("Editor");
+  if (mod.renderModal) capabilities.push("Modal");
+  if (mod.onKeyDown) capabilities.push("Shortcut");
+  return capabilities;
+}
+
+function hasStoredData(usage?: PluginDataUsageDto): boolean {
+  if (!usage) return false;
+  return (
+    usage.sizeBytes > 0 ||
+    usage.hasDb ||
+    usage.hasStateJson ||
+    usage.hasFiles ||
+    usage.kvEntries > 0
+  );
+}
+
+export function ModulesPage({
+  bilingual,
+  requestedSubTab,
+  onPluginDisabled,
+}: ModulesPageProps) {
   const modules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [subTab, setSubTab] = useState<ModulesSubTab>("workspace");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [copiedContext, setCopiedContext] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<PluginFilter>("all");
@@ -92,6 +159,21 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
   } | null>(null);
   const [exporting, setExporting] = useState(false);
 
+  useEffect(() => {
+    const next = requestedSubTab?.tab;
+    if (!next) return;
+    if (next === "plugins" || next === "workspace") {
+      setSubTab("workspace");
+    } else if (
+      next === "editors" ||
+      next === "studio" ||
+      next === "external" ||
+      next === "storage"
+    ) {
+      setSubTab(next);
+    }
+  }, [requestedSubTab]);
+
   const refreshDataUsage = useCallback(async () => {
     if (!isTauriRuntime()) return;
     try {
@@ -114,10 +196,27 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     return map;
   }, [dataUsage]);
 
+  const moduleById = useMemo(() => {
+    const map = new Map<string, AtervesModule>();
+    for (const mod of modules) {
+      map.set(mod.id, mod);
+    }
+    return map;
+  }, [modules]);
+
   const orphanedUsage = useMemo(() => {
-    const known = new Set(modules.map((m) => m.id));
-    return dataUsage.filter((u) => !known.has(u.id));
-  }, [dataUsage, modules]);
+    return dataUsage.filter((u) => !moduleById.has(u.id));
+  }, [dataUsage, moduleById]);
+
+  const installedDataUsage = useMemo(() => {
+    return dataUsage
+      .filter((u) => moduleById.has(u.id) && hasStoredData(u))
+      .sort((a, b) => b.sizeBytes - a.sizeBytes);
+  }, [dataUsage, moduleById]);
+
+  const totalStorageBytes = useMemo(() => {
+    return dataUsage.reduce((sum, u) => sum + u.sizeBytes, 0);
+  }, [dataUsage]);
 
   const pickAndInspectPlugin = async (mode: "folder" | "archive") => {
     if (!isTauriRuntime()) return;
@@ -135,7 +234,10 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
               multiple: false,
               title: "Select .aterves-plugin or .zip Package",
               filters: [
-                { name: "Aterves Plugin", extensions: ["aterves-plugin", "zip"] },
+                {
+                  name: "Aterves Plugin",
+                  extensions: ["aterves-plugin", "zip"],
+                },
               ],
             });
       if (!selected || typeof selected !== "string") return;
@@ -154,6 +256,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     try {
       await installPluginFromDir(pendingInstall.sourcePath);
       setPendingInstall(null);
+      setSubTab("external");
       await refreshDataUsage();
     } catch (err) {
       setInstallError(err instanceof Error ? err.message : String(err));
@@ -174,6 +277,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
   const openUninstallModal = (mod: AtervesModule) => {
     setInstallError(null);
     setStatusNotice(null);
+    setSelectedId(null);
     setPendingUninstall({ id: mod.id, name: mod.name, purgeData: false });
   };
 
@@ -184,7 +288,10 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     setUninstalling(true);
     try {
       onPluginDisabled?.(pendingUninstall.id);
-      await uninstallExternalPlugin(pendingUninstall.id, pendingUninstall.purgeData);
+      await uninstallExternalPlugin(
+        pendingUninstall.id,
+        pendingUninstall.purgeData
+      );
       const keptMsg = pendingUninstall.purgeData
         ? `Uninstalled "${pendingUninstall.name}" and removed its saved data.`
         : `Uninstalled "${pendingUninstall.name}". Saved plugin data was preserved.`;
@@ -244,7 +351,9 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     setStatusNotice(null);
 
     if (pendingExport.isVault && !pendingExport.masterPassword) {
-      setInstallError("Enter your Vault Master Password to decrypt and export.");
+      setInstallError(
+        "Enter your Vault Master Password to decrypt and export."
+      );
       return;
     }
 
@@ -286,7 +395,9 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
           );
       setPendingExport(null);
       setStatusNotice(
-        `Exported ${res.recordCount} record(s) (${formatBytesShort(res.sizeBytes)}) to ${res.path}`
+        `Exported ${res.recordCount} record(s) (${formatBytesShort(
+          res.sizeBytes
+        )}) to ${res.path}`
       );
     } catch (err) {
       setInstallError(err instanceof Error ? err.message : String(err));
@@ -296,44 +407,55 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
   };
 
   const aiContextPreview = buildAtervesModulesContext();
+  const externalModules = useMemo(
+    () => modules.filter((m) => m.isExternal),
+    [modules]
+  );
 
-  const filteredModules = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  const countByCategory = useMemo(() => {
+    const counts: Record<ModuleCategory, { enabled: number; total: number }> = {
+      workspace: { enabled: 0, total: 0 },
+      editors: { enabled: 0, total: 0 },
+      studio: { enabled: 0, total: 0 },
+    };
+    for (const m of modules) {
+      if (m.isExternal) continue;
+      const cat = m.category ?? "workspace";
+      counts[cat].total += 1;
+      if (m.enabled) counts[cat].enabled += 1;
+    }
+    return counts;
+  }, [modules]);
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+
+  const visibleModules = useMemo(() => {
     return modules.filter((m) => {
-      if (filter === "external" && !m.isExternal) return false;
-      if (filter === "builtin" && (m.core || m.isExternal)) return false;
-      if (filter === "core" && !m.core) return false;
-      if (filter === "disabled" && m.enabled) return false;
-      if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.id.toLowerCase().includes(q) ||
-        (m.jpName && m.jpName.toLowerCase().includes(q)) ||
-        (m.docs?.summary && m.docs.summary.toLowerCase().includes(q))
-      );
+      if (trimmedQuery) {
+        const matchesQuery =
+          m.name.toLowerCase().includes(trimmedQuery) ||
+          m.id.toLowerCase().includes(trimmedQuery) ||
+          (m.jpName && m.jpName.toLowerCase().includes(trimmedQuery)) ||
+          (m.docs?.summary && m.docs.summary.toLowerCase().includes(trimmedQuery));
+        if (!matchesQuery) return false;
+      } else {
+        if (subTab === "external") {
+          if (!m.isExternal) return false;
+        } else if (subTab !== "storage") {
+          if (m.isExternal || (m.category ?? "workspace") !== subTab) {
+            return false;
+          }
+        }
+      }
+
+      if (subTab !== "external") {
+        if (filter === "builtin" && (m.core || m.isExternal)) return false;
+        if (filter === "core" && !m.core) return false;
+        if (filter === "disabled" && m.enabled) return false;
+      }
+      return true;
     });
-  }, [modules, searchQuery, filter]);
-
-  const externalItems = filteredModules.filter((m) => m.isExternal);
-  const builtinFiltered = filteredModules.filter((m) => !m.isExternal);
-
-  const grouped: {
-    id: string;
-    label: string;
-    jpLabel: string;
-    items: AtervesModule[];
-  }[] = [
-    ...(externalItems.length > 0
-      ? [{ id: "external", label: "INSTALLED PLUGINS", jpLabel: "外部プラグイン", items: externalItems }]
-      : []),
-    ...CATEGORY_GROUPS.map((g) => ({
-      ...g,
-      items: builtinFiltered.filter((m) => (m.category ?? "workspace") === g.id),
-    })).filter((g) => g.items.length > 0),
-  ];
-
-  const enabledCount = modules.filter((m) => m.enabled).length;
-  const externalCount = modules.filter((m) => m.isExternal).length;
+  }, [modules, trimmedQuery, subTab, filter]);
 
   const handleCopyContext = () => {
     void navigator.clipboard?.writeText(aiContextPreview);
@@ -341,542 +463,250 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     window.setTimeout(() => setCopiedContext(false), 1500);
   };
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[12px] font-light" style={{ color: "var(--ink-muted)" }}>
-          {enabledCount} active of {modules.length} plugins{externalCount > 0 ? ` (${externalCount} installed)` : ""}. Toggle optional plugins or install from <code className="font-mono-tech text-[11px]">.aterves/plugins</code>.
-        </p>
-        {isTauriRuntime() && (
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={installing}
-              onClick={() => void pickAndInspectPlugin("archive")}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-[2px] font-mono-tech text-[10px] tracking-[0.08em] uppercase hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-50"
-              style={{
-                borderColor: "var(--rule)",
-                color: "var(--ink-primary)",
-                backgroundColor: "var(--bg-surface)",
-              }}
-            >
-              <PackagePlus className="w-3 h-3 stroke-[1.35]" />
-              Install Package
-            </button>
-            <button
-              type="button"
-              disabled={installing}
-              onClick={() => void pickAndInspectPlugin("folder")}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-[2px] font-mono-tech text-[10px] tracking-[0.08em] uppercase hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-50"
-              style={{
-                borderColor: "var(--rule)",
-                color: "var(--ink-primary)",
-                backgroundColor: "var(--bg-surface)",
-              }}
-            >
-              <FolderPlus className="w-3 h-3 stroke-[1.35]" />
-              Install Folder
-            </button>
-          </div>
-        )}
-      </div>
+  const toggleModule = (mod: AtervesModule, next: boolean) => {
+    setModuleEnabled(mod.id, next);
+    void savePreference(
+      "disabledPlugins",
+      JSON.stringify(getDisabledModuleIds())
+    );
+    if (!next) onPluginDisabled?.(mod.id);
+  };
 
-      {/* Search & Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search
-            className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: "var(--ink-faint)" }}
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search plugins..."
-            className="w-full h-8 pl-8 pr-3 border rounded-[2px] text-[12px] font-light outline-none"
-            style={{
-              borderColor: "var(--rule)",
-              backgroundColor: "var(--bg-surface)",
-              color: "var(--ink-primary)",
-            }}
-          />
-        </div>
-        <div className="flex items-center gap-1">
-          {(
-            [
-              { id: "all", label: "All" },
-              { id: "builtin", label: "Optional" },
-              { id: "external", label: "Installed" },
-              { id: "core", label: "Core" },
-              { id: "disabled", label: "Off" },
-            ] as const
-          ).map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                className="h-8 px-2.5 border rounded-[2px] font-mono-tech text-[9.5px] uppercase tracking-[0.08em] transition-colors cursor-pointer"
+  const selectedMod = selectedId ? moduleById.get(selectedId) ?? null : null;
+
+  const renderStorageBadges = (usage: PluginDataUsageDto) => (
+    <>
+      {usage.hasDb && (
+        <span
+          className="font-mono-tech text-[9px] px-1 py-[0.5px] border"
+          style={{
+            borderRadius: "var(--ui-radius, 2px)",
+            borderColor: "var(--rule)",
+            color: "var(--ink-faint)",
+          }}
+        >
+          SQLite
+        </span>
+      )}
+      {usage.hasStateJson && (
+        <span
+          className="font-mono-tech text-[9px] px-1 py-[0.5px] border"
+          style={{
+            borderRadius: "var(--ui-radius, 2px)",
+            borderColor: "var(--rule)",
+            color: "var(--ink-faint)",
+          }}
+        >
+          JSON
+        </span>
+      )}
+      {usage.hasFiles && (
+        <span
+          className="font-mono-tech text-[9px] px-1 py-[0.5px] border"
+          style={{
+            borderRadius: "var(--ui-radius, 2px)",
+            borderColor: "var(--rule)",
+            color: "var(--ink-faint)",
+          }}
+        >
+          Files
+        </span>
+      )}
+      {usage.kvEntries > 0 && (
+        <span
+          className="font-mono-tech text-[9px] px-1 py-[0.5px] border"
+          style={{
+            borderRadius: "var(--ui-radius, 2px)",
+            borderColor: "var(--rule)",
+            color: "var(--ink-faint)",
+          }}
+        >
+          KV ({usage.kvEntries})
+        </span>
+      )}
+    </>
+  );
+
+  const renderPluginCard = (mod: AtervesModule) => {
+    const Icon = resolvePluginIcon(mod.tab?.icon ?? mod.sidebar?.icon);
+    const activeStyle = mod.enabled || mod.core;
+
+    return (
+      <div
+        key={mod.id}
+        role="button"
+        tabIndex={0}
+        onClick={() => setSelectedId(mod.id)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setSelectedId(mod.id);
+          }
+        }}
+        className="group px-3 py-2.5 min-h-[60px] border flex flex-col justify-between gap-1.5 text-left transition-colors cursor-pointer hover:bg-[var(--bg-hover)] hover:border-[var(--rule-strong)]"
+        style={{
+          borderRadius: "var(--ui-card-radius, 2px)",
+          borderColor: "var(--rule)",
+          backgroundColor: "var(--bg-surface)",
+          opacity: activeStyle ? 1 : 0.72,
+        }}
+      >
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <span
+              className="w-6 h-6 border flex items-center justify-center shrink-0"
+              style={{
+                borderRadius: "var(--ui-radius, 2px)",
+                borderColor: "var(--rule)",
+                backgroundColor: activeStyle
+                  ? "var(--bg-canvas)"
+                  : "transparent",
+                color: activeStyle ? "var(--accent)" : "var(--ink-faint)",
+              }}
+            >
+              <Icon className="w-3.5 h-3.5 stroke-[1.4]" />
+            </span>
+
+            <div className="flex items-baseline gap-1.5 min-w-0 flex-1">
+              <span
+                className="text-[12.5px] font-normal truncate"
+                style={{ color: "var(--ink-primary)" }}
+              >
+                {mod.name}
+              </span>
+              {bilingual && mod.jpName && (
+                <span
+                  className="font-jp-display text-[9.5px] font-extralight truncate shrink-0"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  {mod.jpName}
+                </span>
+              )}
+              {mod.version && (
+                <span
+                  className="font-mono-tech text-[9.5px] shrink-0"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  v{mod.version}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div
+            className="flex items-center gap-1.5 shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {mod.core ? (
+              <span
+                className="font-mono-tech text-[9.5px] px-1.5 py-[1px] border"
                 style={{
-                  borderColor: active ? "var(--accent)" : "var(--rule)",
-                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
-                  color: active ? "var(--accent)" : "var(--ink-muted)",
+                  borderRadius: "var(--ui-radius, 2px)",
+                  borderColor: "var(--rule)",
+                  color: "var(--ink-faint)",
                 }}
               >
-                {tab.label}
+                CORE
+              </span>
+            ) : (
+              <SettingSwitch
+                checked={mod.enabled}
+                onChange={(next) => toggleModule(mod, next)}
+                ariaLabel={`Toggle ${mod.name}`}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pl-[34px]">
+          <p
+            className="text-[11px] font-light leading-snug line-clamp-1 min-w-0 flex-1"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            {mod.docs?.summary || "Click to inspect details and storage."}
+          </p>
+
+          {mod.isExternal && (
+            <div
+              className="flex items-center gap-0.5 shrink-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                title="Reload plugin"
+                onClick={() => void handleReloadPlugin(mod.id)}
+                className="w-6 h-6 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                <RotateCw className="w-3 h-3 stroke-[1.4]" />
               </button>
-            );
-          })}
+              <button
+                type="button"
+                title="Uninstall plugin"
+                onClick={() => openUninstallModal(mod)}
+                className="w-6 h-6 flex items-center justify-center rounded-[2px] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                <Trash2 className="w-3 h-3 stroke-[1.4]" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
+    );
+  };
+
+  return (
+    <div>
+      <SettingsSubTabs<ModulesSubTab>
+        activeTab={subTab}
+        onChange={setSubTab}
+        className="mb-3.5"
+        tabs={[
+          ...CATEGORY_TABS.map((cat) => ({
+            id: cat.id,
+            label: cat.shortLabel,
+            count: countByCategory[cat.id].total,
+          })),
+          {
+            id: "external",
+            label: "External",
+            count: externalModules.length > 0 ? externalModules.length : undefined,
+          },
+          {
+            id: "storage",
+            label: "Storage & Context",
+            count: orphanedUsage.length > 0 ? orphanedUsage.length : undefined,
+          },
+        ]}
+      />
+
       {installError && (
         <div
-          className="px-3 py-2 border rounded-[2px] text-[11.5px] font-light"
+          className="mb-4 px-3.5 py-2 border text-[11.5px] font-light flex items-center justify-between gap-2"
           style={{
+            borderRadius: "var(--ui-radius, 2px)",
             borderColor: "var(--danger, #e5484d)",
             color: "var(--danger, #e5484d)",
             backgroundColor: "var(--bg-surface)",
           }}
         >
-          {installError}
+          <span>{installError}</span>
+          <button
+            type="button"
+            onClick={() => setInstallError(null)}
+            className="text-[10.5px] shrink-0 cursor-pointer opacity-75 hover:opacity-100"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
-      {grouped.map((group) => (
-        <section key={group.id} className="space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-baseline gap-2">
-              <span
-                className="font-mono-tech text-[10px] uppercase tracking-[0.16em]"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                {group.label}
-              </span>
-              {bilingual && (
-                <span
-                  className="font-jp-display text-[9.5px] tracking-[0.12em] font-extralight"
-                  style={{ color: "var(--ink-faint)" }}
-                >
-                  {group.jpLabel}
-                </span>
-              )}
-            </div>
-            <span
-              className="font-mono-tech text-[9.5px]"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              {group.items.filter((i) => i.enabled).length} / {group.items.length} ACTIVE
-            </span>
-          </div>
-
-          <div
-            className="border rounded-[2px] divide-y"
-            style={{
-              borderColor: "var(--rule)",
-              backgroundColor: "var(--bg-surface)",
-            }}
-          >
-            {group.items.map((mod) => {
-              const isExpanded = expandedId === mod.id;
-              const capabilities: string[] = [];
-              if (mod.sidebar) capabilities.push("Sidebar");
-              if (mod.statusBarItems?.length) capabilities.push("Status Bar");
-              if (mod.titleBarActions?.length) capabilities.push("Title Bar");
-              if (mod.contextActions?.length) {
-                capabilities.push(`Right-click (${mod.contextActions.length})`);
-              }
-              if (mod.renderEditor) capabilities.push("Editor");
-              if (mod.renderModal) capabilities.push("Modal");
-              if (mod.onKeyDown) capabilities.push("Shortcut");
-
-              return (
-                <div key={mod.id} style={{ borderColor: "var(--rule)" }}>
-                  <button
-                    type="button"
-                    onClick={() => setExpandedId(isExpanded ? null : mod.id)}
-                    className="w-full px-4 py-3 text-left hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {isExpanded ? (
-                          <ChevronDown
-                            className="w-3 h-3 stroke-[1.35] shrink-0"
-                            style={{ color: "var(--ink-faint)" }}
-                          />
-                        ) : (
-                          <ChevronRight
-                            className="w-3 h-3 stroke-[1.35] shrink-0"
-                            style={{ color: "var(--ink-faint)" }}
-                          />
-                        )}
-                        {(() => {
-                          const Icon = resolvePluginIcon(
-                            mod.tab?.icon ?? mod.sidebar?.icon
-                          );
-                          return (
-                            <Icon
-                              className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
-                              style={{
-                                color: mod.enabled
-                                  ? "var(--accent)"
-                                  : "var(--ink-faint)",
-                              }}
-                            />
-                          );
-                        })()}
-                        <span
-                          className="text-[13px] font-normal truncate"
-                          style={{ color: "var(--ink-primary)" }}
-                        >
-                          {mod.name}
-                        </span>
-                        {mod.version && (
-                          <span
-                            className="font-mono-tech text-[9.5px] shrink-0"
-                            style={{ color: "var(--ink-faint)" }}
-                          >
-                            v{mod.version}
-                          </span>
-                        )}
-                        {bilingual && mod.jpName && (
-                          <span
-                            className="text-[11px] font-extralight truncate"
-                            style={{ color: "var(--ink-faint)" }}
-                          >
-                            {mod.jpName}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {capabilities.map((cap) => (
-                          <span
-                            key={cap}
-                            className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px] border"
-                            style={{
-                              borderColor: "var(--rule)",
-                              color: "var(--ink-muted)",
-                            }}
-                          >
-                            {cap}
-                          </span>
-                        ))}
-                        {mod.core && (
-                          <span
-                            className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px] border"
-                            style={{
-                              borderColor: "var(--rule)",
-                              color: "var(--ink-faint)",
-                            }}
-                          >
-                            CORE
-                          </span>
-                        )}
-                        {mod.isExternal && (
-                          <>
-                            <span
-                              className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px] border"
-                              style={{
-                                borderColor: "var(--accent)",
-                                color: "var(--accent)",
-                              }}
-                            >
-                              PLUGIN
-                            </span>
-                            <span
-                              role="button"
-                              tabIndex={0}
-                              title="Reload plugin"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleReloadPlugin(mod.id);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  void handleReloadPlugin(mod.id);
-                                }
-                              }}
-                              className="p-1 rounded-[2px] hover:bg-[var(--bg-active)] cursor-pointer"
-                              style={{ color: "var(--ink-faint)" }}
-                            >
-                              <RotateCw className="w-3 h-3 stroke-[1.35]" />
-                            </span>
-                            <span
-                              role="button"
-                              tabIndex={0}
-                              title="Uninstall plugin"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openUninstallModal(mod);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  openUninstallModal(mod);
-                                }
-                              }}
-                              className="p-1 rounded-[2px] hover:bg-[var(--bg-active)] cursor-pointer"
-                              style={{ color: "var(--ink-faint)" }}
-                            >
-                              <Trash2 className="w-3 h-3 stroke-[1.35]" />
-                            </span>
-                          </>
-                        )}
-                        {mod.core ? (
-                          <span
-                            className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px]"
-                            style={{
-                              backgroundColor: "var(--bg-active)",
-                              color: "var(--ink-secondary)",
-                            }}
-                          >
-                            ON
-                          </span>
-                        ) : (
-                          <span
-                            role="switch"
-                            aria-checked={mod.enabled}
-                            aria-label={`Toggle ${mod.name}`}
-                            tabIndex={0}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const next = !mod.enabled;
-                              setModuleEnabled(mod.id, next);
-                              void savePreference("disabledPlugins", JSON.stringify(getDisabledModuleIds()));
-                              if (!next) onPluginDisabled?.(mod.id);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                const next = !mod.enabled;
-                                setModuleEnabled(mod.id, next);
-                                void savePreference("disabledPlugins", JSON.stringify(getDisabledModuleIds()));
-                                if (!next) onPluginDisabled?.(mod.id);
-                              }
-                            }}
-                            className="relative inline-flex items-center w-8 h-4 rounded-full border cursor-pointer transition-colors shrink-0"
-                            style={{
-                              borderColor: mod.enabled ? "var(--accent)" : "var(--rule-strong)",
-                              backgroundColor: mod.enabled ? "var(--accent)" : "var(--bg-elevated)",
-                            }}
-                          >
-                            <span
-                              className="inline-block w-2.5 h-2.5 rounded-full transition-transform"
-                              style={{
-                                backgroundColor: mod.enabled ? "var(--accent-ink, #fff)" : "var(--ink-faint)",
-                                transform: mod.enabled ? "translateX(16px)" : "translateX(2px)",
-                              }}
-                            />
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {mod.docs?.summary && (
-                      <p
-                        className="mt-1 pl-[22px] text-[11.5px] font-light leading-relaxed"
-                        style={{ color: "var(--ink-muted)" }}
-                      >
-                        {mod.docs.summary}
-                      </p>
-                    )}
-                  </button>
-
-                  {isExpanded && mod.docs && (
-                    <div
-                      className="px-4 pb-3.5 pt-2.5 border-t space-y-3"
-                      style={{
-                        borderColor: "var(--rule)",
-                        backgroundColor: "var(--bg-elevated)",
-                      }}
-                    >
-                      {mod.docs.capabilities.length > 0 && (
-                        <div className="space-y-1">
-                          <div
-                            className="font-mono-tech text-[9px] uppercase tracking-[0.14em]"
-                            style={{ color: "var(--ink-faint)" }}
-                          >
-                            CAPABILITIES
-                          </div>
-                          <ul className="space-y-1 pl-3.5 list-disc">
-                            {mod.docs.capabilities.map((cap, idx) => (
-                              <li
-                                key={idx}
-                                className="text-[11.5px] font-light"
-                                style={{ color: "var(--ink-secondary)" }}
-                              >
-                                {cap}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-
-                      {mod.docs.shortcuts && mod.docs.shortcuts.length > 0 && (
-                        <div className="flex items-center flex-wrap gap-1.5">
-                          <span
-                            className="font-mono-tech text-[9px] uppercase tracking-[0.14em] mr-1"
-                            style={{ color: "var(--ink-faint)" }}
-                          >
-                            SHORTCUTS
-                          </span>
-                          {mod.docs.shortcuts.map((sc) => (
-                            <span
-                              key={sc}
-                              className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded-[2px] border"
-                              style={{
-                                borderColor: "var(--rule-strong)",
-                                backgroundColor: "var(--bg-surface)",
-                                color: "var(--ink-secondary)",
-                              }}
-                            >
-                              {sc}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {!mod.core && usageById.has(mod.id) && (() => {
-                        const usage = usageById.get(mod.id)!;
-                        return (
-                          <div
-                            className="p-2.5 rounded-[2px] border flex items-center justify-between gap-3 flex-wrap"
-                            style={{
-                              borderColor: "var(--rule)",
-                              backgroundColor: "var(--bg-surface)",
-                            }}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <Database
-                                className="w-3.5 h-3.5 shrink-0 stroke-[1.35]"
-                                style={{ color: "var(--ink-muted)" }}
-                              />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span
-                                    className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
-                                    style={{ color: "var(--ink-faint)" }}
-                                  >
-                                    LOCAL DATA
-                                  </span>
-                                  <span
-                                    className="font-mono-tech text-[10.5px]"
-                                    style={{ color: "var(--ink-primary)" }}
-                                  >
-                                    {formatBytesShort(usage.sizeBytes)}
-                                  </span>
-                                  {usage.hasDb && (
-                                    <span
-                                      className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
-                                      style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
-                                    >
-                                      SQLite
-                                    </span>
-                                  )}
-                                  {usage.hasStateJson && (
-                                    <span
-                                      className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
-                                      style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
-                                    >
-                                      JSON
-                                    </span>
-                                  )}
-                                  {usage.hasFiles && (
-                                    <span
-                                      className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
-                                      style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
-                                    >
-                                      Files
-                                    </span>
-                                  )}
-                                  {usage.kvEntries > 0 && (
-                                    <span
-                                      className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
-                                      style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
-                                    >
-                                      KV ({usage.kvEntries})
-                                    </span>
-                                  )}
-                                </div>
-                                {mod.enabled && !mod.isExternal && (
-                                  <div
-                                    className="text-[10.5px] font-light mt-0.5"
-                                    style={{ color: "var(--ink-faint)" }}
-                                  >
-                                    Disabling keeps this data intact. Disable plugin first to clear it.
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => openExportModal(mod.id, mod.name)}
-                                className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                                style={{
-                                  borderColor: "var(--rule-strong)",
-                                  color: "var(--ink-secondary)",
-                                }}
-                              >
-                                <Download className="w-2.5 h-2.5 stroke-[1.4]" />
-                                <span>EXPORT</span>
-                              </button>
-                              {!mod.isExternal && !mod.enabled && (
-                                <button
-                                  type="button"
-                                  onClick={() => openClearDataModal(mod.id, mod.name)}
-                                  className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                                  style={{
-                                    borderColor: "var(--danger, #c43b3b)",
-                                    color: "var(--danger, #c43b3b)",
-                                  }}
-                                >
-                                  <Trash2 className="w-2.5 h-2.5 stroke-[1.4]" />
-                                  <span>CLEAR DATA</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      <div className="space-y-1">
-                        <div
-                          className="font-mono-tech text-[9px] uppercase tracking-[0.14em]"
-                          style={{ color: "var(--ink-faint)" }}
-                        >
-                          AI CONTEXT SNIPPET
-                        </div>
-                        <div
-                          className="p-2 rounded-[2px] border font-mono-tech text-[10.5px] leading-relaxed select-text"
-                          style={{
-                            borderColor: "var(--rule)",
-                            backgroundColor: "var(--bg-surface)",
-                            color: "var(--ink-secondary)",
-                          }}
-                        >
-                          {mod.docs.aiContext}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ))}
-
       {statusNotice && (
         <div
-          className="px-3.5 py-2.5 border rounded-[2px] text-[11.5px] flex items-center justify-between gap-2"
+          className="mb-4 px-3.5 py-2 border text-[11.5px] font-light flex items-center justify-between gap-2"
           style={{
+            borderRadius: "var(--ui-radius, 2px)",
             borderColor: "var(--accent)",
             backgroundColor: "var(--bg-surface)",
             color: "var(--ink-primary)",
@@ -886,410 +716,954 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
           <button
             type="button"
             onClick={() => setStatusNotice(null)}
-            className="font-mono-tech text-[9.5px] uppercase shrink-0 cursor-pointer"
+            className="text-[10.5px] shrink-0 cursor-pointer"
             style={{ color: "var(--ink-faint)" }}
           >
-            DISMISS
+            Dismiss
           </button>
         </div>
       )}
 
-      {/* Orphaned / Unused Plugin Data from previously uninstalled external plugins */}
-      {orphanedUsage.length > 0 && (
-        <section
-          className="border rounded-[2px] overflow-hidden"
-          style={{
-            borderColor: "var(--rule)",
-            backgroundColor: "var(--bg-surface)",
-          }}
-        >
-          <div
-            className="px-4 py-2.5 border-b flex items-center justify-between gap-2"
-            style={{ borderColor: "var(--rule)" }}
-          >
-            <div className="flex items-center gap-2">
-              <Database
-                className="w-3.5 h-3.5 stroke-[1.35]"
-                style={{ color: "var(--ink-muted)" }}
-              />
-              <span
-                className="font-mono-tech text-[10.5px] uppercase tracking-[0.14em]"
-                style={{ color: "var(--ink-primary)" }}
-              >
-                UNUSED PLUGIN DATA
-              </span>
-              <span
-                className="font-mono-tech text-[9.5px]"
+      {subTab !== "storage" && (
+        <div className="space-y-3">
+          {/* Calm Search + Filter + Install Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+              <Search
+                className="w-3.5 h-3.5 stroke-[1.35] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 style={{ color: "var(--ink-faint)" }}
-              >
-                ({orphanedUsage.length})
-              </span>
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && searchQuery) {
+                    e.stopPropagation();
+                    setSearchQuery("");
+                  }
+                }}
+                placeholder="Search all plugins…"
+                className="w-full h-8 pl-8 pr-7 border text-[12px] font-light outline-none placeholder:text-[var(--ink-faint)]"
+                style={{
+                  borderRadius: "var(--ui-radius, 2px)",
+                  borderColor: "var(--rule)",
+                  backgroundColor: "var(--bg-surface)",
+                  color: "var(--ink-primary)",
+                }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear plugin search"
+                  onClick={() => setSearchQuery("")}
+                  className="w-5 h-5 absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  <X className="w-3 h-3 stroke-[1.5]" />
+                </button>
+              )}
             </div>
-            <span
-              className="text-[11px] font-light"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              Preserved from uninstalled external plugins
-            </span>
-          </div>
-          <div className="divide-y" style={{ borderColor: "var(--rule)" }}>
-            {orphanedUsage.map((item) => (
-              <div
-                key={item.id}
-                className="px-4 py-2.5 flex items-center justify-between gap-3"
-                style={{ borderColor: "var(--rule)" }}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="font-mono-tech text-[11.5px] truncate"
-                      style={{ color: "var(--ink-primary)" }}
-                    >
-                      {item.id}
-                    </span>
-                    <span
-                      className="font-mono-tech text-[10px]"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      {formatBytesShort(item.sizeBytes)}
-                    </span>
-                    {item.hasDb && (
-                      <span
-                        className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
-                        style={{ borderColor: "var(--rule)", color: "var(--ink-faint)" }}
-                      >
-                        SQLite
-                      </span>
-                    )}
-                    {item.hasFiles && (
-                      <span
-                        className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
-                        style={{ borderColor: "var(--rule)", color: "var(--ink-faint)" }}
-                      >
-                        Files
-                      </span>
-                    )}
-                    {item.kvEntries > 0 && (
-                      <span
-                        className="font-mono-tech text-[9px] px-1 py-[0.5px] border rounded-[2px]"
-                        style={{ borderColor: "var(--rule)", color: "var(--ink-faint)" }}
-                      >
-                        KV ({item.kvEntries})
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+
+            <div className="flex items-center gap-2 shrink-0">
+              {subTab !== "external" && (
+                <SettingSegment<PluginFilter>
+                  size="xs"
+                  value={filter}
+                  onChange={setFilter}
+                  options={[
+                    { value: "all", label: "All" },
+                    { value: "builtin", label: "Optional" },
+                    { value: "core", label: "Core" },
+                    { value: "disabled", label: "Off" },
+                  ]}
+                />
+              )}
+
+              {isTauriRuntime() && (
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => openExportModal(item.id, item.id)}
-                    className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                    disabled={installing}
+                    onClick={() => void pickAndInspectPlugin("archive")}
+                    className="h-7 px-2.5 border inline-flex items-center gap-1.5 text-[11px] font-normal hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-50"
                     style={{
+                      borderRadius: "var(--ui-radius, 2px)",
                       borderColor: "var(--rule-strong)",
+                      backgroundColor: "var(--bg-surface)",
+                      color: "var(--ink-primary)",
+                    }}
+                    title="Install from .aterves-plugin or .zip"
+                  >
+                    <PackagePlus className="w-3 h-3 stroke-[1.4]" />
+                    <span>Install</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={installing}
+                    onClick={() => void pickAndInspectPlugin("folder")}
+                    className="h-7 px-2 border inline-flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-50"
+                    style={{
+                      borderRadius: "var(--ui-radius, 2px)",
+                      borderColor: "var(--rule)",
+                      backgroundColor: "var(--bg-surface)",
+                      color: "var(--ink-secondary)",
+                    }}
+                    title="Install plugin from folder"
+                  >
+                    <FolderPlus className="w-3 h-3 stroke-[1.4]" />
+                    <span>Folder</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Subtle context meta strip */}
+          <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] font-light">
+            <span style={{ color: "var(--ink-muted)" }}>
+              {trimmedQuery ? (
+                <>
+                  Showing{" "}
+                  <span style={{ color: "var(--ink-primary)" }}>
+                    {visibleModules.length}
+                  </span>{" "}
+                  match{visibleModules.length === 1 ? "" : "es"} across all
+                  categories
+                </>
+              ) : subTab === "external" ? (
+                <>
+                  Installed from{" "}
+                  <code className="font-mono-tech text-[10.5px]">
+                    .aterves/plugins
+                  </code>
+                </>
+              ) : (
+                <>
+                  {countByCategory[subTab].enabled} of{" "}
+                  {countByCategory[subTab].total} active
+                  {bilingual && (
+                    <span
+                      className="font-jp-display ml-2 text-[10px]"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {CATEGORY_TABS.find((c) => c.id === subTab)?.jpLabel}
+                    </span>
+                  )}
+                </>
+              )}
+            </span>
+
+            <span
+              className="text-[10.5px]"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              Click any card for details &amp; data
+            </span>
+          </div>
+
+          {/* 2-Column Uniform Card Grid */}
+          {visibleModules.length === 0 ? (
+            <div
+              className="py-12 px-6 text-center border space-y-3"
+              style={{
+                borderRadius: "var(--ui-card-radius, 2px)",
+                borderColor: "var(--rule)",
+                backgroundColor: "var(--bg-surface)",
+              }}
+            >
+              <div
+                className="text-[12.5px] font-normal"
+                style={{ color: "var(--ink-primary)" }}
+              >
+                {subTab === "external" && !trimmedQuery
+                  ? "No external plugins installed"
+                  : "No matching plugins"}
+              </div>
+              <p
+                className="text-[11.5px] font-light max-w-[380px] mx-auto"
+                style={{ color: "var(--ink-muted)" }}
+              >
+                {subTab === "external" && !trimmedQuery
+                  ? "Install a .aterves-plugin archive or unpacked plugin folder from .aterves/plugins to extend Aterves."
+                  : "Try clearing the search query or switching the filter segment."}
+              </p>
+              {subTab === "external" && !trimmedQuery && isTauriRuntime() && (
+                <div className="flex items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={installing}
+                    onClick={() => void pickAndInspectPlugin("archive")}
+                    className="h-8 px-3 border inline-flex items-center gap-1.5 text-[11.5px] font-normal hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{
+                      borderRadius: "var(--ui-radius, 2px)",
+                      borderColor: "var(--rule-strong)",
+                      backgroundColor: "var(--bg-canvas)",
+                      color: "var(--ink-primary)",
+                    }}
+                  >
+                    <PackagePlus className="w-3.5 h-3.5 stroke-[1.4]" />
+                    <span>Install Package</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={installing}
+                    onClick={() => void pickAndInspectPlugin("folder")}
+                    className="h-8 px-3 border inline-flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{
+                      borderRadius: "var(--ui-radius, 2px)",
+                      borderColor: "var(--rule)",
+                      backgroundColor: "var(--bg-canvas)",
                       color: "var(--ink-secondary)",
                     }}
                   >
-                    <Download className="w-2.5 h-2.5 stroke-[1.4]" />
-                    <span>EXPORT</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openClearDataModal(item.id, item.id)}
-                    className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
-                    style={{
-                      borderColor: "var(--danger, #c43b3b)",
-                      color: "var(--danger, #c43b3b)",
-                    }}
-                  >
-                    <Trash2 className="w-2.5 h-2.5 stroke-[1.4]" />
-                    <span>REMOVE</span>
+                    <FolderPlus className="w-3.5 h-3.5 stroke-[1.4]" />
+                    <span>Install Folder</span>
                   </button>
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {visibleModules.map(renderPluginCard)}
+            </div>
+          )}
+        </div>
       )}
 
-      {/* Combined AI Context Preview */}
-      <section
-        className="border rounded-[2px] overflow-hidden"
-        style={{
-          borderColor: "var(--rule)",
-          backgroundColor: "var(--bg-surface)",
-        }}
-      >
-        <div className="px-4 py-3 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setPreviewOpen((v) => !v)}
-            className="flex items-center gap-2 text-left cursor-pointer"
-          >
-            {previewOpen ? (
-              <ChevronDown
-                className="w-3 h-3 stroke-[1.35]"
-                style={{ color: "var(--ink-muted)" }}
-              />
-            ) : (
-              <ChevronRight
-                className="w-3 h-3 stroke-[1.35]"
-                style={{ color: "var(--ink-muted)" }}
-              />
-            )}
-            <Sparkles
-              className="w-3.5 h-3.5 stroke-[1.35]"
-              style={{ color: "var(--accent)" }}
-            />
-            <span
-              className="font-mono-tech text-[10.5px] uppercase tracking-[0.14em]"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              AI PLUGINS CONTEXT MANIFEST
-            </span>
-            <span
-              className="font-mono-tech text-[9.5px]"
-              style={{ color: "var(--ink-faint)" }}
-            >
-              ~{Math.ceil(aiContextPreview.length / 4)} TOKENS
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCopyContext}
-            className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{
-              borderColor: "var(--rule-strong)",
-              color: copiedContext ? "var(--accent)" : "var(--ink-muted)",
-            }}
-          >
-            {copiedContext ? (
-              <Check className="w-2.5 h-2.5 stroke-[1.5]" />
-            ) : (
-              <Copy className="w-2.5 h-2.5 stroke-[1.3]" />
-            )}
-            <span>{copiedContext ? "COPIED" : "COPY"}</span>
-          </button>
-        </div>
-
-        {previewOpen && (
-          <pre
-            className="px-4 py-3 border-t m-0 font-mono-tech text-[10.5px] leading-relaxed whitespace-pre-wrap break-words select-text"
-            style={{
-              borderColor: "var(--rule)",
-              backgroundColor: "var(--bg-elevated)",
-              color: "var(--ink-secondary)",
-            }}
-          >
-            {aiContextPreview}
-          </pre>
-        )}
-      </section>
-      {pendingUninstall && (() => {
-        const usage = usageById.get(pendingUninstall.id);
-        return (
-          <Modal
-            title="Uninstall Plugin"
-            size="sm"
-            onClose={() => !uninstalling && setPendingUninstall(null)}
-          >
-            <div className="p-5 space-y-4">
-              <div className="space-y-1">
-                <div
-                  className="text-[13.5px] font-medium"
-                  style={{ color: "var(--ink-primary)" }}
-                >
-                  Uninstall {pendingUninstall.name}?
-                </div>
-                <div
+      {subTab === "storage" && (
+        <div className="space-y-5">
+          {/* Unified Plugin Storage Overview */}
+          <SettingSection
+            title="Plugin Data & Storage"
+            description={
+              isTauriRuntime()
+                ? "Inspect, export, or remove isolated SQLite databases, files, and KV entries saved by plugins."
+                : "Local storage inspection is available in the desktop app."
+            }
+            action={
+              isTauriRuntime() && totalStorageBytes > 0 ? (
+                <span
                   className="font-mono-tech text-[10.5px]"
-                  style={{ color: "var(--ink-faint)" }}
-                >
-                  {pendingUninstall.id}
-                </div>
-                <p
-                  className="text-[12px] font-light pt-1 leading-relaxed"
                   style={{ color: "var(--ink-secondary)" }}
                 >
-                  This removes the plugin code from{" "}
-                  <code className="font-mono-tech text-[11px]">.aterves/plugins/</code>. Your saved
-                  plugin data is kept by default so reinstalling or troubleshooting won&apos;t lose it.
-                </p>
+                  {formatBytesShort(totalStorageBytes)} total
+                </span>
+              ) : undefined
+            }
+          >
+            {orphanedUsage.length === 0 && installedDataUsage.length === 0 ? (
+              <div
+                className="px-4 py-6 text-center text-[12px] font-light"
+                style={{ color: "var(--ink-faint)" }}
+              >
+                {isTauriRuntime()
+                  ? "No plugin storage data recorded yet."
+                  : "Run inside Aterves desktop to inspect plugin storage usage."}
               </div>
+            ) : (
+              <>
+                {orphanedUsage.map((item) => (
+                  <div
+                    key={`orphan-${item.id}`}
+                    className="px-4 py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Database
+                        className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                        style={{ color: "var(--accent)" }}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className="font-mono-tech text-[11.5px] truncate"
+                            style={{ color: "var(--ink-primary)" }}
+                          >
+                            {item.id}
+                          </span>
+                          <span
+                            className="text-[10px] font-light"
+                            style={{ color: "var(--accent)" }}
+                          >
+                            · Uninstalled
+                          </span>
+                          <span
+                            className="font-mono-tech text-[10px]"
+                            style={{ color: "var(--ink-muted)" }}
+                          >
+                            {formatBytesShort(item.sizeBytes)}
+                          </span>
+                          {renderStorageBadges(item)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openExportModal(item.id, item.id)}
+                        className="h-6 px-2 border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{
+                          borderRadius: "var(--ui-radius, 2px)",
+                          borderColor: "var(--rule-strong)",
+                          color: "var(--ink-secondary)",
+                        }}
+                      >
+                        <Download className="w-2.5 h-2.5 stroke-[1.4]" />
+                        <span>Export</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openClearDataModal(item.id, item.id)}
+                        className="h-6 px-2 border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{
+                          borderRadius: "var(--ui-radius, 2px)",
+                          borderColor: "var(--danger, #c43b3b)",
+                          color: "var(--danger, #c43b3b)",
+                        }}
+                      >
+                        <Trash2 className="w-2.5 h-2.5 stroke-[1.4]" />
+                        <span>Remove</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
 
-              {usage && (
-                <div
-                  className="p-3 border rounded-[2px] space-y-2.5"
+                {installedDataUsage.map((item) => {
+                  const mod = moduleById.get(item.id)!;
+                  const canClear = !mod.core && !mod.isExternal && !mod.enabled;
+                  return (
+                    <div
+                      key={item.id}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Database
+                          className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                          style={{ color: "var(--ink-faint)" }}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className="text-[12px] font-normal truncate"
+                              style={{ color: "var(--ink-primary)" }}
+                            >
+                              {mod.name}
+                            </span>
+                            <span
+                              className="font-mono-tech text-[10px]"
+                              style={{ color: "var(--ink-muted)" }}
+                            >
+                              {formatBytesShort(item.sizeBytes)}
+                            </span>
+                            {renderStorageBadges(item)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openExportModal(mod.id, mod.name)}
+                          className="h-6 px-2 border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                          style={{
+                            borderRadius: "var(--ui-radius, 2px)",
+                            borderColor: "var(--rule-strong)",
+                            color: "var(--ink-secondary)",
+                          }}
+                        >
+                          <Download className="w-2.5 h-2.5 stroke-[1.4]" />
+                          <span>Export</span>
+                        </button>
+                        {canClear && (
+                          <button
+                            type="button"
+                            onClick={() => openClearDataModal(mod.id, mod.name)}
+                            className="h-6 px-2 border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                            style={{
+                              borderRadius: "var(--ui-radius, 2px)",
+                              borderColor: "var(--danger, #c43b3b)",
+                              color: "var(--danger, #c43b3b)",
+                            }}
+                          >
+                            <Trash2 className="w-2.5 h-2.5 stroke-[1.4]" />
+                            <span>Clear</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </SettingSection>
+
+          {/* AI Context Manifest */}
+          <SettingSection
+            title="AI Plugins Context Manifest"
+            description={`Compact module summary injected when AI module context is enabled (~${Math.ceil(
+              aiContextPreview.length / 4
+            )} tokens).`}
+            action={
+              <button
+                type="button"
+                onClick={handleCopyContext}
+                className="h-7 px-2.5 border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                style={{
+                  borderRadius: "var(--ui-radius, 2px)",
+                  borderColor: "var(--rule-strong)",
+                  backgroundColor: "var(--bg-surface)",
+                  color: copiedContext ? "var(--accent)" : "var(--ink-secondary)",
+                }}
+              >
+                {copiedContext ? (
+                  <Check className="w-3 h-3 stroke-[1.6]" />
+                ) : (
+                  <Copy className="w-3 h-3 stroke-[1.35]" />
+                )}
+                <span>{copiedContext ? "Copied" : "Copy"}</span>
+              </button>
+            }
+            padded
+          >
+            <pre
+              className="m-0 max-h-[300px] overflow-y-auto p-3 border font-mono-tech text-[10.5px] leading-relaxed whitespace-pre-wrap break-words select-text"
+              style={{
+                borderRadius: "var(--ui-radius, 2px)",
+                borderColor: "var(--rule)",
+                backgroundColor: "var(--bg-canvas)",
+                color: "var(--ink-secondary)",
+              }}
+            >
+              {aiContextPreview}
+            </pre>
+          </SettingSection>
+        </div>
+      )}
+
+      {/* Plugin Details Modal */}
+      {selectedMod &&
+        (() => {
+          const Icon = resolvePluginIcon(
+            selectedMod.tab?.icon ?? selectedMod.sidebar?.icon
+          );
+          const capabilities = getModuleCapabilities(selectedMod);
+          const usage = usageById.get(selectedMod.id);
+
+          return (
+            <Modal
+              title={selectedMod.name}
+              subtitle={
+                [
+                  selectedMod.version ? `v${selectedMod.version}` : null,
+                  selectedMod.core
+                    ? "Core"
+                    : selectedMod.isExternal
+                    ? "External"
+                    : "Optional",
+                  bilingual && selectedMod.jpName ? selectedMod.jpName : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              }
+              icon={
+                <Icon
+                  className="w-4 h-4 stroke-[1.4]"
                   style={{
+                    color:
+                      selectedMod.enabled || selectedMod.core
+                        ? "var(--accent)"
+                        : "var(--ink-faint)",
+                  }}
+                />
+              }
+              size="lg"
+              onClose={() => setSelectedId(null)}
+            >
+              <div className="p-5 space-y-4">
+                {/* Status & Toggle Bar */}
+                <div
+                  className="px-3.5 py-2.5 border flex items-center justify-between gap-3"
+                  style={{
+                    borderRadius: "var(--ui-radius, 2px)",
                     borderColor: "var(--rule)",
                     backgroundColor: "var(--bg-elevated)",
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="font-mono-tech text-[10px] uppercase tracking-[0.12em]"
-                      style={{ color: "var(--ink-muted)" }}
+                  <div>
+                    <div
+                      className="text-[12px] font-normal"
+                      style={{ color: "var(--ink-primary)" }}
                     >
-                      Stored data: {formatBytesShort(usage.sizeBytes)}
-                    </span>
+                      {selectedMod.core
+                        ? "Core plugin (always enabled)"
+                        : selectedMod.enabled
+                        ? "Enabled"
+                        : "Disabled"}
+                    </div>
+                    <div
+                      className="font-mono-tech text-[10px]"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {selectedMod.id}
+                    </div>
+                  </div>
+
+                  {!selectedMod.core && (
+                    <SettingSwitch
+                      checked={selectedMod.enabled}
+                      onChange={(next) => toggleModule(selectedMod, next)}
+                      ariaLabel={`Toggle ${selectedMod.name}`}
+                    />
+                  )}
+                </div>
+
+                {/* Summary */}
+                {selectedMod.docs?.summary && (
+                  <p
+                    className="text-[12px] font-light leading-relaxed"
+                    style={{ color: "var(--ink-secondary)" }}
+                  >
+                    {selectedMod.docs.summary}
+                  </p>
+                )}
+
+                {/* Surfaces */}
+                {capabilities.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div
+                      className="text-[10.5px] uppercase tracking-[0.1em]"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      Surfaces
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {capabilities.map((cap) => (
+                        <span
+                          key={cap}
+                          className="font-mono-tech text-[10px] px-2 py-0.5 border"
+                          style={{
+                            borderRadius: "var(--ui-radius, 2px)",
+                            borderColor: "var(--rule)",
+                            backgroundColor: "var(--bg-surface)",
+                            color: "var(--ink-secondary)",
+                          }}
+                        >
+                          {cap}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Capabilities */}
+                {selectedMod.docs && selectedMod.docs.capabilities.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div
+                      className="text-[10.5px] uppercase tracking-[0.1em]"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      Capabilities
+                    </div>
+                    <ul className="space-y-1 pl-4 list-disc">
+                      {selectedMod.docs.capabilities.map((cap, idx) => (
+                        <li
+                          key={idx}
+                          className="text-[11.5px] font-light leading-relaxed"
+                          style={{ color: "var(--ink-secondary)" }}
+                        >
+                          {cap}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Shortcuts */}
+                {selectedMod.docs?.shortcuts &&
+                  selectedMod.docs.shortcuts.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div
+                        className="text-[10.5px] uppercase tracking-[0.1em]"
+                        style={{ color: "var(--ink-faint)" }}
+                      >
+                        Shortcuts
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedMod.docs.shortcuts.map((sc) => (
+                          <kbd
+                            key={sc}
+                            className="font-mono-tech text-[10px] px-2 py-0.5 border"
+                            style={{
+                              borderRadius: "var(--ui-radius, 2px)",
+                              borderColor: "var(--rule-strong)",
+                              backgroundColor: "var(--bg-canvas)",
+                              color: "var(--ink-primary)",
+                              boxShadow: "0 1px 0 var(--rule-strong)",
+                            }}
+                          >
+                            {sc}
+                          </kbd>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {/* Local Data */}
+                {!selectedMod.core && usage && (
+                  <div
+                    className="p-3 border flex items-center justify-between gap-3 flex-wrap"
+                    style={{
+                      borderRadius: "var(--ui-radius, 2px)",
+                      borderColor: "var(--rule)",
+                      backgroundColor: "var(--bg-surface)",
+                    }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Database
+                        className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                        style={{ color: "var(--ink-muted)" }}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className="text-[11.5px] font-normal"
+                            style={{ color: "var(--ink-primary)" }}
+                          >
+                            Local data · {formatBytesShort(usage.sizeBytes)}
+                          </span>
+                          {renderStorageBadges(usage)}
+                        </div>
+                        {selectedMod.enabled && !selectedMod.isExternal && (
+                          <div
+                            className="text-[10.5px] font-light mt-0.5"
+                            style={{ color: "var(--ink-faint)" }}
+                          >
+                            Disable this plugin first to clear its stored data.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openExportModal(selectedMod.id, selectedMod.name)
+                        }
+                        className="h-7 px-2.5 border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{
+                          borderRadius: "var(--ui-radius, 2px)",
+                          borderColor: "var(--rule-strong)",
+                          color: "var(--ink-secondary)",
+                        }}
+                      >
+                        <Download className="w-3 h-3 stroke-[1.4]" />
+                        <span>Export</span>
+                      </button>
+                      {!selectedMod.isExternal && !selectedMod.enabled && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedId(null);
+                            openClearDataModal(
+                              selectedMod.id,
+                              selectedMod.name
+                            );
+                          }}
+                          className="h-7 px-2.5 border flex items-center gap-1 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                          style={{
+                            borderRadius: "var(--ui-radius, 2px)",
+                            borderColor: "var(--danger, #c43b3b)",
+                            color: "var(--danger, #c43b3b)",
+                          }}
+                        >
+                          <Trash2 className="w-3 h-3 stroke-[1.4]" />
+                          <span>Clear</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* AI Context Snippet */}
+                {selectedMod.docs?.aiContext && (
+                  <div className="space-y-1.5">
+                    <div
+                      className="text-[10.5px] uppercase tracking-[0.1em]"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      AI Context Snippet
+                    </div>
+                    <div
+                      className="p-2.5 border font-mono-tech text-[10.5px] leading-relaxed select-text"
+                      style={{
+                        borderRadius: "var(--ui-radius, 2px)",
+                        borderColor: "var(--rule)",
+                        backgroundColor: "var(--bg-canvas)",
+                        color: "var(--ink-muted)",
+                      }}
+                    >
+                      {selectedMod.docs.aiContext}
+                    </div>
+                  </div>
+                )}
+
+                {/* External Actions Footer */}
+                {selectedMod.isExternal && (
+                  <div
+                    className="pt-3 border-t flex items-center justify-between gap-2"
+                    style={{ borderColor: "var(--rule)" }}
+                  >
                     <button
                       type="button"
-                      onClick={() => {
-                        const { id, name } = pendingUninstall;
-                        setPendingUninstall(null);
-                        openExportModal(id, name);
+                      onClick={() => void handleReloadPlugin(selectedMod.id)}
+                      className="h-8 px-3 border flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                      style={{
+                        borderRadius: "var(--ui-radius, 2px)",
+                        borderColor: "var(--rule-strong)",
+                        color: "var(--ink-secondary)",
                       }}
-                      className="font-mono-tech text-[9.5px] underline cursor-pointer"
-                      style={{ color: "var(--accent)" }}
                     >
-                      Export data first…
+                      <RotateCw className="w-3.5 h-3.5 stroke-[1.4]" />
+                      <span>Reload</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openUninstallModal(selectedMod)}
+                      className="h-8 px-3 border flex items-center gap-1.5 text-[11.5px] font-normal hover:bg-[var(--bg-hover)] cursor-pointer"
+                      style={{
+                        borderRadius: "var(--ui-radius, 2px)",
+                        borderColor: "var(--danger, #c43b3b)",
+                        color: "var(--danger, #c43b3b)",
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 stroke-[1.4]" />
+                      <span>Uninstall</span>
                     </button>
                   </div>
-                  <label className="flex items-start gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={pendingUninstall.purgeData}
-                      onChange={(e) =>
-                        setPendingUninstall({
-                          ...pendingUninstall,
-                          purgeData: e.target.checked,
-                        })
-                      }
-                      className="mt-0.5 accent-[var(--accent)]"
-                    />
-                    <span
-                      className="text-[11.5px] font-light"
-                      style={{ color: "var(--ink-secondary)" }}
-                    >
-                      Also permanently delete saved plugin data (SQLite DB, files, and KV storage)
-                    </span>
-                  </label>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  variant="ghost"
-                  disabled={uninstalling}
-                  onClick={() => setPendingUninstall(null)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={uninstalling}
-                  onClick={() => void confirmUninstallPlugin()}
-                >
-                  {uninstalling
-                    ? "Uninstalling..."
-                    : pendingUninstall.purgeData
-                    ? "Uninstall & Delete Data"
-                    : "Uninstall"}
-                </Button>
+                )}
               </div>
-            </div>
-          </Modal>
-        );
-      })()}
+            </Modal>
+          );
+        })()}
 
-      {pendingClear && (() => {
-        const usage = usageById.get(pendingClear.id);
-        const isVault = pendingClear.id === "vault";
-        const canConfirm = !isVault || pendingClear.confirmation.trim() === "WIPE VAULT";
-        return (
-          <Modal
-            title={isVault ? "Wipe Vault Data" : "Clear Plugin Data"}
-            size="sm"
-            onClose={() => !clearing && setPendingClear(null)}
-          >
-            <div className="p-5 space-y-4">
-              <div className="space-y-1.5">
-                <div
-                  className="text-[13.5px] font-medium"
-                  style={{ color: "var(--ink-primary)" }}
-                >
-                  Permanently delete data for {pendingClear.name}?
-                </div>
-                {usage && (
+      {/* Uninstall Modal */}
+      {pendingUninstall &&
+        (() => {
+          const usage = usageById.get(pendingUninstall.id);
+          return (
+            <Modal
+              title="Uninstall Plugin"
+              size="sm"
+              onClose={() => !uninstalling && setPendingUninstall(null)}
+            >
+              <div className="p-5 space-y-4">
+                <div className="space-y-1">
+                  <div
+                    className="text-[13.5px] font-medium"
+                    style={{ color: "var(--ink-primary)" }}
+                  >
+                    Uninstall {pendingUninstall.name}?
+                  </div>
                   <div
                     className="font-mono-tech text-[10.5px]"
                     style={{ color: "var(--ink-faint)" }}
                   >
-                    {pendingClear.id} · {formatBytesShort(usage.sizeBytes)}
+                    {pendingUninstall.id}
+                  </div>
+                  <p
+                    className="text-[12px] font-light pt-1 leading-relaxed"
+                    style={{ color: "var(--ink-secondary)" }}
+                  >
+                    This removes the plugin code from{" "}
+                    <code className="font-mono-tech text-[11px]">
+                      .aterves/plugins/
+                    </code>
+                    . Your saved plugin data is kept by default so reinstalling
+                    or troubleshooting won&apos;t lose it.
+                  </p>
+                </div>
+
+                {usage && (
+                  <div
+                    className="p-3 border rounded-[2px] space-y-2.5"
+                    style={{
+                      borderColor: "var(--rule)",
+                      backgroundColor: "var(--bg-elevated)",
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="font-mono-tech text-[10px] uppercase tracking-[0.12em]"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        Stored data: {formatBytesShort(usage.sizeBytes)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const { id, name } = pendingUninstall;
+                          setPendingUninstall(null);
+                          openExportModal(id, name);
+                        }}
+                        className="font-mono-tech text-[9.5px] underline cursor-pointer"
+                        style={{ color: "var(--accent)" }}
+                      >
+                        Export data first…
+                      </button>
+                    </div>
+                    <label className="flex items-start gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={pendingUninstall.purgeData}
+                        onChange={(e) =>
+                          setPendingUninstall({
+                            ...pendingUninstall,
+                            purgeData: e.target.checked,
+                          })
+                        }
+                        className="mt-0.5 accent-[var(--accent)]"
+                      />
+                      <span
+                        className="text-[11.5px] font-light"
+                        style={{ color: "var(--ink-secondary)" }}
+                      >
+                        Also permanently delete saved plugin data (SQLite DB,
+                        files, and KV storage)
+                      </span>
+                    </label>
                   </div>
                 )}
-                <p
-                  className="text-[12px] font-light pt-1 leading-relaxed"
-                  style={{ color: "var(--ink-secondary)" }}
-                >
-                  {isVault
-                    ? "This permanently deletes all encrypted Vault secrets, recovery keys, folders, history, and encrypted files. This cannot be undone."
-                    : "This permanently deletes this plugin's isolated database, state file, and saved KV entries. This cannot be undone."}
-                </p>
-              </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const { id, name } = pendingClear;
-                    setPendingClear(null);
-                    openExportModal(id, name);
-                  }}
-                  className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] underline cursor-pointer"
-                  style={{ color: "var(--accent)" }}
-                >
-                  <Download className="w-3 h-3 stroke-[1.4]" />
-                  <span>Export backup before clearing…</span>
-                </button>
-              </div>
-
-              {isVault && (
-                <div className="space-y-1.5">
-                  <label
-                    className="block font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
-                    style={{ color: "var(--ink-muted)" }}
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    disabled={uninstalling}
+                    onClick={() => setPendingUninstall(null)}
                   >
-                    Type WIPE VAULT to confirm
-                  </label>
-                  <input
-                    type="text"
-                    value={pendingClear.confirmation}
-                    onChange={(e) =>
-                      setPendingClear({ ...pendingClear, confirmation: e.target.value })
-                    }
-                    placeholder="WIPE VAULT"
-                    className="w-full h-8 px-2.5 rounded-[2px] border font-mono-tech text-[12px] outline-none"
-                    style={{
-                      borderColor: "var(--rule-strong)",
-                      backgroundColor: "var(--bg-elevated)",
-                      color: "var(--ink-primary)",
-                    }}
-                  />
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    disabled={uninstalling}
+                    onClick={() => void confirmUninstallPlugin()}
+                  >
+                    {uninstalling
+                      ? "Uninstalling..."
+                      : pendingUninstall.purgeData
+                      ? "Uninstall & Delete Data"
+                      : "Uninstall"}
+                  </Button>
                 </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  variant="ghost"
-                  disabled={clearing}
-                  onClick={() => setPendingClear(null)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={clearing || !canConfirm}
-                  onClick={() => void confirmClearPluginData()}
-                >
-                  {clearing ? "Clearing..." : "Delete Data"}
-                </Button>
               </div>
-            </div>
-          </Modal>
-        );
-      })()}
+            </Modal>
+          );
+        })()}
 
+      {/* Clear Data Modal */}
+      {pendingClear &&
+        (() => {
+          const usage = usageById.get(pendingClear.id);
+          const isVault = pendingClear.id === "vault";
+          const canConfirm =
+            !isVault || pendingClear.confirmation.trim() === "WIPE VAULT";
+          return (
+            <Modal
+              title={isVault ? "Wipe Vault Data" : "Clear Plugin Data"}
+              size="sm"
+              onClose={() => !clearing && setPendingClear(null)}
+            >
+              <div className="p-5 space-y-4">
+                <div className="space-y-1.5">
+                  <div
+                    className="text-[13.5px] font-medium"
+                    style={{ color: "var(--ink-primary)" }}
+                  >
+                    Permanently delete data for {pendingClear.name}?
+                  </div>
+                  {usage && (
+                    <div
+                      className="font-mono-tech text-[10.5px]"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {pendingClear.id} · {formatBytesShort(usage.sizeBytes)}
+                    </div>
+                  )}
+                  <p
+                    className="text-[12px] font-light pt-1 leading-relaxed"
+                    style={{ color: "var(--ink-secondary)" }}
+                  >
+                    {isVault
+                      ? "This permanently deletes all encrypted Vault secrets, recovery keys, folders, history, and encrypted files. This cannot be undone."
+                      : "This permanently deletes this plugin's isolated database, state file, and saved KV entries. This cannot be undone."}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const { id, name } = pendingClear;
+                      setPendingClear(null);
+                      openExportModal(id, name);
+                    }}
+                    className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] underline cursor-pointer"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    <Download className="w-3 h-3 stroke-[1.4]" />
+                    <span>Export backup before clearing…</span>
+                  </button>
+                </div>
+
+                {isVault && (
+                  <div className="space-y-1.5">
+                    <label
+                      className="block font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      Type WIPE VAULT to confirm
+                    </label>
+                    <input
+                      type="text"
+                      value={pendingClear.confirmation}
+                      onChange={(e) =>
+                        setPendingClear({
+                          ...pendingClear,
+                          confirmation: e.target.value,
+                        })
+                      }
+                      placeholder="WIPE VAULT"
+                      className="w-full h-8 px-2.5 rounded-[2px] border font-mono-tech text-[12px] outline-none"
+                      style={{
+                        borderColor: "var(--rule-strong)",
+                        backgroundColor: "var(--bg-elevated)",
+                        color: "var(--ink-primary)",
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    disabled={clearing}
+                    onClick={() => setPendingClear(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    disabled={clearing || !canConfirm}
+                    onClick={() => void confirmClearPluginData()}
+                  >
+                    {clearing ? "Clearing..." : "Delete Data"}
+                  </Button>
+                </div>
+              </div>
+            </Modal>
+          );
+        })()}
+
+      {/* Export Modal */}
       {pendingExport && (
         <Modal
           title={`Export ${pendingExport.name} Data`}
@@ -1342,7 +1716,10 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                         name="vaultExportFmt"
                         checked={pendingExport.vaultFormat === opt.id}
                         onChange={() =>
-                          setPendingExport({ ...pendingExport, vaultFormat: opt.id })
+                          setPendingExport({
+                            ...pendingExport,
+                            vaultFormat: opt.id,
+                          })
                         }
                         className="mt-0.5 accent-[var(--accent)]"
                       />
@@ -1382,7 +1759,11 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                         })
                       }
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && pendingExport.masterPassword && !exporting) {
+                        if (
+                          e.key === "Enter" &&
+                          pendingExport.masterPassword &&
+                          !exporting
+                        ) {
                           void confirmExportPluginData();
                         }
                       }}
@@ -1398,7 +1779,8 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                       className="text-[10.5px] font-light"
                       style={{ color: "var(--ink-faint)" }}
                     >
-                      The exported file is unencrypted — store it safely and delete it once imported.
+                      The exported file is unencrypted — store it safely and
+                      delete it once imported.
                     </p>
                   </div>
                 </div>
@@ -1434,7 +1816,10 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                         name="genericExportFmt"
                         checked={pendingExport.genericFormat === opt.id}
                         onChange={() =>
-                          setPendingExport({ ...pendingExport, genericFormat: opt.id })
+                          setPendingExport({
+                            ...pendingExport,
+                            genericFormat: opt.id,
+                          })
                         }
                         className="mt-0.5 accent-[var(--accent)]"
                       />
@@ -1481,6 +1866,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
         </Modal>
       )}
 
+      {/* Install Inspection Modal */}
       {pendingInstall && (
         <Modal
           title="Install Plugin"
@@ -1498,7 +1884,10 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                 </span>
                 <span
                   className="font-mono-tech text-[10px] px-1.5 py-[1px] border rounded-[2px]"
-                  style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                  style={{
+                    borderColor: "var(--rule)",
+                    color: "var(--ink-muted)",
+                  }}
                 >
                   v{pendingInstall.manifest.version}
                 </span>
@@ -1508,7 +1897,9 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                 style={{ color: "var(--ink-faint)" }}
               >
                 {pendingInstall.manifest.id}
-                {pendingInstall.manifest.author ? ` · by ${pendingInstall.manifest.author}` : ""}
+                {pendingInstall.manifest.author
+                  ? ` · by ${pendingInstall.manifest.author}`
+                  : ""}
               </div>
               {pendingInstall.manifest.description && (
                 <p
@@ -1561,9 +1952,13 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
               )}
               <p
                 className="pt-2 border-t text-[10.5px] leading-relaxed"
-                style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
+                style={{
+                  borderColor: "var(--rule)",
+                  color: "var(--ink-muted)",
+                }}
               >
-                External plugins run as trusted local code inside Aterves. Only install plugins from authors you trust.
+                External plugins run as trusted local code inside Aterves. Only
+                install plugins from authors you trust.
               </p>
             </div>
 

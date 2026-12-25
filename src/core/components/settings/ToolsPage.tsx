@@ -1,13 +1,33 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Check, Copy, ExternalLink, FolderOpen, RefreshCw } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  FolderOpen,
+  RefreshCw,
+} from "lucide-react";
 import { isTauriRuntime } from "../../ipc";
 import { getModulesSnapshot, subscribeModules } from "../../registry";
-import { checkMediaTools, type MediaToolsStatus } from "../../../modules/media/api";
+import {
+  checkMediaTools,
+  type MediaToolsStatus,
+} from "../../../modules/media/api";
 import { savePreference } from "../../../modules/preferences/api";
 import { GitConfigCard } from "../../../modules/git";
+import type { RequestedSubTab } from "../SettingsView";
+import {
+  SettingSection,
+  SettingsSubTabs,
+  StatusDot,
+} from "./SettingsPrimitives";
+
+type ToolsSubTab = "binaries" | "git";
 
 interface ToolsPageProps {
+  requestedSubTab?: RequestedSubTab;
   ffmpegPath: string;
   onFfmpegPathChange: (val: string) => void;
   ffprobePath: string;
@@ -47,7 +67,10 @@ function ToolRow({
   models,
   onChange,
 }: ToolRowProps) {
+  const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
   const [copiedCmd, setCopiedCmd] = useState(false);
+
+  const isExpanded = manualExpanded ?? found === false;
 
   const handleBrowse = async () => {
     if (!isTauriRuntime()) return;
@@ -74,172 +97,210 @@ function ToolRow({
     window.setTimeout(() => setCopiedCmd(false), 1500);
   };
 
+  const shortVersion = version
+    ? version.length > 34
+      ? `${version.slice(0, 34)}…`
+      : version
+    : undefined;
+
   return (
-    <div
-      className="p-4 border rounded-[2px] space-y-3"
-      style={{
-        borderColor: "var(--rule)",
-        backgroundColor: "var(--bg-surface)",
-      }}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span
-              className="font-mono-tech text-[12px] font-medium"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              {name}
-            </span>
-            {found !== undefined && (
-              <span
-                className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px]"
-                style={{
-                  backgroundColor: found
-                    ? "var(--bg-active)"
-                    : "var(--accent-soft)",
-                  color: found ? "var(--ink-secondary)" : "var(--accent)",
-                }}
-              >
-                {found ? "READY" : "NOT FOUND"}
-              </span>
-            )}
-          </div>
-          <p
-            className="text-[11.5px] font-light mt-0.5"
-            style={{ color: "var(--ink-muted)" }}
-          >
-            {description}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => {
-            onChange(e.target.value);
-            void savePreference(prefKey, e.target.value);
-          }}
-          placeholder={`${placeholder} (blank = system PATH)`}
-          className="flex-1 min-w-0 h-8 px-2.5 rounded-[2px] border bg-transparent font-mono-tech text-[11.5px] font-light outline-none placeholder:text-[var(--ink-faint)]"
-          style={{
-            borderColor: "var(--rule-strong)",
-            backgroundColor: "var(--bg-elevated)",
-            color: "var(--ink-primary)",
-          }}
-        />
-
-        <button
-          type="button"
-          onClick={() => void handleBrowse()}
-          className="h-8 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-          style={{
-            borderColor: "var(--rule-strong)",
-            color: "var(--ink-secondary)",
-          }}
-          title="Browse executable"
-        >
-          <FolderOpen className="w-3.5 h-3.5 stroke-[1.3]" />
-          <span>Browse</span>
-        </button>
-      </div>
-
-      {(testedWith || installCmd || sourceUrl) && (
-        <div
-          className="pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[10.5px]"
-          style={{ borderColor: "var(--rule)" }}
-        >
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            {testedWith && (
-              <span className="font-light" style={{ color: "var(--ink-muted)" }}>
-                Tested with{" "}
-                <span
-                  className="font-mono-tech"
-                  style={{ color: "var(--ink-secondary)" }}
-                >
-                  {testedWith}
-                </span>
-              </span>
-            )}
-
-            {sourceUrl && (
-              <a
-                href={sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono-tech text-[10px] hover:underline"
-                style={{ color: "var(--accent)" }}
-              >
-                <span>Source</span>
-                <ExternalLink className="w-2.5 h-2.5 stroke-[1.5]" />
-              </a>
-            )}
-          </div>
-
-          {installCmd && (
-            <button
-              type="button"
-              onClick={handleCopyCmd}
-              className="h-6 px-2 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer"
-              style={{
-                borderColor: "var(--rule)",
-                backgroundColor: "var(--bg-elevated)",
-                color: copiedCmd ? "var(--accent)" : "var(--ink-secondary)",
-              }}
-              title="Copy install command"
-            >
-              <span>{installCmd}</span>
-              {copiedCmd ? (
-                <Check className="w-2.5 h-2.5 stroke-[1.6]" />
-              ) : (
-                <Copy className="w-2.5 h-2.5 stroke-[1.3]" />
-              )}
-            </button>
-          )}
-        </div>
-      )}
-
-      {models !== undefined && found && (
-        <div className="flex flex-wrap items-center gap-1.5">
+    <div>
+      {/* Compact Header Row */}
+      <button
+        type="button"
+        onClick={() => setManualExpanded(!isExpanded)}
+        className="w-full px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+      >
+        <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <span
-            className="font-mono-tech text-[9.5px] uppercase tracking-[0.08em]"
+            className="mt-1 shrink-0"
             style={{ color: "var(--ink-faint)" }}
           >
-            Models:
+            {isExpanded ? (
+              <ChevronDown className="w-3.5 h-3.5 stroke-[1.4]" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 stroke-[1.4]" />
+            )}
           </span>
-          {models.length > 0 ? (
-            models.map((m) => (
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
               <span
-                key={m}
-                className="font-mono-tech text-[9.5px] px-1.5 py-[1px] rounded-[2px] border"
-                style={{
-                  borderColor: "var(--rule)",
-                  backgroundColor: "var(--bg-elevated)",
-                  color: "var(--ink-secondary)",
-                }}
+                className="font-mono-tech text-[12px] font-medium"
+                style={{ color: "var(--ink-primary)" }}
               >
-                {m}
+                {name}
               </span>
-            ))
-          ) : (
-            <span
-              className="font-mono-tech text-[9.5px]"
-              style={{ color: "var(--accent)" }}
+              {value.trim() && (
+                <span
+                  className="text-[10.5px] font-light"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  · custom path
+                </span>
+              )}
+            </div>
+            <p
+              className="text-[11px] font-light mt-0.5 truncate"
+              style={{ color: "var(--ink-muted)" }}
             >
-              No models-* folders found beside executable
-            </span>
+              {description}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          {found === true ? (
+            <StatusDot tone="ok" label={shortVersion || "Ready"} />
+          ) : found === false ? (
+            <StatusDot tone="warn" label="Not found" />
+          ) : (
+            <StatusDot tone="muted" label="Checking…" />
           )}
         </div>
-      )}
+      </button>
 
-      {version && (
+      {/* Expandable Path & Install Drawer */}
+      {isExpanded && (
         <div
-          className="font-mono-tech text-[10px] truncate"
-          style={{ color: "var(--ink-faint)" }}
+          className="pl-10 pr-4 py-3 border-t space-y-2.5"
+          style={{
+            borderColor: "var(--rule)",
+            backgroundColor: "var(--bg-canvas)",
+          }}
         >
-          {version}
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={value}
+              onChange={(e) => {
+                onChange(e.target.value);
+                void savePreference(prefKey, e.target.value);
+              }}
+              placeholder={`${placeholder} (blank = system PATH)`}
+              className="flex-1 min-w-0 h-8 px-2.5 border font-mono-tech text-[11.5px] font-light outline-none placeholder:text-[var(--ink-faint)]"
+              style={{
+                borderRadius: "var(--ui-radius, 2px)",
+                borderColor: "var(--rule-strong)",
+                backgroundColor: "var(--bg-elevated)",
+                color: "var(--ink-primary)",
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => void handleBrowse()}
+              className="h-8 px-2.5 border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+              style={{
+                borderRadius: "var(--ui-radius, 2px)",
+                borderColor: "var(--rule-strong)",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--ink-secondary)",
+              }}
+              title="Browse executable"
+            >
+              <FolderOpen className="w-3.5 h-3.5 stroke-[1.35]" />
+              <span>Browse</span>
+            </button>
+          </div>
+
+          {(testedWith || installCmd || sourceUrl) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                {testedWith && (
+                  <span
+                    className="font-light"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    Tested with{" "}
+                    <span
+                      className="font-mono-tech"
+                      style={{ color: "var(--ink-secondary)" }}
+                    >
+                      {testedWith}
+                    </span>
+                  </span>
+                )}
+
+                {sourceUrl && (
+                  <a
+                    href={sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono-tech text-[10px] hover:underline"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    <span>Source</span>
+                    <ExternalLink className="w-2.5 h-2.5 stroke-[1.5]" />
+                  </a>
+                )}
+              </div>
+
+              {installCmd && (
+                <button
+                  type="button"
+                  onClick={handleCopyCmd}
+                  className="h-6 px-2 border flex items-center gap-1.5 font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{
+                    borderRadius: "var(--ui-radius, 2px)",
+                    borderColor: "var(--rule)",
+                    backgroundColor: "var(--bg-surface)",
+                    color: copiedCmd ? "var(--accent)" : "var(--ink-secondary)",
+                  }}
+                  title="Copy install command"
+                >
+                  <span>{installCmd}</span>
+                  {copiedCmd ? (
+                    <Check className="w-2.5 h-2.5 stroke-[1.6]" />
+                  ) : (
+                    <Copy className="w-2.5 h-2.5 stroke-[1.3]" />
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+
+          {models !== undefined && found && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className="text-[10.5px] font-light"
+                style={{ color: "var(--ink-muted)" }}
+              >
+                Models:
+              </span>
+              {models.length > 0 ? (
+                models.map((m) => (
+                  <span
+                    key={m}
+                    className="font-mono-tech text-[9.5px] px-1.5 py-[1px] border"
+                    style={{
+                      borderRadius: "var(--ui-radius, 2px)",
+                      borderColor: "var(--rule)",
+                      backgroundColor: "var(--bg-surface)",
+                      color: "var(--ink-secondary)",
+                    }}
+                  >
+                    {m}
+                  </span>
+                ))
+              ) : (
+                <span
+                  className="font-mono-tech text-[10px]"
+                  style={{ color: "var(--accent)" }}
+                >
+                  No models-* folders found beside executable
+                </span>
+              )}
+            </div>
+          )}
+
+          {version && (
+            <div
+              className="font-mono-tech text-[10px] truncate"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              {version}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -247,6 +308,7 @@ function ToolRow({
 }
 
 export function ToolsPage({
+  requestedSubTab,
   ffmpegPath,
   onFfmpegPathChange,
   ffprobePath,
@@ -256,10 +318,25 @@ export function ToolsPage({
   waifu2xPath,
   onWaifu2xPathChange,
 }: ToolsPageProps) {
+  const [subTab, setSubTab] = useState<ToolsSubTab>("binaries");
   const [status, setStatus] = useState<MediaToolsStatus | null>(null);
   const [checking, setChecking] = useState(false);
   const modules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
   const gitEnabled = modules.some((m) => m.id === "git" && m.enabled);
+
+  useEffect(() => {
+    if (requestedSubTab?.tab === "git" && gitEnabled) {
+      setSubTab("git");
+    } else if (requestedSubTab?.tab === "binaries") {
+      setSubTab("binaries");
+    }
+  }, [requestedSubTab, gitEnabled]);
+
+  useEffect(() => {
+    if (!gitEnabled && subTab === "git") {
+      setSubTab("binaries");
+    }
+  }, [gitEnabled, subTab]);
 
   const recheck = useCallback(async () => {
     setChecking(true);
@@ -277,80 +354,113 @@ export function ToolsPage({
     void recheck();
   }, [ffmpegPath, ffprobePath, ytDlpPath, waifu2xPath, recheck]);
 
+  const readyCount = status
+    ? [
+        status.ffmpegFound,
+        status.ffprobeFound,
+        status.ytDlpFound,
+        status.waifu2xFound,
+      ].filter(Boolean).length
+    : undefined;
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-[12px] font-light" style={{ color: "var(--ink-muted)" }}>
-          Leave blank to resolve binaries automatically from your system PATH, or browse directly to an executable.
-        </p>
+    <div>
+      {gitEnabled && (
+        <SettingsSubTabs<ToolsSubTab>
+          activeTab={subTab}
+          onChange={setSubTab}
+          tabs={[
+            {
+              id: "binaries",
+              label: "Media Binaries",
+              count: readyCount !== undefined ? `${readyCount}/4` : undefined,
+            },
+            { id: "git", label: "Git" },
+          ]}
+        />
+      )}
 
-        <button
-          onClick={() => void recheck()}
-          disabled={checking}
-          className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40"
-          style={{
-            borderColor: "var(--rule-strong)",
-            color: "var(--ink-secondary)",
-          }}
+      {subTab === "binaries" && (
+        <SettingSection
+          title="Media & Processing Binaries"
+          description="Leave blank to resolve from system PATH, or click any tool to set a custom executable path."
+          action={
+            <button
+              type="button"
+              onClick={() => void recheck()}
+              disabled={checking}
+              className="h-7 px-2.5 border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40"
+              style={{
+                borderRadius: "var(--ui-radius, 2px)",
+                borderColor: "var(--rule-strong)",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--ink-secondary)",
+              }}
+            >
+              <RefreshCw
+                className={`w-3 h-3 stroke-[1.35] ${
+                  checking ? "animate-spin" : ""
+                }`}
+              />
+              <span>Re-scan</span>
+            </button>
+          }
         >
-          <RefreshCw
-            className={`w-3 h-3 stroke-[1.3] ${checking ? "animate-spin" : ""}`}
+          <ToolRow
+            name="ffmpeg"
+            description="Video compression, format conversion, and image optimization."
+            prefKey="ffmpegPath"
+            value={ffmpegPath}
+            placeholder="ffmpeg"
+            found={status?.ffmpegFound}
+            version={status?.ffmpegVersion}
+            testedWith="Winget (Gyan.FFmpeg)"
+            installCmd="winget install Gyan.FFmpeg"
+            onChange={onFfmpegPathChange}
           />
-          <span>Re-scan</span>
-        </button>
-      </div>
 
-      <ToolRow
-        name="ffmpeg"
-        description="Video compression, format conversion, and image optimization."
-        prefKey="ffmpegPath"
-        value={ffmpegPath}
-        placeholder="ffmpeg"
-        found={status?.ffmpegFound}
-        version={status?.ffmpegVersion}
-        testedWith="Winget (Gyan.FFmpeg)"
-        installCmd="winget install Gyan.FFmpeg"
-        onChange={onFfmpegPathChange}
-      />
+          <ToolRow
+            name="ffprobe"
+            description="Media telemetry (resolution, codec, FPS, bitrate, duration)."
+            prefKey="ffprobePath"
+            value={ffprobePath}
+            placeholder="ffprobe"
+            found={status?.ffprobeFound}
+            testedWith="Winget (Gyan.FFmpeg)"
+            onChange={onFfprobePathChange}
+          />
 
-      <ToolRow
-        name="ffprobe"
-        description="Media telemetry (resolution, codec, FPS, bitrate, duration)."
-        prefKey="ffprobePath"
-        value={ffprobePath}
-        placeholder="ffprobe"
-        found={status?.ffprobeFound}
-        testedWith="Winget (Gyan.FFmpeg)"
-        onChange={onFfprobePathChange}
-      />
+          <ToolRow
+            name="yt-dlp"
+            description="Downloads YouTube videos (MP4) and audio (MP3) from Smart Clipboard & Embedded YouTube."
+            prefKey="ytDlpPath"
+            value={ytDlpPath}
+            placeholder="yt-dlp"
+            found={status?.ytDlpFound}
+            version={
+              status?.ytDlpVersion ? `yt-dlp ${status.ytDlpVersion}` : undefined
+            }
+            testedWith="Winget (yt-dlp.yt-dlp)"
+            installCmd="winget install yt-dlp.yt-dlp"
+            onChange={onYtDlpPathChange}
+          />
 
-      <ToolRow
-        name="yt-dlp"
-        description="Downloads YouTube videos (MP4) and audio (MP3) from Smart Clipboard & Embedded YouTube."
-        prefKey="ytDlpPath"
-        value={ytDlpPath}
-        placeholder="yt-dlp"
-        found={status?.ytDlpFound}
-        version={status?.ytDlpVersion ? `yt-dlp ${status.ytDlpVersion}` : undefined}
-        testedWith="Winget (yt-dlp.yt-dlp)"
-        installCmd="winget install yt-dlp.yt-dlp"
-        onChange={onYtDlpPathChange}
-      />
+          <ToolRow
+            name="waifu2x-ncnn-vulkan"
+            description="AI image enlargement & denoising (2×–32×) with Vulkan GPU acceleration."
+            prefKey="waifu2xPath"
+            value={waifu2xPath}
+            placeholder="waifu2x-ncnn-vulkan.exe"
+            found={status?.waifu2xFound}
+            testedWith="nihui/waifu2x-ncnn-vulkan"
+            sourceUrl="https://github.com/nihui/waifu2x-ncnn-vulkan/releases"
+            models={status?.waifu2xModels}
+            onChange={onWaifu2xPathChange}
+          />
+        </SettingSection>
+      )}
 
-      <ToolRow
-        name="waifu2x-ncnn-vulkan"
-        description="AI image enlargement & denoising (2×–32×) with Vulkan GPU acceleration."
-        prefKey="waifu2xPath"
-        value={waifu2xPath}
-        placeholder="waifu2x-ncnn-vulkan.exe"
-        found={status?.waifu2xFound}
-        testedWith="nihui/waifu2x-ncnn-vulkan"
-        sourceUrl="https://github.com/nihui/waifu2x-ncnn-vulkan/releases"
-        models={status?.waifu2xModels}
-        onChange={onWaifu2xPathChange}
-      />
-
-      {gitEnabled && <GitConfigCard />}
+      {subTab === "git" && gitEnabled && <GitConfigCard />}
     </div>
   );
 }

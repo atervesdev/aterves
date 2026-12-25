@@ -6,10 +6,11 @@
   "author": "Kur Zagin (https://github.com/kurzagin)",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "tauri dev",
+    "dev:web": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri",
+    "tauri": "bun run tauri dev",
     "build:installer": "bun run tauri build --no-bundle && cargo build --release --manifest-path installer/Cargo.toml && node -e \"console.log('\\nInstaller built at: ' + require('path').resolve('installer/target/release/aterves-setup.exe'))\"",
     "dev:installer": "cargo run --manifest-path installer/Cargo.toml -- --dry-run"
   },

@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import type { Dictionary, Locale } from "../../i18n";
 import {
   THEME_CATALOG,
@@ -9,11 +11,28 @@ import {
 } from "../../theme";
 import { AtervesCursorGlyph } from "../AtervesCursor";
 import { Dropdown } from "../../ui";
-import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../../regional";
+import {
+  normalizeCurrencyWatchlist,
+  REGIONAL_CITIES,
+  REGIONAL_CURRENCIES,
+  type CityPreference,
+  type CurrencyPreference,
+} from "../../regional";
+import type { RequestedSubTab } from "../SettingsView";
+import {
+  SettingRow,
+  SettingSection,
+  SettingSegment,
+  SettingsSubTabs,
+  SettingSwitch,
+} from "./SettingsPrimitives";
+
+type AppearanceSubTab = "theme" | "display" | "region";
 
 interface AppearancePageProps {
   t: Dictionary;
   locale: Locale;
+  requestedSubTab?: RequestedSubTab;
   onLocaleChange: (locale: Locale) => void;
   city: CityPreference;
   homeComparisonCity: CityPreference;
@@ -107,7 +126,6 @@ const CURSOR_META: Record<
 
 const JP_STYLE_META: {
   id: JpStyleMode;
-  code: string;
   labelEn: string;
   labelJa: string;
   titleSample: string;
@@ -123,7 +141,6 @@ const JP_STYLE_META: {
 }[] = [
   {
     id: "tokyo-editorial",
-    code: "01",
     labelEn: "Tokyo Editorial",
     labelJa: "東京・編集",
     titleSample: "ATERVES",
@@ -134,12 +151,11 @@ const JP_STYLE_META: {
     btnRadius: "2px",
     btnShadow: "none",
     btnBorder: "1px solid var(--accent)",
-    descEn: "Space Grotesk + Zen Kaku · razor hairlines",
+    descEn: "Space Grotesk + Zen Kaku · crisp hairlines",
     descJa: "端正なジオメトリック書体と建築的極細罫線",
   },
   {
     id: "shibuya-street",
-    code: "02",
     labelEn: "Shibuya Street",
     labelJa: "渋谷・街角",
     titleSample: "ATERVES",
@@ -155,7 +171,6 @@ const JP_STYLE_META: {
   },
   {
     id: "kyoto-mincho",
-    code: "03",
     labelEn: "Kyoto Mincho",
     labelJa: "京都・明朝",
     titleSample: "Aterves",
@@ -171,7 +186,6 @@ const JP_STYLE_META: {
   },
   {
     id: "cyber-brutal",
-    code: "04",
     labelEn: "Neo Blueprint",
     labelJa: "電脳・構造",
     titleSample: "[ATERVES]",
@@ -190,6 +204,7 @@ const JP_STYLE_META: {
 export function AppearancePage({
   t,
   locale,
+  requestedSubTab,
   onLocaleChange,
   city,
   homeComparisonCity,
@@ -214,8 +229,27 @@ export function AppearancePage({
   cursorMode,
   onCursorModeChange,
 }: AppearancePageProps) {
-  const orderedHomeCurrencies = normalizeCurrencyWatchlist([currency, ...homeCurrencies.filter((code) => code !== currency)]);
-  const handleHomeCurrencySlotChange = (slot: number, nextCurrency: CurrencyPreference) => {
+  const [subTab, setSubTab] = useState<AppearanceSubTab>("theme");
+
+  useEffect(() => {
+    if (
+      requestedSubTab?.tab === "theme" ||
+      requestedSubTab?.tab === "display" ||
+      requestedSubTab?.tab === "region"
+    ) {
+      setSubTab(requestedSubTab.tab);
+    }
+  }, [requestedSubTab]);
+
+  const orderedHomeCurrencies = normalizeCurrencyWatchlist([
+    currency,
+    ...homeCurrencies.filter((code) => code !== currency),
+  ]);
+
+  const handleHomeCurrencySlotChange = (
+    slot: number,
+    nextCurrency: CurrencyPreference
+  ) => {
     if (slot === 0) {
       onCurrencyChange(nextCurrency);
       return;
@@ -227,618 +261,633 @@ export function AppearancePage({
     if (previousSlot >= 0) next[previousSlot] = displaced;
     onHomeCurrenciesChange(next);
   };
+
   const handlePrimaryCityChange = (nextCity: CityPreference) => {
     if (nextCity === homeComparisonCity) onHomeComparisonCityChange(city);
     onCityChange(nextCity);
   };
+
   const brandThemes = THEME_CATALOG.filter((item) => item.group === "brand");
-  const secondaryThemes = THEME_CATALOG.filter((item) => item.group !== "brand");
+  const secondaryThemes = THEME_CATALOG.filter(
+    (item) => item.group !== "brand"
+  );
   const isVesperBrand =
     theme === "vesper-basalt" || theme === "vesper-pearl" || theme === "system";
+
+  const formatAccentLabel = (raw: string) =>
+    locale === "ja"
+      ? raw
+      : raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
 
   const accents: { id: AccentMode; label: string }[] = [
     {
       id: "ember",
-      label: isVesperBrand ? (locale === "ja" ? "青磁" : "CELADON") : t.accentEmber,
+      label: isVesperBrand
+        ? locale === "ja"
+          ? "青磁"
+          : "Celadon"
+        : formatAccentLabel(t.accentEmber),
     },
-    { id: "brass", label: t.accentBrass },
-    { id: "mono", label: t.accentMono },
+    { id: "brass", label: formatAccentLabel(t.accentBrass) },
+    { id: "mono", label: formatAccentLabel(t.accentMono) },
   ];
 
-  const fontSizes: { id: FontSizeMode; label: string }[] = [
-    { id: "small", label: t.fontSizeSmall },
-    { id: "normal", label: t.fontSizeNormal },
-    { id: "large", label: t.fontSizeLarge },
-  ];
+  const getAccentMeta = (id: AccentMode) =>
+    id === "ember" && isVesperBrand
+      ? {
+          color: theme === "vesper-pearl" ? "#52785b" : "#a8c5ad",
+          descEn: "Pale celadon green",
+          descJa: "薄緑・青磁",
+        }
+      : ACCENT_META[id];
 
-  const cursorOptions: { id: CursorMode; label: string }[] = [
-    { id: "aterves", label: t.cursorAterves },
-    { id: "aterves-large", label: t.cursorAtervesLarge },
-    { id: "system", label: t.cursorSystem },
-  ];
+  const activeAccentMeta = getAccentMeta(accent);
+  const activeFontMeta = FONT_SIZE_META[fontSize];
+  const activeCursorMeta = CURSOR_META[cursorMode];
 
   return (
-    <div className="space-y-9">
-      {/* Theme Mode — Aterves Brand Pair + Studio Classics & System */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div
-            className="text-[10px] tracking-[0.18em] uppercase"
-            style={{ color: "var(--ink-muted)" }}
-          >
-            {t.settingsTheme}
-          </div>
-          <span
-            className="font-mono-tech text-[9.5px] tracking-[0.12em]"
-            style={{ color: "var(--ink-faint)" }}
-          >
-            {locale === "ja" ? "宵ブランド標準・クラシック切替" : "ATERVES BRAND DEFAULT · CLASSICS"}
-          </span>
-        </div>
+    <div>
+      <SettingsSubTabs<AppearanceSubTab>
+        activeTab={subTab}
+        onChange={setSubTab}
+        tabs={[
+          {
+            id: "theme",
+            label: locale === "ja" ? "テーマとスタイル" : "Theme & Style",
+          },
+          {
+            id: "display",
+            label: locale === "ja" ? "表示と入力" : "Display & Input",
+          },
+          {
+            id: "region",
+            label: locale === "ja" ? "言語と地域" : "Language & Region",
+          },
+        ]}
+      />
 
-        {/* Row 1: Aterves Signature Brand Pair (Vesper Basalt & Vesper Pearl) */}
-        <div className="grid grid-cols-2 gap-3">
-          {brandThemes.map((opt) => {
-            const active = theme === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onThemeChange(opt.id)}
-                className="aterves-card p-3 border text-left transition-colors cursor-pointer space-y-2.5"
-                style={{
-                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
-                  borderColor: active ? "var(--accent)" : "var(--rule)",
-                }}
-              >
-                <div
-                  className="h-12 rounded-[2px] border flex items-end justify-between p-2"
-                  style={{
-                    background: opt.canvas,
-                    borderColor: "var(--rule-strong)",
-                  }}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className="w-8 h-1.5 rounded-[1px]"
-                      style={{ backgroundColor: opt.ink }}
-                    />
-                    <span
-                      className="w-2.5 h-1.5 rounded-[1px]"
-                      style={{ backgroundColor: opt.accent }}
-                    />
-                  </div>
-                  <span
-                    className="font-mono-tech text-[8.5px] tracking-[0.14em] uppercase opacity-75"
-                    style={{ color: opt.ink }}
-                  >
-                    {opt.id === "vesper-basalt" ? "BRAND · DARK" : "BRAND · LIGHT"}
-                  </span>
-                </div>
-                <div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span
-                      className="text-[12px] tracking-[0.08em]"
+      {subTab === "theme" && (
+        <div className="space-y-4">
+          {/* Palette + Accent unified section */}
+          <SettingSection
+            title={t.settingsTheme}
+            description={
+              locale === "ja"
+                ? "宵ブランド標準テーマとクラシック配色を切り替えます。"
+                : "Choose between Aterves brand palettes, studio classics, or OS sync."
+            }
+          >
+            <div className="p-3 space-y-2.5">
+              {/* Row 1: Brand Pair */}
+              <div className="grid grid-cols-2 gap-2.5">
+                {brandThemes.map((opt) => {
+                  const active = theme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onThemeChange(opt.id)}
+                      className="p-2 border text-left transition-colors cursor-pointer space-y-1.5 hover:bg-[var(--bg-hover)]"
                       style={{
-                        color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                        fontWeight: active ? 500 : 400,
+                        borderRadius: "var(--ui-card-radius, 2px)",
+                        backgroundColor: active
+                          ? "var(--bg-active)"
+                          : "var(--bg-canvas)",
+                        borderColor: active ? "var(--accent)" : "var(--rule)",
                       }}
                     >
-                      {locale === "ja" ? opt.labelJa : opt.labelEn}
-                    </span>
-                    <span
-                      className="font-mono-tech text-[9.5px]"
-                      style={{ color: active ? "var(--accent)" : "var(--ink-faint)" }}
-                    >
-                      {active ? "ACTIVE" : locale === "ja" ? opt.labelEn : opt.labelJa}
-                    </span>
-                  </div>
-                  <div
-                    className="text-[10.5px] font-light mt-0.5"
-                    style={{ color: "var(--ink-muted)" }}
-                  >
-                    {locale === "ja" ? opt.noteJa : opt.noteEn}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Row 2: Studio Classics & System Sync */}
-        <div className="grid grid-cols-3 gap-3">
-          {secondaryThemes.map((opt) => {
-            const active = theme === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onThemeChange(opt.id)}
-                className="aterves-card p-3 border text-left transition-colors cursor-pointer space-y-2.5"
-                style={{
-                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
-                  borderColor: active ? "var(--accent)" : "var(--rule)",
-                }}
-              >
-                <div
-                  className="h-10 rounded-[2px] border flex items-end p-2"
-                  style={{
-                    background: opt.canvas,
-                    borderColor: "var(--rule)",
-                  }}
-                >
-                  <div className="flex items-center gap-1">
-                    <span
-                      className="w-6 h-1 rounded-[1px]"
-                      style={{ backgroundColor: opt.ink }}
-                    />
-                    <span
-                      className="w-2 h-1 rounded-[1px]"
-                      style={{ backgroundColor: opt.accent }}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span
-                      className="text-[11.5px] tracking-[0.06em] truncate"
-                      style={{
-                        color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                        fontWeight: active ? 500 : 300,
-                      }}
-                    >
-                      {locale === "ja" ? opt.labelJa : opt.labelEn}
-                    </span>
-                    {active && (
-                      <span
-                        className="font-mono-tech text-[9px] shrink-0"
-                        style={{ color: "var(--accent)" }}
+                      <div
+                        className="h-8 rounded-[2px] border flex items-end justify-between p-1.5"
+                        style={{
+                          background: opt.canvas,
+                          borderColor: "var(--rule)",
+                        }}
                       >
-                        ACTIVE
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className="text-[10px] font-light mt-0.5 truncate"
-                    style={{ color: "var(--ink-muted)" }}
-                  >
-                    {locale === "ja" ? opt.noteJa : opt.noteEn}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-7 h-1.5 rounded-[1px]"
+                            style={{ backgroundColor: opt.ink }}
+                          />
+                          <span
+                            className="w-2.5 h-1.5 rounded-[1px]"
+                            style={{ backgroundColor: opt.accent }}
+                          />
+                        </div>
+                        {active && (
+                          <span
+                            className="w-4 h-4 rounded-full flex items-center justify-center"
+                            style={{
+                              backgroundColor: opt.accent,
+                              color: opt.id === "vesper-pearl" ? "#fff" : "#161412",
+                            }}
+                          >
+                            <Check className="w-2.5 h-2.5 stroke-[2.4]" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span
+                          className="text-[12px] truncate"
+                          style={{
+                            color: active
+                              ? "var(--ink-primary)"
+                              : "var(--ink-secondary)",
+                            fontWeight: active ? 500 : 400,
+                          }}
+                        >
+                          {locale === "ja" ? opt.labelJa : opt.labelEn}
+                        </span>
+                        <span
+                          className="text-[10.5px] font-light truncate"
+                          style={{ color: "var(--ink-muted)" }}
+                        >
+                          {locale === "ja" ? opt.noteJa : opt.noteEn}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
 
-      {/* Accent Preset */}
-      <section
-        className="pt-8 border-t space-y-3.5"
-        style={{ borderColor: "var(--rule)" }}
-      >
-        <div
-          className="text-[10px] tracking-[0.18em] uppercase"
-          style={{ color: "var(--ink-muted)" }}
-        >
-          {t.settingsAccent}
-        </div>
-
-        <div className="grid grid-cols-3 gap-3">
-          {accents.map((opt) => {
-            const active = accent === opt.id;
-            const meta =
-              opt.id === "ember" && isVesperBrand
-                ? {
-                    color: theme === "vesper-pearl" ? "#52785b" : "#a8c5ad",
-                    descEn: "Pale celadon green",
-                    descJa: "薄緑・青磁",
-                  }
-                : ACCENT_META[opt.id];
-            return (
-              <button
-                key={opt.id}
-                onClick={() => onAccentChange(opt.id)}
-                className="p-3 rounded-[2px] border text-left transition-colors cursor-pointer space-y-2"
-                style={{
-                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
-                  borderColor: active ? "var(--accent)" : "var(--rule)",
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className="w-3 h-3 rounded-full"
-                    style={{ backgroundColor: meta.color }}
-                  />
-                  {active && (
-                    <span
-                      className="font-mono-tech text-[9.5px]"
-                      style={{ color: "var(--accent)" }}
+              {/* Row 2: Classics & System */}
+              <div className="grid grid-cols-3 gap-2.5">
+                {secondaryThemes.map((opt) => {
+                  const active = theme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onThemeChange(opt.id)}
+                      className="p-2 border text-left transition-colors cursor-pointer space-y-1.5 hover:bg-[var(--bg-hover)]"
+                      style={{
+                        borderRadius: "var(--ui-card-radius, 2px)",
+                        backgroundColor: active
+                          ? "var(--bg-active)"
+                          : "var(--bg-canvas)",
+                        borderColor: active ? "var(--accent)" : "var(--rule)",
+                      }}
                     >
-                      ACTIVE
-                    </span>
-                  )}
+                      <div
+                        className="h-7 rounded-[2px] border flex items-end justify-between p-1.5"
+                        style={{
+                          background: opt.canvas,
+                          borderColor: "var(--rule)",
+                        }}
+                      >
+                        <div className="flex items-center gap-1">
+                          <span
+                            className="w-5 h-1 rounded-[1px]"
+                            style={{ backgroundColor: opt.ink }}
+                          />
+                          <span
+                            className="w-2 h-1 rounded-[1px]"
+                            style={{ backgroundColor: opt.accent }}
+                          />
+                        </div>
+                        {active && (
+                          <Check
+                            className="w-3 h-3 stroke-[2.2]"
+                            style={{ color: opt.accent }}
+                          />
+                        )}
+                      </div>
+                      <div>
+                        <div
+                          className="text-[11.5px] truncate"
+                          style={{
+                            color: active
+                              ? "var(--ink-primary)"
+                              : "var(--ink-secondary)",
+                            fontWeight: active ? 500 : 350,
+                          }}
+                        >
+                          {locale === "ja" ? opt.labelJa : opt.labelEn}
+                        </div>
+                        <div
+                          className="text-[10px] font-light truncate mt-0.5"
+                          style={{ color: "var(--ink-faint)" }}
+                        >
+                          {locale === "ja" ? opt.noteJa : opt.noteEn}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Inline Accent Row */}
+            <SettingRow
+              label={t.settingsAccent}
+              description={
+                locale === "ja"
+                  ? activeAccentMeta.descJa
+                  : activeAccentMeta.descEn
+              }
+              control={
+                <div className="flex items-center gap-1.5">
+                  {accents.map((opt) => {
+                    const active = accent === opt.id;
+                    const meta = getAccentMeta(opt.id);
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onAccentChange(opt.id)}
+                        className="h-7 px-2.5 border flex items-center gap-1.5 text-[11.5px] transition-colors cursor-pointer"
+                        style={{
+                          borderRadius: "var(--ui-radius, 2px)",
+                          borderColor: active
+                            ? "var(--accent)"
+                            : "var(--rule)",
+                          backgroundColor: active
+                            ? "var(--bg-active)"
+                            : "var(--bg-canvas)",
+                          color: active
+                            ? "var(--ink-primary)"
+                            : "var(--ink-secondary)",
+                          fontWeight: active ? 450 : 350,
+                        }}
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: meta.color }}
+                        />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div>
-                  <div
-                    className="text-[11.5px] tracking-[0.1em]"
+              }
+            />
+          </SettingSection>
+
+          {/* UI Style & Japanese Typography */}
+          <SettingSection
+            title={
+              locale === "ja"
+                ? "UIデザイン・日本語書体スタイル"
+                : "UI Style & Typography"
+            }
+            description={
+              locale === "ja"
+                ? "タイトル・ボタン・枠線・装飾の表現スタイルを選択します。"
+                : "Shapes display fonts, border motifs, and editorial button feel."
+            }
+            padded
+            bodyClassName="p-3"
+          >
+            <div className="grid grid-cols-2 gap-2.5">
+              {JP_STYLE_META.map((opt) => {
+                const active = jpStyle === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onJpStyleChange(opt.id)}
+                    className="p-2 border text-left transition-colors cursor-pointer space-y-1.5 hover:bg-[var(--bg-hover)]"
                     style={{
-                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                      fontWeight: active ? 500 : 300,
+                      borderRadius: "var(--ui-card-radius, 2px)",
+                      backgroundColor: active
+                        ? "var(--bg-active)"
+                        : "var(--bg-canvas)",
+                      borderColor: active ? "var(--accent)" : "var(--rule)",
                     }}
                   >
-                    {opt.label}
-                  </div>
-                  <div
-                    className="text-[10.5px] font-light"
-                    style={{ color: "var(--ink-muted)" }}
-                  >
-                    {locale === "ja" ? meta.descJa : meta.descEn}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+                    <div
+                      className="h-10 px-2.5 border flex items-center justify-between gap-2 overflow-hidden"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--rule)",
+                        borderRadius: opt.btnRadius,
+                      }}
+                    >
+                      <div className="min-w-0">
+                        <div
+                          className="text-[13px] leading-tight truncate"
+                          style={{
+                            fontFamily: opt.displayFont,
+                            fontWeight: opt.id === "shibuya-street" ? 700 : 500,
+                            fontStyle:
+                              opt.id === "kyoto-mincho" ? "italic" : "normal",
+                            letterSpacing:
+                              opt.id === "cyber-brutal" ? "0.08em" : "0.04em",
+                            color: "var(--ink-primary)",
+                          }}
+                        >
+                          {opt.titleSample}
+                        </div>
+                        <div
+                          className="text-[9.5px] tracking-[0.12em] mt-0.5 truncate"
+                          style={{
+                            fontFamily: opt.jpFont,
+                            color: "var(--ink-muted)",
+                          }}
+                        >
+                          {opt.jpSample}
+                        </div>
+                      </div>
 
-      {/* Font Size Preset */}
-      <section className="pt-8 border-t border-rule space-y-3.5">
-        <div className="text-[10px] tracking-[0.18em] uppercase text-ink-muted">
-          {t.settingsFontSize}
-        </div>
+                      <span
+                        className="px-1.5 py-0.5 text-[9.5px] shrink-0"
+                        style={{
+                          fontFamily: opt.displayFont,
+                          backgroundColor: active
+                            ? "var(--accent)"
+                            : "var(--bg-elevated)",
+                          color: active
+                            ? "var(--accent-ink)"
+                            : "var(--ink-primary)",
+                          borderRadius: opt.btnRadius,
+                          border: opt.btnBorder,
+                          boxShadow: opt.btnShadow,
+                        }}
+                      >
+                        {opt.kanji}
+                      </span>
+                    </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          {fontSizes.map((opt) => {
-            const active = fontSize === opt.id;
-            const meta = FONT_SIZE_META[opt.id];
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onFontSizeChange(opt.id)}
-                className="p-3 rounded-[2px] border text-left transition-colors cursor-pointer space-y-2"
-                style={{
-                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
-                  borderColor: active ? "var(--accent)" : "var(--rule)",
-                }}
-              >
-                <div className="flex items-baseline justify-between h-6">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-[12px] truncate"
+                          style={{
+                            fontFamily: opt.displayFont,
+                            color: active
+                              ? "var(--ink-primary)"
+                              : "var(--ink-secondary)",
+                            fontWeight: active ? 600 : 400,
+                          }}
+                        >
+                          {locale === "ja" ? opt.labelJa : opt.labelEn}
+                        </span>
+                        {active && (
+                          <Check
+                            className="w-3.5 h-3.5 stroke-[2] shrink-0"
+                            style={{ color: "var(--accent)" }}
+                          />
+                        )}
+                      </div>
+                      <div
+                        className="text-[10.5px] font-light mt-0.5 truncate"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        {locale === "ja" ? opt.descJa : opt.descEn}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </SettingSection>
+        </div>
+      )}
+
+      {subTab === "display" && (
+        <div className="space-y-6">
+          <SettingSection
+            title={locale === "ja" ? "表示とカーソル" : "Display & Pointer"}
+            description={
+              locale === "ja"
+                ? "文字のスケールとソフトウェアカーソルの動作を調整します。"
+                : "Adjust UI reading scale and pointer rendering."
+            }
+          >
+            <SettingRow
+              label={t.settingsFontSize}
+              description={`${
+                locale === "ja" ? activeFontMeta.descJa : activeFontMeta.descEn
+              } · ${activeFontMeta.scaleLabel}`}
+              control={
+                <div className="flex items-center gap-3">
                   <span
-                    className="font-light leading-none"
+                    className="w-8 h-7 rounded-[2px] border flex items-center justify-center font-light"
                     style={{
-                      fontSize: `${meta.previewPx}px`,
-                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                      fontSize: `${activeFontMeta.previewPx}px`,
+                      borderColor: "var(--rule)",
+                      backgroundColor: "var(--bg-canvas)",
+                      color: "var(--ink-primary)",
                     }}
                   >
                     Aa
                   </span>
-                  <span
-                    className="font-mono-tech text-[9.5px]"
-                    style={{
-                      color: active ? "var(--accent)" : "var(--ink-faint)",
-                    }}
-                  >
-                    {active ? "ACTIVE" : meta.scaleLabel}
-                  </span>
+                  <SettingSegment<FontSizeMode>
+                    value={fontSize}
+                    onChange={onFontSizeChange}
+                    options={[
+                      { value: "small", label: t.fontSizeSmall },
+                      { value: "normal", label: t.fontSizeNormal },
+                      { value: "large", label: t.fontSizeLarge },
+                    ]}
+                  />
                 </div>
-                <div>
+              }
+            />
+
+            <SettingRow
+              label={t.settingsCursor}
+              description={
+                locale === "ja"
+                  ? `${activeCursorMeta.descJa}（Win11カーソル消失対策）`
+                  : `${activeCursorMeta.descEn} · Prevents Windows 11 cursor disappearance.`
+              }
+              control={
+                <div className="flex items-center gap-3">
                   <div
-                    className="text-[11.5px] tracking-[0.1em]"
+                    className="h-7 px-2 rounded-[2px] border flex items-center gap-1.5"
                     style={{
-                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                      fontWeight: active ? 500 : 300,
+                      borderColor: "var(--rule)",
+                      backgroundColor: "var(--bg-canvas)",
                     }}
                   >
-                    {opt.label}
+                    {cursorMode === "system" ? (
+                      <span
+                        className="font-mono-tech text-[10px]"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        OS
+                      </span>
+                    ) : (
+                      <>
+                        <AtervesCursorGlyph
+                          kind="default"
+                          size={cursorMode === "aterves-large" ? 18 : 15}
+                        />
+                        <AtervesCursorGlyph
+                          kind="text"
+                          size={cursorMode === "aterves-large" ? 16 : 14}
+                        />
+                        <AtervesCursorGlyph
+                          kind="pointer"
+                          size={cursorMode === "aterves-large" ? 18 : 15}
+                        />
+                      </>
+                    )}
                   </div>
-                  <div className="text-[10.5px] font-light text-ink-muted">
-                    {locale === "ja" ? meta.descJa : meta.descEn}
-                  </div>
+                  <SettingSegment<CursorMode>
+                    value={cursorMode}
+                    onChange={onCursorModeChange}
+                    options={[
+                      { value: "aterves", label: t.cursorAterves },
+                      { value: "aterves-large", label: t.cursorAtervesLarge },
+                      { value: "system", label: t.cursorSystem },
+                    ]}
+                  />
                 </div>
-              </button>
-            );
-          })}
+              }
+            />
+          </SettingSection>
         </div>
-      </section>
+      )}
 
-      {/* Cursor Mode */}
-      <section className="pt-8 border-t border-rule space-y-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-[10px] tracking-[0.18em] uppercase text-ink-muted">
-            {t.settingsCursor}
-          </div>
-          <span className="font-mono-tech text-[9.5px] text-ink-faint">
-            {locale === "ja"
-              ? "Win11 カーソル消失対策"
-              : "SOFTWARE RENDERED · WIN11 FIX"}
-          </span>
-        </div>
+      {subTab === "region" && (
+        <div className="space-y-6">
+          <SettingSection title={t.settingsLanguage}>
+            <SettingRow
+              label={locale === "ja" ? "表示言語" : "Interface language"}
+              description={
+                locale === "ja"
+                  ? "メニューや見出しの基本言語を選択します。"
+                  : "Primary language for navigation, labels, and dialogs."
+              }
+              control={
+                <SettingSegment<Locale>
+                  value={locale}
+                  onChange={onLocaleChange}
+                  options={[
+                    { value: "en", label: "English" },
+                    { value: "ja", label: "日本語" },
+                  ]}
+                />
+              }
+            />
 
-        <div className="grid grid-cols-3 gap-3">
-          {cursorOptions.map((opt) => {
-            const active = cursorMode === opt.id;
-            const meta = CURSOR_META[opt.id];
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onCursorModeChange(opt.id)}
-                className="p-3 rounded-[2px] border text-left transition-colors cursor-pointer space-y-2"
-                style={{
-                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
-                  borderColor: active ? "var(--accent)" : "var(--rule)",
-                }}
-              >
-                <div className="flex items-center justify-between h-6">
-                  {opt.id === "system" ? (
-                    <span
-                      className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[2px] border"
-                      style={{
-                        borderColor: "var(--rule-strong)",
-                        color: active ? "var(--ink-primary)" : "var(--ink-muted)",
-                      }}
-                    >
-                      NATIVE
-                    </span>
-                  ) : (
-                    <div className="flex items-center gap-1.5">
-                      <AtervesCursorGlyph
-                        kind="default"
-                        size={opt.id === "aterves-large" ? 20 : 16}
-                      />
-                      <AtervesCursorGlyph
-                        kind="text"
-                        size={opt.id === "aterves-large" ? 18 : 15}
-                      />
-                      <AtervesCursorGlyph
-                        kind="pointer"
-                        size={opt.id === "aterves-large" ? 20 : 16}
-                      />
-                    </div>
-                  )}
-                  <span
-                    className="font-mono-tech text-[9.5px]"
-                    style={{
-                      color: active ? "var(--accent)" : "var(--ink-faint)",
-                    }}
-                  >
-                    {active ? "ACTIVE" : meta.badge}
-                  </span>
-                </div>
-                <div>
-                  <div
-                    className="text-[11.5px] tracking-[0.1em]"
-                    style={{
-                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                      fontWeight: active ? 500 : 300,
-                    }}
-                  >
-                    {opt.label}
-                  </div>
-                  <div className="text-[10.5px] font-light text-ink-muted">
-                    {locale === "ja" ? meta.descJa : meta.descEn}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+            <SettingRow
+              label={t.settingsBilingual}
+              description={t.settingsBilingualDesc}
+              control={
+                <SettingSwitch
+                  checked={bilingual}
+                  onChange={onBilingualChange}
+                  ariaLabel={t.settingsBilingual}
+                />
+              }
+            />
+          </SettingSection>
 
-      {/* Japanese Typography & Editorial Motif */}
-      <section
-        className="pt-8 border-t space-y-3.5"
-        style={{ borderColor: "var(--rule)" }}
-      >
-        <div className="flex items-center justify-between">
-          <div
-            className="aterves-title text-[10.5px]"
-            style={{ color: "var(--ink-muted)" }}
+          <SettingSection
+            title={locale === "ja" ? "地域・時刻・通貨" : "Regional & Home"}
+            description={
+              locale === "ja"
+                ? "ホーム画面の時計・為替・日付形式とウォレット既定通貨を設定します。"
+                : "Controls Home clocks, currency watchlist, wallet default, and date display."
+            }
           >
-            {locale === "ja" ? "UIデザイン・日本語書体スタイル" : "UI Style & Japanese Typography"}
-          </div>
-          <span
-            className="font-mono-tech text-[9.5px]"
-            style={{ color: "var(--ink-faint)" }}
-          >
-            {locale === "ja" ? "タイトル・ボタン・枠線に反映" : "TITLES · BUTTONS · CARDS · ART"}
-          </span>
-        </div>
+            <SettingRow
+              label="Primary city / time zone"
+              description="Main local clock and default date convention."
+              control={
+                <Dropdown<CityPreference>
+                  variant="field"
+                  size="sm"
+                  className="w-[240px]"
+                  value={city}
+                  options={REGIONAL_CITIES.map((option) => ({
+                    value: option.id,
+                    label: `${option.name} / ${option.timezone}`,
+                  }))}
+                  onChange={handlePrimaryCityChange}
+                />
+              }
+            />
 
-        <div className="grid grid-cols-2 gap-3">
-          {JP_STYLE_META.map((opt) => {
-            const active = jpStyle === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onJpStyleChange(opt.id)}
-                className="aterves-card p-3 border text-left cursor-pointer space-y-2.5"
-                style={{
-                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
-                  borderColor: active ? "var(--accent)" : "var(--rule)",
-                }}
-              >
-                <div
-                  className="h-14 px-2.5 border flex items-center justify-between gap-2 overflow-hidden relative"
-                  style={{
-                    backgroundColor: "var(--bg-canvas)",
-                    borderColor: "var(--rule)",
-                    borderRadius: opt.btnRadius,
-                  }}
-                >
-                  {/* Live mini specimen: Title font + JP font + styled mini button */}
-                  <div className="min-w-0">
-                    <div
-                      className="text-[14px] leading-tight truncate"
-                      style={{
-                        fontFamily: opt.displayFont,
-                        fontWeight: opt.id === "shibuya-street" ? 700 : 500,
-                        fontStyle: opt.id === "kyoto-mincho" ? "italic" : "normal",
-                        letterSpacing: opt.id === "cyber-brutal" ? "0.08em" : "0.04em",
-                        color: "var(--ink-primary)",
-                      }}
-                    >
-                      {opt.titleSample}
-                    </div>
-                    <div
-                      className="text-[10px] tracking-[0.14em] mt-0.5 truncate"
-                      style={{
-                        fontFamily: opt.jpFont,
-                        color: "var(--ink-muted)",
-                      }}
-                    >
-                      {opt.jpSample}
-                    </div>
-                  </div>
+            <SettingRow
+              label="Secondary city on Home"
+              description="Comparison clock displayed beside your primary city."
+              control={
+                <Dropdown<CityPreference>
+                  variant="field"
+                  size="sm"
+                  className="w-[240px]"
+                  value={homeComparisonCity}
+                  options={REGIONAL_CITIES.filter(
+                    (option) => option.id !== city
+                  ).map((option) => ({
+                    value: option.id,
+                    label: `${option.name} / ${option.timezone}`,
+                  }))}
+                  onChange={onHomeComparisonCityChange}
+                />
+              }
+            />
 
-                  {/* Mini button preview showing real button physics of each variant */}
-                  <span
-                    className="px-2 py-1 text-[9.5px] shrink-0"
-                    style={{
-                      fontFamily: opt.displayFont,
-                      backgroundColor: active ? "var(--accent)" : "var(--bg-elevated)",
-                      color: active ? "var(--accent-ink)" : "var(--ink-primary)",
-                      borderRadius: opt.btnRadius,
-                      border: opt.btnBorder,
-                      boxShadow: opt.btnShadow,
-                    }}
-                  >
-                    {opt.kanji}
-                  </span>
+            <SettingRow
+              label="Date format"
+              description="Applies across lists, notes, and ledger views."
+              control={
+                <SettingSegment<"system" | "mdy" | "dmy" | "ymd">
+                  value={dateFormat}
+                  onChange={onDateFormatChange}
+                  size="xs"
+                  options={[
+                    { value: "system", label: "City default" },
+                    { value: "mdy", label: "MM/DD/YYYY" },
+                    { value: "dmy", label: "DD/MM/YYYY" },
+                    { value: "ymd", label: "YYYY-MM-DD" },
+                  ]}
+                />
+              }
+            />
+
+            <SettingRow
+              label="Primary currency"
+              description="Wallet and Expense Ledger default currency."
+              control={
+                <Dropdown<CurrencyPreference>
+                  variant="field"
+                  size="sm"
+                  className="w-[240px]"
+                  value={orderedHomeCurrencies[0]}
+                  options={REGIONAL_CURRENCIES.map((option) => ({
+                    value: option.code,
+                    label: `${option.code} / ${option.name}`,
+                  }))}
+                  onChange={(value) => handleHomeCurrencySlotChange(0, value)}
+                />
+              }
+            />
+
+            <SettingRow
+              label="Home currency watchlist"
+              description="Second and third currencies tracked on the Home dashboard."
+              control={
+                <div className="flex items-center gap-2">
+                  {([1, 2] as const).map((slot) => (
+                    <Dropdown<CurrencyPreference>
+                      key={slot}
+                      variant="field"
+                      size="sm"
+                      className="w-[152px]"
+                      value={orderedHomeCurrencies[slot]}
+                      options={REGIONAL_CURRENCIES.map((option) => ({
+                        value: option.code,
+                        label: `${option.code} / ${option.name}`,
+                        disabled: orderedHomeCurrencies.some(
+                          (selected, index) =>
+                            selected === option.code && index !== slot
+                        ),
+                      }))}
+                      onChange={(value) =>
+                        handleHomeCurrencySlotChange(slot, value)
+                      }
+                    />
+                  ))}
                 </div>
-
-                <div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span
-                      className="text-[12px]"
-                      style={{
-                        fontFamily: opt.displayFont,
-                        color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                        fontWeight: active ? 600 : 400,
-                      }}
-                    >
-                      {locale === "ja" ? opt.labelJa : opt.labelEn}
-                    </span>
-                    <span
-                      className="text-[10px]"
-                      style={{
-                        fontFamily: opt.jpFont,
-                        color: active ? "var(--accent)" : "var(--ink-faint)",
-                      }}
-                    >
-                      {active ? "ACTIVE" : locale === "ja" ? opt.labelEn : opt.labelJa}
-                    </span>
-                  </div>
-                  <div
-                    className="text-[10.5px] font-light mt-0.5"
-                    style={{ color: "var(--ink-muted)" }}
-                  >
-                    {locale === "ja" ? opt.descJa : opt.descEn}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+              }
+            />
+          </SettingSection>
         </div>
-      </section>
-
-      {/* Language & Bilingual Labels */}
-      <section className="pt-8 border-t space-y-5" style={{ borderColor: "var(--rule)" }}>
-        <div className="text-[10px] tracking-[0.18em] uppercase" style={{ color: "var(--ink-muted)" }}>
-          Regional preferences
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
-            Primary city / time zone
-            <Dropdown<CityPreference> variant="field" size="md" value={city} options={REGIONAL_CITIES.map((option) => ({ value: option.id, label: `${option.name} / ${option.timezone}` }))} onChange={handlePrimaryCityChange} />
-          </label>
-          <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
-            Secondary city on Home
-            <Dropdown<CityPreference> variant="field" size="md" value={homeComparisonCity} options={REGIONAL_CITIES.filter((option) => option.id !== city).map((option) => ({ value: option.id, label: `${option.name} / ${option.timezone}` }))} onChange={onHomeComparisonCityChange} />
-          </label>
-          {(["Primary currency · wallet default", "Second Home currency", "Third Home currency"] as const).map((label, slot) => (
-            <label key={label} className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
-              {label}
-              <Dropdown<CurrencyPreference> variant="field" size="md" value={orderedHomeCurrencies[slot]} options={REGIONAL_CURRENCIES.map((option) => ({ value: option.code, label: `${option.code} / ${option.name}`, disabled: slot > 0 && orderedHomeCurrencies.some((selected, index) => selected === option.code && index !== slot) }))} onChange={(value) => handleHomeCurrencySlotChange(slot, value)} />
-            </label>
-          ))}
-          <label className="text-[11px] space-y-1" style={{ color: "var(--ink-secondary)" }}>
-            Date format
-            <Dropdown<"system" | "mdy" | "dmy" | "ymd"> variant="field" size="md" value={dateFormat} options={[{ value: "system", label: "Use city default" }, { value: "mdy", label: "MM/DD/YYYY" }, { value: "dmy", label: "DD/MM/YYYY" }, { value: "ymd", label: "YYYY-MM-DD" }]} onChange={onDateFormatChange} />
-          </label>
-        </div>
-      </section>
-
-      <section
-        className="pt-8 border-t space-y-5"
-        style={{ borderColor: "var(--rule)" }}
-      >
-        <div
-          className="text-[10px] tracking-[0.18em] uppercase"
-          style={{ color: "var(--ink-muted)" }}
-        >
-          {t.settingsLanguage}
-        </div>
-
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <div className="text-[13px] font-light" style={{ color: "var(--ink-primary)" }}>
-              EN / 日本語
-            </div>
-            <div className="text-[11px] font-light" style={{ color: "var(--ink-muted)" }}>
-              {locale === "ja" ? "インターフェース表示言語" : "Primary interface language"}
-            </div>
-          </div>
-          <div className="flex items-center gap-1">
-            {(
-              [
-                { id: "en", label: "English" },
-                { id: "ja", label: "日本語" },
-              ] as const
-            ).map((opt) => {
-              const active = locale === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  onClick={() => onLocaleChange(opt.id)}
-                  className="h-7 px-3 rounded-[2px] border text-[11.5px] transition-colors cursor-pointer"
-                  style={{
-                    borderColor: active ? "var(--ink-primary)" : "var(--rule)",
-                    backgroundColor: active ? "var(--ink-primary)" : "var(--bg-surface)",
-                    color: active ? "var(--bg-canvas)" : "var(--ink-secondary)",
-                    fontWeight: active ? 400 : 300,
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <div className="text-[13px] font-light" style={{ color: "var(--ink-primary)" }}>
-              {t.settingsBilingual}
-            </div>
-            <div className="text-[11px] font-light" style={{ color: "var(--ink-muted)" }}>
-              {t.settingsBilingualDesc}
-            </div>
-          </div>
-          <button
-            onClick={() => onBilingualChange(!bilingual)}
-            className="h-7 px-3 rounded-[2px] border font-mono-tech text-[10.5px] tracking-[0.1em] transition-colors cursor-pointer"
-            style={{
-              borderColor: bilingual ? "var(--accent)" : "var(--rule)",
-              backgroundColor: bilingual ? "var(--accent-soft)" : "var(--bg-surface)",
-              color: bilingual ? "var(--accent)" : "var(--ink-muted)",
-            }}
-          >
-            {bilingual ? "ON" : "OFF"}
-          </button>
-        </div>
-      </section>
+      )}
     </div>
   );
 }
