@@ -28,7 +28,7 @@ export function RightSidebarShell({
       data-open={open ? "true" : "false"}
       aria-hidden={!open}
       inert={!open || undefined}
-      className="atelier-right-panel"
+      className="aterves-right-panel"
       style={{
         width: open ? width : 0,
         backgroundColor,
@@ -36,7 +36,7 @@ export function RightSidebarShell({
       }}
     >
       <div
-        className={`atelier-right-panel-inner ${innerClassName}`}
+        className={`aterves-right-panel-inner ${innerClassName}`}
         style={{
           width,
           opacity: open ? 1 : 0,

@@ -9,7 +9,7 @@ import type {
 import { savePreference } from "../../modules/preferences/api";
 
 const PREF_KEY = "explorerDisplayPrefs";
-const STORAGE_KEY = "atelier.explorerDisplayPrefs";
+const STORAGE_KEY = "aterves.explorerDisplayPrefs";
 
 export type ExplorerDisplayScope =
   | "explorer"

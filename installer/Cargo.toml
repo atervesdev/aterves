@@ -1,8 +1,8 @@
 [package]
-name = "atelier-setup"
+name = "aterves-setup"
 version = "0.1.0"
 edition = "2021"
-description = "Atelier custom Windows installer & setup launcher"
+description = "Aterves custom Windows installer & setup launcher"
 license = "Apache-2.0"
 
 [dependencies]

@@ -526,7 +526,7 @@ pub async fn batch_rename_library_items(
             if final_dst == src {
                 continue;
             }
-            let temp_dst = parent.join(format!(".atelier_tmp_rename_{ts}_{idx}_{clean}"));
+            let temp_dst = parent.join(format!(".aterves_tmp_rename_{ts}_{idx}_{clean}"));
             if let Err(e) = fs::rename(&src, &temp_dst) {
                 errors.push(format!("{}: {e}", entry.old_rel_path));
                 continue;
@@ -1065,7 +1065,7 @@ pub struct OsIntakeSourceDto {
     pub mode: String, // "off" | "manual" | "auto"
     pub pending_count: usize,
     pub target_hint: String,
-    pub inside_atelier_root: bool,
+    pub inside_aterves_root: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1097,7 +1097,7 @@ struct OsIntakeSourceSpec {
     allowed_buckets: &'static [&'static str],
 }
 
-/// Safe OS drop zones that may optionally flow into `<AtelierRoot>\Library`.
+/// Safe OS drop zones that may optionally flow into `<AtervesRoot>\Library`.
 /// NOTE: `Documents` is intentionally NEVER listed here so Windows/app/game data stays safe.
 const OS_INTAKE_SPECS: &[OsIntakeSourceSpec] = &[
     OsIntakeSourceSpec {
@@ -1211,7 +1211,7 @@ fn resolve_os_intake_path(app: &AppHandle, source_id: &str) -> Option<PathBuf> {
     }
 }
 
-fn is_path_inside_atelier_root(dir: &Path) -> bool {
+fn is_path_inside_aterves_root(dir: &Path) -> bool {
     let Some(root) = get_active_root_dir() else {
         return false;
     };
@@ -1304,7 +1304,7 @@ fn classify_intake_file(spec: &OsIntakeSourceSpec, path: &Path) -> Option<&'stat
 }
 
 fn count_pending_intake_files(spec: &OsIntakeSourceSpec, dir: &Path) -> usize {
-    if !dir.is_dir() || is_path_inside_atelier_root(dir) {
+    if !dir.is_dir() || is_path_inside_aterves_root(dir) {
         return 0;
     }
     let Ok(entries) = fs::read_dir(dir) else {
@@ -1327,22 +1327,22 @@ fn build_os_intake_snapshot(
     for spec in OS_INTAKE_SPECS {
         let resolved = resolve_os_intake_path(app, spec.id);
         let exists = resolved.as_ref().map(|p| p.is_dir()).unwrap_or(false);
-        let inside_atelier_root = resolved
+        let inside_aterves_root = resolved
             .as_ref()
-            .map(|p| is_path_inside_atelier_root(p))
+            .map(|p| is_path_inside_aterves_root(p))
             .unwrap_or(false);
         let mode = modes
             .get(spec.id)
             .map(|s| normalize_intake_mode(s).to_string())
             .unwrap_or_else(|| "off".to_string());
-        let pending_count = match (&resolved, exists, inside_atelier_root) {
+        let pending_count = match (&resolved, exists, inside_aterves_root) {
             (Some(dir), true, false) => count_pending_intake_files(spec, dir),
             _ => 0,
         };
         if mode != "off" {
             total_pending_enabled += pending_count;
         }
-        if mode == "auto" && exists && !inside_atelier_root {
+        if mode == "auto" && exists && !inside_aterves_root {
             auto_active_count += 1;
         }
 
@@ -1357,7 +1357,7 @@ fn build_os_intake_snapshot(
             mode,
             pending_count,
             target_hint: spec.target_hint.to_string(),
-            inside_atelier_root,
+            inside_aterves_root,
         });
     }
 
@@ -1384,7 +1384,7 @@ fn sync_intake_watcher_inner(
     for spec in OS_INTAKE_SPECS {
         if modes.get(spec.id).map(|m| m.as_str()) == Some("auto") {
             if let Some(dir) = resolve_os_intake_path(app, spec.id) {
-                if dir.is_dir() && !is_path_inside_atelier_root(&dir) {
+                if dir.is_dir() && !is_path_inside_aterves_root(&dir) {
                     dirs_to_watch.push(dir);
                 }
             }
@@ -1394,7 +1394,7 @@ fn sync_intake_watcher_inner(
     let handle = start_watching_many_non_recursive(
         app.clone(),
         &dirs_to_watch,
-        "atelier://os-intake-changed",
+        "aterves://os-intake-changed",
     )?;
     let mut guard = state.intake_watcher.lock().map_err(|e| e.to_string())?;
     *guard = handle;
@@ -1510,7 +1510,7 @@ pub async fn run_os_intake_sweep(
             let Some(dir) = resolve_os_intake_path(&app, spec.id) else {
                 continue;
             };
-            if !dir.is_dir() || is_path_inside_atelier_root(&dir) {
+            if !dir.is_dir() || is_path_inside_aterves_root(&dir) {
                 continue;
             }
             let Ok(entries) = fs::read_dir(&dir) else {

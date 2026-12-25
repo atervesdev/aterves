@@ -21,7 +21,7 @@ export type CursorKind =
   | "zoom-out"
   | "wait";
 
-interface AtelierCursorProps {
+interface AtervesCursorProps {
   mode: CursorMode;
   overrideCursor?: CursorKind | null;
 }
@@ -285,7 +285,7 @@ function resolveCursorKind(
     }
 
     // Remember if we passed through a selectable text block (e.g. AI chat markdown)
-    if (cl.contains("select-text") || cl.contains("atelier-markdown")) {
+    if (cl.contains("select-text") || cl.contains("aterves-markdown")) {
       selectableTextAncestor = true;
     }
 
@@ -295,7 +295,7 @@ function resolveCursorKind(
   return selectableTextAncestor ? "text" : "default";
 }
 
-export function AtelierCursorGlyph({
+export function AtervesCursorGlyph({
   kind,
   size,
 }: {
@@ -383,7 +383,7 @@ export function AtelierCursorGlyph({
             fill="var(--cursor-stroke)"
             opacity="0.88"
           />
-          <g className="atelier-cursor-spin">
+          <g className="aterves-cursor-spin">
             <circle
               cx="16.5"
               cy="16.5"
@@ -414,7 +414,7 @@ export function AtelierCursorGlyph({
             strokeLinejoin="round"
             paintOrder="stroke fill"
           />
-          {/* Subtle Atelier accent cuff bar */}
+          {/* Subtle Aterves accent cuff bar */}
           <rect
             x="9.4"
             y="20.4"
@@ -684,16 +684,16 @@ export function AtelierCursorGlyph({
 }
 
 // Tracks the last seen mouse/pen position even when System mode is active,
-// so switching back to Atelier cursor appears immediately at the clicked spot.
+// so switching back to Aterves cursor appears immediately at the clicked spot.
 let lastSeenPointer: { x: number; y: number; valid: boolean } = {
   x: -100,
   y: -100,
   valid: false,
 };
 
-export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProps) {
+export function AtervesCursor({ mode, overrideCursor = null }: AtervesCursorProps) {
   const enabled = mode !== "system";
-  const baseScale = mode === "atelier-large" ? 1.28 : 1;
+  const baseScale = mode === "aterves-large" ? 1.28 : 1;
   const [portalTarget, setPortalTarget] = useState<HTMLElement>(() => document.body);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -710,7 +710,7 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
   const [kind, setKind] = useState<CursorKind>("default");
   const [pressed, setPressed] = useState(false);
 
-  // Fullscreen content is rendered in the browser's top layer. Keep Atelier's
+  // Fullscreen content is rendered in the browser's top layer. Keep Aterves's
   // software cursor inside that subtree so it remains above the video surface.
   useEffect(() => {
     const updatePortalTarget = () => {
@@ -808,7 +808,7 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
       setOsCursorHidden(false);
     };
 
-    // If we already know where the pointer is (e.g., toggled from System -> Atelier
+    // If we already know where the pointer is (e.g., toggled from System -> Aterves
     // or after HMR remount), immediately place & reveal the custom cursor.
     if (lastSeenPointer.valid && rootRef.current) {
       const hit = document.elementFromPoint(lastSeenPointer.x, lastSeenPointer.y);
@@ -985,7 +985,7 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
     });
     html.addEventListener("mouseleave", hide);
     window.addEventListener("blur", hide);
-    window.addEventListener("atelier-cursor-hide", hideGlyphOnly);
+    window.addEventListener("aterves-cursor-hide", hideGlyphOnly);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("scroll", scheduleReResolve, {
       capture: true,
@@ -1010,7 +1010,7 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
       window.removeEventListener("pointercancel", onPointerCancel, true);
       html.removeEventListener("mouseleave", hide);
       window.removeEventListener("blur", hide);
-      window.removeEventListener("atelier-cursor-hide", hideGlyphOnly);
+      window.removeEventListener("aterves-cursor-hide", hideGlyphOnly);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("scroll", scheduleReResolve, true);
       window.removeEventListener("keydown", onModifierKey);
@@ -1029,14 +1029,14 @@ export function AtelierCursor({ mode, overrideCursor = null }: AtelierCursorProp
   const totalScale = baseScale * pressScale;
 
   return createPortal(
-    <div ref={rootRef} aria-hidden="true" className="atelier-cursor-root">
+    <div ref={rootRef} aria-hidden="true" className="aterves-cursor-root">
       <div
-        className="atelier-cursor-glyph"
+        className="aterves-cursor-glyph"
         style={{
           transform: `scale(${totalScale}) translate(${-hot.x}px, ${-hot.y}px)`,
         }}
       >
-        <AtelierCursorGlyph kind={effectiveKind} />
+        <AtervesCursorGlyph kind={effectiveKind} />
       </div>
     </div>,
     portalTarget

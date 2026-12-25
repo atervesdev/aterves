@@ -1,7 +1,7 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { SwatchesPane } from "./SwatchesPane";
 
-export const swatchesModule: AtelierModule = {
+export const swatchesModule: AtervesModule = {
   id: "swatches",
   code: "PLG.27",
   name: "Swatch Vault",

@@ -1,5 +1,5 @@
 import type {
-  AtelierModule,
+  AtervesModule,
   ContextAction,
   FileCategory,
   ModuleRuntimeContext,
@@ -9,10 +9,10 @@ import type {
   WorkspaceItem,
 } from "./types";
 
-const registeredModules: AtelierModule[] = [];
+const registeredModules: AtervesModule[] = [];
 const disabledModuleIds = new Set<string>();
 const listeners = new Set<() => void>();
-let snapshot: readonly AtelierModule[] = [];
+let snapshot: readonly AtervesModule[] = [];
 
 function notifyListeners(): void {
   snapshot = [...registeredModules].sort(
@@ -30,7 +30,7 @@ export function subscribeModules(listener: () => void): () => void {
   };
 }
 
-export function getModulesSnapshot(): readonly AtelierModule[] {
+export function getModulesSnapshot(): readonly AtervesModule[] {
   return snapshot;
 }
 
@@ -81,9 +81,9 @@ export function setModuleEnabled(
   notifyListeners();
 }
 
-export function registerModule(mod: AtelierModule): void {
+export function registerModule(mod: AtervesModule): void {
   const effectiveEnabled = mod.core ? true : !disabledModuleIds.has(mod.id) && mod.enabled;
-  const normalized: AtelierModule = { ...mod, enabled: effectiveEnabled };
+  const normalized: AtervesModule = { ...mod, enabled: effectiveEnabled };
   const existingIdx = registeredModules.findIndex((m) => m.id === mod.id);
   if (existingIdx >= 0) {
     registeredModules[existingIdx] = normalized;
@@ -105,10 +105,10 @@ export function unregisterModule(id: string): void {
   notifyListeners();
 }
 
-export function registerModules(mods: AtelierModule[]): void {
+export function registerModules(mods: AtervesModule[]): void {
   for (const mod of mods) {
     const effectiveEnabled = mod.core ? true : !disabledModuleIds.has(mod.id) && mod.enabled;
-    const normalized: AtelierModule = { ...mod, enabled: effectiveEnabled };
+    const normalized: AtervesModule = { ...mod, enabled: effectiveEnabled };
     const existingIdx = registeredModules.findIndex((m) => m.id === mod.id);
     if (existingIdx >= 0) {
       registeredModules[existingIdx] = normalized;
@@ -119,15 +119,15 @@ export function registerModules(mods: AtelierModule[]): void {
   notifyListeners();
 }
 
-export function getModules(): AtelierModule[] {
+export function getModules(): AtervesModule[] {
   return [...snapshot];
 }
 
-export function getEnabledModules(): AtelierModule[] {
+export function getEnabledModules(): AtervesModule[] {
   return snapshot.filter((m) => m.enabled);
 }
 
-export function getModuleById(id: string): AtelierModule | undefined {
+export function getModuleById(id: string): AtervesModule | undefined {
   return registeredModules.find((m) => m.id === id);
 }
 
@@ -252,7 +252,7 @@ export function dispatchQuickAction(
 
 export function resolveEditorModule(
   item: WorkspaceItem | null | undefined
-): AtelierModule | null {
+): AtervesModule | null {
   if (!item) return null;
   const candidates = getEnabledModules()
     .filter((mod) => mod.canEdit?.(item) && mod.renderEditor)
@@ -261,10 +261,10 @@ export function resolveEditorModule(
 }
 
 /**
- * Build a compact, token-efficient summary of Atelier's enabled modules
+ * Build a compact, token-efficient summary of Aterves's enabled modules
  * suitable for injecting into AI system context when enabled.
  */
-export function buildAtelierModulesContext(): string {
+export function buildAtervesModulesContext(): string {
   const mods = getEnabledModules();
   if (mods.length === 0) return "";
 
@@ -274,8 +274,8 @@ export function buildAtelierModulesContext(): string {
   });
 
   return [
-    "[Atelier Workspace Modules]",
-    "The user is working inside Atelier, a modular desktop workspace & creative studio app with these active modules:",
+    "[Aterves Workspace Modules]",
+    "The user is working inside Aterves, a modular desktop workspace & creative studio app with these active modules:",
     ...lines,
   ].join("\n");
 }
@@ -293,7 +293,7 @@ export function dispatchModuleKeyDown(
   return false;
 }
 
-export function getTitleBarActions(): Array<{ module: AtelierModule; action: ModuleTitleBarAction }> {
+export function getTitleBarActions(): Array<{ module: AtervesModule; action: ModuleTitleBarAction }> {
   return getEnabledModules()
     .flatMap((module) =>
       (module.titleBarActions ?? []).map((action) => ({ module, action }))
@@ -303,7 +303,7 @@ export function getTitleBarActions(): Array<{ module: AtelierModule; action: Mod
 
 export function getStatusBarItems(
   align: "left" | "right"
-): Array<{ module: AtelierModule; item: ModuleStatusBarItem }> {
+): Array<{ module: AtervesModule; item: ModuleStatusBarItem }> {
   return getEnabledModules()
     .flatMap((module) =>
       (module.statusBarItems ?? [])

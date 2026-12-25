@@ -1,5 +1,5 @@
 import { isTauriRuntime } from "../../core/ipc";
-import type { AtelierModule, WorkspaceItem } from "../../core/types";
+import type { AtervesModule, WorkspaceItem } from "../../core/types";
 import { createFile, createFolder } from "./api";
 import { NewFileModal } from "./NewFileModal";
 import { NewFolderModal } from "./NewFolderModal";
@@ -7,7 +7,7 @@ import { NewFolderModal } from "./NewFolderModal";
 export const NEW_FILE_MODAL_ID = "quick-create:new-file";
 export const NEW_FOLDER_MODAL_ID = "quick-create:new-folder";
 
-export const quickCreateModule: AtelierModule = {
+export const quickCreateModule: AtervesModule = {
   id: "quick-create",
   code: "PLG.02",
   order: 2,

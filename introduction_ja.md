@@ -1,4 +1,4 @@
-# Atelier — アトリエ
+# Aterves — アテルヴェス
 
 > **開発者とクリエイターのための、静謐でプラグイン基盤のデスクトップ作業空間。**  
 > **A quiet, plugin-based desktop workspace for developers and creators.**
@@ -7,16 +7,16 @@
 
 ---
 
-### アトリエとは
+### アテルヴェスとは
 
-**Atelier（アトリエ）** は、**Tauri v2（Rust）** と **React** で構築された、Windows 向けのプラグイン基盤デスクトップ作業空間・クリエイティブスタジオです。重厚な一枚岩のファイルマネージャーでも、独自フォーマットにデータを閉じ込めるクラウドアプリでもありません。ローカルの実フォルダをそのまま活かしつつ、ファイル閲覧・横断ライブラリ・ローカルドライブ参照・ゼロ知識暗号化金庫・台帳メタデータ・内蔵エディタ・メディア変換・ムードボード・ノート・VPN 制御・ローカル AI を、静かでキーボード主体のひとつの空間に統合します。
+**Aterves（アテルヴェス）** は、**Tauri v2（Rust）** と **React** で構築された、Windows 向けのプラグイン基盤デスクトップ作業空間・クリエイティブスタジオです。重厚な一枚岩のファイルマネージャーでも、独自フォーマットにデータを閉じ込めるクラウドアプリでもありません。ローカルの実フォルダをそのまま活かしつつ、ファイル閲覧・横断ライブラリ・ローカルドライブ参照・ゼロ知識暗号化金庫・台帳メタデータ・内蔵エディタ・メディア変換・ムードボード・ノート・VPN 制御・ローカル AI を、静かでキーボード主体のひとつの空間に統合します。
 
 ### 設計思想
 
 - **小さなコアと、拡張可能なプラグイン**  
-  基本的な作業空間の操作とシェル基盤は常時有効な **Core（コア）** が担い、各種エディタやメディア処理、スタジオツールは **切り替え可能なプラグイン** として実装されています。**設定 → プラグイン** から内蔵プラグインをいつでも ON/OFF できるほか、`.atelier-plugin` / `.zip` パッケージやフォルダからサードパーティ製プラグインを `<AtelierRoot>/.atelier/plugins/` にインストールできます（権限確認ダイアログ・エラー境界によるクラッシュ隔離付き）。
+  基本的な作業空間の操作とシェル基盤は常時有効な **Core（コア）** が担い、各種エディタやメディア処理、スタジオツールは **切り替え可能なプラグイン** として実装されています。**設定 → プラグイン** から内蔵プラグインをいつでも ON/OFF できるほか、`.aterves-plugin` / `.zip` パッケージやフォルダからサードパーティ製プラグインを `<AtervesRoot>/.aterves/plugins/` にインストールできます（権限確認ダイアログ・エラー境界によるクラッシュ隔離付き）。
 - **実ファイル＋管理ルート（ロックインなし）**  
-  Windows の実フォルダを常に唯一の正（Source of Truth）とし、Git・VS Code・エクスプローラーとそのまま併用できます。初回セットアップで指定した **Atelier Root** 内に `Workspaces/`・`Library/`・`.atelier/` を集約し、SQLite データベース・インストール済みプラグイン・全クライアント状態・WebView2 データをすべてルート内に保存します（`%LOCALAPPDATA%` に残るのは最小限の `bootstrap.json` のみ）。監視中のプロジェクトフォルダは一切汚れません。
+  Windows の実フォルダを常に唯一の正（Source of Truth）とし、Git・VS Code・エクスプローラーとそのまま併用できます。初回セットアップで指定した **Aterves Root** 内に `Workspaces/`・`Library/`・`.aterves/` を集約し、SQLite データベース・インストール済みプラグイン・全クライアント状態・WebView2 データをすべてルート内に保存します（`%LOCALAPPDATA%` に残るのは最小限の `bootstrap.json` のみ）。監視中のプロジェクトフォルダは一切汚れません。
 - **ワークスペース・共有書庫・システム参照の融合**  
   複数のローカルフォルダをワークスペースとして管理（物理フォルダ／仮想フォルダ両対応）しながら、横断メディアや文書は **共有書庫（Shared Library）** に自動整理・OS 取り込みでき、**PC・ドライブ（This PC）** からローカルドライブ全体にも直接アクセスできます。
 - **節度ある工芸的なデザイン**  
@@ -37,11 +37,11 @@
 | :--- | :--- |
 | **閲覧（Explorer）** | フォルダツリー・パンくず表示・設定永続化付きフィルタ／並び替え／表示切替・フローティング選択ドック・ドラッグ範囲選択・一括リネーム（`Ctrl+Shift+R`）・ペイン横断クリップボード＆ドラッグ＆ドロップ・名前変更（`F2`）・`notify` によるリアルタイム監視・OS エクスプローラー／ターミナル／ブラウザ起動。 |
 | **雛形生成（Quick-Create）** | Markdown・JSON・コード・CSV などのテンプレートから `Ctrl+N` で即座にファイル作成、`Ctrl+Shift+N` でフォルダ作成。 |
-| **台帳管理（Metadata DB）** | SQLite に紐づくタグ・ファイル別メモ・クイックタグ・メディア仕様を右インスペクタ（`E`）で管理。ポータブルな `.atelier.json` / `.zip` 形式でのバックアップ＆復元にも対応。 |
+| **台帳管理（Metadata DB）** | SQLite に紐づくタグ・ファイル別メモ・クイックタグ・メディア仕様を右インスペクタ（`E`）で管理。ポータブルな `.aterves.json` / `.zip` 形式でのバックアップ＆復元にも対応。 |
 | **貼付解析（Smart Clipboard）** | `Ctrl+V` を自動判別し、スクリーンショットを PNG 保存、テキストやコードを新規ファイル／付箋メモ化、URL を保存・ダウンロード。検索可能なローカル**クリップボード履歴**（`Ctrl+Shift+V`）も搭載。 |
 | **灰皿（Ashtray）** | 即座に削除せず一時退避するソフト削除トレイ（`Delete` またはドラッグ＆ドロップ）。ワークスペース・共有書庫・受信箱・画廊からの復元、または完全焼却に対応。 |
 | **横断検索（Global Search）** | `Ctrl+Shift+F` でファイル名、テキスト／コード／PDF／DOCX 本文、タグ、記録、課題、栞、画廊、映像書庫、出納帳を横断検索。 |
-| **共有書庫（Shared Library）** | Atelier Root 内の横断バケット（`Documents`・`Pictures`・`Audio`・`Videos`）。閲覧と同等の操作性に加え、ワークスペース別の自動仕分けやオプトイン方式の OS 取り込みルールに対応。 |
+| **共有書庫（Shared Library）** | Aterves Root 内の横断バケット（`Documents`・`Pictures`・`Audio`・`Videos`）。閲覧と同等の操作性に加え、ワークスペース別の自動仕分けやオプトイン方式の OS 取り込みルールに対応。 |
 | **PC・ドライブ（This PC）** | ローカルドライブ（`C:\`・`D:\`・USB 等）、クイックアクセス、ピン留めフォルダをワークスペース索引を汚さず直接閲覧。容量テレメトリ、内蔵エディタ／プレイヤーでの直接再生・閲覧、ワークスペース／共有書庫への移動・コピー、Windows ごみ箱削除に対応。 |
 
 ---
@@ -89,7 +89,7 @@
 | **通信（VPN）** | システム全体の WireGuard VPN コントローラー（`Alt+V`）。`.conf` プロファイル管理、初回のみの権限昇格による Windows サービス ACL 設定（日常の接続／切断は UAC 不要）、Win32 ネイティブ統計によるリアルタイム送受信スパークライン、エンドポイント遅延計測、公開 IP／地域確認、ステータスバー表示、Ubuntu/OCI サーバー構築スクリプト＆Curve25519 鍵ペア生成を内蔵。 |
 
 ### 外部ユーザープラグイン
-`manifest.json` と `window.__ATELIER_SDK__` を使って独自プラグインを作成し、`<AtelierRoot>/.atelier/plugins/` にインストールできます（権限制御された SQLite KV ストレージ `storage:kv` やワークスペースファイル操作 `fs:workspace-read` / `fs:workspace-write` に対応）。詳細は [docs/plugins.md](docs/plugins.md) をご覧ください。
+`manifest.json` と `window.__ATERVES_SDK__` を使って独自プラグインを作成し、`<AtervesRoot>/.aterves/plugins/` にインストールできます（権限制御された SQLite KV ストレージ `storage:kv` やワークスペースファイル操作 `fs:workspace-read` / `fs:workspace-write` に対応）。詳細は [docs/plugins.md](docs/plugins.md) をご覧ください。
 
 ---
 
@@ -100,7 +100,7 @@
 | **デスクトップシェル＆バックエンド** | Tauri v2, Rust, `notify`（ファイル監視）, `tokio`, `reqwest`, `argon2` + `chacha20poly1305`（Vault 暗号化）, `windows-sys` |
 | **フロントエンド** | React 19, TypeScript, Tailwind CSS v4, Vite, CodeMirror 6, PDF.js, `docx-preview`, Lucide Icons |
 | **パッケージマネージャ** | Bun |
-| **ローカルストレージ** | `<AtelierRoot>/.atelier` 内の同梱 SQLite（`rusqlite`）および WebView2 データ（`%LOCALAPPDATA%` 経由でブートストラップ） |
+| **ローカルストレージ** | `<AtervesRoot>/.aterves` 内の同梱 SQLite（`rusqlite`）および WebView2 データ（`%LOCALAPPDATA%` 経由でブートストラップ） |
 | **外部ツール（任意）** | `ffmpeg` / `ffprobe`, `yt-dlp`, WireGuard for Windows（`wireguard.exe` / `wg.exe`）, Ollama または OpenAI 互換エンドポイント |
 
 ### 開発・起動方法

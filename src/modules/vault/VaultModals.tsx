@@ -1081,7 +1081,7 @@ export function NewVaultTextFileModal({
     <Modal
       onClose={onClose}
       title="New Encrypted File"
-      subtitle="ENCRYPTED DIRECTLY TO .ATELIER/VAULT_FILES"
+      subtitle="ENCRYPTED DIRECTLY TO .ATERVES/VAULT_FILES"
       size="xl"
     >
       <div className="p-5 space-y-3">
@@ -1299,7 +1299,7 @@ export function VaultMoveUnlockModal({
         ) : !initialized ? (
           <div className="space-y-3">
             <p className="text-[12px] leading-relaxed" style={{ color: "var(--ink-secondary)" }}>
-              Your Atelier Vault hasn&apos;t been initialized yet. Set up your Master Password and download your Recovery Kit first, then move files into Vault.
+              Your Aterves Vault hasn&apos;t been initialized yet. Set up your Master Password and download your Recovery Kit first, then move files into Vault.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={onClose}>
@@ -1400,14 +1400,14 @@ export function VaultMoveUnlockModal({
 }
 
 // ============================================================================
-// Import Passwords Modal (Google Password Manager CSV, Bitwarden JSON/CSV, Atelier JSON)
+// Import Passwords Modal (Google Password Manager CSV, Bitwarden JSON/CSV, Aterves JSON)
 // ============================================================================
 
 const IMPORT_FORMAT_LABELS: Record<Exclude<VaultImportFormat, "auto">, string> = {
   bitwarden_json: "Bitwarden JSON",
   bitwarden_csv: "Bitwarden CSV",
   browser_csv: "Google Password Manager / Browser CSV",
-  atelier_json: "Atelier Vault JSON",
+  aterves_json: "Aterves Vault JSON",
 };
 
 export function VaultImportPasswordsModal({
@@ -1513,7 +1513,7 @@ export function VaultImportPasswordsModal({
     <Modal
       onClose={() => !importing && onClose()}
       title="Import Passwords"
-      subtitle="Google · Bitwarden · Atelier"
+      subtitle="Google · Bitwarden · Aterves"
       size="2xl"
     >
       <div className="p-6 space-y-5">
@@ -1536,7 +1536,7 @@ export function VaultImportPasswordsModal({
               title={sourcePath || "No file selected"}
             >
               <span className="truncate">
-                {fileName || "Choose a Google Password Manager, Bitwarden, or Atelier export…"}
+                {fileName || "Choose a Google Password Manager, Bitwarden, or Aterves export…"}
               </span>
             </div>
             <Button
@@ -1571,7 +1571,7 @@ export function VaultImportPasswordsModal({
                 { value: "browser_csv", label: "Google Password Manager CSV" },
                 { value: "bitwarden_json", label: "Bitwarden JSON" },
                 { value: "bitwarden_csv", label: "Bitwarden CSV" },
-                { value: "atelier_json", label: "Atelier Vault JSON" },
+                { value: "aterves_json", label: "Aterves Vault JSON" },
               ]}
             />
           </div>

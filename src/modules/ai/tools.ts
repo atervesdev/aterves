@@ -8,7 +8,7 @@ import { runWaifu2xJob, type Waifu2xModelId } from "../waifu2x/api";
 import { createTask, listTasks } from "../tasks/api";
 import type { AiAttachment, AiToolCall, AiToolDefinition } from "./types";
 
-export const ATELIER_AI_TOOLS: AiToolDefinition[] = [
+export const ATERVES_AI_TOOLS: AiToolDefinition[] = [
   {
     type: "function",
     function: {
@@ -287,7 +287,7 @@ export function buildAiToolsSystemAddendum(opts: {
   const weekday = now.toLocaleDateString("en-US", { weekday: "long" });
 
   return [
-    "[Atelier Workspace Tools]",
+    "[Aterves Workspace Tools]",
     `Current local date/time: ${isoDate} ${isoTime} (${weekday}).`,
     `Active workspace: ${opts.workspaceName || "Untitled"}${opts.activeRelDir ? ` (current folder: ${opts.activeRelDir})` : " (root)"}.`,
     `Model multimodal/vision support: ${opts.supportsVision ? "YES" : "NO (do not attempt to inspect image/video pixels; skipping image/video tagging is fine)"}.`,

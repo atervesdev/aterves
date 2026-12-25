@@ -1,7 +1,7 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { DevToolsPane } from "./DevToolsPane";
 
-export const devToolsModule: AtelierModule = {
+export const devToolsModule: AtervesModule = {
   id: "devtools",
   code: "PLG.29",
   name: "Dev Utility Belt",

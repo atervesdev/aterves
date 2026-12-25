@@ -37,7 +37,7 @@ export function Modal({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (document.querySelector('[data-atelier-dropdown-open="true"]')) {
+        if (document.querySelector('[data-aterves-dropdown-open="true"]')) {
           return;
         }
         e.stopPropagation();
@@ -60,7 +60,7 @@ export function Modal({
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "atelier-modal w-full max-h-[90vh] flex flex-col border border-rule-strong bg-glass backdrop-blur-xl",
+          "aterves-modal w-full max-h-[90vh] flex flex-col border border-rule-strong bg-glass backdrop-blur-xl",
           !hasExplicitMaxWidth && MODAL_WIDTHS[size],
           overflowHidden ? "overflow-hidden" : "overflow-x-hidden",
           className
@@ -77,7 +77,7 @@ export function Modal({
                 aria-hidden="true"
               />
             )}
-            <span className="atelier-title text-[11px] text-ink-primary shrink-0">
+            <span className="aterves-title text-[11px] text-ink-primary shrink-0">
               {title}
             </span>
             {subtitle && (

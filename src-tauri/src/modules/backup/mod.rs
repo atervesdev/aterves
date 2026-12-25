@@ -274,7 +274,7 @@ pub async fn export_workspace_backup(
             let file = File::create(out_path).map_err(|e| format!("failed to create zip: {e}"))?;
             let mut zip = ZipWriter::new(file);
             let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            zip.start_file("atelier-backup.json", opts)
+            zip.start_file("aterves-backup.json", opts)
                 .map_err(|e| e.to_string())?;
             zip.write_all(json_pretty.as_bytes())
                 .map_err(|e| e.to_string())?;
@@ -337,8 +337,8 @@ fn import_workspace_backup_sync(
         let file = File::open(p).map_err(|e| format!("failed to open zip: {e}"))?;
         let mut archive = ZipArchive::new(file).map_err(|e| format!("invalid zip: {e}"))?;
         let mut entry = archive
-            .by_name("atelier-backup.json")
-            .map_err(|_| "zip archive does not contain atelier-backup.json".to_string())?;
+            .by_name("aterves-backup.json")
+            .map_err(|_| "zip archive does not contain aterves-backup.json".to_string())?;
         let mut buf = String::new();
         entry
             .read_to_string(&mut buf)
@@ -467,7 +467,7 @@ fn import_workspace_backup_sync(
         }
     }
 
-    // Commit core tables into atelier.db and release lock before restoring isolated plugin databases
+    // Commit core tables into aterves.db and release lock before restoring isolated plugin databases
     tx.commit()
         .map_err(|e| format!("failed to commit core backup import: {e}"))?;
     drop(conn);

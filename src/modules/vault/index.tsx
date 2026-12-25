@@ -1,5 +1,5 @@
 import { Lock, LockOpen } from "lucide-react";
-import type { AtelierModule, WorkspaceItem } from "../../core/types";
+import type { AtervesModule, WorkspaceItem } from "../../core/types";
 import { VaultMoveUnlockModal } from "./VaultModals";
 import { VaultPane } from "./VaultPane";
 
@@ -10,7 +10,7 @@ export interface VaultMoveModalPayload {
   copyMode: boolean;
 }
 
-export const vaultModule: AtelierModule = {
+export const vaultModule: AtervesModule = {
   id: "vault",
   code: "PLG.31",
   name: "Vault",

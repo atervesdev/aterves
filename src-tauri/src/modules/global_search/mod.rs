@@ -453,10 +453,10 @@ fn global_search_sync(
         }
     }
 
-    // Release main atelier.db lock before querying isolated optional plugin databases
+    // Release main aterves.db lock before querying isolated optional plugin databases
     drop(conn);
 
-    // 4. Embedded YouTube (isolated .atelier/plugin_data/youtube/plugin.db)
+    // 4. Embedded YouTube (isolated .aterves/plugin_data/youtube/plugin.db)
     if allow("youtube") {
         let _ = crate::modules::youtube::with_youtube_db_if_exists(&state, |pconn| {
             let mut stmt = pconn
@@ -510,7 +510,7 @@ fn global_search_sync(
         })?;
     }
 
-    // 5. Expenses / Studio Ledger (isolated .atelier/plugin_data/expenses/plugin.db)
+    // 5. Expenses / Studio Ledger (isolated .aterves/plugin_data/expenses/plugin.db)
     if allow("expense") {
         let _ = crate::modules::expenses::with_expenses_db_if_exists(&state, |pconn| {
             let mut wallet_names: HashMap<String, String> = HashMap::new();
@@ -624,7 +624,7 @@ fn global_search_sync(
         })?;
     }
 
-    // 6. Tasks (isolated .atelier/plugin_data/tasks/plugin.db)
+    // 6. Tasks (isolated .aterves/plugin_data/tasks/plugin.db)
     if allow("task") {
         let _ = crate::modules::tasks::with_tasks_db_if_exists(&state, |pconn| {
             if let Ok(mut stmt) = pconn.prepare(
@@ -688,7 +688,7 @@ fn global_search_sync(
         })?;
     }
 
-    // 7. Bookmarks (isolated .atelier/plugin_data/bookmarks/plugin.db)
+    // 7. Bookmarks (isolated .aterves/plugin_data/bookmarks/plugin.db)
     if allow("bookmark") {
         let _ = crate::modules::bookmarks::with_bookmarks_db_if_exists(&state, |pconn| {
             if let Ok(mut stmt) = pconn.prepare(

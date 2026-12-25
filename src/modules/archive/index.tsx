@@ -1,10 +1,10 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { isTauriRuntime } from "../../core/ipc";
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { ArchivePane } from "./ArchivePane";
 import { compressToZip, extractArchive, isArchiveFileName } from "./api";
 
-export const archiveModule: AtelierModule = {
+export const archiveModule: AtervesModule = {
   id: "archive",
   code: "PLG.23",
   name: "Archive Inspector",

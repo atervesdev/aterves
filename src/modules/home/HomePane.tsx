@@ -266,7 +266,7 @@ function getEditorialGreeting(hour: number): {
   }
   return {
     en: "Midnight Hours",
-    subEn: "AFTER HOURS ATELIER",
+    subEn: "AFTER HOURS ATERVES",
     ja: "深夜の記録・静謐",
     kanji: "夜",
   };
@@ -541,7 +541,7 @@ export function HomePane({
               className="font-mono-tech text-[10px] tracking-[0.22em]"
               style={{ color: "var(--ink-secondary)" }}
             >
-              ATELIER // NO.{issueNumber}
+              ATERVES // NO.{issueNumber}
             </span>
           </span>
           {bilingual && <ZineKanjiStamp kanji="概" label="静寂の概観" showSlash />}
@@ -557,7 +557,7 @@ export function HomePane({
           <button
             type="button"
             onClick={onOpenExplorer}
-            className="atelier-control h-[24px] px-2.5 border flex items-center gap-2 hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+            className="aterves-control h-[24px] px-2.5 border flex items-center gap-2 hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
             style={{
               borderColor: "var(--rule-strong)",
               color: "var(--ink-secondary)",
@@ -586,7 +586,7 @@ export function HomePane({
           <button
             type="button"
             onClick={handleToggleTempUnit}
-            className="atelier-control h-[24px] px-2 border font-mono-tech text-[9.5px] tracking-[0.08em] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+            className="aterves-control h-[24px] px-2 border font-mono-tech text-[9.5px] tracking-[0.08em] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
             style={{
               borderColor: "var(--rule)",
               color: "var(--ink-muted)",
@@ -600,7 +600,7 @@ export function HomePane({
             type="button"
             onClick={handleRefreshAll}
             disabled={isSyncing}
-            className="atelier-control h-[24px] px-2 border flex items-center gap-1.5 font-mono-tech text-[9.5px] tracking-[0.12em] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer disabled:opacity-50"
+            className="aterves-control h-[24px] px-2 border flex items-center gap-1.5 font-mono-tech text-[9.5px] tracking-[0.12em] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer disabled:opacity-50"
             style={{
               borderColor: "var(--rule)",
               color: "var(--ink-muted)",
@@ -739,7 +739,7 @@ export function HomePane({
               </div>
 
               <h1
-                className="atelier-display atelier-masthead-title leading-[0.98]"
+                className="aterves-display aterves-masthead-title leading-[0.98]"
                 style={{
                   fontSize: "clamp(38px, 4.6vw, 66px)",
                   color: "var(--ink-primary)",
@@ -817,7 +817,7 @@ export function HomePane({
                         {c.index} //
                       </span>
                       <span
-                        className="atelier-title text-[13px] truncate"
+                        className="aterves-title text-[13px] truncate"
                         style={{ color: "var(--ink-primary)" }}
                       >
                         {c.nameEn}
@@ -1028,7 +1028,7 @@ export function HomePane({
           >
             <div className="flex items-center justify-between font-mono-tech text-[9.5px] tracking-[0.18em]">
               <span style={{ color: "var(--ink-faint)" }}>EDITION // ARCHIVE</span>
-              <span style={{ color: "var(--accent)" }}>跡</span>
+              <span style={{ color: "var(--accent)" }}>宵</span>
             </div>
 
             {/* Center Vertical Japanese Typography + Street-Zine Graphic */}
@@ -1116,7 +1116,7 @@ export function HomePane({
                 >{kanjiVerticalDate}</span>}
                 <div className="flex flex-col items-center gap-2.5">
                   <span className="jp-zine-stamp font-jp-display w-5 h-5 flex items-center justify-center text-[10px]">
-                    跡
+                    宵
                   </span>
                   <span
                     className="w-[1px] h-5"
@@ -1129,7 +1129,7 @@ export function HomePane({
                       color: "var(--ink-faint)",
                     }}
                   >
-                    アトリエ工房
+                    アテルヴェス工房
                   </span>
                 </div>
               </div>
@@ -1158,7 +1158,7 @@ export function HomePane({
                   03 //
                 </span>
                 <span
-                  className="atelier-title text-[10px]"
+                  className="aterves-title text-[10px]"
                   style={{ color: "var(--ink-muted)" }}
                 >
                   {t.homeQuickLaunch}
@@ -1200,7 +1200,7 @@ export function HomePane({
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-2">
                         <span
-                          className="atelier-title text-[12px] truncate"
+                          className="aterves-title text-[12px] truncate"
                           style={{ color: "var(--ink-primary)" }}
                         >
                           {t.aiTitle}
@@ -1253,7 +1253,7 @@ export function HomePane({
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-2">
                         <span
-                          className="atelier-title text-[12px] truncate"
+                          className="aterves-title text-[12px] truncate"
                           style={{ color: "var(--ink-primary)" }}
                         >
                           {t.notesQuickAdd}
@@ -1317,7 +1317,7 @@ export function HomePane({
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-2">
                         <span
-                          className="atelier-title text-[12px] truncate"
+                          className="aterves-title text-[12px] truncate"
                           style={{ color: "var(--ink-primary)" }}
                         >
                           {t.calcQuickTitle}
@@ -1379,7 +1379,7 @@ export function HomePane({
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-2">
                         <span
-                          className="atelier-title text-[12px] truncate"
+                          className="aterves-title text-[12px] truncate"
                           style={{ color: "var(--ink-primary)" }}
                         >
                           {t.focusTitle}
@@ -1441,7 +1441,7 @@ export function HomePane({
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-2">
                         <span
-                          className="atelier-title text-[12px] truncate"
+                          className="aterves-title text-[12px] truncate"
                           style={{ color: "var(--ink-primary)" }}
                         >
                           {t.expensesTitle}
@@ -1493,7 +1493,7 @@ export function HomePane({
                       <div className="min-w-0">
                         <div className="flex items-baseline gap-2">
                           <span
-                            className="atelier-title text-[12px] truncate"
+                            className="aterves-title text-[12px] truncate"
                             style={{ color: "var(--ink-primary)" }}
                           >
                             Today / Up Next
@@ -1564,7 +1564,7 @@ export function HomePane({
                   04 //
                 </span>
                 <span
-                  className="atelier-title text-[11px]"
+                  className="aterves-title text-[11px]"
                   style={{ color: "var(--ink-primary)" }}
                 >
                   FX WATCHLIST
@@ -1586,7 +1586,7 @@ export function HomePane({
                     key={preset.value}
                     type="button"
                     onClick={() => setAmountInput(preset.value)}
-                    className="atelier-control h-[22px] px-2 border font-mono-tech text-[9.5px] tracking-[0.06em] transition-colors duration-100 cursor-pointer hover:bg-[var(--bg-hover)]"
+                    className="aterves-control h-[22px] px-2 border font-mono-tech text-[9.5px] tracking-[0.06em] transition-colors duration-100 cursor-pointer hover:bg-[var(--bg-hover)]"
                     style={{
                       borderColor: isSelected ? "var(--accent)" : "var(--rule-strong)",
                       backgroundColor: isSelected ? "var(--accent-soft)" : "transparent",

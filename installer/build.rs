@@ -14,7 +14,7 @@ fn main() {
     let conf: serde_json::Value =
         serde_json::from_str(&conf_text).expect("failed to parse src-tauri/tauri.conf.json");
 
-    let product_name = conf["productName"].as_str().unwrap_or("Atelier");
+    let product_name = conf["productName"].as_str().unwrap_or("Aterves");
     let version = conf["version"].as_str().unwrap_or("0.1.0");
 
     // Locate the built NSIS installer payload produced by `tauri build --bundles nsis`.
@@ -59,10 +59,10 @@ fn main() {
     };
 
     println!("cargo:rerun-if-changed={}", payload_path.display());
-    println!("cargo:rustc-env=ATELIER_PRODUCT_NAME={product_name}");
-    println!("cargo:rustc-env=ATELIER_VERSION={version}");
+    println!("cargo:rustc-env=ATERVES_PRODUCT_NAME={product_name}");
+    println!("cargo:rustc-env=ATERVES_VERSION={version}");
     println!(
-        "cargo:rustc-env=ATELIER_PAYLOAD_PATH={}",
+        "cargo:rustc-env=ATERVES_PAYLOAD_PATH={}",
         payload_path.display()
     );
 
@@ -83,13 +83,13 @@ fn main() {
             })
         })
         .unwrap_or(28_000);
-    println!("cargo:rustc-env=ATELIER_ESTIMATED_KB={estimated_kb}");
+    println!("cargo:rustc-env=ATERVES_ESTIMATED_KB={estimated_kb}");
 
     // Embed root LICENSE text so the inline License viewer works completely offline.
     let license_path = repo_root.join("LICENSE");
     println!("cargo:rerun-if-changed={}", license_path.display());
     println!(
-        "cargo:rustc-env=ATELIER_LICENSE_PATH={}",
+        "cargo:rustc-env=ATERVES_LICENSE_PATH={}",
         license_path.display()
     );
 
@@ -111,7 +111,7 @@ fn main() {
                 "FileDescription",
                 &format!("{product_name} Desktop Workspace Installer"),
             );
-            res.set("LegalCopyright", "Atelier · Apache-2.0");
+            res.set("LegalCopyright", "Aterves · Apache-2.0");
             res.set("ProductVersion", version);
             res.set("FileVersion", version);
             res.compile().expect("failed to compile Windows resources");

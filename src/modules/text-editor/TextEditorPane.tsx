@@ -23,10 +23,10 @@ import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
 import { readTextFile, writeTextFile } from "./api";
 import {
-  createAtelierTheme,
+  createAtervesTheme,
   getLanguageExtension,
   getLanguageLabel,
-} from "./atelierTheme";
+} from "./atervesTheme";
 import { createMarkdownLivePreview } from "./markdownLivePreview";
 
 interface TextEditorPaneProps {
@@ -149,7 +149,7 @@ export function TextEditorPane({
         ...historyKeymap,
         ...searchKeymap,
       ]),
-      createAtelierTheme(liveMd),
+      createAtervesTheme(liveMd),
       placeholder(isMarkdown ? "Start writing in Markdown…" : "Start typing…"),
       ...getLanguageExtension(ext),
       EditorView.updateListener.of((update) => {

@@ -46,7 +46,7 @@ function base64ToArrayBuffer(b64: string): ArrayBuffer {
 }
 
 function clearFindHighlights(root: HTMLElement): void {
-  const marks = root.querySelectorAll("mark.atelier-docx-find-hit");
+  const marks = root.querySelectorAll("mark.aterves-docx-find-hit");
   marks.forEach((mark) => {
     const parent = mark.parentNode;
     if (!parent) return;
@@ -101,7 +101,7 @@ function applyFindHighlights(root: HTMLElement, query: string): HTMLElement[] {
         frag.appendChild(document.createTextNode(raw.slice(cursor, idx)));
       }
       const mark = document.createElement("mark");
-      mark.className = "atelier-docx-find-hit";
+      mark.className = "aterves-docx-find-hit";
       mark.textContent = raw.slice(idx, idx + q.length);
       frag.appendChild(mark);
       hits.push(mark);
@@ -182,7 +182,7 @@ export function DocxViewerPane({
 }: ModuleEditorProps) {
   const rawScopeId = useId();
   const scopeClass = useMemo(
-    () => `atelier-docx-${rawScopeId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
+    () => `aterves-docx-${rawScopeId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
     [rawScopeId]
   );
 
@@ -897,7 +897,7 @@ export function DocxViewerPane({
           {/* Style injection container + rendered DOCX mount (kept mounted so refs are always valid) */}
           <div ref={styleContainerRef} className="hidden" />
           <div
-            className={`atelier-docx-stage ${viewMode === "flow" ? "is-flow" : "is-page"} ${
+            className={`aterves-docx-stage ${viewMode === "flow" ? "is-flow" : "is-page"} ${
               loading || rendering || error ? "hidden" : ""
             }`}
             style={{ zoom }}

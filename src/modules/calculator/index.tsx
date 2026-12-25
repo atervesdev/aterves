@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Calculator } from "lucide-react";
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { CalculatorPane } from "./CalculatorPane";
 import { FloatingCalculator } from "./FloatingCalculator";
 import {
@@ -32,7 +32,7 @@ export {
   toggleFloatingCalculator,
 };
 
-export const calculatorModule: AtelierModule = {
+export const calculatorModule: AtervesModule = {
   id: "calculator",
   code: "PLG.16",
   order: 16,

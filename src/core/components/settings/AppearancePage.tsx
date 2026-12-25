@@ -1,12 +1,13 @@
 import type { Dictionary, Locale } from "../../i18n";
-import type {
-  AccentMode,
-  CursorMode,
-  FontSizeMode,
-  JpStyleMode,
-  ThemeMode,
+import {
+  THEME_CATALOG,
+  type AccentMode,
+  type CursorMode,
+  type FontSizeMode,
+  type JpStyleMode,
+  type ThemeMode,
 } from "../../theme";
-import { AtelierCursorGlyph } from "../AtelierCursor";
+import { AtervesCursorGlyph } from "../AtervesCursor";
 import { Dropdown } from "../../ui";
 import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../../regional";
 
@@ -59,33 +60,6 @@ const ACCENT_META: Record<
   },
 };
 
-const THEME_PREVIEW: Record<
-  ThemeMode,
-  { canvas: string; surface: string; ink: string; noteEn: string; noteJa: string }
-> = {
-  light: {
-    canvas: "#F3F1EC",
-    surface: "#EAE7E0",
-    ink: "#171716",
-    noteEn: "Zine paper & ash",
-    noteJa: "紙面・白灰",
-  },
-  dark: {
-    canvas: "#111110",
-    surface: "#171716",
-    ink: "#E8E5DE",
-    noteEn: "Quiet bar & smoke",
-    noteJa: "静夜・煙",
-  },
-  system: {
-    canvas: "linear-gradient(135deg, #F3F1EC 50%, #111110 50%)",
-    surface: "#848078",
-    ink: "#D64B3A",
-    noteEn: "Follow OS preference",
-    noteJa: "OS設定に連動",
-  },
-};
-
 const FONT_SIZE_META: Record<
   FontSizeMode,
   { previewPx: number; scaleLabel: string; descEn: string; descJa: string }
@@ -114,12 +88,12 @@ const CURSOR_META: Record<
   CursorMode,
   { badge: string; descEn: string; descJa: string }
 > = {
-  atelier: {
+  aterves: {
     badge: "1×",
     descEn: "Always-visible software cursor",
     descJa: "消失バグを防ぐ独自カーソル",
   },
-  "atelier-large": {
+  "aterves-large": {
     badge: "1.28×",
     descEn: "High-visibility software cursor",
     descJa: "視認性の高い大きめ独自カーソル",
@@ -152,8 +126,8 @@ const JP_STYLE_META: {
     code: "01",
     labelEn: "Tokyo Editorial",
     labelJa: "東京・編集",
-    titleSample: "ATELIER",
-    jpSample: "アトリエ",
+    titleSample: "ATERVES",
+    jpSample: "アテルヴェス",
     kanji: "編",
     displayFont: '"Space Grotesk", "Zen Kaku Gothic New", sans-serif',
     jpFont: '"Zen Kaku Gothic New", "Noto Sans JP", sans-serif',
@@ -168,9 +142,9 @@ const JP_STYLE_META: {
     code: "02",
     labelEn: "Shibuya Street",
     labelJa: "渋谷・街角",
-    titleSample: "ATELIER",
-    jpSample: "アトリエ",
-    kanji: "跡",
+    titleSample: "ATERVES",
+    jpSample: "アテルヴェス",
+    kanji: "宵",
     displayFont: '"Syne", "Dela Gothic One", sans-serif',
     jpFont: '"Dela Gothic One", "Zen Kaku Gothic New", sans-serif',
     btnRadius: "0px",
@@ -184,8 +158,8 @@ const JP_STYLE_META: {
     code: "03",
     labelEn: "Kyoto Mincho",
     labelJa: "京都・明朝",
-    titleSample: "Atelier",
-    jpSample: "アトリエ",
+    titleSample: "Aterves",
+    jpSample: "アテルヴェス",
     kanji: "間",
     displayFont: '"Cormorant Garamond", "Shippori Mincho", serif',
     jpFont: '"Shippori Mincho", "Yu Mincho", serif',
@@ -200,8 +174,8 @@ const JP_STYLE_META: {
     code: "04",
     labelEn: "Neo Blueprint",
     labelJa: "電脳・構造",
-    titleSample: "[ATELIER]",
-    jpSample: "アトリエ",
+    titleSample: "[ATERVES]",
+    jpSample: "アテルヴェス",
     kanji: "構",
     displayFont: '"DotGothic16", "JetBrains Mono", monospace',
     jpFont: '"DotGothic16", "JetBrains Mono", monospace',
@@ -257,14 +231,16 @@ export function AppearancePage({
     if (nextCity === homeComparisonCity) onHomeComparisonCityChange(city);
     onCityChange(nextCity);
   };
-  const themes: { id: ThemeMode; label: string }[] = [
-    { id: "light", label: t.themeLight },
-    { id: "dark", label: t.themeDark },
-    { id: "system", label: t.themeSystem },
-  ];
+  const brandThemes = THEME_CATALOG.filter((item) => item.group === "brand");
+  const secondaryThemes = THEME_CATALOG.filter((item) => item.group !== "brand");
+  const isVesperBrand =
+    theme === "vesper-basalt" || theme === "vesper-pearl" || theme === "system";
 
   const accents: { id: AccentMode; label: string }[] = [
-    { id: "ember", label: t.accentEmber },
+    {
+      id: "ember",
+      label: isVesperBrand ? (locale === "ja" ? "青磁" : "CELADON") : t.accentEmber,
+    },
     { id: "brass", label: t.accentBrass },
     { id: "mono", label: t.accentMono },
   ];
@@ -276,63 +252,157 @@ export function AppearancePage({
   ];
 
   const cursorOptions: { id: CursorMode; label: string }[] = [
-    { id: "atelier", label: t.cursorAtelier },
-    { id: "atelier-large", label: t.cursorAtelierLarge },
+    { id: "aterves", label: t.cursorAterves },
+    { id: "aterves-large", label: t.cursorAtervesLarge },
     { id: "system", label: t.cursorSystem },
   ];
 
   return (
     <div className="space-y-9">
-      {/* Theme Mode */}
-      <section className="space-y-3.5">
-        <div
-          className="text-[10px] tracking-[0.18em] uppercase"
-          style={{ color: "var(--ink-muted)" }}
-        >
-          {t.settingsTheme}
+      {/* Theme Mode — Aterves Brand Pair + Studio Classics & System */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div
+            className="text-[10px] tracking-[0.18em] uppercase"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            {t.settingsTheme}
+          </div>
+          <span
+            className="font-mono-tech text-[9.5px] tracking-[0.12em]"
+            style={{ color: "var(--ink-faint)" }}
+          >
+            {locale === "ja" ? "宵ブランド標準・クラシック切替" : "ATERVES BRAND DEFAULT · CLASSICS"}
+          </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          {themes.map((opt) => {
+        {/* Row 1: Aterves Signature Brand Pair (Vesper Basalt & Vesper Pearl) */}
+        <div className="grid grid-cols-2 gap-3">
+          {brandThemes.map((opt) => {
             const active = theme === opt.id;
-            const preview = THEME_PREVIEW[opt.id];
             return (
               <button
                 key={opt.id}
+                type="button"
                 onClick={() => onThemeChange(opt.id)}
-                className="p-3 rounded-[2px] border text-left transition-colors cursor-pointer space-y-2.5"
+                className="aterves-card p-3 border text-left transition-colors cursor-pointer space-y-2.5"
                 style={{
                   backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
                   borderColor: active ? "var(--accent)" : "var(--rule)",
                 }}
               >
                 <div
-                  className="h-11 rounded-[2px] border flex items-end p-2"
+                  className="h-12 rounded-[2px] border flex items-end justify-between p-2"
                   style={{
-                    background: preview.canvas,
+                    background: opt.canvas,
+                    borderColor: "var(--rule-strong)",
+                  }}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="w-8 h-1.5 rounded-[1px]"
+                      style={{ backgroundColor: opt.ink }}
+                    />
+                    <span
+                      className="w-2.5 h-1.5 rounded-[1px]"
+                      style={{ backgroundColor: opt.accent }}
+                    />
+                  </div>
+                  <span
+                    className="font-mono-tech text-[8.5px] tracking-[0.14em] uppercase opacity-75"
+                    style={{ color: opt.ink }}
+                  >
+                    {opt.id === "vesper-basalt" ? "BRAND · DARK" : "BRAND · LIGHT"}
+                  </span>
+                </div>
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span
+                      className="text-[12px] tracking-[0.08em]"
+                      style={{
+                        color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                        fontWeight: active ? 500 : 400,
+                      }}
+                    >
+                      {locale === "ja" ? opt.labelJa : opt.labelEn}
+                    </span>
+                    <span
+                      className="font-mono-tech text-[9.5px]"
+                      style={{ color: active ? "var(--accent)" : "var(--ink-faint)" }}
+                    >
+                      {active ? "ACTIVE" : locale === "ja" ? opt.labelEn : opt.labelJa}
+                    </span>
+                  </div>
+                  <div
+                    className="text-[10.5px] font-light mt-0.5"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    {locale === "ja" ? opt.noteJa : opt.noteEn}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Row 2: Studio Classics & System Sync */}
+        <div className="grid grid-cols-3 gap-3">
+          {secondaryThemes.map((opt) => {
+            const active = theme === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onThemeChange(opt.id)}
+                className="aterves-card p-3 border text-left transition-colors cursor-pointer space-y-2.5"
+                style={{
+                  backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
+                  borderColor: active ? "var(--accent)" : "var(--rule)",
+                }}
+              >
+                <div
+                  className="h-10 rounded-[2px] border flex items-end p-2"
+                  style={{
+                    background: opt.canvas,
                     borderColor: "var(--rule)",
                   }}
                 >
-                  <span
-                    className="w-6 h-1 rounded-[1px]"
-                    style={{ backgroundColor: preview.ink }}
-                  />
+                  <div className="flex items-center gap-1">
+                    <span
+                      className="w-6 h-1 rounded-[1px]"
+                      style={{ backgroundColor: opt.ink }}
+                    />
+                    <span
+                      className="w-2 h-1 rounded-[1px]"
+                      style={{ backgroundColor: opt.accent }}
+                    />
+                  </div>
                 </div>
                 <div>
-                  <div
-                    className="text-[11.5px] tracking-[0.1em]"
-                    style={{
-                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                      fontWeight: active ? 500 : 300,
-                    }}
-                  >
-                    {opt.label}
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span
+                      className="text-[11.5px] tracking-[0.06em] truncate"
+                      style={{
+                        color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                        fontWeight: active ? 500 : 300,
+                      }}
+                    >
+                      {locale === "ja" ? opt.labelJa : opt.labelEn}
+                    </span>
+                    {active && (
+                      <span
+                        className="font-mono-tech text-[9px] shrink-0"
+                        style={{ color: "var(--accent)" }}
+                      >
+                        ACTIVE
+                      </span>
+                    )}
                   </div>
                   <div
-                    className="text-[10.5px] font-light"
+                    className="text-[10px] font-light mt-0.5 truncate"
                     style={{ color: "var(--ink-muted)" }}
                   >
-                    {locale === "ja" ? preview.noteJa : preview.noteEn}
+                    {locale === "ja" ? opt.noteJa : opt.noteEn}
                   </div>
                 </div>
               </button>
@@ -356,7 +426,14 @@ export function AppearancePage({
         <div className="grid grid-cols-3 gap-3">
           {accents.map((opt) => {
             const active = accent === opt.id;
-            const meta = ACCENT_META[opt.id];
+            const meta =
+              opt.id === "ember" && isVesperBrand
+                ? {
+                    color: theme === "vesper-pearl" ? "#52785b" : "#a8c5ad",
+                    descEn: "Pale celadon green",
+                    descJa: "薄緑・青磁",
+                  }
+                : ACCENT_META[opt.id];
             return (
               <button
                 key={opt.id}
@@ -505,17 +582,17 @@ export function AppearancePage({
                     </span>
                   ) : (
                     <div className="flex items-center gap-1.5">
-                      <AtelierCursorGlyph
+                      <AtervesCursorGlyph
                         kind="default"
-                        size={opt.id === "atelier-large" ? 20 : 16}
+                        size={opt.id === "aterves-large" ? 20 : 16}
                       />
-                      <AtelierCursorGlyph
+                      <AtervesCursorGlyph
                         kind="text"
-                        size={opt.id === "atelier-large" ? 18 : 15}
+                        size={opt.id === "aterves-large" ? 18 : 15}
                       />
-                      <AtelierCursorGlyph
+                      <AtervesCursorGlyph
                         kind="pointer"
-                        size={opt.id === "atelier-large" ? 20 : 16}
+                        size={opt.id === "aterves-large" ? 20 : 16}
                       />
                     </div>
                   )}
@@ -555,7 +632,7 @@ export function AppearancePage({
       >
         <div className="flex items-center justify-between">
           <div
-            className="atelier-title text-[10.5px]"
+            className="aterves-title text-[10.5px]"
             style={{ color: "var(--ink-muted)" }}
           >
             {locale === "ja" ? "UIデザイン・日本語書体スタイル" : "UI Style & Japanese Typography"}
@@ -576,7 +653,7 @@ export function AppearancePage({
                 key={opt.id}
                 type="button"
                 onClick={() => onJpStyleChange(opt.id)}
-                className="atelier-card p-3 border text-left cursor-pointer space-y-2.5"
+                className="aterves-card p-3 border text-left cursor-pointer space-y-2.5"
                 style={{
                   backgroundColor: active ? "var(--bg-active)" : "var(--bg-surface)",
                   borderColor: active ? "var(--accent)" : "var(--rule)",

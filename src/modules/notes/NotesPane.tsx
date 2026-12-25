@@ -43,9 +43,9 @@ import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
 import { revealInExplorer } from "../explorer/api";
 import {
-  createAtelierTheme,
+  createAtervesTheme,
   getLanguageExtension,
-} from "../text-editor/atelierTheme";
+} from "../text-editor/atervesTheme";
 import { markdownLivePreview } from "../text-editor/markdownLivePreview";
 import {
   NOTE_COLORS,
@@ -327,7 +327,7 @@ export function NotesPane({
         ...historyKeymap,
         ...searchKeymap,
       ]),
-      createAtelierTheme(liveMd),
+      createAtervesTheme(liveMd),
       placeholder(t.notesBodyPlaceholder),
       ...getLanguageExtension("md"),
       EditorView.lineWrapping,
@@ -377,7 +377,7 @@ export function NotesPane({
     if (!selectedHistory || !historyEditorRef.current) return;
     const liveMd = mdMode === "live";
     const extensions: Extension[] = [
-      createAtelierTheme(liveMd),
+      createAtervesTheme(liveMd),
       EditorState.readOnly.of(true),
       EditorView.editable.of(false),
       lineNumbers(),
@@ -512,7 +512,7 @@ export function NotesPane({
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span
-            className="atelier-title text-[12px] shrink-0"
+            className="aterves-title text-[12px] shrink-0"
             style={{ color: "var(--ink-primary)" }}
           >
             {t.notesTitle}
@@ -568,7 +568,7 @@ export function NotesPane({
         <div className="flex items-center justify-end gap-2">
           <button
             onClick={() => void handleCreateBlank()}
-            className="atelier-btn atelier-btn-accent h-7 px-3 flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
+            className="aterves-btn aterves-btn-accent h-7 px-3 flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
             style={{
               backgroundColor: "var(--accent)",
               color: "var(--accent-ink)",
@@ -592,7 +592,7 @@ export function NotesPane({
           <button
             type="button"
             onClick={() => void handleCreateBlank()}
-            className="atelier-btn atelier-btn-accent h-8 px-4 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer"
+            className="aterves-btn aterves-btn-accent h-8 px-4 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer"
             style={{
               backgroundColor: "var(--accent)",
               color: "var(--accent-ink)",

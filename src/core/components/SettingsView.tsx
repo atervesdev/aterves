@@ -352,7 +352,7 @@ export function SettingsView({
           className="px-4 py-3 border-t font-mono-tech text-[9.5px] flex items-center justify-between"
           style={{ borderColor: "var(--rule)", color: "var(--ink-faint)" }}
         >
-          <span>ATELIER</span>
+          <span>ATERVES</span>
           <span>v0.1.0</span>
         </div>
       </aside>
@@ -373,7 +373,7 @@ export function SettingsView({
                 {currentMeta.index} //
               </span>
               <h1
-                className="atelier-title text-[13px] truncate"
+                className="aterves-title text-[13px] truncate"
                 style={{ color: "var(--ink-primary)" }}
               >
                 {locale === "ja" ? currentMeta.labelJa : currentMeta.labelEn}

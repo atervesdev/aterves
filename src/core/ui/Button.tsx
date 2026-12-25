@@ -18,16 +18,16 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_STYLES: Record<ButtonVariant, string> = {
   primary:
-    "atelier-btn atelier-btn-primary bg-ink-primary text-canvas font-normal transition-opacity",
+    "aterves-btn aterves-btn-primary bg-ink-primary text-canvas font-normal transition-opacity",
   accent:
-    "atelier-btn atelier-btn-accent bg-accent text-accent-ink font-normal hover:opacity-90 transition-opacity",
+    "aterves-btn aterves-btn-accent bg-accent text-accent-ink font-normal hover:opacity-90 transition-opacity",
   outline:
-    "atelier-btn atelier-btn-outline border border-rule-strong text-ink-primary font-normal hover:bg-hover transition-colors",
+    "aterves-btn aterves-btn-outline border border-rule-strong text-ink-primary font-normal hover:bg-hover transition-colors",
   ghost:
-    "atelier-control text-ink-secondary font-light hover:bg-hover transition-colors",
+    "aterves-control text-ink-secondary font-light hover:bg-hover transition-colors",
   danger:
-    "atelier-btn atelier-btn-outline border border-rule-strong text-accent font-normal hover:bg-accent-soft transition-colors",
-  icon: "atelier-control text-ink-muted hover:bg-hover transition-colors",
+    "aterves-btn aterves-btn-outline border border-rule-strong text-accent font-normal hover:bg-accent-soft transition-colors",
+  icon: "aterves-control text-ink-muted hover:bg-hover transition-colors",
 };
 
 const SIZE_STYLES: Record<ButtonSize, string> = {

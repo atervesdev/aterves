@@ -125,7 +125,7 @@ export function DevToolsPane({ t: _t }: { t?: Dictionary }) {
 
   // 1. JSON / YAML
   const [docInput, setDocInput] = useState(
-    '{\n  "studio": "Atelier",\n  "version": 2,\n  "modules": ["PLG.21", "PLG.29"],\n  "theme": { "mode": "dark", "accent": "ember" }\n}'
+    '{\n  "studio": "Aterves",\n  "version": 2,\n  "modules": ["PLG.21", "PLG.29"],\n  "theme": { "mode": "dark", "accent": "ember" }\n}'
   );
   const [docOutput, setDocOutput] = useState("");
   const [docErr, setDocErr] = useState<string | null>(null);
@@ -168,7 +168,7 @@ export function DevToolsPane({ t: _t }: { t?: Dictionary }) {
   }, [rxPattern, rxFlags, rxSample, rxReplace]);
 
   // 3. Base64 / URL / JWT
-  const [encInput, setEncInput] = useState("Atelier — 東京工芸スタジオ");
+  const [encInput, setEncInput] = useState("Aterves — 東京工芸スタジオ");
   const [encOutput, setEncOutput] = useState("");
   const [jwtInput, setJwtInput] = useState("");
   const decodedJwt = useMemo(() => (jwtInput.trim() ? decodeJwt(jwtInput) : null), [jwtInput]);
@@ -177,7 +177,7 @@ export function DevToolsPane({ t: _t }: { t?: Dictionary }) {
   const [uuids, setUuids] = useState<string[]>(() =>
     Array.from({ length: 5 }, () => generateUuidV7())
   );
-  const [hashInput, setHashInput] = useState("atelier-studio");
+  const [hashInput, setHashInput] = useState("aterves-studio");
   const [hashes, setHashes] = useState<{ sha1: string; sha256: string; sha512: string } | null>(null);
 
   const computeHashes = async (val: string) => {

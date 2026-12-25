@@ -1,7 +1,7 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { StoragePane } from "./StoragePane";
 
-export const storageModule: AtelierModule = {
+export const storageModule: AtervesModule = {
   id: "storage",
   code: "PLG.25",
   name: "Storage Inspector",

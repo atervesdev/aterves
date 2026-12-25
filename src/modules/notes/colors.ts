@@ -65,7 +65,7 @@ export function getNoteColor(id?: string | null): NoteColorTheme {
   return NOTE_COLORS.find((c) => c.id === id) ?? NOTE_COLORS[NOTE_COLORS.length - 1];
 }
 
-const LAST_COLOR_STORAGE_KEY = "atelier:last-note-color";
+const LAST_COLOR_STORAGE_KEY = "aterves:last-note-color";
 const LAST_COLOR_PREF_KEY = "notesLastColor";
 let cachedLastColor: string | null = null;
 

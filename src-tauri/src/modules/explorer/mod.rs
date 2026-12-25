@@ -1200,7 +1200,7 @@ pub async fn batch_rename_items(
 
         for (idx, (old_rel, new_rel, old_full, new_full)) in planned.into_iter().enumerate() {
             let parent_dir = old_full.parent().unwrap_or(&root);
-            let temp_name = format!(".atelier_batch_{}_{}", batch_token, idx);
+            let temp_name = format!(".aterves_batch_{}_{}", batch_token, idx);
             let temp_full = parent_dir.join(temp_name);
             if let Err(e) = fs::rename(&old_full, &temp_full) {
                 for (_, _, orig, _, tmp) in staged.into_iter().rev() {
@@ -1233,14 +1233,14 @@ pub async fn batch_rename_items(
             let mut conn = state.db.lock().map_err(|e| e.to_string())?;
             let tx = conn.transaction().map_err(|e| e.to_string())?;
             for (idx, (old_rel, _)) in path_updates.iter().enumerate() {
-                let temp_rel = format!("__atelier_tmp__{batch_token}__{idx}");
+                let temp_rel = format!("__aterves_tmp__{batch_token}__{idx}");
                 let _ = tx.execute(
                     "UPDATE files SET rel_path = ?1, updated_at = ?2 WHERE workspace_id = ?3 AND rel_path = ?4",
                     params![&temp_rel, now, &workspace_id, old_rel],
                 );
             }
             for (idx, (old_rel, new_rel)) in path_updates.iter().enumerate() {
-                let temp_rel = format!("__atelier_tmp__{batch_token}__{idx}");
+                let temp_rel = format!("__aterves_tmp__{batch_token}__{idx}");
                 let _ = tx.execute(
                     "UPDATE files SET rel_path = ?1, missing_since = 0, updated_at = ?2 WHERE workspace_id = ?3 AND rel_path = ?4",
                     params![new_rel, now, &workspace_id, &temp_rel],

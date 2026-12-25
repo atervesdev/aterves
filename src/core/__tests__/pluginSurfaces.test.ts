@@ -12,7 +12,7 @@ import {
   registerModules,
   setModuleEnabled,
 } from "../registry";
-import type { AtelierModule, ModuleRuntimeContext } from "../types";
+import type { AtervesModule, ModuleRuntimeContext } from "../types";
 
 const OPTIONAL_IDS = [
   "storage",
@@ -33,7 +33,7 @@ const OPTIONAL_IDS = [
   "vpn",
 ] as const;
 
-function makeModule(id: string, core: boolean): AtelierModule {
+function makeModule(id: string, core: boolean): AtervesModule {
   return {
     id,
     code: `MOD.${id.toUpperCase()}`,

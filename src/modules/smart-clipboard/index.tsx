@@ -1,6 +1,6 @@
 import { isTauriRuntime } from "../../core/ipc";
 import type {
-  AtelierModule,
+  AtervesModule,
   ModuleRuntimeContext,
   WorkspaceItem,
 } from "../../core/types";
@@ -43,7 +43,7 @@ export async function handleSmartPasteEvent(
     return;
   }
 
-  // Smart check: if Atelier has copied/cut files in its internal clipboard and the
+  // Smart check: if Aterves has copied/cut files in its internal clipboard and the
   // system clipboard hasn't been overwritten by an image or different external text,
   // paste those files/folders directly into the current directory.
   if (
@@ -66,7 +66,7 @@ export async function handleSmartPasteEvent(
       return;
     }
 
-    // External content was copied since last Ctrl+C/X inside Atelier
+    // External content was copied since last Ctrl+C/X inside Aterves
     ctx.clearFileClipboard();
   }
 
@@ -118,7 +118,7 @@ export async function handleSmartPasteEvent(
   ctx.openModal(SMART_CLIPBOARD_MODAL_ID, payload);
 }
 
-export const smartClipboardModule: AtelierModule = {
+export const smartClipboardModule: AtervesModule = {
   id: "smart-clipboard",
   code: "PLG.04",
   order: 4,

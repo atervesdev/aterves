@@ -104,7 +104,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "atelier"
+name = "aterves"
 version = "0.1.0"
 dependencies = [
  "argon2",

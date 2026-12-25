@@ -1,5 +1,5 @@
 import { isTauriRuntime } from "../../core/ipc";
-import type { AtelierModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
+import type { AtervesModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
 import {
   batchRenameItems,
   openInBrowser,
@@ -30,7 +30,7 @@ function getSelectedTargets(
   return [];
 }
 
-export const explorerModule: AtelierModule = {
+export const explorerModule: AtervesModule = {
   id: "explorer",
   code: "PLG.01",
   order: 1,

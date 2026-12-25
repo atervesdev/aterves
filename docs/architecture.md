@@ -1,10 +1,10 @@
-# Atelier — Modular Architecture
+# Aterves — Modular Architecture
 
 ## Philosophy: Small Core, Tiny Modules
-To keep Atelier easy to extend over time, the **Core** only provides shared infrastructure, hooks, and UI slots. User-facing features are implemented as isolated, self-registering **Modules**.
+To keep Aterves easy to extend over time, the **Core** only provides shared infrastructure, hooks, and UI slots. User-facing features are implemented as isolated, self-registering **Modules**.
 
 ```
-atelier/
+aterves/
 ├── docs/                  # Project & design documentation
 ├── src/                   # React + TypeScript + Tailwind frontend
 │   ├── core/              # Shell, Module Registry, Plugin SDK, Hooks, IPC, Theme, i18n
@@ -14,9 +14,9 @@ atelier/
 │   │   ├── ui/            # Shared UI primitives (Modal, Button, Input, Dropdown, Checkbox, Slider)
 │   │   ├── pluginIcons.ts # Icon resolver for plugin tabs & sidebar entries
 │   │   ├── pluginLoader.ts# External plugin loader & data management IPC wrappers
-│   │   ├── pluginSdk.ts   # window.__ATELIER_SDK__ runtime API (storage, files, SQLite, dialogs, events)
+│   │   ├── pluginSdk.ts   # window.__ATERVES_SDK__ runtime API (storage, files, SQLite, dialogs, events)
 │   │   ├── registry.ts    # Dynamic module registry & action/slot/editor/shortcut dispatchers
-│   │   └── types.ts       # AtelierModule & ModuleRuntimeContext contracts
+│   │   └── types.ts       # AtervesModule & ModuleRuntimeContext contracts
 │   └── modules/           # Self-contained frontend modules (PLG.01 – PLG.36)
 │       ├── index.ts       # Single manifest calling registerBuiltinModules()
 │       ├── ai/            # PLG.13 AI Chat & Studio Tools
@@ -67,16 +67,16 @@ atelier/
 1. **Filesystem & Watcher (`src-tauri/src/core/fs_ops.rs`, `watcher.rs`)**
    - Fast directory traversal, file metadata reading, and live change events via `notify`.
 2. **SQLite Database (`src-tauri/src/core/db.rs`, `module_db.rs`)**
-   - Stored inside the portable Atelier Root at `<AtelierRoot>/.atelier/atelier.db` so watched workspaces stay clean and the entire Atelier setup can be moved or backed up easily.
-   - Vault and plugins using isolated storage maintain dedicated databases at `<AtelierRoot>/.atelier/plugin_data/<plugin-id>/plugin.db`.
+   - Stored inside the portable Aterves Root at `<AtervesRoot>/.aterves/aterves.db` so watched workspaces stay clean and the entire Aterves setup can be moved or backed up easily.
+   - Vault and plugins using isolated storage maintain dedicated databases at `<AtervesRoot>/.aterves/plugin_data/<plugin-id>/plugin.db`.
    - Tracks workspaces, file metadata, cached `ffprobe` stats, ashtray entries, preferences, and plugin KV (`plugin_kv`).
 3. **Background Job Events (`src/core/hooks/useBackgroundJobs.ts`)**
-   - Streams progress/status events (`atelier://job-progress`) from long-lived Rust tasks (FFmpeg, image processing, future Local AI) to the StatusBar.
+   - Streams progress/status events (`aterves://job-progress`) from long-lived Rust tasks (FFmpeg, image processing, future Local AI) to the StatusBar.
 4. **Module Registry (`src/core/registry.ts`)**
    - Central registration point where each module declares its UI surfaces and actions without modifying core shell components.
    - All non-`core` optional plugins start **disabled** on first install (hydrated from `getOptionalModuleIds()` when `disabledPlugins` is absent).
 
-## Module Extension Points (`AtelierModule`)
+## Module Extension Points (`AtervesModule`)
 Each module in `src/modules/<feature>/index.tsx` can implement any combination of these hooks:
 
 | Extension Point | Purpose | Example |
@@ -93,13 +93,13 @@ Each module in `src/modules/<feature>/index.tsx` can implement any combination o
 | `onKeyDown(e, inInput, ctx)` | Handles global keyboard shortcuts owned by the module | `Ctrl+N` (`quick-create`), `Alt+V` (`vpn`) |
 | `onActivate(ctx)` / `onDeactivate()` | Lifecycle hooks fired when toggled on/off | Start/stop listeners, clean up state |
 
-See [docs/plugins.md](./plugins.md) for external plugin authoring and `window.__ATELIER_SDK__`.
+See [docs/plugins.md](./plugins.md) for external plugin authoring and `window.__ATERVES_SDK__`.
 
 ## How to Add a New Feature Module
 1. **Frontend**: Create `src/modules/<my-feature>/`:
    - `api.ts` — typed `tauriInvoke` wrappers (if calling Rust).
    - UI components / pure helper functions.
-   - `index.tsx` — export `myFeatureModule: AtelierModule`.
+   - `index.tsx` — export `myFeatureModule: AtervesModule`.
 2. **Register**: Add `myFeatureModule` to `registerBuiltinModules()` in `src/modules/index.ts`.
 3. **Backend (optional)**: Create `src-tauri/src/modules/<my_feature>/mod.rs`, export it in `src-tauri/src/modules/mod.rs`, and add its `#[tauri::command]` functions to `tauri::generate_handler!` in `src-tauri/src/lib.rs`.
 

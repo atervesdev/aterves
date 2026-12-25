@@ -1,4 +1,4 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { DocxViewerPane } from "./DocxViewerPane";
 
 export const DOCX_EXTENSIONS = ["docx"];
@@ -7,7 +7,7 @@ export function isDocxExtension(ext: string): boolean {
   return DOCX_EXTENSIONS.includes(ext.toLowerCase());
 }
 
-export const docxViewerModule: AtelierModule = {
+export const docxViewerModule: AtervesModule = {
   id: "docx-viewer",
   code: "PLG.34",
   name: "DOCX Viewer",
@@ -32,9 +32,9 @@ export const docxViewerModule: AtelierModule = {
   },
   contextActions: [
     {
-      id: "view-docx-in-atelier",
+      id: "view-docx-in-aterves",
       moduleId: "docx-viewer",
-      label: "View in Atelier",
+      label: "View in Aterves",
       shortcut: "enter",
       accent: true,
       target: "item",
@@ -44,7 +44,7 @@ export const docxViewerModule: AtelierModule = {
   ],
   canEdit: (item) => item.category !== "folder" && isDocxExtension(item.ext),
   onAction: (action, item, ctx) => {
-    if (action.id === "view-docx-in-atelier" && item) {
+    if (action.id === "view-docx-in-aterves" && item) {
       ctx.openInEditor(item);
     }
   },

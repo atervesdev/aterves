@@ -1,9 +1,9 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { isArchiveFileName } from "../archive/api";
 import { openInBrowser, openWithDefault } from "../explorer/api";
 import { TextEditorPane } from "./TextEditorPane";
 
-export const textEditorModule: AtelierModule = {
+export const textEditorModule: AtervesModule = {
   id: "text-editor",
   code: "PLG.06",
   order: 6,
@@ -24,9 +24,9 @@ export const textEditorModule: AtelierModule = {
   },
   contextActions: [
     {
-      id: "edit-in-atelier",
+      id: "edit-in-aterves",
       moduleId: "text-editor",
-      labelKey: "ctxEditInAtelier",
+      labelKey: "ctxEditInAterves",
       shortcut: "enter",
       accent: true,
       target: "item",
@@ -39,7 +39,7 @@ export const textEditorModule: AtelierModule = {
     (item.category === "code" || item.category === "text") &&
     !isArchiveFileName(item.name, item.ext),
   onAction: (action, item, ctx) => {
-    if (action.id === "edit-in-atelier" && item) {
+    if (action.id === "edit-in-aterves" && item) {
       ctx.openInEditor(item);
     }
   },

@@ -1,6 +1,6 @@
 import { notifyError, notifyInfo, notifySuccess } from "../../core/notifications";
 import { getModuleById } from "../../core/registry";
-import type { AtelierModule, ModuleRuntimeContext, WorkspaceEntry, WorkspaceItem } from "../../core/types";
+import type { AtervesModule, ModuleRuntimeContext, WorkspaceEntry, WorkspaceItem } from "../../core/types";
 import { addToGitignore, type GitStatusDto } from "./api";
 import { GitCloneModal } from "./GitCloneModal";
 import { GitCommitModal } from "./GitCommitModal";
@@ -37,7 +37,7 @@ function getSelectedTargets(
   return [];
 }
 
-export const gitModule: AtelierModule = {
+export const gitModule: AtervesModule = {
   id: "git",
   code: "PLG.26",
   name: "Git Integration",
@@ -274,7 +274,7 @@ export const gitModule: AtelierModule = {
     capabilities: [
       "Automatic local .git workspace detection (menus/badges stay hidden on non-Git workspaces)",
       "Intentional click-to-check remote sync status (ahead / behind / synced / diverged) & push",
-      "Clone repositories directly into your Atelier Workspaces folder from a URL",
+      "Clone repositories directly into your Aterves Workspaces folder from a URL",
       "Global Git config editor in Settings → Tools & Binaries",
       ".gitignore template picker and right-click Add to .gitignore",
       "On-demand Commit History & diff viewer opened from the StatusBar popover",

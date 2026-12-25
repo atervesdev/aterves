@@ -115,7 +115,7 @@ interface CanvasContextMenuState {
 
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2.5;
-const INTERNAL_CLIPBOARD_MARKER = "__atelier_moodboard_copy__";
+const INTERNAL_CLIPBOARD_MARKER = "__aterves_moodboard_copy__";
 
 function isLikelyUrl(text: string): boolean {
   const trimmed = text.trim();
@@ -3062,7 +3062,7 @@ export function MoodboardPane({
         >
           <div className="flex items-center gap-2.5">
             <span
-              className="atelier-title text-[12px]"
+              className="aterves-title text-[12px]"
               style={{ color: "var(--ink-primary)" }}
             >
               {t.moodboardTitle}
@@ -3080,7 +3080,7 @@ export function MoodboardPane({
 
           <button
             onClick={openCreateModal}
-            className="atelier-btn atelier-btn-accent h-7 px-3 flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
+            className="aterves-btn aterves-btn-accent h-7 px-3 flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
             style={{
               backgroundColor: "var(--accent)",
               color: "var(--accent-ink)",
@@ -3101,7 +3101,7 @@ export function MoodboardPane({
             />
             <button
               onClick={openCreateModal}
-              className="atelier-btn atelier-btn-accent h-8 px-4 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer"
+              className="aterves-btn aterves-btn-accent h-8 px-4 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer"
               style={{
                 backgroundColor: "var(--accent)",
                 color: "var(--accent-ink)",

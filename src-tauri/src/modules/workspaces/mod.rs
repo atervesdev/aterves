@@ -13,7 +13,7 @@ use crate::core::watcher::{start_library_watching, start_watching};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AtelierRootStatusDto {
+pub struct AtervesRootStatusDto {
     pub configured: bool,
     pub root_dir: Option<String>,
     pub configured_hint: Option<String>,
@@ -130,12 +130,12 @@ pub(crate) fn sanitize_workspace_name(raw: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn get_atelier_root_status(state: State<'_, AppState>) -> Result<AtelierRootStatusDto, String> {
+pub fn get_aterves_root_status(state: State<'_, AppState>) -> Result<AtervesRootStatusDto, String> {
     let active = state.current_root_dir();
     let hint = state.configured_root_hint();
     let missing_on_disk = active.is_none() && hint.is_some();
 
-    Ok(AtelierRootStatusDto {
+    Ok(AtervesRootStatusDto {
         configured: active.is_some(),
         root_dir: active.as_ref().map(|p| p.to_string_lossy().to_string()),
         configured_hint: hint,
@@ -146,13 +146,13 @@ pub fn get_atelier_root_status(state: State<'_, AppState>) -> Result<AtelierRoot
 }
 
 #[tauri::command]
-pub fn inspect_atelier_root_candidate(path: String) -> Result<RootCandidateInfoDto, String> {
+pub fn inspect_aterves_root_candidate(path: String) -> Result<RootCandidateInfoDto, String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err("Path cannot be empty".into());
     }
     let p = Path::new(trimmed);
-    let has_existing_db = p.join(".atelier").join("atelier.db").is_file();
+    let has_existing_db = p.join(".aterves").join("aterves.db").is_file();
     let ws_dir = p.join("Workspaces");
     let existing_workspace_dirs = if ws_dir.is_dir() {
         fs::read_dir(&ws_dir)
@@ -174,15 +174,15 @@ pub fn inspect_atelier_root_candidate(path: String) -> Result<RootCandidateInfoD
 }
 
 #[tauri::command]
-pub async fn configure_atelier_root(
+pub async fn configure_aterves_root(
     app: AppHandle,
     root_path: String,
     migrate_legacy: Option<bool>,
-) -> Result<AtelierRootStatusDto, String> {
+) -> Result<AtervesRootStatusDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let root = state.configure_root(&root_path, migrate_legacy.unwrap_or(false))?;
-        Ok(AtelierRootStatusDto {
+        Ok(AtervesRootStatusDto {
             configured: true,
             root_dir: Some(root.to_string_lossy().to_string()),
             configured_hint: Some(root.to_string_lossy().to_string()),
@@ -196,13 +196,13 @@ pub async fn configure_atelier_root(
 }
 
 #[tauri::command]
-pub fn register_atelier_root(state: State<'_, AppState>, path: String) -> Result<Vec<String>, String> {
+pub fn register_aterves_root(state: State<'_, AppState>, path: String) -> Result<Vec<String>, String> {
     let trimmed = path.trim();
-    if trimmed.is_empty() { return Err("Atelier root path cannot be empty".into()); }
+    if trimmed.is_empty() { return Err("Aterves root path cannot be empty".into()); }
     let candidate = Path::new(trimmed);
-    if !candidate.is_dir() { return Err("Selected Atelier root does not exist".into()); }
+    if !candidate.is_dir() { return Err("Selected Aterves root does not exist".into()); }
     let canonical = canonicalize_dir(candidate);
-    let active = state.current_root_dir().ok_or_else(|| "No active Atelier root".to_string())?;
+    let active = state.current_root_dir().ok_or_else(|| "No active Aterves root".to_string())?;
     let roots = read_bootstrap_config(&state.bootstrap_dir).map(|c| c.roots).unwrap_or_default();
     let mut paths = roots;
     let value = canonical.to_string_lossy().to_string();
@@ -212,17 +212,17 @@ pub fn register_atelier_root(state: State<'_, AppState>, path: String) -> Result
 }
 
 #[tauri::command]
-pub async fn activate_atelier_root(app: AppHandle, path: String) -> Result<AtelierRootStatusDto, String> {
+pub async fn activate_aterves_root(app: AppHandle, path: String) -> Result<AtervesRootStatusDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let trimmed = path.trim();
-        if trimmed.is_empty() || !Path::new(trimmed).is_dir() { return Err("Saved Atelier root is unavailable".into()); }
+        if trimmed.is_empty() || !Path::new(trimmed).is_dir() { return Err("Saved Aterves root is unavailable".into()); }
         let root = canonicalize_dir(Path::new(trimmed));
         let roots = read_bootstrap_config(&state.bootstrap_dir).map(|c| c.roots).unwrap_or_default();
-        if !roots.iter().any(|p| p.eq_ignore_ascii_case(&root.to_string_lossy())) { return Err("Atelier root is not registered".into()); }
+        if !roots.iter().any(|p| p.eq_ignore_ascii_case(&root.to_string_lossy())) { return Err("Aterves root is not registered".into()); }
         let active = state.configure_root(&root.to_string_lossy(), false)?;
         let config = read_bootstrap_config(&state.bootstrap_dir);
-        Ok(AtelierRootStatusDto { configured: true, root_dir: Some(active.to_string_lossy().to_string()), configured_hint: Some(active.to_string_lossy().to_string()), missing_on_disk: false, has_legacy_appdata: state.has_legacy_appdata(), roots: config.map(|c| c.roots).unwrap_or_default() })
+        Ok(AtervesRootStatusDto { configured: true, root_dir: Some(active.to_string_lossy().to_string()), configured_hint: Some(active.to_string_lossy().to_string()), missing_on_disk: false, has_legacy_appdata: state.has_legacy_appdata(), roots: config.map(|c| c.roots).unwrap_or_default() })
     }).await.map_err(|e| format!("activate root task failed: {e}"))?
 }
 
@@ -405,7 +405,7 @@ pub fn add_workspace(
     let cand_lower = canonical.to_string_lossy().to_lowercase();
     if !cand_lower.starts_with(&ws_root_lower) || cand_lower == ws_root_lower {
         return Err(format!(
-            "Workspaces must live inside your Atelier Root ({})",
+            "Workspaces must live inside your Aterves Root ({})",
             workspaces_root.display()
         ));
     }

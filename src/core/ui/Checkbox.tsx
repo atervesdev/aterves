@@ -76,7 +76,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
           <span
             aria-hidden="true"
             className={cn(
-              "atelier-checkbox inline-flex items-center justify-center border transition-colors duration-100",
+              "aterves-checkbox inline-flex items-center justify-center border transition-colors duration-100",
               "peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent)]",
               BOX_SIZES[size],
               active

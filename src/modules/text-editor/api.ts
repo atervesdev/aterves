@@ -13,7 +13,7 @@ const MOCK_CONTENT: Record<string, string> = {
 from pathlib import Path
 
 def calc_video_bitrate(target_mb: float, duration_sec: float) -> int:
-    """Two-pass bitrate calculator for Atelier media workflows."""
+    """Two-pass bitrate calculator for Aterves media workflows."""
     total_bits = target_mb * 8 * 1024 * 1024
     audio_bps = 128_000
     return max(int((total_bits / duration_sec) - audio_bps), 250_000)

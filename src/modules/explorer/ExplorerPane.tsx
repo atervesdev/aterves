@@ -352,7 +352,7 @@ export function ExplorerPane({
         }
         bilingual={bilingual}
         kanji="探"
-        kanjiLabel={activeRelDir ? `/${activeRelDir}` : workspaceJpLabel || "アトリエ"}
+        kanjiLabel={activeRelDir ? `/${activeRelDir}` : workspaceJpLabel || "アテルヴェス"}
         subtitle={
           activeRelDir
             ? `${workspaceName.toUpperCase()} // ${activeRelDir}`
@@ -422,7 +422,7 @@ export function ExplorerPane({
         {filtered.length > 0 && (
           <ZineAmbientWatermark
             kanji="探"
-            spine={workspaceJpLabel ? `${workspaceJpLabel}・探索` : "アトリエ・探索"}
+            spine={workspaceJpLabel ? `${workspaceJpLabel}・探索` : "アテルヴェス・探索"}
             bilingual={bilingual}
           />
         )}

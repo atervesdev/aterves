@@ -36,7 +36,7 @@ export async function vpnGetRuntimeStatus(): Promise<VpnRuntimeStatus> {
 
 export async function vpnImportConfig(req: VpnImportConfigReq): Promise<VpnProfile> {
   if (!isTauriRuntime()) {
-    throw new Error("VPN requires the Atelier desktop runtime.");
+    throw new Error("VPN requires the Aterves desktop runtime.");
   }
   return tauriInvoke<VpnProfile>("vpn_import_config", { req });
 }

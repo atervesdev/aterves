@@ -549,7 +549,7 @@ pub fn run_ffmpeg_job(
 
     thread::spawn(move || {
         let _ = app.emit(
-            "atelier://job-progress",
+            "aterves://job-progress",
             JobProgressEvent {
                 id: job_id.clone(),
                 target_file: target_file.clone(),
@@ -571,7 +571,7 @@ pub fn run_ffmpeg_job(
             Ok(c) => c,
             Err(e) => {
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,
@@ -593,7 +593,7 @@ pub fn run_ffmpeg_job(
                         if dur > 0.0 {
                             let pct = ((us / 1_000_000.0) / dur * 100.0).clamp(5.0, 99.0) as u8;
                             let _ = app.emit(
-                                "atelier://job-progress",
+                                "aterves://job-progress",
                                 JobProgressEvent {
                                     id: job_id.clone(),
                                     target_file: target_file.clone(),
@@ -616,7 +616,7 @@ pub fn run_ffmpeg_job(
                     .ok()
                     .map(|m| format_size(m.len(), false));
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,
@@ -630,7 +630,7 @@ pub fn run_ffmpeg_job(
             Ok(out) => {
                 let err_msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,
@@ -647,7 +647,7 @@ pub fn run_ffmpeg_job(
             }
             Err(e) => {
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,
@@ -776,7 +776,7 @@ pub fn run_image_job(
 
     thread::spawn(move || {
         let _ = app.emit(
-            "atelier://job-progress",
+            "aterves://job-progress",
             JobProgressEvent {
                 id: job_id.clone(),
                 target_file: target_file.clone(),
@@ -798,7 +798,7 @@ pub fn run_image_job(
                     .ok()
                     .map(|m| format_size(m.len(), false));
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,
@@ -812,7 +812,7 @@ pub fn run_image_job(
             Ok(out) => {
                 let err_msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,
@@ -829,7 +829,7 @@ pub fn run_image_job(
             }
             Err(e) => {
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,

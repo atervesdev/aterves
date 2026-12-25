@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, ChevronRight, Copy, Database, Download, FolderPlus, Lock, PackagePlus, RotateCw, Search, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
 import {
-  buildAtelierModulesContext,
+  buildAtervesModulesContext,
   getDisabledModuleIds,
   getModulesSnapshot,
   setModuleEnabled,
@@ -22,7 +22,7 @@ import {
 } from "../../pluginLoader";
 import { isTauriRuntime } from "../../ipc";
 import { resolvePluginIcon } from "../../pluginIcons";
-import type { AtelierModule, ModuleCategory } from "../../types";
+import type { AtervesModule, ModuleCategory } from "../../types";
 import { Button, Modal } from "../../ui";
 import { savePreference } from "../../../modules/preferences/api";
 
@@ -128,14 +128,14 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
           ? await openDialog({
               directory: true,
               multiple: false,
-              title: "Select Atelier Plugin Folder (with manifest.json)",
+              title: "Select Aterves Plugin Folder (with manifest.json)",
             })
           : await openDialog({
               directory: false,
               multiple: false,
-              title: "Select .atelier-plugin or .zip Package",
+              title: "Select .aterves-plugin or .zip Package",
               filters: [
-                { name: "Atelier Plugin", extensions: ["atelier-plugin", "zip"] },
+                { name: "Aterves Plugin", extensions: ["aterves-plugin", "zip"] },
               ],
             });
       if (!selected || typeof selected !== "string") return;
@@ -171,7 +171,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     }
   };
 
-  const openUninstallModal = (mod: AtelierModule) => {
+  const openUninstallModal = (mod: AtervesModule) => {
     setInstallError(null);
     setStatusNotice(null);
     setPendingUninstall({ id: mod.id, name: mod.name, purgeData: false });
@@ -257,8 +257,8 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
       ? pendingExport.vaultFormat.replace("_", "-")
       : pendingExport.id;
     const defaultName = pendingExport.isVault
-      ? `atelier-vault-${suffix}-${stamp}.${ext}`
-      : `atelier-${pendingExport.id}-${stamp}.${ext}`;
+      ? `aterves-vault-${suffix}-${stamp}.${ext}`
+      : `aterves-${pendingExport.id}-${stamp}.${ext}`;
 
     const destPath = await saveDialog({
       title: `Export ${pendingExport.name} Data`,
@@ -295,7 +295,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     }
   };
 
-  const aiContextPreview = buildAtelierModulesContext();
+  const aiContextPreview = buildAtervesModulesContext();
 
   const filteredModules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -321,7 +321,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     id: string;
     label: string;
     jpLabel: string;
-    items: AtelierModule[];
+    items: AtervesModule[];
   }[] = [
     ...(externalItems.length > 0
       ? [{ id: "external", label: "INSTALLED PLUGINS", jpLabel: "外部プラグイン", items: externalItems }]
@@ -345,7 +345,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[12px] font-light" style={{ color: "var(--ink-muted)" }}>
-          {enabledCount} active of {modules.length} plugins{externalCount > 0 ? ` (${externalCount} installed)` : ""}. Toggle optional plugins or install from <code className="font-mono-tech text-[11px]">.atelier/plugins</code>.
+          {enabledCount} active of {modules.length} plugins{externalCount > 0 ? ` (${externalCount} installed)` : ""}. Toggle optional plugins or install from <code className="font-mono-tech text-[11px]">.aterves/plugins</code>.
         </p>
         {isTauriRuntime() && (
           <div className="flex items-center gap-2 shrink-0">
@@ -1112,7 +1112,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                   style={{ color: "var(--ink-secondary)" }}
                 >
                   This removes the plugin code from{" "}
-                  <code className="font-mono-tech text-[11px]">.atelier/plugins/</code>. Your saved
+                  <code className="font-mono-tech text-[11px]">.aterves/plugins/</code>. Your saved
                   plugin data is kept by default so reinstalling or troubleshooting won&apos;t lose it.
                 </p>
               </div>
@@ -1321,7 +1321,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                       },
                       {
                         id: "json",
-                        label: "Atelier Vault JSON (.json)",
+                        label: "Aterves Vault JSON (.json)",
                         desc: "Full lossless decrypted backup with all Vault item fields & tags",
                       },
                     ] as const
@@ -1563,7 +1563,7 @@ export function ModulesPage({ bilingual, onPluginDisabled }: ModulesPageProps) {
                 className="pt-2 border-t text-[10.5px] leading-relaxed"
                 style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
               >
-                External plugins run as trusted local code inside Atelier. Only install plugins from authors you trust.
+                External plugins run as trusted local code inside Aterves. Only install plugins from authors you trust.
               </p>
             </div>
 

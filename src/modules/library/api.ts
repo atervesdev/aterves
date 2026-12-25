@@ -56,7 +56,7 @@ export interface OsIntakeSourceStatus {
   mode: OsIntakeMode;
   pendingCount: number;
   targetHint: string;
-  insideAtelierRoot: boolean;
+  insideAtervesRoot: boolean;
 }
 
 export interface OsIntakeSnapshot {
@@ -108,8 +108,8 @@ export async function listLibraryBucket(
   if (!isTauriRuntime()) {
     return {
       bucket,
-      rootDir: `D:\\Atelier\\Library\\${bucket}`,
-      currentDir: `D:\\Atelier\\Library\\${bucket}`,
+      rootDir: `D:\\Aterves\\Library\\${bucket}`,
+      currentDir: `D:\\Aterves\\Library\\${bucket}`,
       relDir: "",
       items: [],
     };

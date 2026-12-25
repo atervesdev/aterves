@@ -1,7 +1,7 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { BookmarksPane } from "./BookmarksPane";
 
-export const bookmarksModule: AtelierModule = {
+export const bookmarksModule: AtervesModule = {
   id: "bookmarks",
   code: "PLG.28",
   name: "Bookmarks & Clippings",

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Atelier",
+  "productName": "Aterves",
   "version": "0.1.0",
-  "identifier": "com.atelier.workspace",
+  "identifier": "com.aterves.workspace",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -14,7 +14,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "ATELIER",
+        "title": "ATERVES",
         "width": 1280,
         "height": 800,
         "minWidth": 900,
@@ -35,8 +35,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "publisher": "Atelier",
-    "copyright": "ATELIER",
+    "publisher": "Aterves",
+    "copyright": "ATERVES",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

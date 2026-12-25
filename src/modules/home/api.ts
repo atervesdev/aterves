@@ -49,9 +49,9 @@ export interface WeatherDescriptor {
   icon: WeatherIconKind;
 }
 
-const WEATHER_CACHE_KEY = "atelier:home:weather:v1";
-const CURRENCY_CACHE_KEY = "atelier:home:currency:v1";
-const UNIT_PREF_KEY = "atelier:home:tempUnit:v1";
+const WEATHER_CACHE_KEY = "aterves:home:weather:v1";
+const CURRENCY_CACHE_KEY = "aterves:home:currency:v1";
+const UNIT_PREF_KEY = "aterves:home:tempUnit:v1";
 
 const PREF_WEATHER_CACHE = "homeWeatherCache";
 const PREF_CURRENCY_CACHE = "homeCurrencyCache";

@@ -77,19 +77,19 @@ export function WorkspacesPage({
 
   const handleAddRoot = async () => {
     if (!isTauriRuntime()) return;
-    const selected = await openDialog({ directory: true, multiple: false, title: "Select an existing Atelier root" });
+    const selected = await openDialog({ directory: true, multiple: false, title: "Select an existing Aterves root" });
     if (typeof selected !== "string") return;
     setRootBusy(true);
-    try { await onAddRoot(selected); notifySuccess("Atelier root saved", { message: selected }); }
-    catch (err) { notifyError("Could not save Atelier root", err); }
+    try { await onAddRoot(selected); notifySuccess("Aterves root saved", { message: selected }); }
+    catch (err) { notifyError("Could not save Aterves root", err); }
     finally { setRootBusy(false); }
   };
 
   const handleSelectRoot = async (path: string) => {
     if (!path || path === rootDir) return;
     setRootBusy(true);
-    try { await onSelectRoot(path); notifySuccess("Active Atelier root changed", { message: path }); }
-    catch (err) { notifyError("Could not switch Atelier root", err); }
+    try { await onSelectRoot(path); notifySuccess("Active Aterves root changed", { message: path }); }
+    catch (err) { notifyError("Could not switch Aterves root", err); }
     finally { setRootBusy(false); }
   };
 
@@ -113,7 +113,7 @@ export function WorkspacesPage({
         if (res.audio > 0) parts.push(`${res.audio} Audio`);
         if (res.videos > 0) parts.push(`${res.videos} Video`);
         const srcTag = label ? ` from ${label}` : "";
-        const msg = `Moved ${res.movedCount} file${res.movedCount > 1 ? "s" : ""}${srcTag} → Atelier Library (${parts.join(", ")})`;
+        const msg = `Moved ${res.movedCount} file${res.movedCount > 1 ? "s" : ""}${srcTag} → Aterves Library (${parts.join(", ")})`;
         notifySuccess("OS Intake sweep completed", {
           category: "downloads",
           source: "OS Intake",
@@ -172,15 +172,15 @@ export function WorkspacesPage({
     setBackupBusy(true);
     try {
       const dateStamp = new Date().toISOString().slice(0, 10);
-      const ext = format === "zip" ? "zip" : "atelier.json";
-      const defaultPath = `atelier-backup-${scope === "all" ? "all" : "workspace"}-${dateStamp}.${ext}`;
+      const ext = format === "zip" ? "zip" : "aterves.json";
+      const defaultPath = `aterves-backup-${scope === "all" ? "all" : "workspace"}-${dateStamp}.${ext}`;
       const chosen = await saveDialog({
-        title: "Export Atelier Metadata Backup",
+        title: "Export Aterves Metadata Backup",
         defaultPath,
         filters:
           format === "zip"
-            ? [{ name: "Atelier Backup Archive", extensions: ["zip"] }]
-            : [{ name: "Atelier Backup JSON", extensions: ["json"] }],
+            ? [{ name: "Aterves Backup Archive", extensions: ["zip"] }]
+            : [{ name: "Aterves Backup JSON", extensions: ["json"] }],
       });
       if (!chosen) return;
       const res = await exportWorkspaceBackup(
@@ -217,9 +217,9 @@ export function WorkspacesPage({
     setBackupBusy(true);
     try {
       const selected = await openDialog({
-        title: "Import Atelier Metadata Backup",
+        title: "Import Aterves Metadata Backup",
         multiple: false,
-        filters: [{ name: "Atelier Backup", extensions: ["json", "zip"] }],
+        filters: [{ name: "Aterves Backup", extensions: ["json", "zip"] }],
       });
       const sourcePath = typeof selected === "string" ? selected : null;
       if (!sourcePath) return;
@@ -242,7 +242,7 @@ export function WorkspacesPage({
 
   return (
     <div className="space-y-6">
-      {/* Managed Atelier Root Card */}
+      {/* Managed Aterves Root Card */}
       <div
         className="border rounded-[2px] p-4 flex flex-wrap items-center justify-between gap-4"
         style={{
@@ -260,7 +260,7 @@ export function WorkspacesPage({
               className="text-[12.5px] font-normal"
               style={{ color: "var(--ink-primary)" }}
             >
-              Atelier Root
+              Aterves Root
             </span>
           </div>
           <div
@@ -294,7 +294,7 @@ export function WorkspacesPage({
             className="text-[11px] font-light mt-1"
             style={{ color: "var(--ink-faint)" }}
           >
-            Holds .atelier\ (DB &amp; assets), Library\ (Documents / Pictures / Audio / Videos), and Workspaces\.
+            Holds .aterves\ (DB &amp; assets), Library\ (Documents / Pictures / Audio / Videos), and Workspaces\.
           </div>
         </div>
 
@@ -368,7 +368,7 @@ export function WorkspacesPage({
                 className="text-[11px] font-light mt-1"
                 style={{ color: "var(--ink-faint)" }}
               >
-                Move loose media &amp; docs off your system drive into Atelier Library automatically or on demand. Never touches subfolders, installers, or shortcuts.
+                Move loose media &amp; docs off your system drive into Aterves Library automatically or on demand. Never touches subfolders, installers, or shortcuts.
               </p>
             </div>
 
@@ -393,7 +393,7 @@ export function WorkspacesPage({
 
           <div className="divide-y" style={{ borderColor: "var(--rule)" }}>
             {osIntake.sources.map((src) => {
-              const disabled = !src.exists || src.insideAtelierRoot;
+              const disabled = !src.exists || src.insideAtervesRoot;
               const modes: { id: OsIntakeMode; label: string }[] = [
                 { id: "off", label: "Off" },
                 { id: "manual", label: "Manual" },
@@ -424,12 +424,12 @@ export function WorkspacesPage({
                           {src.pendingCount} waiting
                         </span>
                       )}
-                      {src.insideAtelierRoot && (
+                      {src.insideAtervesRoot && (
                         <span
                           className="font-mono-tech text-[9.5px]"
                           style={{ color: "var(--ink-faint)" }}
                         >
-                          ALREADY IN ATELIER ROOT
+                          ALREADY IN ATERVES ROOT
                         </span>
                       )}
                       {!src.exists && (
@@ -520,7 +520,7 @@ export function WorkspacesPage({
 
       <div className="flex items-center justify-between gap-4">
         <p className="text-[12px] font-light" style={{ color: "var(--ink-muted)" }}>
-          Workspaces are created inside your Atelier Root. Enable AUTO-SORT on any workspace to automatically move dumped files into your shared Library by format.
+          Workspaces are created inside your Aterves Root. Enable AUTO-SORT on any workspace to automatically move dumped files into your shared Library by format.
         </p>
 
         <button
@@ -765,7 +765,7 @@ export function WorkspacesPage({
               Workspace Metadata Backup &amp; Restore
             </div>
             <div className="text-[11px] font-light mt-0.5" style={{ color: "var(--ink-muted)" }}>
-              Export or import SQLite metadata (file tags/notes, Notes, Moodboards, YouTube, Tasks, Swatches, Bookmarks, Focus &amp; Ledger) as portable .atelier.json or .zip.
+              Export or import SQLite metadata (file tags/notes, Notes, Moodboards, YouTube, Tasks, Swatches, Bookmarks, Focus &amp; Ledger) as portable .aterves.json or .zip.
             </div>
           </div>
         </div>
@@ -789,7 +789,7 @@ export function WorkspacesPage({
             style={{ borderColor: "var(--rule-strong)", color: "var(--ink-secondary)" }}
           >
             <Download className="w-3.5 h-3.5 stroke-[1.35]" />
-            <span>Export Active (.atelier.json)</span>
+            <span>Export Active (.aterves.json)</span>
           </button>
           <button
             type="button"

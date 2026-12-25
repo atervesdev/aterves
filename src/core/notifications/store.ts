@@ -468,7 +468,7 @@ export function defaultSourceForCategory(category: NotificationCategory): string
     case "backup":
       return "Backup";
     case "module":
-      return "Atelier";
+      return "Aterves";
     case "system":
     default:
       return "System";

@@ -121,10 +121,10 @@ export const INCOME_CATEGORIES = [
   "Other Income",
 ] as const;
 
-const LS_WALLETS = "atelier:expenses:wallets:v1";
-const LS_EXPENSES = "atelier:expenses:items:v1";
-const LS_BUDGETS = "atelier:expenses:budgets:v1";
-const LS_DISPLAY_CURRENCY = "atelier:expenses:currency:v1";
+const LS_WALLETS = "aterves:expenses:wallets:v1";
+const LS_EXPENSES = "aterves:expenses:items:v1";
+const LS_BUDGETS = "aterves:expenses:budgets:v1";
+const LS_DISPLAY_CURRENCY = "aterves:expenses:currency:v1";
 const PREF_DISPLAY_CURRENCY = "expensesDisplayCurrency";
 
 let cachedDisplayCurrency: ExpenseCurrency | null = null;

@@ -87,7 +87,7 @@ fn resolve_output_path(
 }
 
 fn decode_to_temp_png(ffmpeg_bin: &str, input_path: &Path, job_id: &str, idx: usize) -> Result<PathBuf, String> {
-    let tmp_path = std::env::temp_dir().join(format!("atelier_w2x_{job_id}_{idx}.png"));
+    let tmp_path = std::env::temp_dir().join(format!("aterves_w2x_{job_id}_{idx}.png"));
     let mut cmd = Command::new(ffmpeg_bin);
     cmd.args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
         .arg(input_path)
@@ -196,7 +196,7 @@ pub fn run_waifu2x_job(
 
     thread::spawn(move || {
         let _ = app.emit(
-            "atelier://job-progress",
+            "aterves://job-progress",
             JobProgressEvent {
                 id: job_id.clone(),
                 target_file: label_target.clone(),
@@ -230,7 +230,7 @@ pub fn run_waifu2x_job(
                     }
                     Err(err) => {
                         let _ = app.emit(
-                            "atelier://job-progress",
+                            "aterves://job-progress",
                             JobProgressEvent {
                                 id: job_id.clone(),
                                 target_file: label_target.clone(),
@@ -280,7 +280,7 @@ pub fn run_waifu2x_job(
                         let _ = fs::remove_file(tmp);
                     }
                     let _ = app.emit(
-                        "atelier://job-progress",
+                        "aterves://job-progress",
                         JobProgressEvent {
                             id: job_id.clone(),
                             target_file: label_target.clone(),
@@ -316,7 +316,7 @@ pub fn run_waifu2x_job(
                                 .round()
                                 .clamp(2.0, 99.0) as u8;
                             let _ = app.emit(
-                                "atelier://job-progress",
+                                "aterves://job-progress",
                                 JobProgressEvent {
                                     id: job_id.clone(),
                                     target_file: label_target.clone(),
@@ -357,7 +357,7 @@ pub fn run_waifu2x_job(
                         total_output_bytes = total_output_bytes.saturating_add(meta.len());
                     }
                     let _ = app.emit(
-                        "atelier://waifu2x-done",
+                        "aterves://waifu2x-done",
                         Waifu2xDoneEvent {
                             job_id: job_id.clone(),
                             input_path: in_path.to_string_lossy().to_string(),
@@ -379,7 +379,7 @@ pub fn run_waifu2x_job(
                         })
                         .unwrap_or_else(|| "Waifu2x enlargement failed".into());
                     let _ = app.emit(
-                        "atelier://job-progress",
+                        "aterves://job-progress",
                         JobProgressEvent {
                             id: job_id.clone(),
                             target_file: label_target.clone(),
@@ -393,7 +393,7 @@ pub fn run_waifu2x_job(
                 }
                 Err(e) => {
                     let _ = app.emit(
-                        "atelier://job-progress",
+                        "aterves://job-progress",
                         JobProgressEvent {
                             id: job_id.clone(),
                             target_file: label_target.clone(),
@@ -409,7 +409,7 @@ pub fn run_waifu2x_job(
         }
 
         let _ = app.emit(
-            "atelier://job-progress",
+            "aterves://job-progress",
             JobProgressEvent {
                 id: job_id,
                 target_file: label_target,

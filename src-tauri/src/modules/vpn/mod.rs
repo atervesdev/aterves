@@ -264,7 +264,7 @@ fn sanitize_tunnel_name(raw: &str) -> String {
     }
     let trimmed = out.trim_matches(['-', '_']).to_string();
     if trimmed.is_empty() {
-        "atelier-wg".to_string()
+        "aterves-wg".to_string()
     } else {
         trimmed
     }
@@ -568,8 +568,8 @@ fn get_current_user_sid() -> Result<String, String> {
 fn run_elevated_powershell(script_body: &str) -> Result<(), String> {
     let temp_dir = std::env::temp_dir();
     let tag = new_id();
-    let script_path = temp_dir.join(format!("atelier-vpn-{tag}.ps1"));
-    let err_path = temp_dir.join(format!("atelier-vpn-{tag}.err.txt"));
+    let script_path = temp_dir.join(format!("aterves-vpn-{tag}.ps1"));
+    let err_path = temp_dir.join(format!("aterves-vpn-{tag}.err.txt"));
 
     let wrapped = format!(
         "$ErrorActionPreference = 'Stop'\r\ntry {{\r\n{script_body}\r\n}} catch {{\r\n  $_.Exception.Message | Set-Content -Encoding UTF8 -Path {}\r\n  exit 1\r\n}}\r\n",
@@ -1345,7 +1345,7 @@ pub fn vpn_connect(
         return Err(format!("Config file missing: {}", conf_abs.display()));
     }
 
-    // Stop any other running Atelier-managed WireGuard tunnel so routes don't conflict
+    // Stop any other running Aterves-managed WireGuard tunnel so routes don't conflict
     for other in &all_rows {
         if other.id == target.id {
             continue;
@@ -1482,7 +1482,7 @@ pub fn vpn_disconnect(
 pub async fn vpn_check_ip() -> Result<VpnIpInfoDto, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(6))
-        .user_agent("Atelier-VPN/0.1")
+        .user_agent("Aterves-VPN/0.1")
         .build()
         .map_err(|e| format!("failed to build HTTP client: {e}"))?;
 

@@ -1,4 +1,4 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { openWithDefault } from "../explorer/api";
 import {
   executeFfmpegJob,
@@ -9,7 +9,7 @@ import { AudioPlayerPane } from "./AudioPlayerPane";
 
 export { MiniAudioDeck } from "./MiniAudioDeck";
 
-export const audioPlayerModule: AtelierModule = {
+export const audioPlayerModule: AtervesModule = {
   id: "audio-player",
   code: "PLG.17",
   order: 17,
@@ -22,7 +22,7 @@ export const audioPlayerModule: AtelierModule = {
     summary:
       "Inline audio deck with live spectrum visualizer, A-B looping, speed control, folder queue, and persistent StatusBar mini-deck.",
     capabilities: [
-      "Play MP3, WAV, FLAC, OGG, OPUS, M4A, and AAC directly inside Atelier",
+      "Play MP3, WAV, FLAC, OGG, OPUS, M4A, and AAC directly inside Aterves",
       "Real-time Web Audio spectrum visualizer, A-B loop points, and FFmpeg A-B segment export",
       "Persistent mini-deck in StatusBar keeps audio playing while browsing other tabs",
     ],
@@ -33,9 +33,9 @@ export const audioPlayerModule: AtelierModule = {
   hideInspectorWhenEditing: false,
   contextActions: [
     {
-      id: "play-audio-in-atelier",
+      id: "play-audio-in-aterves",
       moduleId: "audio-player",
-      labelKey: "ctxPlayInAtelier",
+      labelKey: "ctxPlayInAterves",
       shortcut: "enter",
       accent: true,
       target: "item",
@@ -45,7 +45,7 @@ export const audioPlayerModule: AtelierModule = {
   ],
   canEdit: (item) => item.category === "audio",
   onAction: (action, item, ctx) => {
-    if (action.id === "play-audio-in-atelier" && item) {
+    if (action.id === "play-audio-in-aterves" && item) {
       ctx.openInEditor(item);
     }
   },

@@ -654,7 +654,7 @@ export function VideoPlayerPane({
 
   useEffect(() => {
     if (!showOverlay) {
-      window.dispatchEvent(new CustomEvent("atelier-cursor-hide"));
+      window.dispatchEvent(new CustomEvent("aterves-cursor-hide"));
     }
   }, [showOverlay]);
 

@@ -57,7 +57,7 @@ import {
 } from "./api";
 import { MarkdownMessage } from "./MarkdownMessage";
 import {
-  ATELIER_AI_TOOLS,
+  ATERVES_AI_TOOLS,
   buildAiToolsSystemAddendum,
   executeAiToolCall,
 } from "./tools";
@@ -132,7 +132,7 @@ class ChatHistoryBoundary extends Component<{ children: ReactNode }, { failed: b
 
   render() {
     if (this.state.failed) {
-      return <div className="px-4 py-3 rounded-lg border text-xs" style={{ borderColor: "var(--chat-border)", color: "var(--chat-ink-muted)" }}>Some saved messages could not be displayed. The rest of Atelier is still available.</div>;
+      return <div className="px-4 py-3 rounded-lg border text-xs" style={{ borderColor: "var(--chat-border)", color: "var(--chat-ink-muted)" }}>Some saved messages could not be displayed. The rest of Aterves is still available.</div>;
     }
     return this.props.children;
   }
@@ -554,7 +554,7 @@ function ToolResultRow({
                     <button
                       type="button"
                       onClick={() => onOpenFile(item.relPath)}
-                      title="Open in Atelier"
+                      title="Open in Aterves"
                       className="h-7 px-2.5 flex items-center gap-1.5 border rounded-md text-[11.5px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                       style={{
                         borderColor: "var(--chat-border-strong)",
@@ -569,7 +569,7 @@ function ToolResultRow({
                     <button
                       type="button"
                       onClick={() => onLocateFile(item.relPath)}
-                      title="Locate in Atelier Explorer"
+                      title="Locate in Aterves Explorer"
                       className="h-7 w-7 flex items-center justify-center border rounded-md hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                       style={{
                         borderColor: "var(--chat-border)",
@@ -1099,7 +1099,7 @@ export function AiChatPane({
               model: targetModel,
               messages: workingMessages,
               params: genParams,
-              tools: useTools ? ATELIER_AI_TOOLS.filter((tool) => aiSettings.enabledTools.includes(tool.function.name)) : [],
+              tools: useTools ? ATERVES_AI_TOOLS.filter((tool) => aiSettings.enabledTools.includes(tool.function.name)) : [],
             },
             (payload: AiStreamEventPayload) => {
               if (!payload || payload.streamId !== activeStreamIdRef.current) return;
@@ -1607,14 +1607,14 @@ export function AiChatPane({
       <aside
         aria-hidden={!sidebarOpen}
         inert={!sidebarOpen || undefined}
-        className="atelier-sidebar-shell shrink-0 overflow-hidden"
+        className="aterves-sidebar-shell shrink-0 overflow-hidden"
         style={{ width: sidebarOpen ? 264 : 0 }}
       >
         <div
           className={`w-[264px] h-full border-r flex flex-col overflow-hidden select-none ${
             sidebarOpen
-              ? "atelier-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
-              : "atelier-sidebar-layer opacity-0 -translate-x-3 pointer-events-none"
+              ? "aterves-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
+              : "aterves-sidebar-layer opacity-0 -translate-x-3 pointer-events-none"
           }`}
           style={{
             backgroundColor: "var(--bg-surface)",
@@ -1964,7 +1964,7 @@ export function AiChatPane({
                 } else {
                   setToolsEnabled(true);
                   onSaveDefaults?.({
-                    enabledTools: ATELIER_AI_TOOLS.map((tool) => tool.function.name),
+                    enabledTools: ATERVES_AI_TOOLS.map((tool) => tool.function.name),
                   });
                 }
               }}
@@ -2516,7 +2516,7 @@ export function AiChatPane({
                                   ? "var(--accent)"
                                   : "var(--chat-ink-muted)",
                             }}
-                            title="Save response to Atelier Notes"
+                            title="Save response to Aterves Notes"
                           >
                             {savedNoteMsgId === msg.id ? (
                               <Check className="w-3.5 h-3.5 stroke-[1.9]" />

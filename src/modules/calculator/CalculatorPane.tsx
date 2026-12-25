@@ -284,7 +284,7 @@ export function CalculatorPane({
             style={{ color: "var(--accent)" }}
           />
           <span
-            className="atelier-title text-[12px] tracking-[0.1em] uppercase truncate"
+            className="aterves-title text-[12px] tracking-[0.1em] uppercase truncate"
             style={{ color: "var(--ink-primary)" }}
           >
             {t.calcTitle}

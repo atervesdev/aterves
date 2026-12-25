@@ -76,7 +76,7 @@ export function ClipboardHistoryModal({
       });
       await load();
     } catch {
-      const msg = "Unable to read clipboard directly — press Ctrl+C inside Atelier or Ctrl+V to log";
+      const msg = "Unable to read clipboard directly — press Ctrl+C inside Aterves or Ctrl+V to log";
       notifyWarning("Clipboard read blocked", {
         category: "downloads",
         source: "PLG.04 Clipboard",
@@ -241,7 +241,7 @@ export function ClipboardHistoryModal({
 
           {entries.length === 0 && (
             <div className="py-14 text-center font-mono-tech text-[11px]" style={{ color: "var(--ink-muted)" }}>
-              CLIPBOARD HISTORY IS EMPTY — COPY OR PASTE ANYTHING IN ATELIER TO LOG IT
+              CLIPBOARD HISTORY IS EMPTY — COPY OR PASTE ANYTHING IN ATERVES TO LOG IT
             </div>
           )}
         </div>

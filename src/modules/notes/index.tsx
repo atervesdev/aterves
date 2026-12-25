@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AtelierModule, ModuleRuntimeContext } from "../../core/types";
+import type { AtervesModule, ModuleRuntimeContext } from "../../core/types";
 import { NotesPane } from "./NotesPane";
 import { QuickNoteModal } from "./QuickNoteModal";
 import {
@@ -56,7 +56,7 @@ function StickyNotesLayer({ ctx }: { ctx: ModuleRuntimeContext }) {
   );
 }
 
-export const notesModule: AtelierModule = {
+export const notesModule: AtervesModule = {
   id: "notes",
   code: "PLG.11",
   order: 11,

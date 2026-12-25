@@ -7,6 +7,10 @@ export interface Dictionary {
   themeLight: string;
   themeDark: string;
   themeSystem: string;
+  themeVesperBasalt: string;
+  themeVesperPearl: string;
+  themeObsidianSmoke: string;
+  themeAlabasterPaper: string;
   accentEmber: string;
   accentBrass: string;
   accentMono: string;
@@ -70,8 +74,8 @@ export interface Dictionary {
   metaDone: string;
   metaActions: string;
   // Context Menu / Modules
-  ctxEditInAtelier: string;
-  ctxPlayInAtelier: string;
+  ctxEditInAterves: string;
+  ctxPlayInAterves: string;
   ctxOpenInBrowser: string;
   ctxOpenDefault: string;
   ctxRevealExplorer: string;
@@ -176,8 +180,8 @@ export interface Dictionary {
   fontSizeNormal: string;
   fontSizeLarge: string;
   settingsCursor: string;
-  cursorAtelier: string;
-  cursorAtelierLarge: string;
+  cursorAterves: string;
+  cursorAtervesLarge: string;
   cursorSystem: string;
   settingsLanguage: string;
   settingsBilingual: string;
@@ -350,11 +354,15 @@ export interface Dictionary {
 
 export const dictionaries: Record<Locale, Dictionary> = {
   en: {
-    appName: "ATELIER",
+    appName: "ATERVES",
     tagline: "MODULAR WORKSPACE ARCHIVE",
-    themeLight: "LIGHT",
-    themeDark: "DARK",
-    themeSystem: "SYS",
+    themeLight: "ALABASTER PAPER",
+    themeDark: "OBSIDIAN SMOKE",
+    themeSystem: "SYSTEM SYNC",
+    themeVesperBasalt: "VESPER BASALT",
+    themeVesperPearl: "VESPER PEARL",
+    themeObsidianSmoke: "OBSIDIAN SMOKE",
+    themeAlabasterPaper: "ALABASTER PAPER",
     accentEmber: "EMBER",
     accentBrass: "BRASS",
     accentMono: "MONO",
@@ -414,8 +422,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
     metaEdit: "Edit metadata",
     metaDone: "Done",
     metaActions: "MODULE ACTIONS",
-    ctxEditInAtelier: "Open Editor",
-    ctxPlayInAtelier: "Play in Atelier",
+    ctxEditInAterves: "Open Editor",
+    ctxPlayInAterves: "Play in Aterves",
     ctxOpenInBrowser: "Open in Default Browser",
     ctxOpenDefault: "Open",
     ctxRevealExplorer: "Reveal in Windows Explorer",
@@ -512,8 +520,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
     fontSizeNormal: "Normal",
     fontSizeLarge: "Large",
     settingsCursor: "Cursor",
-    cursorAtelier: "Atelier",
-    cursorAtelierLarge: "Atelier Large",
+    cursorAterves: "Aterves",
+    cursorAtervesLarge: "Aterves Large",
     cursorSystem: "System",
     settingsLanguage: "LANGUAGE",
     settingsBilingual: "Bilingual sub-labels",
@@ -524,7 +532,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     onboardingEdition: "ISSUE 01 — WORKSPACE INITIALIZATION",
     onboardingHeading: "Select a folder to watch.",
     onboardingSubtitle:
-      "Atelier keeps your files untouched on disk while indexing metadata, tags, templates, and media telemetry in a quiet local SQLite ledger.",
+      "Aterves keeps your files untouched on disk while indexing metadata, tags, templates, and media telemetry in a quiet local SQLite ledger.",
     onboardingCta: "OPEN WATCHED FOLDER",
     onboardingSecondary: "ENTER DEMO WORKSPACE",
     onboardingNote: "Zero hidden files written to your folder. All metadata lives in local AppData.",
@@ -675,11 +683,15 @@ export const dictionaries: Record<Locale, Dictionary> = {
     notificationsSearchPlaceholder: "Filter title, file, source, or error detail…",
   },
   ja: {
-    appName: "ATELIER",
+    appName: "ATERVES",
     tagline: "モジュラー・ワークスペース書庫",
-    themeLight: "明",
-    themeDark: "暗",
-    themeSystem: "自動",
+    themeLight: "白磁・紙",
+    themeDark: "黒曜・煙",
+    themeSystem: "自動・宵",
+    themeVesperBasalt: "宵・玄武",
+    themeVesperPearl: "宵・真珠",
+    themeObsidianSmoke: "黒曜・煙",
+    themeAlabasterPaper: "白磁・紙",
     accentEmber: "熾火",
     accentBrass: "真鍮",
     accentMono: "墨",
@@ -739,8 +751,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
     metaEdit: "メタデータを編集",
     metaDone: "完了",
     metaActions: "モジュール操作",
-    ctxEditInAtelier: "エディタで開く",
-    ctxPlayInAtelier: "Atelierで再生",
+    ctxEditInAterves: "エディタで開く",
+    ctxPlayInAterves: "Atervesで再生",
     ctxOpenInBrowser: "既定のブラウザで開く",
     ctxOpenDefault: "開く",
     ctxRevealExplorer: "エクスプローラーで表示",
@@ -837,8 +849,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
     fontSizeNormal: "標準",
     fontSizeLarge: "大",
     settingsCursor: "カーソル",
-    cursorAtelier: "Atelier",
-    cursorAtelierLarge: "Atelier (大)",
+    cursorAterves: "Aterves",
+    cursorAtervesLarge: "Aterves (大)",
     cursorSystem: "システム",
     settingsLanguage: "言語",
     settingsBilingual: "日英併記ラベル",
@@ -849,7 +861,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
     onboardingEdition: "第01号 — ワークスペース初期化",
     onboardingHeading: "監視するフォルダを選択してください。",
     onboardingSubtitle:
-      "Atelierはディスク上のファイルを変更せず、タグ・覚書・テンプレート・メディア解析情報をローカルのSQLite台帳に静かに記録します。",
+      "Atervesはディスク上のファイルを変更せず、タグ・覚書・テンプレート・メディア解析情報をローカルのSQLite台帳に静かに記録します。",
     onboardingCta: "監視フォルダを開く",
     onboardingSecondary: "プレビュー領域へ進む",
     onboardingNote: "対象フォルダに隠しファイルは作成しません。データベースはAppDataに保存されます。",

@@ -1,9 +1,9 @@
-# Atelier — Project Overview
+# Aterves — Project Overview
 
 ## Vision & Goal
-**Atelier** is a modular, Windows-first workspace manager and rich file explorer tailored to developer and creator workflows.
+**Aterves** is a modular, Windows-first workspace manager and rich file explorer tailored to developer and creator workflows.
 
-Instead of being a monolithic file manager, Atelier is designed around **tiny, independent modules** plugged into a lightweight core—making it effortless to add new workflows over time (file templates, metadata, FFmpeg media tools, local AI, etc.) without tangling existing features.
+Instead of being a monolithic file manager, Aterves is designed around **tiny, independent modules** plugged into a lightweight core—making it effortless to add new workflows over time (file templates, metadata, FFmpeg media tools, local AI, etc.) without tangling existing features.
 
 ## Core Principles
 1. **Tiny-Module Architecture:** Every feature lives in its own isolated module with clear extension points so new capabilities can be added, disabled, or replaced cleanly.
@@ -17,7 +17,7 @@ Instead of being a monolithic file manager, Atelier is designed around **tiny, i
 | **Desktop Shell & Backend** | Tauri v2 (Rust) |
 | **Package Manager / Runtime** | Bun |
 | **Frontend** | React + TypeScript + Tailwind CSS |
-| **Database** | SQLite inside portable `<AtelierRoot>/.atelier/atelier.db` (plus isolated `.atelier/plugin_data/<id>/plugin.db` for Vault & plugins) |
+| **Database** | SQLite inside portable `<AtervesRoot>/.aterves/aterves.db` (plus isolated `.aterves/plugin_data/<id>/plugin.db` for Vault & plugins) |
 | **Media Processing** | FFmpeg / FFprobe (auto-detected from `PATH`, with configurable path override; sidecar-ready later) |
 
 ## Planned Feature Set & Phased Roadmap
@@ -53,7 +53,7 @@ Instead of being a monolithic file manager, Atelier is designed around **tiny, i
 - **Workspace Power Tools (`PLG.01`, `PLG.04`, `PLG.18`, `PLG.23`, `PLG.25`–`PLG.26`, `PLG.36`)**: Batch Rename, Clipboard History, Unified Global Search, Archive Inspector & Zipper, Storage & SHA-256 Duplicate Inspector, Lightweight Git Integration, Package Runner, and Portable Metadata Backup/Restore
 - **Creative Studio Suite (`PLG.10`–`PLG.12`, `PLG.15`–`PLG.16`, `PLG.19`–`PLG.20`, `PLG.24`, `PLG.27`–`PLG.29`)**: Notes + Floating Stickies, Moodboard, Embedded YouTube, Downloads Inbox, Calculator, Focus Timer, Expense Ledger with Wallets, Tasks/Kanban + `TODO.md` Sync, Color Swatch Vault, Reference Bookmarks & Web Clippings, and Offline Dev Utility Belt
 - **System & Security Modules (`PLG.30`–`PLG.33`)**: Shared Library + OS Intake (`PLG.30`), E2EE Vault with password import/export (`PLG.31`), This PC / Local Drives (`PLG.32`), and WireGuard VPN Controller (`PLG.33` — see [vpn.md](./vpn.md) for current status and items not yet implemented)
-- **Plugin System & Onboarding**: All 16 optional built-in plugins start **disabled** on first install; Onboarding offers a curated plugin picker (Vault, Calculator, Focus Timer, Git, Expenses, Tasks) plus a direct shortcut to **Settings → Plugins**. External plugins are supported via `window.__ATELIER_SDK__` (see [plugins.md](./plugins.md)).
+- **Plugin System & Onboarding**: All 16 optional built-in plugins start **disabled** on first install; Onboarding offers a curated plugin picker (Vault, Calculator, Focus Timer, Git, Expenses, Tasks) plus a direct shortcut to **Settings → Plugins**. External plugins are supported via `window.__ATERVES_SDK__` (see [plugins.md](./plugins.md)).
 
 ## Not Yet Implemented (Backlog)
 - **Bundled Tauri Sidecars:** Automatic bundled fallback binaries for `ffmpeg` / `ffprobe` / `yt-dlp` (currently resolved via user-configured path or system `PATH`).
@@ -62,4 +62,4 @@ Instead of being a monolithic file manager, Atelier is designed around **tiny, i
 ## Resolved Decisions
 - [x] **UI Design & Visual Style** — *Tokyo Indie Zine × Quiet Speakeasy × Monospace Craft* (see `docs/design-system.md`)
 - [x] **Layout & Navigation Ergonomics** — Multi-tab Navigation, collapsible Sidebar, Command Palette (`Ctrl+K`), Unified Global Search (`Ctrl+Shift+F`), Editorial Home Overview
-- [x] **Database Schema** — Portable SQLite inside `<AtelierRoot>/.atelier/atelier.db` (isolated `.atelier/plugin_data/<id>/plugin.db` for plugins & Vault) with portable export/import & backup/restore
+- [x] **Database Schema** — Portable SQLite inside `<AtervesRoot>/.aterves/aterves.db` (isolated `.aterves/plugin_data/<id>/plugin.db` for plugins & Vault) with portable export/import & backup/restore

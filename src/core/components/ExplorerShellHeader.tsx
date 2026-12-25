@@ -110,7 +110,7 @@ export function ExplorerShellHeader({
 
       {/* Center Search */}
       <div
-        className="atelier-input flex items-center gap-2.5 px-3 h-[30px] w-full border border-transparent"
+        className="aterves-input flex items-center gap-2.5 px-3 h-[30px] w-full border border-transparent"
         style={{ backgroundColor: "var(--bg-surface)" }}
       >
         <Search
@@ -193,7 +193,7 @@ export function ExplorerMasthead({
         <div className="flex items-center gap-2.5 min-w-0">
           {titleIcon}
           <h1
-            className="atelier-display atelier-masthead-title text-[20px] leading-none truncate"
+            className="aterves-display aterves-masthead-title text-[20px] leading-none truncate"
             style={{ color: "var(--ink-primary)" }}
           >
             {title}

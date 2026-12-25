@@ -1,4 +1,4 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { openWithDefault } from "../explorer/api";
 import {
   executeFfmpegJob,
@@ -8,7 +8,7 @@ import {
 } from "../media";
 import { VideoPlayerPane } from "./VideoPlayerPane";
 
-export const videoPlayerModule: AtelierModule = {
+export const videoPlayerModule: AtervesModule = {
   id: "video-player",
   code: "PLG.14",
   order: 14,
@@ -21,7 +21,7 @@ export const videoPlayerModule: AtelierModule = {
     summary:
       "Inline HTML5 video player with frame-stepping, speed control, frame capture, and FFmpeg fallback.",
     capabilities: [
-      "Play MP4, WebM, MOV, and M4V directly inside Atelier without launching an external app",
+      "Play MP4, WebM, MOV, and M4V directly inside Aterves without launching an external app",
       "Frame-by-frame stepping, speed control (0.25x–2x), loop, and PNG frame capture",
       "Disk-cached FFmpeg video thumbnails with canvas fallback in Explorer and Inspector",
     ],
@@ -32,9 +32,9 @@ export const videoPlayerModule: AtelierModule = {
   hideInspectorWhenEditing: true,
   contextActions: [
     {
-      id: "play-video-in-atelier",
+      id: "play-video-in-aterves",
       moduleId: "video-player",
-      labelKey: "ctxPlayInAtelier",
+      labelKey: "ctxPlayInAterves",
       shortcut: "enter",
       accent: true,
       target: "item",
@@ -44,7 +44,7 @@ export const videoPlayerModule: AtelierModule = {
   ],
   canEdit: (item) => item.category === "video",
   onAction: (action, item, ctx) => {
-    if (action.id === "play-video-in-atelier" && item) {
+    if (action.id === "play-video-in-aterves" && item) {
       ctx.openInEditor(item);
     }
   },

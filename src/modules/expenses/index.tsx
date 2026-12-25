@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AtelierModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
+import type { AtervesModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
 import {
   createExpense,
   createExpenseWallet,
@@ -54,7 +54,7 @@ function LogReceiptModalHost({
   );
 }
 
-export const expensesModule: AtelierModule = {
+export const expensesModule: AtervesModule = {
   id: "expenses",
   code: "PLG.20",
   order: 20,

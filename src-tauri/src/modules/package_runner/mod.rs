@@ -465,7 +465,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("atelier_pkg_runner_{label}_{nonce}"));
+        let dir = std::env::temp_dir().join(format!("aterves_pkg_runner_{label}_{nonce}"));
         fs::create_dir_all(&dir).unwrap();
         dir
     }

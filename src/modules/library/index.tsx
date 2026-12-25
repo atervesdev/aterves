@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AtelierModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
+import type { AtervesModule, ModuleRuntimeContext, WorkspaceItem } from "../../core/types";
 import { Button, Checkbox, Dropdown, Modal } from "../../core/ui";
 import { listLibraryFolders, moveWorkspaceItemToLibrary } from "./api";
 
@@ -56,7 +56,7 @@ function LibraryTransferModal() {
   </div></Modal> : null;
 }
 
-export const libraryModule: AtelierModule = {
+export const libraryModule: AtervesModule = {
   id: "library",
   code: "PLG.30",
   order: 30,
@@ -66,14 +66,14 @@ export const libraryModule: AtelierModule = {
   enabled: true,
   docs: {
     summary:
-      "Shared cross-workspace Library buckets (Documents, Pictures, Audio, Videos) inside the Atelier Root with per-workspace Auto-Sort and opt-in System Drive OS Intake.",
+      "Shared cross-workspace Library buckets (Documents, Pictures, Audio, Videos) inside the Aterves Root with per-workspace Auto-Sort and opt-in System Drive OS Intake.",
     capabilities: [
       "Always-visible Documents, Pictures, Audio, and Videos pages in the sidebar",
       "Drag-and-drop or context-menu move/copy from any workspace or This PC into Library buckets",
       "Optional per-workspace Auto-Sort plus opt-in OS Intake (Downloads, Screenshots, Pictures, Captures, Videos, Music, Desktop — never auto for Documents)",
     ],
     aiContext:
-      "Shared Library stores cross-workspace Documents, Pictures, Audio, and Videos inside <AtelierRoot>/Library, with optional OS Intake rules for moving loose files off the system drive.",
+      "Shared Library stores cross-workspace Documents, Pictures, Audio, and Videos inside <AtervesRoot>/Library, with optional OS Intake rules for moving loose files off the system drive.",
   },
   contextActions: [
     {

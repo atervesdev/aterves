@@ -75,19 +75,19 @@ export function TitleBar({
         />
         <span
           data-tauri-drag-region
-          className="atelier-title text-[12px]"
+          className="aterves-title text-[12px]"
           style={{ color: "var(--ink-primary)" }}
         >
           {t.appName}
         </span>
-        {bilingual && <ZineKanjiStamp kanji="跡" label="アトリエ" showSlash />}
+        {bilingual && <ZineKanjiStamp kanji="宵" label="アテルヴェス" showSlash />}
       </div>
 
       {/* Right: Style Variant Switcher + Command Palette + Gear + Window Chrome */}
       <div className="flex items-center gap-0.5">
         <button
           onClick={onCycleJpStyle}
-          className="atelier-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          className="aterves-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
             borderColor: "var(--rule-strong)",
             color: "var(--ink-secondary)",
@@ -109,7 +109,7 @@ export function TitleBar({
 
         <button
           onClick={onOpenGlobalSearch}
-          className="atelier-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          className="aterves-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
             borderColor: "var(--rule)",
             color: "var(--ink-muted)",
@@ -125,7 +125,7 @@ export function TitleBar({
 
         <button
           onClick={onOpenPalette}
-          className="atelier-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+          className="aterves-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
             borderColor: "var(--rule)",
             color: "var(--ink-muted)",

@@ -149,7 +149,7 @@ export function useAutoTagQueue({
     let unlisten: (() => void) | undefined;
     let timer: number | null = null;
 
-    void listen("atelier://workspace-changed", () => {
+    void listen("aterves://workspace-changed", () => {
       if (timer !== null) window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         timer = null;

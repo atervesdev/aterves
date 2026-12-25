@@ -1280,8 +1280,8 @@ mod tests {
             "my-app"
         );
         assert_eq!(
-            extract_repo_name_from_url("git@github.com:user/atelier-notes.git").unwrap(),
-            "atelier-notes"
+            extract_repo_name_from_url("git@github.com:user/aterves-notes.git").unwrap(),
+            "aterves-notes"
         );
         assert!(extract_repo_name_from_url("not-a-url").is_err());
         assert!(extract_repo_name_from_url("").is_err());

@@ -1,12 +1,12 @@
 import { getModuleById } from "../../core/registry";
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { PackageRunnerPopover } from "./PackageRunnerPopover";
 
 export function isPackageRunnerEnabled(): boolean {
   return Boolean(getModuleById("package-runner")?.enabled);
 }
 
-export const packageRunnerModule: AtelierModule = {
+export const packageRunnerModule: AtervesModule = {
   id: "package-runner",
   code: "PLG.36",
   name: "Package Runner",

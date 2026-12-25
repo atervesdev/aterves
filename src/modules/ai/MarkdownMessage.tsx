@@ -219,7 +219,7 @@ export const MarkdownMessage = memo(function MarkdownMessage({
   streaming,
 }: MarkdownMessageProps) {
   return (
-    <div className="atelier-markdown select-text break-words">
+    <div className="aterves-markdown select-text break-words">
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
         rehypePlugins={streaming ? undefined : REHYPE_PLUGINS_HIGHLIGHT}

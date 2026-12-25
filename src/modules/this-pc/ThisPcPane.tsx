@@ -126,7 +126,7 @@ interface ThisPcPaneProps {
   onMoveToVault?: (items: WorkspaceItem[], copyMode?: boolean) => void;
   onWorkspaceMutated: () => Promise<void>;
   onLibraryMutated: () => void;
-  onOpenInAtelier: (item: WorkspaceItem) => void;
+  onOpenInAterves: (item: WorkspaceItem) => void;
   onDossierSelectionChange?: (item: WorkspaceItem | null) => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
@@ -166,7 +166,7 @@ function DriveIcon({ type }: { type: DriveInfo["driveType"] }) {
 
 function QuickLocationIcon({ kind }: { kind: QuickLocation["kind"] }) {
   const cls = "w-3.5 h-3.5 stroke-[1.35] shrink-0";
-  const style = { color: kind === "atelier" ? "var(--accent)" : "var(--ink-secondary)" };
+  const style = { color: kind === "aterves" ? "var(--accent)" : "var(--ink-secondary)" };
   switch (kind) {
     case "desktop":
       return <Monitor className={cls} style={style} />;
@@ -182,7 +182,7 @@ function QuickLocationIcon({ kind }: { kind: QuickLocation["kind"] }) {
       return <Music className={cls} style={style} />;
     case "home":
       return <Home className={cls} style={style} />;
-    case "atelier":
+    case "aterves":
       return <BookOpen className={cls} style={style} />;
   }
 }
@@ -257,7 +257,7 @@ export function ThisPcPane({
   onMoveToVault,
   onWorkspaceMutated,
   onLibraryMutated,
-  onOpenInAtelier,
+  onOpenInAterves,
   onDossierSelectionChange,
   inspectorOpen,
   onToggleInspector,
@@ -511,12 +511,12 @@ export function ThisPcPane({
       const pseudo = toPseudoWorkspaceItem(entry);
       const editorMod = resolveEditorModule(pseudo);
       if (editorMod) {
-        onOpenInAtelier(pseudo);
+        onOpenInAterves(pseudo);
       } else {
         void openWithDefault(entry.path);
       }
     },
-    [navigateTo, onOpenInAtelier]
+    [navigateTo, onOpenInAterves]
   );
 
   const askConflictDecision = useCallback(
@@ -1998,7 +1998,7 @@ export function ThisPcPane({
               <div>
                 <div className="flex items-baseline gap-2.5">
                   <h1
-                    className="atelier-title text-[16px]"
+                    className="aterves-title text-[16px]"
                     style={{ color: "var(--ink-primary)" }}
                   >
                     This PC
@@ -2129,7 +2129,7 @@ export function ThisPcPane({
                       className="px-3 py-2.5 border rounded-[2px] flex items-center gap-2.5 text-left hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                       style={{
                         borderColor:
-                          loc.kind === "atelier" ? "var(--rule-strong)" : "var(--rule)",
+                          loc.kind === "aterves" ? "var(--rule-strong)" : "var(--rule)",
                         backgroundColor: "var(--bg-surface)",
                       }}
                     >
@@ -2825,7 +2825,7 @@ export function ThisPcPane({
                     backgroundColor: "var(--bg-surface)",
                     color: "var(--ink-primary)",
                   }}
-                  title="Auto-route files into Atelier Library (Documents / Pictures / Audio / Videos)"
+                  title="Auto-route files into Aterves Library (Documents / Pictures / Audio / Videos)"
                 >
                   <BookOpen className="w-3 h-3 stroke-[1.35]" style={{ color: "var(--accent)" }} />
                   <span>Move → Library</span>

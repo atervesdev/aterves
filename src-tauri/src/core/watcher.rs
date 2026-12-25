@@ -150,7 +150,7 @@ fn is_noisy_path(path: &Path) -> bool {
                 ".git"
                     | "node_modules"
                     | "target"
-                    | ".atelier"
+                    | ".aterves"
                     | "__pycache__"
                     | ".next"
                     | ".nuxt"
@@ -164,8 +164,8 @@ fn is_noisy_path(path: &Path) -> bool {
     }
 
     if let Some(fname) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) {
-        if fname.starts_with(".atelier_batch_")
-            || fname.starts_with(".atelier_tmp_rename_")
+        if fname.starts_with(".aterves_batch_")
+            || fname.starts_with(".aterves_tmp_rename_")
             || fname.starts_with("~$")
             || fname == "thumbs.db"
             || fname == "desktop.ini"
@@ -226,12 +226,12 @@ pub fn start_watching(
                 };
                 if let Some(summary) = summary_opt {
                     if !summary.relinked.is_empty() || !summary.conflicts.is_empty() {
-                        let _ = app_for_emit.emit("atelier://files-reconciled", &summary);
+                        let _ = app_for_emit.emit("aterves://files-reconciled", &summary);
                     }
                 }
             }
 
-            let _ = app_for_emit.emit("atelier://workspace-changed", &watched_for_emit);
+            let _ = app_for_emit.emit("aterves://workspace-changed", &watched_for_emit);
         },
     );
     let trigger = debouncer.trigger_handle();
@@ -386,7 +386,7 @@ pub fn start_library_watching(app: AppHandle, path: &str) -> Result<WatcherHandl
         Duration::from_millis(450),
         Duration::from_millis(2000),
         move || {
-            let _ = app_for_emit.emit("atelier://library-changed", ());
+            let _ = app_for_emit.emit("aterves://library-changed", ());
         },
     );
     let trigger = debouncer.trigger_handle();

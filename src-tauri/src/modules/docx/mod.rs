@@ -376,12 +376,12 @@ mod tests {
     #[test]
     fn extracts_core_metadata_tags() {
         let core = r#"<cp:coreProperties xmlns:dc="http://purl.org/dc/elements/1.1/">
-            <dc:title>Atelier Spec &amp; Notes</dc:title>
+            <dc:title>Aterves Spec &amp; Notes</dc:title>
             <dc:creator>Kur</dc:creator>
         </cp:coreProperties>"#;
         assert_eq!(
             extract_xml_tag_value(core, "title").as_deref(),
-            Some("Atelier Spec & Notes")
+            Some("Aterves Spec & Notes")
         );
         assert_eq!(extract_xml_tag_value(core, "creator").as_deref(), Some("Kur"));
     }

@@ -301,7 +301,7 @@ export function Dropdown<T extends string = string>({
           setOpen((v) => !v);
         }}
         className={cn(
-          isField ? "atelier-input" : "atelier-control",
+          isField ? "aterves-input" : "aterves-control",
           "border flex items-center gap-1.5 transition-colors duration-100 cursor-pointer select-none outline-none disabled:opacity-45 disabled:cursor-not-allowed",
           isFullWidth ? "w-full justify-between" : "justify-start",
           isField ? FIELD_SIZES[resolvedSize] : TOOLBAR_SIZES[resolvedSize],
@@ -368,11 +368,11 @@ export function Dropdown<T extends string = string>({
           <div
             ref={menuRef}
             role="listbox"
-            data-atelier-dropdown-open="true"
+            data-aterves-dropdown-open="true"
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             className={cn(
-              "atelier-modal py-1 border backdrop-blur-xl overflow-y-auto overflow-x-hidden",
+              "aterves-modal py-1 border backdrop-blur-xl overflow-y-auto overflow-x-hidden",
               menuClassName
             )}
             style={menuStyle}

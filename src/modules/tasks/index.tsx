@@ -1,7 +1,7 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { TasksPane } from "./TasksPane";
 
-export const tasksModule: AtelierModule = {
+export const tasksModule: AtervesModule = {
   id: "tasks",
   code: "PLG.24",
   name: "Tasks / Kanban",

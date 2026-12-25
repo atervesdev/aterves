@@ -1,4 +1,4 @@
-import { buildAtelierModulesContext } from "../../core/registry";
+import { buildAtervesModulesContext } from "../../core/registry";
 
 export type AiProviderMode = "ollama" | "openai" | "openai-extended";
 
@@ -102,7 +102,7 @@ export interface AiSettingsConfig {
   userNickname: string;
   userOccupation: string;
   userAbout: string;
-  includeAtelierContext: boolean;
+  includeAtervesContext: boolean;
   autoTagIncludeCode: boolean;
   defaultParams: AiGenParams;
   enabledTools: string[];
@@ -121,7 +121,7 @@ export const DEFAULT_AI_SETTINGS: AiSettingsConfig = {
   userNickname: "",
   userOccupation: "",
   userAbout: "",
-  includeAtelierContext: false,
+  includeAtervesContext: false,
   autoTagIncludeCode: false,
   defaultParams: { ...DEFAULT_AI_GEN_PARAMS },
   enabledTools: [],
@@ -137,7 +137,7 @@ export function composeEffectiveSystemPrompt(
     | "userNickname"
     | "userOccupation"
     | "userAbout"
-    | "includeAtelierContext"
+    | "includeAtervesContext"
   >
 ): string {
   const sections: string[] = [];
@@ -147,10 +147,10 @@ export function composeEffectiveSystemPrompt(
   }
 
   if (personalization) {
-    if (personalization.includeAtelierContext) {
-      const atelierContext = buildAtelierModulesContext();
-      if (atelierContext) {
-        sections.push(atelierContext);
+    if (personalization.includeAtervesContext) {
+      const atervesContext = buildAtervesModulesContext();
+      if (atervesContext) {
+        sections.push(atervesContext);
       }
     }
 
@@ -368,7 +368,7 @@ export function parseAiSettingsFromPrefs(prefs: Record<string, string>): AiSetti
     userNickname: prefs.aiUserNickname ?? "",
     userOccupation: prefs.aiUserOccupation ?? "",
     userAbout: prefs.aiUserAbout ?? "",
-    includeAtelierContext: prefs.aiIncludeAtelierContext === "true",
+    includeAtervesContext: prefs.aiIncludeAtervesContext === "true",
     autoTagIncludeCode: prefs.aiAutoTagIncludeCode === "true",
     defaultParams: parseAiParams(prefs.aiDefaultParams || "", DEFAULT_AI_GEN_PARAMS),
     enabledTools: (() => { try { const value = JSON.parse(prefs.aiEnabledTools || "[]"); return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : []; } catch { return []; } })(),

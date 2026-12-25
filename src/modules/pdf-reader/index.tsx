@@ -1,7 +1,7 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { PdfReaderPane } from "./PdfReaderPane";
 
-export const pdfReaderModule: AtelierModule = {
+export const pdfReaderModule: AtervesModule = {
   id: "pdf-reader",
   code: "PLG.21",
   name: "PDF Reader",

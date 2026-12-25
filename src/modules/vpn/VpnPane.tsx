@@ -1115,7 +1115,7 @@ export function VpnPane({
                     <p className="text-[11px] font-light" style={{ color: "var(--ink-muted)" }}>
                       {selectedProfile.aclGranted
                         ? "Registered with non-admin start/stop permission. Daily Connect/Disconnect requires zero UAC prompts."
-                        : "Authorize once (1 UAC prompt) so Atelier can toggle this tunnel cleanly without running as Administrator."}
+                        : "Authorize once (1 UAC prompt) so Aterves can toggle this tunnel cleanly without running as Administrator."}
                     </p>
                   </div>
 

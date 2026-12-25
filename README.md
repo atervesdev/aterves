@@ -1,4 +1,4 @@
-# Atelier — アトリエ
+# Aterves — アテルヴェス
 
 > **A quiet, plugin-based desktop workspace for developers and creators.**  
 > Built with **Tauri v2 (Rust)**, **React 19**, **TypeScript**, and **Tailwind CSS v4**.
@@ -11,18 +11,18 @@
 
 ## Overview
 
-**Atelier** is a Windows-first, local-first desktop workspace manager and creative studio. It sits cleanly on top of your real local folders without lock-in—combining fast file exploration, cross-workspace Shared Library buckets, local drives access, rich SQLite metadata, inline editors, media transcoding, visual moodboards, notes, E2EE vault, WireGuard VPN control, and local AI in one calm, keyboard-first environment.
+**Aterves** is a Windows-first, local-first desktop workspace manager and creative studio. It sits cleanly on top of your real local folders without lock-in—combining fast file exploration, cross-workspace Shared Library buckets, local drives access, rich SQLite metadata, inline editors, media transcoding, visual moodboards, notes, E2EE vault, WireGuard VPN control, and local AI in one calm, keyboard-first environment.
 
 ### Core + Plugin Architecture
 
-Atelier separates **Core** infrastructure from **Plugins**:
+Aterves separates **Core** infrastructure from **Plugins**:
 
 - **Core (Always On)**: Explorer, Quick-Create, Metadata DB, Smart Clipboard, Ashtray (soft-delete), Global Search (`Ctrl+Shift+F`), Shared Library, This PC, Command Palette (`Ctrl+K`), Split-Pane Tabs, and Centralized Notifications.
 - **Built-in Optional Plugins**: Toggleable at runtime in **Settings → Plugins**:
   - *Workspace & Security*: Archive Inspector, Storage & Duplicate Inspector, Git Integration, Zero-Knowledge E2EE Vault (`Argon2id` + `XChaCha20-Poly1305`)
   - *Editors & Media*: CodeMirror 6 Text/Markdown Editor, CSV Editor, Image Editor, FFmpeg Media Studio, Video Player, Audio Player + Mini-Deck, PDF Reader, Compare/Diff, DOCX Viewer
   - *Studio Tools*: Notes + Sticky Windows, Spatial Moodboard, Embedded YouTube (`yt-dlp`), Local/OpenAI-Compatible AI Chat, Downloads Inbox, Dual-Mode Calculator, Focus Timer, Expense Ledger, Tasks/Kanban, Swatch Vault, Bookmarks, Dev Utility Belt, WireGuard VPN Controller
-- **External User Plugins**: Install custom plugins (`.atelier-plugin` / `.zip` packages or folders) into `<AtelierRoot>/.atelier/plugins/` with permission consent (`storage:kv`, `fs:workspace-read`, `fs:workspace-write`) and crash-isolated `PluginErrorBoundary` wrappers. See [docs/plugins.md](docs/plugins.md).
+- **External User Plugins**: Install custom plugins (`.aterves-plugin` / `.zip` packages or folders) into `<AtervesRoot>/.aterves/plugins/` with permission consent (`storage:kv`, `fs:workspace-read`, `fs:workspace-write`) and crash-isolated `PluginErrorBoundary` wrappers. See [docs/plugins.md](docs/plugins.md).
 
 ---
 

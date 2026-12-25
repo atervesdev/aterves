@@ -1,8 +1,8 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { ComparePane } from "./ComparePane";
 import { setCompareItems, setCompareSlot } from "./store";
 
-export const compareModule: AtelierModule = {
+export const compareModule: AtervesModule = {
   id: "compare",
   code: "PLG.22",
   name: "Compare / Diff",

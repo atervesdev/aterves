@@ -290,7 +290,7 @@ export function SwatchesPane({
               <div className="flex items-center gap-2">
                 <label
                   title="Pick color"
-                  className="atelier-input relative w-9 h-7 border border-rule-strong overflow-hidden cursor-pointer shrink-0"
+                  className="aterves-input relative w-9 h-7 border border-rule-strong overflow-hidden cursor-pointer shrink-0"
                   style={{ backgroundColor: newHex }}
                 >
                   <input
@@ -435,7 +435,7 @@ export function SwatchesPane({
                     style={{ backgroundColor: bgHex, color: fgHex, borderColor: "var(--rule-strong)" }}
                   >
                     <div>
-                      <div className="text-[16px] font-light">Atelier Typography Sample — 東京工芸</div>
+                      <div className="text-[16px] font-light">Aterves Typography Sample — 東京工芸</div>
                       <div className="text-[11.5px] opacity-85 mt-0.5">
                         The quick brown fox jumps over the quiet studio desk.
                       </div>

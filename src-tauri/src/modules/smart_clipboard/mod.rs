@@ -154,7 +154,7 @@ pub fn download_url_to_file(
     let dest_str = file_path.to_string_lossy().to_string();
 
     let _ = app.emit(
-        "atelier://job-progress",
+        "aterves://job-progress",
         JobProgressEvent {
             id: job_id.clone(),
             target_file: clean_name.clone(),
@@ -175,7 +175,7 @@ pub fn download_url_to_file(
         Err(e) => {
             let err_msg = format!("failed to run curl: {e}");
             let _ = app.emit(
-                "atelier://job-progress",
+                "aterves://job-progress",
                 JobProgressEvent {
                     id: job_id,
                     target_file: clean_name,
@@ -198,7 +198,7 @@ pub fn download_url_to_file(
             stderr
         };
         let _ = app.emit(
-            "atelier://job-progress",
+            "aterves://job-progress",
             JobProgressEvent {
                 id: job_id,
                 target_file: clean_name,
@@ -212,7 +212,7 @@ pub fn download_url_to_file(
     }
 
     let _ = app.emit(
-        "atelier://job-progress",
+        "aterves://job-progress",
         JobProgressEvent {
             id: job_id,
             target_file: clean_name,

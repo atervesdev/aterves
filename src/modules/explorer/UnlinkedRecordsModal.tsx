@@ -280,7 +280,7 @@ export function UnlinkedRecordsModal({
           <div>
             These saved SQLite records (tags, notes, or virtual folder assignments)
             no longer match a file at their recorded path—for example after an external
-            move, rename, deletion, or duplicate ambiguity. Atelier never guesses or
+            move, rename, deletion, or duplicate ambiguity. Aterves never guesses or
             deletes your metadata automatically: relink to the moved file, keep waiting
             if you plan to move it back, or discard the record.
           </div>

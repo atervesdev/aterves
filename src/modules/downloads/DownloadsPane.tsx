@@ -489,7 +489,7 @@ export function DownloadsPane({
                   type="button"
                   onClick={() => void handleRefresh()}
                   disabled={refreshing}
-                  className="atelier-btn atelier-btn-accent h-8 px-4 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer disabled:opacity-50"
+                  className="aterves-btn aterves-btn-accent h-8 px-4 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer disabled:opacity-50"
                   style={{
                     backgroundColor: "var(--accent)",
                     color: "var(--accent-ink)",

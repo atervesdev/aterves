@@ -82,7 +82,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             };
             let current = PathBuf::from(ui.get_install_dir().to_string());
-            let mut dialog = rfd::FileDialog::new().set_title("Choose Atelier install directory");
+            let mut dialog = rfd::FileDialog::new().set_title("Choose Aterves install directory");
             if current.exists() {
                 dialog = dialog.set_directory(&current);
             } else if let Some(parent) = current.parent().filter(|p| p.exists()) {

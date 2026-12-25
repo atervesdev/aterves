@@ -25,7 +25,7 @@ export interface RecordFocusSessionInput {
   endedAt?: number;
 }
 
-const LS_KEY = "atelier:focus:sessions:v1";
+const LS_KEY = "aterves:focus:sessions:v1";
 
 function loadLocalSessions(): FocusSession[] {
   try {

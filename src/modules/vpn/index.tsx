@@ -1,8 +1,8 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { VpnPane } from "./VpnPane";
 import { VpnStatusPill } from "./VpnStatusPill";
 
-export const vpnModule: AtelierModule = {
+export const vpnModule: AtervesModule = {
   id: "vpn",
   code: "PLG.33",
   name: "VPN",
@@ -60,7 +60,7 @@ export const vpnModule: AtelierModule = {
       "System-wide WireGuard VPN controller with .conf profile management, zero-UAC daily toggling, live Rx/Tx telemetry, IP check, and server script generator.",
     capabilities: [
       "Import, paste, edit, and export standard WireGuard (.conf) profiles from Oracle Cloud, Proton VPN, Cloudflare WARP, Mullvad, or any VPS",
-      "One-time elevated Windows service ACL setup so daily Connect/Disconnect runs with zero UAC prompts while keeping Atelier unelevated",
+      "One-time elevated Windows service ACL setup so daily Connect/Disconnect runs with zero UAC prompts while keeping Aterves unelevated",
       "Live Rx/Tx bandwidth sparkline via native Windows adapter stats, endpoint latency ping, and public IP/geolocation verification",
       "Built-in Ubuntu/Oracle Cloud WireGuard bash script generator and local Curve25519 keypair generator",
     ],

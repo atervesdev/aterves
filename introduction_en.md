@@ -1,4 +1,4 @@
-# Atelier — アトリエ
+# Aterves — アテルヴェス
 
 > **A quiet, plugin-based desktop workspace for developers and creators.**  
 > **開発者とクリエイターのための、静謐でプラグイン基盤のデスクトップ作業空間。**
@@ -7,16 +7,16 @@
 
 ---
 
-### What is Atelier?
+### What is Aterves?
 
-**Atelier** is a Windows-first, plugin-based desktop workspace manager and creative studio built with **Tauri v2 (Rust)** and **React**. Rather than acting as a monolithic file manager or locking your work inside a proprietary cloud vault, Atelier sits cleanly on top of your real local folders—combining file exploration, a shared cross-workspace library, local drives browsing, zero-knowledge encrypted storage, rich metadata, inline editors, media transcoding, visual thinking, notes, VPN control, and local AI in one calm, keyboard-first environment.
+**Aterves** is a Windows-first, plugin-based desktop workspace manager and creative studio built with **Tauri v2 (Rust)** and **React**. Rather than acting as a monolithic file manager or locking your work inside a proprietary cloud vault, Aterves sits cleanly on top of your real local folders—combining file exploration, a shared cross-workspace library, local drives browsing, zero-knowledge encrypted storage, rich metadata, inline editors, media transcoding, visual thinking, notes, VPN control, and local AI in one calm, keyboard-first environment.
 
 ### Core Principles
 
 - **Small Core, Extensible Plugins**  
-  Essential workspace navigation and shell infrastructure live in an always-on **Core**, while specialized editors, media tools, and studio utilities are implemented as **toggleable Plugins**. You can enable or disable built-in plugins in **Settings → Plugins**, or install custom third-party plugins (`.atelier-plugin` / `.zip` packages or folders) into `<AtelierRoot>/.atelier/plugins/` with explicit permission consent and crash-isolated error boundaries.
-- **Real Files + Managed Atelier Root (Zero Lock-In)**  
-  Your Windows folders remain the single source of truth—fully compatible with Git, VS Code, and Windows Explorer. During onboarding, you choose a portable **Atelier Root** directory housing `Workspaces/`, `Library/`, and `.atelier/` (which stores the SQLite database, installed plugins, persisted client state, and relocated WebView2 data—leaving only a minimal `bootstrap.json` pointer in `%LOCALAPPDATA%`). Watched project folders stay completely clean.
+  Essential workspace navigation and shell infrastructure live in an always-on **Core**, while specialized editors, media tools, and studio utilities are implemented as **toggleable Plugins**. You can enable or disable built-in plugins in **Settings → Plugins**, or install custom third-party plugins (`.aterves-plugin` / `.zip` packages or folders) into `<AtervesRoot>/.aterves/plugins/` with explicit permission consent and crash-isolated error boundaries.
+- **Real Files + Managed Aterves Root (Zero Lock-In)**  
+  Your Windows folders remain the single source of truth—fully compatible with Git, VS Code, and Windows Explorer. During onboarding, you choose a portable **Aterves Root** directory housing `Workspaces/`, `Library/`, and `.aterves/` (which stores the SQLite database, installed plugins, persisted client state, and relocated WebView2 data—leaving only a minimal `bootstrap.json` pointer in `%LOCALAPPDATA%`). Watched project folders stay completely clean.
 - **Workspaces, Shared Library & System Access**  
   Create or link multiple local folders as independent workspaces (organized physically or via virtual folders), collect cross-workspace media and documents in **Shared Library** buckets with optional Auto-Sort and OS Intake, and browse any local drive directly via **This PC**.
 - **Restrained Craft Aesthetic**  
@@ -37,12 +37,12 @@
 | :--- | :--- |
 | **Explorer** (`閲覧`) | Folder tree, breadcrumbs, unified filter/sort/view controls with persisted preferences, floating selection dock, marquee multi-select, batch rename (`Ctrl+Shift+R`), cross-pane clipboard & drag-and-drop, inline rename (`F2`), live filesystem watcher (`notify`), reveal in OS Explorer, open in terminal, and open HTML in browser. |
 | **Quick-Create** (`雛形生成`) | Fast file creation with boilerplate templates (Markdown, JSON, code, CSV) via `Ctrl+N` and folder creation via `Ctrl+Shift+N`. |
-| **Metadata DB** (`台帳管理`) | SQLite-backed tags, per-file notes, quick-tag presets, cached/editable media telemetry in the right Dossier Inspector (`E`), plus portable `.atelier.json` / `.zip` metadata backup & restore. |
+| **Metadata DB** (`台帳管理`) | SQLite-backed tags, per-file notes, quick-tag presets, cached/editable media telemetry in the right Dossier Inspector (`E`), plus portable `.aterves.json` / `.zip` metadata backup & restore. |
 | **Smart Clipboard** (`貼付解析`) | Intercepts `Ctrl+V` to save clipboard screenshots as PNGs, turn text/code into files or Quick Notes, download/embed pasted URLs, and maintains a searchable local **Clipboard History** (`Ctrl+Shift+V`). |
 | **Ashtray** (`灰皿`) | Soft-delete staging bin (`Delete` or drag-and-drop) where discarded workspace, library, downloads, or moodboard items can be restored or permanently burned. |
 | **Global Search** (`横断検索`) | Unified `Ctrl+Shift+F` search across filenames, text/code/PDF/DOCX contents, tags, Notes, Tasks, Bookmarks, Moodboard items, YouTube library, and Expense Ledger. |
-| **Shared Library** (`書庫`) | Cross-workspace `Documents`, `Pictures`, `Audio`, and `Videos` buckets inside the Atelier Root with full Explorer parity, optional per-workspace Auto-Sort, and opt-in OS Intake rules. |
-| **This PC** (`PC・ドライブ`) | Lightweight local drives & OS filesystem browser (`C:\`, `D:\`, USB drives, Quick Access, pinned folders) with live capacity telemetry, direct inline opening in Atelier editors/players, one-click Move/Copy into Workspaces or Shared Library, and Windows Recycle Bin deletion. |
+| **Shared Library** (`書庫`) | Cross-workspace `Documents`, `Pictures`, `Audio`, and `Videos` buckets inside the Aterves Root with full Explorer parity, optional per-workspace Auto-Sort, and opt-in OS Intake rules. |
+| **This PC** (`PC・ドライブ`) | Lightweight local drives & OS filesystem browser (`C:\`, `D:\`, USB drives, Quick Access, pinned folders) with live capacity telemetry, direct inline opening in Aterves editors/players, one-click Move/Copy into Workspaces or Shared Library, and Windows Recycle Bin deletion. |
 
 ---
 
@@ -89,7 +89,7 @@ All plugins below can be toggled **ON / OFF** at runtime in **Settings → Plugi
 | **VPN** (`通信`) | System-wide WireGuard VPN controller (`Alt+V`) with `.conf` profile management, one-time elevated Windows service ACL setup for zero-UAC daily toggling, live Rx/Tx throughput sparkline via native Win32 adapter stats, endpoint latency ping, public IP/geolocation check, StatusBar pill, and built-in Ubuntu/OCI server script & Curve25519 keypair generator. |
 
 ### External User Plugins
-Build and install your own plugins into `<AtelierRoot>/.atelier/plugins/` using `manifest.json` and `window.__ATELIER_SDK__`, with permission-gated SQLite KV storage (`storage:kv`) and workspace file access (`fs:workspace-read`, `fs:workspace-write`). See [docs/plugins.md](docs/plugins.md) for the authoring guide.
+Build and install your own plugins into `<AtervesRoot>/.aterves/plugins/` using `manifest.json` and `window.__ATERVES_SDK__`, with permission-gated SQLite KV storage (`storage:kv`) and workspace file access (`fs:workspace-read`, `fs:workspace-write`). See [docs/plugins.md](docs/plugins.md) for the authoring guide.
 
 ---
 
@@ -100,7 +100,7 @@ Build and install your own plugins into `<AtelierRoot>/.atelier/plugins/` using 
 | **Desktop Shell & Backend** | Tauri v2, Rust, `notify` (FS watcher), `tokio`, `reqwest`, `argon2` + `chacha20poly1305` (Vault E2EE), `windows-sys` |
 | **Frontend** | React 19, TypeScript, Tailwind CSS v4, Vite, CodeMirror 6, PDF.js, `docx-preview`, Lucide Icons |
 | **Package Manager** | Bun |
-| **Local Storage** | Bundled SQLite (`rusqlite`) & WebView2 data inside `<AtelierRoot>/.atelier` (bootstrapped via `%LOCALAPPDATA%`) |
+| **Local Storage** | Bundled SQLite (`rusqlite`) & WebView2 data inside `<AtervesRoot>/.aterves` (bootstrapped via `%LOCALAPPDATA%`) |
 | **External Tools (Optional)** | `ffmpeg` / `ffprobe`, `yt-dlp`, WireGuard for Windows (`wireguard.exe` / `wg.exe`), Ollama or OpenAI-compatible endpoint |
 
 ### Getting Started

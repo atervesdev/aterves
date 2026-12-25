@@ -41,10 +41,10 @@ pub(crate) fn lock_active_root_for_test() -> std::sync::MutexGuard<'static, ()> 
 }
 
 pub fn require_active_root_dir() -> Result<PathBuf, String> {
-    get_active_root_dir().ok_or_else(|| "Atelier root folder is not configured yet".to_string())
+    get_active_root_dir().ok_or_else(|| "Aterves root folder is not configured yet".to_string())
 }
 
-/// Resolves a path stored in SQLite (which may be root-relative like `Workspaces/foo` or `.atelier/...`,
+/// Resolves a path stored in SQLite (which may be root-relative like `Workspaces/foo` or `.aterves/...`,
 /// or a legacy absolute path) into a concrete filesystem path.
 pub fn resolve_stored_path(stored: &str) -> PathBuf {
     let trimmed = stored.trim();
@@ -67,7 +67,7 @@ pub fn resolve_stored_path(stored: &str) -> PathBuf {
     p.to_path_buf()
 }
 
-/// Converts an absolute path inside the active Atelier root into a portable forward-slash relative path.
+/// Converts an absolute path inside the active Aterves root into a portable forward-slash relative path.
 pub fn to_stored_relative_path(abs: &Path) -> String {
     if let Some(root) = get_active_root_dir() {
         if let Ok(rel) = abs.strip_prefix(&root) {
@@ -142,7 +142,7 @@ pub fn write_bootstrap_roots(bootstrap_dir: &Path, active_root: &Path, roots: &[
 pub fn ensure_root_layout(root: &Path) -> Result<(), String> {
     let dirs = [
         root.to_path_buf(),
-        root.join(".atelier"),
+        root.join(".aterves"),
         root.join("Library").join("Documents"),
         root.join("Library").join("Pictures"),
         root.join("Library").join("Audio"),
@@ -151,7 +151,7 @@ pub fn ensure_root_layout(root: &Path) -> Result<(), String> {
     ];
     for d in &dirs {
         fs::create_dir_all(d)
-            .map_err(|e| format!("failed to create Atelier directory {}: {e}", d.display()))?;
+            .map_err(|e| format!("failed to create Aterves directory {}: {e}", d.display()))?;
     }
     Ok(())
 }
@@ -213,8 +213,8 @@ impl AppState {
             if candidate.is_dir() {
                 let root = canonicalize_dir(&candidate);
                 ensure_root_layout(&root)?;
-                let app_data_dir = root.join(".atelier");
-                let db_path = app_data_dir.join("atelier.db");
+                let app_data_dir = root.join(".aterves");
+                let db_path = app_data_dir.join("aterves.db");
                 let conn = Connection::open(&db_path)
                     .map_err(|e| format!("failed to open SQLite database: {e}"))?;
                 init_connection(&conn)?;
@@ -295,7 +295,7 @@ impl AppState {
     }
 
     pub fn has_legacy_appdata(&self) -> bool {
-        self.bootstrap_dir.join("atelier.db").is_file()
+        self.bootstrap_dir.join("aterves.db").is_file()
     }
 
     pub fn configured_root_hint(&self) -> Option<String> {
@@ -309,26 +309,26 @@ impl AppState {
     ) -> Result<PathBuf, String> {
         let trimmed = raw_root.trim();
         if trimmed.is_empty() {
-            return Err("Atelier root path cannot be empty".into());
+            return Err("Aterves root path cannot be empty".into());
         }
         let target = PathBuf::from(trimmed);
         fs::create_dir_all(&target)
-            .map_err(|e| format!("failed to create Atelier root folder: {e}"))?;
+            .map_err(|e| format!("failed to create Aterves root folder: {e}"))?;
         let root = canonicalize_dir(&target);
         ensure_root_layout(&root)?;
 
-        let app_data_dir = root.join(".atelier");
-        let target_db = app_data_dir.join("atelier.db");
-        let legacy_db = self.bootstrap_dir.join("atelier.db");
+        let app_data_dir = root.join(".aterves");
+        let target_db = app_data_dir.join("aterves.db");
+        let legacy_db = self.bootstrap_dir.join("aterves.db");
         let mut did_migrate_legacy = false;
 
         if migrate_legacy && !target_db.exists() && legacy_db.is_file() {
-            // Checkpoint legacy WAL before copying so all committed transactions are inside atelier.db
+            // Checkpoint legacy WAL before copying so all committed transactions are inside aterves.db
             if let Ok(legacy_conn) = Connection::open(&legacy_db) {
                 let _ = legacy_conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
             }
             fs::copy(&legacy_db, &target_db)
-                .map_err(|e| format!("failed to copy legacy atelier.db: {e}"))?;
+                .map_err(|e| format!("failed to copy legacy aterves.db: {e}"))?;
 
             for sub in [
                 "moodboards",
@@ -350,7 +350,7 @@ impl AppState {
         }
 
         let new_conn = Connection::open(&target_db)
-            .map_err(|e| format!("failed to open SQLite database in Atelier root: {e}"))?;
+            .map_err(|e| format!("failed to open SQLite database in Aterves root: {e}"))?;
         init_connection(&new_conn)?;
 
         // Update active root early so relative path conversion works during migration
@@ -409,7 +409,7 @@ fn rewrite_migrated_legacy_paths(conn: &Connection, legacy_dir: &Path) {
                 .trim_start_matches(['\\', '/'])
                 .replace('\\', "/");
             if !rest.is_empty() {
-                return Some(format!(".atelier/{rest}"));
+                return Some(format!(".aterves/{rest}"));
             }
         }
         None
@@ -535,7 +535,7 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
 
             -- Optional plugin tables (embedded_youtube, focus_sessions, expense_wallets, expenses,
             -- expense_budgets, tasks, color_palettes, bookmarks, vpn_profiles, vault_*) live in
-            -- their own isolated SQLite databases under `.atelier/plugin_data/<plugin_id>/plugin.db`.
+            -- their own isolated SQLite databases under `.aterves/plugin_data/<plugin_id>/plugin.db`.
 
             CREATE TABLE IF NOT EXISTS moodboards (
                 id TEXT PRIMARY KEY,

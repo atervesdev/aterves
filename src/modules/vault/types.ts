@@ -111,7 +111,7 @@ export type VaultImportFormat =
   | "bitwarden_json"
   | "bitwarden_csv"
   | "browser_csv"
-  | "atelier_json";
+  | "aterves_json";
 
 export type VaultImportDuplicateStrategy = "skip" | "overwrite" | "keep_both";
 

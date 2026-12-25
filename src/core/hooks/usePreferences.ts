@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   applyThemeAttributes,
+  DEFAULT_THEME_MODE,
   JP_STYLE_ORDER,
+  parseThemeMode,
   type AccentMode,
   type CursorMode,
   type FontSizeMode,
@@ -19,11 +21,11 @@ import {
 } from "../../modules/ai/types";
 
 export function usePreferences() {
-  const [theme, setTheme] = useState<ThemeMode>("light");
+  const [theme, setTheme] = useState<ThemeMode>(DEFAULT_THEME_MODE);
   const [accent, setAccent] = useState<AccentMode>("ember");
   const [fontSize, setFontSize] = useState<FontSizeMode>("normal");
   const [jpStyle, setJpStyle] = useState<JpStyleMode>("tokyo-editorial");
-  const [cursorMode, setCursorMode] = useState<CursorMode>("atelier");
+  const [cursorMode, setCursorMode] = useState<CursorMode>("aterves");
   const [locale, setLocale] = useState<Locale>("en");
   const [city, setCity] = useState<CityPreference>("jakarta");
   const [homeComparisonCity, setHomeComparisonCity] = useState<CityPreference>(DEFAULT_COMPARISON_CITY);
@@ -45,8 +47,9 @@ export function usePreferences() {
   }, [locale, city, dateFormat]);
 
   const applyLoadedPreferences = useCallback((prefs: Record<string, string>) => {
-    if (prefs.theme === "light" || prefs.theme === "dark" || prefs.theme === "system") {
-      setTheme(prefs.theme);
+    const parsedTheme = parseThemeMode(prefs.theme);
+    if (parsedTheme) {
+      setTheme(parsedTheme);
     }
     if (prefs.accent === "ember" || prefs.accent === "brass" || prefs.accent === "mono") {
       setAccent(prefs.accent);
@@ -63,8 +66,8 @@ export function usePreferences() {
       setJpStyle(prefs.jpStyle);
     }
     if (
-      prefs.cursorMode === "atelier" ||
-      prefs.cursorMode === "atelier-large" ||
+      prefs.cursorMode === "aterves" ||
+      prefs.cursorMode === "aterves-large" ||
       prefs.cursorMode === "system"
     ) {
       setCursorMode(prefs.cursorMode);
@@ -223,8 +226,8 @@ export function usePreferences() {
       if (patch.userAbout !== undefined) {
         void savePreference("aiUserAbout", next.userAbout);
       }
-      if (patch.includeAtelierContext !== undefined) {
-        void savePreference("aiIncludeAtelierContext", String(next.includeAtelierContext));
+      if (patch.includeAtervesContext !== undefined) {
+        void savePreference("aiIncludeAtervesContext", String(next.includeAtervesContext));
       }
       if (patch.autoTagIncludeCode !== undefined) {
         void savePreference("aiAutoTagIncludeCode", String(next.autoTagIncludeCode));

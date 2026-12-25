@@ -14,7 +14,7 @@ import { sql } from "@codemirror/lang-sql";
 import { xml } from "@codemirror/lang-xml";
 import { yaml } from "@codemirror/lang-yaml";
 
-const atelierHighlightStyle = HighlightStyle.define([
+const atervesHighlightStyle = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.moduleKeyword], color: "var(--syn-keyword)" },
   { tag: [t.tagName, t.angleBracket], color: "var(--syn-keyword)" },
   { tag: [t.string, t.special(t.string), t.regexp], color: "var(--syn-string)" },
@@ -30,7 +30,7 @@ const atelierHighlightStyle = HighlightStyle.define([
   { tag: [t.meta, t.processingInstruction], color: "var(--ink-muted)" },
 ]);
 
-export function createAtelierTheme(isMarkdownLive: boolean): Extension {
+export function createAtervesTheme(isMarkdownLive: boolean): Extension {
   const baseTheme = EditorView.theme({
     "&": {
       height: "100%",
@@ -96,7 +96,7 @@ export function createAtelierTheme(isMarkdownLive: boolean): Extension {
       backgroundColor: "var(--accent-soft)",
       outline: "1px solid var(--accent)",
     },
-    /* Search panel (Ctrl+F) styled in Atelier flat minimalism */
+    /* Search panel (Ctrl+F) styled in Aterves flat minimalism */
     ".cm-panels": {
       backgroundColor: "var(--bg-surface)",
       color: "var(--ink-primary)",
@@ -149,7 +149,7 @@ export function createAtelierTheme(isMarkdownLive: boolean): Extension {
     },
   });
 
-  return [baseTheme, syntaxHighlighting(atelierHighlightStyle)];
+  return [baseTheme, syntaxHighlighting(atervesHighlightStyle)];
 }
 
 export function getLanguageExtension(ext: string): Extension[] {

@@ -89,7 +89,7 @@ export function ShortcutsPage() {
           COLOPHON
         </div>
         <div className="text-[13px] font-light" style={{ color: "var(--ink-primary)" }}>
-          Atelier <span className="font-mono-tech text-[11px]" style={{ color: "var(--ink-muted)" }}>v0.1.0</span>
+          Aterves <span className="font-mono-tech text-[11px]" style={{ color: "var(--ink-muted)" }}>v0.1.0</span>
         </div>
         <p className="text-[11.5px] font-light leading-relaxed" style={{ color: "var(--ink-muted)" }}>
           Small Core, Tiny Modules — Tauri v2 + React + local SQLite ledger. Zero hidden files written into your watched directories.

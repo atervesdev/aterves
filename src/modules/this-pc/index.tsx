@@ -1,6 +1,6 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 
-export const thisPcModule: AtelierModule = {
+export const thisPcModule: AtervesModule = {
   id: "this-pc",
   code: "PLG.32",
   order: 32,
@@ -13,11 +13,11 @@ export const thisPcModule: AtelierModule = {
       "Lightweight OS drive and local filesystem browser (C:\\, D:\\, USB drives, Documents, pinned folders) without polluting workspace indexing.",
     capabilities: [
       "Browse mounted drives with live capacity telemetry, OS Quick Access folders, and custom pinned folders",
-      "Open files directly inside Atelier's inline editors & media players without copying them first",
+      "Open files directly inside Aterves's inline editors & media players without copying them first",
       "One-click Move or Copy into your active Workspace or Shared Library, plus Windows Recycle Bin deletion",
     ],
     shortcuts: ["Ctrl+L — Edit path address bar", "F2 — Rename", "Delete — Send to Windows Recycle Bin"],
     aiContext:
-      "PLG.32 This PC lets the user browse local Windows drives, Documents, and external folders without leaving Atelier, and pull files into Workspaces or Shared Library.",
+      "PLG.32 This PC lets the user browse local Windows drives, Documents, and external folders without leaving Aterves, and pull files into Workspaces or Shared Library.",
   },
 };

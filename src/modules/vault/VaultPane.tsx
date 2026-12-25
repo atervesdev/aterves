@@ -1084,10 +1084,10 @@ export function VaultPane({
               <div>
                 <div className="flex items-baseline gap-2">
                   <h1
-                    className="atelier-title text-[16px]"
+                    className="aterves-title text-[16px]"
                     style={{ color: "var(--ink-primary)" }}
                   >
-                    Atelier Vault
+                    Aterves Vault
                   </h1>
                   {bilingual && (
                     <span
@@ -1374,7 +1374,7 @@ export function VaultPane({
               <div>
                 <div className="flex items-baseline gap-2">
                   <h1
-                    className="atelier-title text-[16px]"
+                    className="aterves-title text-[16px]"
                     style={{ color: "var(--ink-primary)" }}
                   >
                     Vault Locked
@@ -1502,7 +1502,7 @@ export function VaultPane({
                 <Input
                   value={recCodeInput}
                   onChange={(e) => setRecCodeInput(e.target.value)}
-                  placeholder="ATEL-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                  placeholder="ATRV-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
                   className="w-full font-mono-tech text-[11.5px]"
                   autoFocus
                 />
@@ -1718,7 +1718,7 @@ export function VaultPane({
           <div className="px-2 pt-1 flex items-center justify-between">
             <div className="flex items-baseline gap-1.5">
               <span
-                className="atelier-title text-[13px]"
+                className="aterves-title text-[13px]"
                 style={{ color: "var(--ink-primary)" }}
               >
                 Vault
@@ -2601,7 +2601,7 @@ export function VaultPane({
                   {itemTypeMeta(draftType).label.toUpperCase()}
                 </span>
                 <h2
-                  className="atelier-title text-[16px]"
+                  className="aterves-title text-[16px]"
                   style={{ color: "var(--ink-primary)" }}
                 >
                   {draftPayload.title || `New ${itemTypeMeta(draftType).label}`}
@@ -3206,7 +3206,7 @@ export function VaultPane({
                   )}
                 </div>
                 <h2
-                  className="atelier-title text-[18px] mt-0.5 break-words"
+                  className="aterves-title text-[18px] mt-0.5 break-words"
                   style={{ color: "var(--ink-primary)" }}
                 >
                   {selectedItem.payload.title}
@@ -3850,7 +3850,7 @@ export function VaultPane({
                     >
                       Binary encrypted file stored safely in{" "}
                       <code className="font-mono-tech text-[11px]">
-                        .atelier/vault_files/
+                        .aterves/vault_files/
                       </code>
                       .
                     </p>
@@ -3947,7 +3947,7 @@ export function VaultPane({
               <ShieldCheck className="w-5 h-5 stroke-[1.3]" />
             </div>
             <h3
-              className="atelier-title text-[15px]"
+              className="aterves-title text-[15px]"
               style={{ color: "var(--ink-primary)" }}
             >
               Vault Unlocked

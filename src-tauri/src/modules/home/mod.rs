@@ -67,7 +67,7 @@ struct ErApiResponse {
 fn build_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
-        .user_agent("Atelier/0.1.0")
+        .user_agent("Aterves/0.1.0")
         .build()
         .map_err(|e| format!("Failed to build HTTP client: {e}"))
 }

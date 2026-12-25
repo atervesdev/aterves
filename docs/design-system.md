@@ -1,4 +1,4 @@
-# Atelier — UI Design System
+# Aterves — UI Design System
 
 ## Aesthetic Direction
 **Tokyo Indie Zine × Quiet Speakeasy × Monospace Craft**

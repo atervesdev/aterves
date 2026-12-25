@@ -329,7 +329,7 @@ pub fn run_image_edit(
 
     thread::spawn(move || {
         let _ = app.emit(
-            "atelier://job-progress",
+            "aterves://job-progress",
             JobProgressEvent {
                 id: job_id.clone(),
                 target_file: target_file.clone(),
@@ -351,7 +351,7 @@ pub fn run_image_edit(
                     .ok()
                     .map(|m| format_size(m.len(), false));
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,
@@ -365,7 +365,7 @@ pub fn run_image_edit(
             Ok(out) => {
                 let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,
@@ -382,7 +382,7 @@ pub fn run_image_edit(
             }
             Err(e) => {
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file,
@@ -470,7 +470,7 @@ pub fn split_image(
                         done_count += 1;
                         let pct = ((done_count as f64 / total as f64) * 100.0) as u8;
                         let _ = app.emit(
-                            "atelier://job-progress",
+                            "aterves://job-progress",
                             JobProgressEvent {
                                 id: job_id.clone(),
                                 target_file: target_label.clone(),
@@ -484,7 +484,7 @@ pub fn split_image(
                     Ok(out) => {
                         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
                         let _ = app.emit(
-                            "atelier://job-progress",
+                            "aterves://job-progress",
                             JobProgressEvent {
                                 id: job_id,
                                 target_file: target_label,
@@ -502,7 +502,7 @@ pub fn split_image(
                     }
                     Err(e) => {
                         let _ = app.emit(
-                            "atelier://job-progress",
+                            "aterves://job-progress",
                             JobProgressEvent {
                                 id: job_id,
                                 target_file: target_label,
@@ -519,7 +519,7 @@ pub fn split_image(
         }
 
         let _ = app.emit(
-            "atelier://job-progress",
+            "aterves://job-progress",
             JobProgressEvent {
                 id: job_id,
                 target_file: target_label,

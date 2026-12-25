@@ -47,7 +47,7 @@ export function useBackgroundJobs(onJobDone: () => void) {
     let unlistenJob: (() => void) | undefined;
     let unlistenNotif: (() => void) | undefined;
 
-    void listen<JobProgressPayload>("atelier://job-progress", (event) => {
+    void listen<JobProgressPayload>("aterves://job-progress", (event) => {
       const p = event.payload;
       const moduleId = inferModuleIdFromPayload(p);
       const isFileOp = p.id.startsWith("file-op-");
@@ -84,7 +84,7 @@ export function useBackgroundJobs(onJobDone: () => void) {
       }
     });
 
-    void listen<BackendNotificationPayload>("atelier://notification", (event) => {
+    void listen<BackendNotificationPayload>("aterves://notification", (event) => {
       const p = event.payload;
       if (!p?.title) return;
       notify({

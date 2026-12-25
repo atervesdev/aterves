@@ -35,7 +35,7 @@ interface StatusBarProps {
 
 type BottomPanelId = "git" | "pkg" | null;
 
-const PANEL_HEIGHT_STORAGE_KEY = "atelier:bottom-panel-height";
+const PANEL_HEIGHT_STORAGE_KEY = "aterves:bottom-panel-height";
 const DEFAULT_PANEL_HEIGHT = 300;
 const MIN_PANEL_HEIGHT = 150;
 

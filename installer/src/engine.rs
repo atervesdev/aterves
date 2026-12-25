@@ -8,15 +8,15 @@ use std::time::{Duration, Instant};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-pub const PRODUCT_NAME: &str = env!("ATELIER_PRODUCT_NAME");
-pub const APP_VERSION: &str = env!("ATELIER_VERSION");
-pub const MAIN_BINARY_NAME: &str = "atelier.exe";
-pub const LICENSE_TEXT: &str = include_str!(env!("ATELIER_LICENSE_PATH"));
+pub const PRODUCT_NAME: &str = env!("ATERVES_PRODUCT_NAME");
+pub const APP_VERSION: &str = env!("ATERVES_VERSION");
+pub const MAIN_BINARY_NAME: &str = "aterves.exe";
+pub const LICENSE_TEXT: &str = include_str!(env!("ATERVES_LICENSE_PATH"));
 
-const PAYLOAD_BYTES: &[u8] = include_bytes!(env!("ATELIER_PAYLOAD_PATH"));
+const PAYLOAD_BYTES: &[u8] = include_bytes!(env!("ATERVES_PAYLOAD_PATH"));
 
 fn estimated_bytes() -> u64 {
-    let kb: u64 = env!("ATELIER_ESTIMATED_KB").parse().unwrap_or(28_000);
+    let kb: u64 = env!("ATERVES_ESTIMATED_KB").parse().unwrap_or(28_000);
     kb.saturating_mul(1024).max(8 * 1024 * 1024)
 }
 
@@ -50,7 +50,7 @@ pub fn default_install_dir() -> PathBuf {
     PathBuf::from("C:\\").join(PRODUCT_NAME)
 }
 
-/// Detect an existing Atelier installation via Windows Uninstall registry.
+/// Detect an existing Aterves installation via Windows Uninstall registry.
 #[cfg(windows)]
 pub fn detect_existing_install() -> Option<ExistingInstall> {
     use winreg::enums::HKEY_CURRENT_USER;
@@ -141,7 +141,7 @@ struct TempPayloadGuard {
 
 impl TempPayloadGuard {
     fn write_payload() -> Result<Self, String> {
-        let filename = format!("atelier-setup-{}.exe", std::process::id());
+        let filename = format!("aterves-setup-{}.exe", std::process::id());
         let path = std::env::temp_dir().join(filename);
         fs::write(&path, PAYLOAD_BYTES)
             .map_err(|e| format!("Could not extract installer payload: {e}"))?;
@@ -186,7 +186,7 @@ where
         let stages = [
             (0.08, "Preparing workspace preview…"),
             (0.24, "Extracting setup package…"),
-            (0.46, "Installing Atelier files…"),
+            (0.46, "Installing Aterves files…"),
             (0.72, "Registering desktop integration…"),
             (0.90, "Creating shortcuts…"),
             (1.00, "Preview complete"),
@@ -216,9 +216,9 @@ where
     on_progress(ProgressEvent {
         progress: 0.16,
         status: if opts.is_update {
-            "Updating Atelier…".to_string()
+            "Updating Aterves…".to_string()
         } else {
-            "Installing Atelier…".to_string()
+            "Installing Aterves…".to_string()
         },
     });
 
@@ -254,9 +254,9 @@ where
 
                 let label = if next < 0.45 {
                     if opts.is_update {
-                        "Updating Atelier files…"
+                        "Updating Aterves files…"
                     } else {
-                        "Installing Atelier files…"
+                        "Installing Aterves files…"
                     }
                 } else if next < 0.78 {
                     "Configuring application…"
@@ -289,7 +289,7 @@ where
     Ok(())
 }
 
-/// Launch the installed Atelier executable detached.
+/// Launch the installed Aterves executable detached.
 pub fn launch_app(install_dir: &Path) -> Result<(), String> {
     let exe_path = install_dir.join(MAIN_BINARY_NAME);
     if !exe_path.exists() {
@@ -298,7 +298,7 @@ pub fn launch_app(install_dir: &Path) -> Result<(), String> {
     Command::new(&exe_path)
         .current_dir(install_dir)
         .spawn()
-        .map_err(|e| format!("Failed to launch Atelier: {e}"))?;
+        .map_err(|e| format!("Failed to launch Aterves: {e}"))?;
     Ok(())
 }
 
@@ -308,16 +308,16 @@ mod tests {
 
     #[test]
     fn nsis_args_keep_d_unquoted_and_last_with_spaces() {
-        let dir = Path::new(r"C:\Users\Test User\AppData\Local\Atelier");
+        let dir = Path::new(r"C:\Users\Test User\AppData\Local\Aterves");
         let args = build_nsis_raw_args(dir, true, false);
-        assert_eq!(args, r"/S /D=C:\Users\Test User\AppData\Local\Atelier");
+        assert_eq!(args, r"/S /D=C:\Users\Test User\AppData\Local\Aterves");
     }
 
     #[test]
     fn nsis_args_include_ns_and_update_before_d() {
-        let dir = Path::new(r"D:\Apps\My Atelier\");
+        let dir = Path::new(r"D:\Apps\My Aterves\");
         let args = build_nsis_raw_args(dir, false, true);
-        assert_eq!(args, r"/S /NS /UPDATE /D=D:\Apps\My Atelier");
+        assert_eq!(args, r"/S /NS /UPDATE /D=D:\Apps\My Aterves");
     }
 
     #[test]

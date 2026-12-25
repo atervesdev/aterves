@@ -307,7 +307,7 @@ pub fn download_youtube_video(
 
     thread::spawn(move || {
         let _ = app.emit(
-            "atelier://job-progress",
+            "aterves://job-progress",
             JobProgressEvent {
                 id: job_id.clone(),
                 target_file: target_label.clone(),
@@ -347,7 +347,7 @@ pub fn download_youtube_video(
             Ok(c) => c,
             Err(e) => {
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file: target_label,
@@ -368,7 +368,7 @@ pub fn download_youtube_video(
             for line in reader.lines().map_while(Result::ok) {
                 if let Some(pct) = parse_ytdlp_percent(&line) {
                     let _ = app.emit(
-                        "atelier://job-progress",
+                        "aterves://job-progress",
                         JobProgressEvent {
                             id: job_id.clone(),
                             target_file: target_label.clone(),
@@ -386,7 +386,7 @@ pub fn download_youtube_video(
         match status {
             Ok(out) if out.status.success() => {
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file: target_label,
@@ -406,7 +406,7 @@ pub fn download_youtube_video(
                     .unwrap_or("yt-dlp failed")
                     .to_string();
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file: target_label,
@@ -419,7 +419,7 @@ pub fn download_youtube_video(
             }
             Err(e) => {
                 let _ = app.emit(
-                    "atelier://job-progress",
+                    "aterves://job-progress",
                     JobProgressEvent {
                         id: job_id,
                         target_file: target_label,

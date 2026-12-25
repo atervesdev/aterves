@@ -1335,7 +1335,7 @@ mod tests {
     use uuid::Uuid;
 
     fn make_temp_dir(label: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("atelier_fid_{label}_{}", Uuid::now_v7()));
+        let dir = std::env::temp_dir().join(format!("aterves_fid_{label}_{}", Uuid::now_v7()));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -1437,7 +1437,7 @@ mod tests {
         )
         .unwrap();
 
-        // Simulate external move AND edit while Atelier is closed
+        // Simulate external move AND edit while Aterves is closed
         let sub = dir.join("nested");
         fs::create_dir_all(&sub).unwrap();
         let moved = sub.join("beta_renamed.txt");

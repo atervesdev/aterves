@@ -547,7 +547,7 @@ export function AshtrayPane({
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span
-            className="atelier-title text-[12px] shrink-0"
+            className="aterves-title text-[12px] shrink-0"
             style={{ color: "var(--ink-primary)" }}
           >
             {t.ashtrayTitle}

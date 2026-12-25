@@ -21,7 +21,7 @@ export function VpnServerGuide({
   const [port, setPort] = useState("51820");
   const [subnet, setSubnet] = useState("10.66.66");
   const [dns, setDns] = useState("1.1.1.1, 8.8.8.8");
-  const [clientFile, setClientFile] = useState("atelier-vpn.conf");
+  const [clientFile, setClientFile] = useState("aterves-vpn.conf");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [generatedKeys, setGeneratedKeys] = useState<VpnKeypair | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export function VpnServerGuide({
   const cleanPort = port.replace(/[^0-9]/g, "") || "51820";
   const cleanSubnet = subnet.trim().replace(/\.+$/, "") || "10.66.66";
   const cleanDns = dns.trim() || "1.1.1.1, 8.8.8.8";
-  const cleanFile = clientFile.trim().replace(/[^a-zA-Z0-9._-]/g, "") || "atelier-vpn.conf";
+  const cleanFile = clientFile.trim().replace(/[^a-zA-Z0-9._-]/g, "") || "aterves-vpn.conf";
 
   const linuxSetupScript = `sudo apt update && sudo apt install -y wireguard
 echo "net.ipv4.ip_forward=1" | sudo tee /etc/sysctl.d/99-wireguard.conf
@@ -130,7 +130,7 @@ sudo wg show`;
         </div>
 
         <p className="text-[11.5px] font-light leading-relaxed" style={{ color: "var(--ink-muted)" }}>
-          Atelier wraps the official native <span className="font-mono-tech">WireGuardNT</span> driver so Atelier never needs to run as Administrator. Install WireGuard once on Windows, then each profile only asks for UAC once to register its tunnel service.
+          Aterves wraps the official native <span className="font-mono-tech">WireGuardNT</span> driver so Aterves never needs to run as Administrator. Install WireGuard once on Windows, then each profile only asks for UAC once to register its tunnel service.
         </p>
 
         <div
@@ -198,7 +198,7 @@ sudo wg show`;
             <div className="font-mono-tech text-[10.5px] mb-1" style={{ color: "var(--ink-primary)" }}>
               CLOUDFLARE WARP (WGCF)
             </div>
-            Generate a free Cloudflare WARP WireGuard <span className="font-mono-tech">.conf</span> using <span className="font-mono-tech">wgcf</span> and import it straight into Atelier.
+            Generate a free Cloudflare WARP WireGuard <span className="font-mono-tech">.conf</span> using <span className="font-mono-tech">wgcf</span> and import it straight into Aterves.
           </div>
           <div className="p-2.5 border rounded-[2px]" style={{ borderColor: "var(--rule)", backgroundColor: "var(--bg-elevated)" }}>
             <div className="font-mono-tech text-[10.5px] mb-1" style={{ color: "var(--ink-primary)" }}>
@@ -263,7 +263,7 @@ sudo wg show`;
             <label className="font-mono-tech text-[9.5px] uppercase" style={{ color: "var(--ink-faint)" }}>
               Output File
             </label>
-            <Input value={clientFile} onChange={(e) => setClientFile(e.target.value)} placeholder="atelier-vpn.conf" />
+            <Input value={clientFile} onChange={(e) => setClientFile(e.target.value)} placeholder="aterves-vpn.conf" />
           </div>
         </div>
 

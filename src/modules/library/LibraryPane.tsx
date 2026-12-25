@@ -110,7 +110,7 @@ interface LibraryPaneProps {
   onRemoveCustomLibrary?: () => Promise<void>;
   onWorkspaceMutated: () => Promise<void>;
   onThisPcMutated?: () => void;
-  onOpenInAtelier: (item: WorkspaceItem, siblings?: WorkspaceItem[]) => void;
+  onOpenInAterves: (item: WorkspaceItem, siblings?: WorkspaceItem[]) => void;
   onOpenImageStudio?: (items: WorkspaceItem[]) => void;
   onOpenMediaStudio?: (items: WorkspaceItem[]) => void;
   onOpenWaifu2x?: (items: WorkspaceItem[]) => void;
@@ -236,7 +236,7 @@ export function LibraryPane({
   onRemoveCustomLibrary,
   onWorkspaceMutated,
   onThisPcMutated,
-  onOpenInAtelier,
+  onOpenInAterves,
   onOpenImageStudio,
   onOpenMediaStudio,
   onOpenWaifu2x,
@@ -476,12 +476,12 @@ export function LibraryPane({
         selection.clearSelection();
         return;
       }
-      onOpenInAtelier(
+      onOpenInAterves(
         toPseudoWorkspaceItem(item),
         filtered.map(toPseudoWorkspaceItem)
       );
     },
-    [filtered, onOpenInAtelier, selection]
+    [filtered, onOpenInAterves, selection]
   );
 
   const handleNavigateUp = useCallback(() => {
@@ -1074,7 +1074,7 @@ export function LibraryPane({
       {
         id: "lib:open",
         moduleId: "library",
-        label: ctxItem.isDir ? "Open Folder" : "Open in Atelier",
+        label: ctxItem.isDir ? "Open Folder" : "Open in Aterves",
         shortcut: "enter",
         group: "core",
       },
@@ -1704,7 +1704,7 @@ export function LibraryPane({
             {searching && <div className="px-2 py-3 text-xs opacity-60">Searching folders…</div>}
             {(deepResults ?? []).map((hit) => (
               <div key={hit.path} className="flex items-center gap-2 rounded px-2 py-2 hover:bg-[var(--bg-hover)]">
-                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenInAtelier(toPseudoWorkspaceItem({ name: hit.name, ext: hit.ext, category: hit.category, path: hit.path, relPath: hit.relPath, isDir: hit.category === "folder", sizeBytes: hit.sizeBytes, sizeLabel: hit.sizeLabel, modified: hit.modified, modifiedUnix: 0, bucket }))}>
+                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenInAterves(toPseudoWorkspaceItem({ name: hit.name, ext: hit.ext, category: hit.category, path: hit.path, relPath: hit.relPath, isDir: hit.category === "folder", sizeBytes: hit.sizeBytes, sizeLabel: hit.sizeLabel, modified: hit.modified, modifiedUnix: 0, bucket }))}>
                   <span className="block truncate text-xs">{hit.name}</span>
                   <span className="block truncate text-[10px] opacity-60">{hit.relPath}{hit.snippet ? ` · ${hit.snippet}` : ""}</span>
                 </button>

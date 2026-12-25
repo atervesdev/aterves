@@ -460,7 +460,7 @@ export function ExpensesPane({
 
   const handleExportCsv = async () => {
     const csv = serializeExpensesToCsv(visibleEntries, wallets);
-    const defaultName = `atelier-ledger-${month}.csv`;
+    const defaultName = `aterves-ledger-${month}.csv`;
     if (isTauriRuntime()) {
       try {
         const target = await saveDialog({

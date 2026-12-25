@@ -1,4 +1,4 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { openWithDefault } from "../explorer/api";
 import { CsvEditorPane } from "./CsvEditorPane";
 
@@ -8,7 +8,7 @@ export function isCsvExtension(ext: string): boolean {
   return CSV_EXTENSIONS.includes(ext.toLowerCase());
 }
 
-export const csvEditorModule: AtelierModule = {
+export const csvEditorModule: AtervesModule = {
   id: "csv-editor",
   code: "PLG.07",
   order: 7,
@@ -28,9 +28,9 @@ export const csvEditorModule: AtelierModule = {
   },
   contextActions: [
     {
-      id: "edit-csv-in-atelier",
+      id: "edit-csv-in-aterves",
       moduleId: "csv-editor",
-      labelKey: "ctxEditInAtelier",
+      labelKey: "ctxEditInAterves",
       shortcut: "enter",
       accent: true,
       target: "item",
@@ -40,7 +40,7 @@ export const csvEditorModule: AtelierModule = {
   ],
   canEdit: (item) => item.category !== "folder" && isCsvExtension(item.ext),
   onAction: (action, item, ctx) => {
-    if (action.id === "edit-csv-in-atelier" && item) {
+    if (action.id === "edit-csv-in-aterves" && item) {
       ctx.openInEditor(item);
     }
   },

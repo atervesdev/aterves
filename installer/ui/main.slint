@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 
-component AtelierCheckbox inherits Rectangle {
+component AtervesCheckbox inherits Rectangle {
     in-out property <bool> checked: false;
     in property <bool> enabled: true;
     callback toggled(bool);
@@ -155,7 +155,7 @@ component PrimaryButton inherits Rectangle {
 }
 
 export component SetupWindow inherits Window {
-    title: "Atelier Setup";
+    title: "Aterves Setup";
     icon: @image-url("../assets/icon.png");
     no-frame: true;
     preferred-width: 960px;
@@ -165,7 +165,7 @@ export component SetupWindow inherits Window {
     background: #fafafa;
 
     // App & metadata properties
-    in property <string> product-name: "Atelier";
+    in property <string> product-name: "Aterves";
     in property <string> version: "0.1.0";
     in property <string> mode-badge: "NEW INSTALL";
     in property <string> primary-cta: "INSTALL";
@@ -246,7 +246,7 @@ export component SetupWindow inherits Window {
             }
 
             Text {
-                text: "ATELIER";
+                text: "ATERVES";
                 font-family: "Segoe UI";
                 font-size: 10.5px;
                 font-weight: 600;
@@ -319,7 +319,7 @@ export component SetupWindow inherits Window {
 
         // Wordmark
         Text {
-            text: "ATELIER";
+            text: "ATERVES";
             font-family: "Segoe UI";
             font-size: 46px;
             font-weight: 600;
@@ -460,7 +460,7 @@ export component SetupWindow inherits Window {
                         spacing: 9px;
                         alignment: start;
 
-                        AtelierCheckbox {
+                        AtervesCheckbox {
                             y: 1px;
                             checked <=> root.agree-license;
                         }
@@ -502,7 +502,7 @@ export component SetupWindow inherits Window {
                         spacing: 8px;
                         alignment: start;
 
-                        AtelierCheckbox {
+                        AtervesCheckbox {
                             y: 1px;
                             checked <=> root.create-desktop-shortcut;
                         }
@@ -691,7 +691,7 @@ export component SetupWindow inherits Window {
                     alignment: center;
                     spacing: 5px;
                     Text {
-                        text: root.dry-run ? "Preview complete" : "Atelier is ready";
+                        text: root.dry-run ? "Preview complete" : "Aterves is ready";
                         font-family: "Segoe UI";
                         font-size: 15px;
                         font-weight: 600;
@@ -724,7 +724,7 @@ export component SetupWindow inherits Window {
                     y: 12px;
                     width: 204px;
                     height: 46px;
-                    label: "LAUNCH ATELIER";
+                    label: "LAUNCH ATERVES";
                     accent: #111112;
                     accent-hover: #2a2a2d;
                     clicked => { root.launch-app(); }

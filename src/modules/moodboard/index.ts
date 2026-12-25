@@ -1,8 +1,8 @@
 import { createElement } from "react";
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { MoodboardPane } from "./MoodboardPane";
 
-export const moodboardModule: AtelierModule = {
+export const moodboardModule: AtervesModule = {
   id: "moodboard",
   code: "PLG.11",
   order: 11,

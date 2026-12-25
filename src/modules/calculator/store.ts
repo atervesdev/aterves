@@ -48,7 +48,7 @@ export interface CalculatorStoreState {
   graphFunctions: GraphFunctionItem[];
 }
 
-const STORAGE_KEY = "atelier:calculator:v1";
+const STORAGE_KEY = "aterves:calculator:v1";
 const DEFAULT_W = 316;
 const DEFAULT_H = 446;
 

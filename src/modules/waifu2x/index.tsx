@@ -1,6 +1,6 @@
 import { isTauriRuntime } from "../../core/ipc";
 import type {
-  AtelierModule,
+  AtervesModule,
   ModuleRuntimeContext,
   WorkspaceItem,
 } from "../../core/types";
@@ -83,7 +83,7 @@ function runQuickWaifu2xPreset(
   );
 }
 
-export const waifu2xModule: AtelierModule = {
+export const waifu2xModule: AtervesModule = {
   id: "waifu2x",
   code: "PLG.35",
   order: 9.5,

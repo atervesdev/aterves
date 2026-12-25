@@ -1,9 +1,9 @@
 import { createElement } from "react";
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { EmbeddedYoutubePane } from "./EmbeddedYoutubePane";
 import { downloadYoutubeVideo } from "./api";
 
-export const youtubeModule: AtelierModule = {
+export const youtubeModule: AtervesModule = {
   id: "youtube",
   code: "PLG.12",
   order: 12,

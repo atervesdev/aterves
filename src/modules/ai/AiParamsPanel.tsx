@@ -216,7 +216,7 @@ export function AiParamsPanel({
       >
         <div className="flex items-baseline gap-2">
           <span
-            className="atelier-title text-[10.5px]"
+            className="aterves-title text-[10.5px]"
             style={{ color: "var(--ink-primary)" }}
           >
             PARAMETERS

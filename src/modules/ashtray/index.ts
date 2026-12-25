@@ -1,6 +1,6 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 
-export const ashtrayModule: AtelierModule = {
+export const ashtrayModule: AtervesModule = {
   id: "ashtray",
   code: "PLG.05",
   order: 5,

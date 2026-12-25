@@ -28,7 +28,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     <input
       ref={ref}
       className={cn(
-        "atelier-input min-w-0 max-w-full border border-rule-strong bg-elevated text-ink-primary font-light outline-none placeholder:text-ink-faint",
+        "aterves-input min-w-0 max-w-full border border-rule-strong bg-elevated text-ink-primary font-light outline-none placeholder:text-ink-faint",
         !hasExplicitWidth && "w-full",
         INPUT_SIZES[size],
         mono && "font-mono-tech",
@@ -50,7 +50,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       <textarea
         ref={ref}
         className={cn(
-          "atelier-input w-full min-w-0 max-w-full p-3 border border-rule-strong bg-elevated text-ink-primary text-[12px] font-light leading-relaxed outline-none resize-none placeholder:text-ink-faint",
+          "aterves-input w-full min-w-0 max-w-full p-3 border border-rule-strong bg-elevated text-ink-primary text-[12px] font-light leading-relaxed outline-none resize-none placeholder:text-ink-faint",
           mono && "font-mono-tech",
           className
         )}

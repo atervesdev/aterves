@@ -184,7 +184,7 @@ pub fn copy_path_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Chunked, cancellable recursive copy that automatically emits throttled `atelier://job-progress`
+/// Chunked, cancellable recursive copy that automatically emits throttled `aterves://job-progress`
 /// events for large files/folders (>= 20 MB or >= 25 files) so the user can monitor and cancel.
 pub fn copy_path_with_progress(
     app: &AppHandle,
@@ -217,7 +217,7 @@ pub fn copy_path_with_progress(
 
     let emit_progress = |progress: u8, status: &str, detail: String| {
         let _ = app.emit(
-            "atelier://job-progress",
+            "aterves://job-progress",
             JobProgressEvent {
                 id: job_id.clone(),
                 target_file: target_name.clone(),

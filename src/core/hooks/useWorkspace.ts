@@ -5,7 +5,7 @@ import { MOCK_FOLDERS, MOCK_ITEMS, MOCK_WORKSPACES } from "../mockData";
 import { notifyError, notifyInfo, notifySuccess, notifyWarning } from "../notifications";
 import type {
   AshtrayItem,
-  AtelierRootStatus,
+  AtervesRootStatus,
   DownloadItem,
   DragSourceKind,
   EmbeddedYoutubeItem,
@@ -22,11 +22,11 @@ import type {
 } from "../types";
 import { loadPreferences, savePreference } from "../../modules/preferences/api";
 import {
-  configureAtelierRoot,
+  configureAtervesRoot,
   createWorkspace,
-  getAtelierRootStatus,
-  activateAtelierRoot,
-  registerAtelierRoot,
+  getAtervesRootStatus,
+  activateAtervesRoot,
+  registerAtervesRoot,
   listWorkspaces,
   removeWorkspace,
   setWorkspaceAutoSort,
@@ -121,7 +121,7 @@ export function useWorkspace({
   setScreen,
 }: UseWorkspaceOptions) {
   const [hydrated, setHydrated] = useState(false);
-  const [rootStatus, setRootStatus] = useState<AtelierRootStatus>({
+  const [rootStatus, setRootStatus] = useState<AtervesRootStatus>({
     configured: false,
     rootDir: null,
     configuredHint: null,
@@ -395,11 +395,11 @@ export function useWorkspace({
       if (!isTauriRuntime()) {
         setRootStatus({
           configured: true,
-          rootDir: "D:\\Atelier",
-          configuredHint: "D:\\Atelier",
+          rootDir: "D:\\Aterves",
+          configuredHint: "D:\\Aterves",
           missingOnDisk: false,
           hasLegacyAppdata: false,
-          roots: ["D:\\Atelier"],
+          roots: ["D:\\Aterves"],
         });
         setWorkspaces(MOCK_WORKSPACES);
         setActiveWorkspaceId(MOCK_WORKSPACES[0].id);
@@ -411,7 +411,7 @@ export function useWorkspace({
       }
 
       try {
-        const status = await getAtelierRootStatus();
+        const status = await getAtervesRootStatus();
         if (cancelled) return;
         setRootStatus(status);
 
@@ -558,7 +558,7 @@ export function useWorkspace({
                   source: "File Identity",
                   workspaceId: currentWs,
                   message:
-                    "Destination paths already had saved metadata so Atelier skipped overwriting.",
+                    "Destination paths already had saved metadata so Aterves skipped overwriting.",
                   detail: detailLines,
                   dedupeKey: `unlinked-files:${currentWs}`,
                   actions: [
@@ -566,7 +566,7 @@ export function useWorkspace({
                       label: "Review & Relink",
                       accent: true,
                       run: () => {
-                        window.dispatchEvent(new CustomEvent("atelier:open-unlinked-modal"));
+                        window.dispatchEvent(new CustomEvent("aterves:open-unlinked-modal"));
                       },
                     },
                   ],
@@ -596,7 +596,7 @@ export function useWorkspace({
                     message:
                       ambiguousCount > 0
                         ? "Some files had identical duplicates or moved outside this workspace. Tags & notes are kept safe until you review."
-                        : "Files with saved tags or notes were moved or deleted outside Atelier. Metadata is preserved until you relink or discard.",
+                        : "Files with saved tags or notes were moved or deleted outside Aterves. Metadata is preserved until you relink or discard.",
                     detail: detailLines,
                     dedupeKey: `unlinked-files:${currentWs}`,
                     actions: [
@@ -604,7 +604,7 @@ export function useWorkspace({
                         label: "Review & Relink",
                         accent: true,
                         run: () => {
-                          window.dispatchEvent(new CustomEvent("atelier:open-unlinked-modal"));
+                          window.dispatchEvent(new CustomEvent("aterves:open-unlinked-modal"));
                         },
                       },
                     ],
@@ -795,7 +795,7 @@ export function useWorkspace({
     if (!hydrated || !rootStatus.configured || !isTauriRuntime()) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void listen("atelier://os-intake-changed", () => {
+    void listen("aterves://os-intake-changed", () => {
       scheduleOsIntakeAutoSweep(850);
     }).then((fn) => {
       if (disposed) {
@@ -852,7 +852,7 @@ export function useWorkspace({
     let unlistenChanged: (() => void) | undefined;
     let unlistenReconciled: (() => void) | undefined;
 
-    void listen("atelier://workspace-changed", () => {
+    void listen("aterves://workspace-changed", () => {
       // Skip mid-batch watcher refreshes while an in-app multi-item transfer is actively running;
       // the batch handler triggers a clean refresh when it completes.
       if (batchMutationDepthRef.current > 0) {
@@ -874,7 +874,7 @@ export function useWorkspace({
       }
     });
 
-    void listen<WatcherRenameSummaryEvent>("atelier://files-reconciled", (event) => {
+    void listen<WatcherRenameSummaryEvent>("aterves://files-reconciled", (event) => {
       const summary = event.payload;
       if (!summary || summary.workspaceId !== activeTargetRef.current.wsId) return;
       if (summary.relinked.length > 0) {
@@ -910,7 +910,7 @@ export function useWorkspace({
             source: "File Identity",
             workspaceId: summary.workspaceId,
             message:
-              "Destination already had saved metadata so Atelier refused to overwrite.",
+              "Destination already had saved metadata so Aterves refused to overwrite.",
             detail: detailLines,
             dedupeKey: `unlinked-files:${summary.workspaceId}`,
             actions: [
@@ -918,7 +918,7 @@ export function useWorkspace({
                 label: "Review & Relink",
                 accent: true,
                 run: () => {
-                  window.dispatchEvent(new CustomEvent("atelier:open-unlinked-modal"));
+                  window.dispatchEvent(new CustomEvent("aterves:open-unlinked-modal"));
                 },
               },
             ],
@@ -954,7 +954,7 @@ export function useWorkspace({
     if (!isTauriRuntime() || !rootStatus.configured) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void listen("atelier://library-changed", () => {
+    void listen("aterves://library-changed", () => {
       setLibraryRevision((v) => v + 1);
       void refreshLibraryCounts();
     }).then((fn) => {
@@ -1035,8 +1035,8 @@ export function useWorkspace({
   }, [activeRelDir]);
 
   const configureRoot = useCallback(
-    async (rootPath: string, migrateLegacy = true): Promise<AtelierRootStatus> => {
-      const status = await configureAtelierRoot(rootPath, migrateLegacy);
+    async (rootPath: string, migrateLegacy = true): Promise<AtervesRootStatus> => {
+      const status = await configureAtervesRoot(rootPath, migrateLegacy);
       setRootStatus(status);
       setActiveRelDir("");
       setSelectedId(null);
@@ -1051,12 +1051,12 @@ export function useWorkspace({
   );
 
   const addRoot = useCallback(async (rootPath: string) => {
-    const roots = await registerAtelierRoot(rootPath);
+    const roots = await registerAtervesRoot(rootPath);
     setRootStatus((current) => ({ ...current, roots }));
   }, []);
 
   const switchRoot = useCallback(async (rootPath: string) => {
-    const status = await activateAtelierRoot(rootPath);
+    const status = await activateAtervesRoot(rootPath);
     setRootStatus(status);
     setActiveRelDir("");
     setSelectedId(null);
@@ -1074,7 +1074,7 @@ export function useWorkspace({
           id: `ws-${Date.now()}`,
           name: clean,
           jpLabel: "作業空間",
-          path: `D:\\Atelier\\Workspaces\\${clean}`,
+          path: `D:\\Aterves\\Workspaces\\${clean}`,
           memo: "",
           itemCount: 0,
           autoSortEnabled: false,

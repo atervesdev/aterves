@@ -9,13 +9,13 @@ import {
   HardDrive,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../i18n";
-import type { AtelierRootStatus } from "../types";
+import type { AtervesRootStatus } from "../types";
 import type { ThemeMode } from "../theme";
 import { Checkbox, Dropdown, Input } from "../ui";
 import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../regional";
 import {
-  inspectAtelierRootCandidate,
-  pickAtelierRootDialog,
+  inspectAtervesRootCandidate,
+  pickAtervesRootDialog,
   type RootCandidateInfo,
 } from "../../modules/workspaces/api";
 import { ZineKanjiStamp } from "./ZineArt";
@@ -24,10 +24,10 @@ interface OnboardingViewProps {
   t: Dictionary;
   locale: Locale;
   bilingual: boolean;
-  rootStatus: AtelierRootStatus;
+  rootStatus: AtervesRootStatus;
   initialStep?: "root" | "workspace";
   hasWorkspaces: boolean;
-  onConfigureRoot: (rootPath: string, migrateLegacy: boolean) => Promise<AtelierRootStatus>;
+  onConfigureRoot: (rootPath: string, migrateLegacy: boolean) => Promise<AtervesRootStatus>;
   onCreateWorkspace: (name: string) => Promise<void>;
   onEnterWorkspace: () => void;
   onFinishSetup: (options: {
@@ -161,7 +161,7 @@ export function OnboardingView({
       return;
     }
     let cancelled = false;
-    void inspectAtelierRootCandidate(trimmed)
+    void inspectAtervesRootCandidate(trimmed)
       .then((info) => {
         if (!cancelled) setCandidateInfo(info);
       })
@@ -175,32 +175,32 @@ export function OnboardingView({
 
   const handleBrowseRoot = async () => {
     setError(null);
-    const selected = await pickAtelierRootDialog();
+    const selected = await pickAtervesRootDialog();
     if (!selected) return;
 
     const clean = selected.trim().replace(/[\\/]+$/, "");
     const lastSeg = clean.split(/[\\/]/).pop()?.toLowerCase() ?? "";
 
-    // If the user picked an existing Atelier root (already has .atelier/atelier.db)
-    // or a folder already named "Atelier", keep it as-is.
-    // Otherwise (e.g. picking D:\ or D:\Data), auto-append \Atelier so they never
-    // have to manually create the Atelier folder first.
-    if (lastSeg === "atelier") {
+    // If the user picked an existing Aterves root (already has .aterves/aterves.db)
+    // or a folder already named "Aterves", keep it as-is.
+    // Otherwise (e.g. picking D:\ or D:\Data), auto-append \Aterves so they never
+    // have to manually create the Aterves folder first.
+    if (lastSeg === "aterves") {
       setRootPath(clean);
       return;
     }
 
     try {
-      const info = await inspectAtelierRootCandidate(clean);
+      const info = await inspectAtervesRootCandidate(clean);
       if (info.hasExistingDb) {
         setRootPath(clean);
         return;
       }
     } catch {
-      // Fallback to appending \Atelier
+      // Fallback to appending \Aterves
     }
 
-    setRootPath(`${clean}\\Atelier`);
+    setRootPath(`${clean}\\Aterves`);
   };
 
   const handleSaveRoot = async (e?: React.FormEvent) => {
@@ -238,7 +238,7 @@ export function OnboardingView({
     }
   };
 
-  const activeRootClean = (rootStatus.rootDir || rootPath || "D:\\Atelier").replace(
+  const activeRootClean = (rootStatus.rootDir || rootPath || "D:\\Aterves").replace(
     /[\\/]+$/,
     ""
   );
@@ -258,8 +258,8 @@ export function OnboardingView({
   ];
   const setupStepIndex = setupSteps.indexOf(step);
   const setupCopy: Partial<Record<OnboardingStep, { eyebrow: string; title: string; description: string }>> = {
-    appearance: { eyebrow: "01 / LOOK & FEEL", title: "How should Atelier look?", description: "Choose a starting appearance. You can refine colors and typography later." },
-    language: { eyebrow: "02 / DISPLAY LANGUAGE", title: "Choose your language.", description: "This controls Atelier’s interface language." },
+    appearance: { eyebrow: "01 / LOOK & FEEL", title: "How should Aterves look?", description: "Choose a starting appearance. You can refine colors and typography later." },
+    language: { eyebrow: "02 / DISPLAY LANGUAGE", title: "Choose your language.", description: "This controls Aterves’s interface language." },
     city: { eyebrow: "03 / CITY & TIME", title: "Choose your Home cities.", description: "Set the main and secondary clocks side by side." },
     currency: { eyebrow: "04 / CURRENCY", title: "Choose your Home currencies.", description: "The first currency is also the default for new wallets and expenses." },
     "date-time": { eyebrow: "05 / DATE & TIME", title: "Choose how dates appear.", description: "The regional default follows your selected city. Timestamps use its time zone." },
@@ -267,7 +267,7 @@ export function OnboardingView({
     wallet: { eyebrow: "WALLET · OPTIONAL", title: "Add your first wallet?", description: "Skip this if you’d rather start with an empty ledger." },
     library: { eyebrow: "LIBRARY · OPTIONAL", title: "Create a Library folder?", description: "Documents, Pictures, Audio, and Videos are already included." },
     vault: { eyebrow: "VAULT · OPTIONAL", title: "Set up your Vault now?", description: "Vault setup will open after you finish this guide." },
-    ai: { eyebrow: "AI · OPTIONAL", title: "Set up Atelier AI now?", description: "AI settings will open after you finish this guide." },
+    ai: { eyebrow: "AI · OPTIONAL", title: "Set up Aterves AI now?", description: "AI settings will open after you finish this guide." },
   };
   const finishSetup = (openAi: boolean) => {
     setBusy(true);
@@ -357,7 +357,7 @@ export function OnboardingView({
         style={{ color: "var(--ink-faint)" }}
       >
         <span className="jp-zine-stamp font-jp-display w-5 h-5 flex items-center justify-center text-[10px]">
-          跡
+          宵
         </span>
         <span
           className="w-[1px] h-8"
@@ -367,7 +367,7 @@ export function OnboardingView({
           className="font-jp-display text-[10px] tracking-[0.42em] font-extralight"
           style={{ writingMode: "vertical-rl" }}
         >
-          アトリエ・静寂の作業空間
+          アテルヴェス・静寂の作業空間
         </span>
       </div>
 
@@ -382,7 +382,7 @@ export function OnboardingView({
             className="font-mono-tech text-[10px] tracking-[0.22em]"
             style={{ color: "var(--ink-muted)" }}
           >
-            {step === "root" ? "STEP 01 // ATELIER ROOT" : step === "workspace" ? "STEP 02 // FIRST WORKSPACE" : `STEP ${String(setupStepIndex + 3).padStart(2, "0")} // ${setupCopy[step]?.eyebrow ?? "WORKSPACE SETTINGS"}`}
+            {step === "root" ? "STEP 01 // ATERVES ROOT" : step === "workspace" ? "STEP 02 // FIRST WORKSPACE" : `STEP ${String(setupStepIndex + 3).padStart(2, "0")} // ${setupCopy[step]?.eyebrow ?? "WORKSPACE SETTINGS"}`}
           </span>
           {bilingual && (
             <ZineKanjiStamp
@@ -396,12 +396,12 @@ export function OnboardingView({
         {step === "root" ? (
           <form onSubmit={(e) => void handleSaveRoot(e)}>
             <h1
-              className="atelier-display atelier-masthead-title text-[34px] leading-[1.18] mb-3"
+              className="aterves-display aterves-masthead-title text-[34px] leading-[1.18] mb-3"
               style={{ color: "var(--ink-primary)" }}
             >
               {locale === "ja"
-                ? "アトリエの保管フォルダを選択"
-                : "Choose your Atelier home."}
+                ? "アテルヴェスの保管フォルダを選択"
+                : "Choose your Aterves home."}
             </h1>
 
             {bilingual && (
@@ -419,7 +419,7 @@ export function OnboardingView({
               className="text-[13px] font-light leading-[1.7] max-w-[520px] mb-6"
               style={{ color: "var(--ink-secondary)" }}
             >
-              All Atelier data, your shared Library (Documents, Pictures, Audio, Videos),
+              All Aterves data, your shared Library (Documents, Pictures, Audio, Videos),
               and every Workspace will stay neatly inside this single folder — easy to
               back up, move, or sync.
             </p>
@@ -458,7 +458,7 @@ export function OnboardingView({
                     setRootPath(e.target.value);
                     setError(null);
                   }}
-                  placeholder="e.g. D:\Atelier"
+                  placeholder="e.g. D:\Aterves"
                   className="flex-1 min-w-0 bg-transparent outline-none font-mono-tech text-[12px]"
                   style={{ color: "var(--ink-primary)" }}
                 />
@@ -488,7 +488,7 @@ export function OnboardingView({
               }}
             >
               <div style={{ color: "var(--ink-primary)" }}>{activeRootClean}\</div>
-              <div className="pl-3">├── .atelier\ &nbsp;(atelier.db, moodboards, ashtray)</div>
+              <div className="pl-3">├── .aterves\ &nbsp;(aterves.db, moodboards, ashtray)</div>
               <div className="pl-3">
                 ├── Library\ &nbsp;&nbsp;(Documents, Pictures, Audio, Videos)
               </div>
@@ -507,7 +507,7 @@ export function OnboardingView({
               >
                 <Database className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  Existing Atelier root detected — your database, notes, moodboards &amp;
+                  Existing Aterves root detected — your database, notes, moodboards &amp;
                   workspaces will be re-linked intact.
                 </span>
               </div>
@@ -544,7 +544,7 @@ export function OnboardingView({
               <button
                 type="submit"
                 disabled={!rootPath.trim() || busy}
-                className="atelier-btn atelier-btn-primary h-10 px-6 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer disabled:opacity-45"
+                className="aterves-btn aterves-btn-primary h-10 px-6 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer disabled:opacity-45"
                 style={{
                   backgroundColor: "var(--ink-primary)",
                   color: "var(--bg-canvas)",
@@ -555,7 +555,7 @@ export function OnboardingView({
                   {busy
                     ? "Initializing..."
                     : candidateInfo?.hasExistingDb
-                    ? "Link Atelier Root"
+                    ? "Link Aterves Root"
                     : "Use This Folder"}
                 </span>
               </button>
@@ -564,7 +564,7 @@ export function OnboardingView({
                 <button
                   type="button"
                   onClick={onEnterWorkspace}
-                  className="atelier-btn atelier-btn-outline h-10 px-5 flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                  className="aterves-btn aterves-btn-outline h-10 px-5 flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                   style={{
                     borderColor: "var(--rule-strong)",
                     color: "var(--ink-secondary)",
@@ -579,7 +579,7 @@ export function OnboardingView({
         ) : step === "workspace" ? (
           <form onSubmit={(e) => void handleCreateWorkspace(e)}>
             <h1
-              className="atelier-display atelier-masthead-title text-[34px] leading-[1.18] mb-3"
+              className="aterves-display aterves-masthead-title text-[34px] leading-[1.18] mb-3"
               style={{ color: "var(--ink-primary)" }}
             >
               {locale === "ja"
@@ -594,7 +594,7 @@ export function OnboardingView({
               >
                 {locale === "en"
                   ? "名前を入力するだけで自動的に作成されます。"
-                  : "Enter a name — it is created inside your Atelier root."}
+                  : "Enter a name — it is created inside your Aterves root."}
               </p>
             )}
 
@@ -602,7 +602,7 @@ export function OnboardingView({
               className="text-[13px] font-light leading-[1.7] max-w-[500px] mb-6"
               style={{ color: "var(--ink-secondary)" }}
             >
-              No folder picker needed — workspaces are always created inside your Atelier
+              No folder picker needed — workspaces are always created inside your Aterves
               Root so everything stays portable and organized.
             </p>
 
@@ -644,7 +644,7 @@ export function OnboardingView({
               <button
                 type="submit"
                 disabled={!wsName.trim() || busy}
-                className="atelier-btn atelier-btn-primary h-10 px-6 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer disabled:opacity-45"
+                className="aterves-btn aterves-btn-primary h-10 px-6 flex items-center gap-2 text-[11.5px] font-normal cursor-pointer disabled:opacity-45"
                 style={{
                   backgroundColor: "var(--ink-primary)",
                   color: "var(--bg-canvas)",
@@ -674,7 +674,7 @@ export function OnboardingView({
                 <button
                   type="button"
                   onClick={onEnterWorkspace}
-                  className="atelier-btn atelier-btn-outline h-10 px-5 flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                  className="aterves-btn aterves-btn-outline h-10 px-5 flex items-center gap-1.5 text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                   style={{
                     borderColor: "var(--rule-strong)",
                     color: "var(--ink-secondary)",
@@ -692,10 +692,10 @@ export function OnboardingView({
               {setupSteps.map((item, index) => <span key={item} className="h-[2px] flex-1" style={{ backgroundColor: index <= setupStepIndex ? "var(--accent)" : "var(--rule-strong)" }} />)}
             </div>
             <div className="font-mono-tech text-[9px] tracking-[0.18em] mb-2" style={{ color: "var(--accent)" }}>{setupCopy[step]?.eyebrow}</div>
-            <h1 className="atelier-display atelier-masthead-title text-[34px] leading-[1.18] mb-3" style={{ color: "var(--ink-primary)" }}>{setupCopy[step]?.title}</h1>
+            <h1 className="aterves-display aterves-masthead-title text-[34px] leading-[1.18] mb-3" style={{ color: "var(--ink-primary)" }}>{setupCopy[step]?.title}</h1>
             <p className="text-[13px] font-light leading-[1.7] mb-7" style={{ color: "var(--ink-secondary)" }}>{setupCopy[step]?.description}</p>
 
-            {step === "appearance" && <div className="grid grid-cols-1 gap-2.5">{([["light", "Paper", "A quiet light canvas"], ["dark", "Night", "A darker studio surface"], ["system", "Follow system", "Match your device setting"]] as const).map(([value, label, detail]) => <OnboardingChoice key={value} label={label} detail={detail} selected={theme === value} onClick={() => onThemeChange(value)} />)}</div>}
+            {step === "appearance" && <div className="grid grid-cols-1 gap-2">{([["vesper-basalt", "Vesper Basalt · Brand Default", "Dark basalt gray-brown, pearly ivory & pale green"], ["vesper-pearl", "Vesper Pearl · Brand Light", "Pearly ivory-white, dark basalt & pale sage"], ["obsidian-smoke", "Obsidian Smoke · Classic Dark", "Deep obsidian studio canvas"], ["alabaster-paper", "Alabaster Paper · Classic Light", "Quiet archival paper canvas"], ["system", "System Sync", "Follow OS using Vesper Basalt / Vesper Pearl"]] as const).map(([value, label, detail]) => <OnboardingChoice key={value} label={label} detail={detail} selected={theme === value} onClick={() => onThemeChange(value)} />)}</div>}
             {step === "language" && <div className="grid grid-cols-2 gap-2.5"><OnboardingChoice label="English" detail="EN" selected={locale === "en"} onClick={() => onLocaleChange("en")} /><OnboardingChoice label="日本語" detail="JA" selected={locale === "ja"} onClick={() => onLocaleChange("ja")} /></div>}
             {step === "city" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -828,7 +828,7 @@ export function OnboardingView({
           className="pt-5 border-t flex flex-wrap items-center justify-between gap-4 font-mono-tech text-[10px]"
           style={{ borderColor: "var(--rule)", color: "var(--ink-muted)" }}
         >
-          <span>01 // PICK ATELIER ROOT</span>
+          <span>01 // PICK ATERVES ROOT</span>
           <span>02 // SHARED LIBRARY</span>
           <span>03 // MANAGED WORKSPACES</span>
         </div>

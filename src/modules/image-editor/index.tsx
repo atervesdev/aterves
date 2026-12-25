@@ -1,5 +1,5 @@
 import { isTauriRuntime } from "../../core/ipc";
-import type { AtelierModule, ModuleRuntimeContext } from "../../core/types";
+import type { AtervesModule, ModuleRuntimeContext } from "../../core/types";
 import { openWithDefault } from "../explorer/api";
 import {
   runImageEdit,
@@ -44,7 +44,7 @@ async function executeSplitImage(req: SplitImageRequest, ctx: ModuleRuntimeConte
   }
 }
 
-export const imageEditorModule: AtelierModule = {
+export const imageEditorModule: AtervesModule = {
   id: "image-editor",
   code: "PLG.08",
   order: 8,
@@ -65,9 +65,9 @@ export const imageEditorModule: AtelierModule = {
   hideInspectorWhenEditing: true,
   contextActions: [
     {
-      id: "edit-image-in-atelier",
+      id: "edit-image-in-aterves",
       moduleId: "image-editor",
-      labelKey: "ctxEditInAtelier",
+      labelKey: "ctxEditInAterves",
       shortcut: "enter",
       accent: true,
       target: "item",
@@ -77,7 +77,7 @@ export const imageEditorModule: AtelierModule = {
   ],
   canEdit: (item) => item.category === "image",
   onAction: (action, item, ctx) => {
-    if (action.id === "edit-image-in-atelier" && item) {
+    if (action.id === "edit-image-in-aterves" && item) {
       ctx.openInEditor(item);
     }
   },

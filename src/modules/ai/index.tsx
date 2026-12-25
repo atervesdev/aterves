@@ -1,7 +1,7 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { AiChatPane } from "./AiChatPane";
 
-export const aiModule: AtelierModule = {
+export const aiModule: AtervesModule = {
   id: "ai",
   code: "PLG.13",
   order: 13,

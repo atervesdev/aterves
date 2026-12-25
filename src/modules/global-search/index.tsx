@@ -1,10 +1,10 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import type { GlobalSearchHit } from "./api";
 import { GlobalSearchModal } from "./GlobalSearchModal";
 
 export const GLOBAL_SEARCH_MODAL_ID = "global-search:modal";
 
-export const globalSearchModule: AtelierModule = {
+export const globalSearchModule: AtervesModule = {
   id: "global-search",
   code: "PLG.18",
   order: 18,

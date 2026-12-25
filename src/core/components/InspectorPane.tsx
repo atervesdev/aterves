@@ -256,7 +256,7 @@ export function InspectorPane({
       >
         <div className="flex items-center gap-2">
           <span
-            className="atelier-title text-[10.5px]"
+            className="aterves-title text-[10.5px]"
             style={{ color: "var(--ink-primary)" }}
           >
             {headerTitle}
@@ -444,8 +444,8 @@ export function InspectorPane({
                   <button
                     key={`${action.moduleId}:${action.id}`}
                     onClick={() => onRunQuickAction(action)}
-                    className={`atelier-card w-full px-3 py-2.5 border flex items-start justify-between gap-2.5 text-left cursor-pointer hover:bg-[var(--bg-hover)] ${
-                      action.accent ? "atelier-btn-accent" : ""
+                    className={`aterves-card w-full px-3 py-2.5 border flex items-start justify-between gap-2.5 text-left cursor-pointer hover:bg-[var(--bg-hover)] ${
+                      action.accent ? "aterves-btn-accent" : ""
                     }`}
                     style={{
                       backgroundColor: action.accent
@@ -480,7 +480,7 @@ export function InspectorPane({
                       <div className="min-w-0">
                         <div className="flex items-baseline gap-1.5 min-w-0">
                           <span
-                            className="atelier-control text-[12px] font-normal truncate"
+                            className="aterves-control text-[12px] font-normal truncate"
                             style={{ color: "var(--ink-primary)" }}
                           >
                             {label}
@@ -643,7 +643,7 @@ export function InspectorPane({
 
               <div className="text-center mt-1">
                 <div
-                  className="atelier-title text-[12.5px]"
+                  className="aterves-title text-[12.5px]"
                   style={{ color: "var(--ink-secondary)" }}
                 >
                   {workspace.name.replace(/_/g, " ")}
@@ -681,7 +681,7 @@ export function InspectorPane({
                 borderColor: "var(--rule)",
                 backgroundColor: "var(--bg-elevated)",
               }}
-              title={t.ctxEditInAtelier}
+              title={t.ctxEditInAterves}
             >
               <img
                 src={convertFileSrc(item.path)}
@@ -701,7 +701,7 @@ export function InspectorPane({
                 backgroundColor: "var(--ink-primary)",
                 color: "var(--bg-canvas)",
               }}
-              title={t.ctxPlayInAtelier}
+              title={t.ctxPlayInAterves}
             >
               {videoThumbUrl ? (
                 <img
@@ -1071,13 +1071,13 @@ export function InspectorPane({
             </div>
           )}
 
-          {/* Text / Code Quick Open in Atelier Editor (+ Browser for HTML) */}
+          {/* Text / Code Quick Open in Aterves Editor (+ Browser for HTML) */}
           {!editingMeta &&
             (item.category === "code" || item.category === "text") && (
               <div className="space-y-2">
                 <button
                   onClick={() => onOpenInEditor(item)}
-                  className="atelier-btn atelier-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
+                  className="aterves-btn aterves-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
                   style={{
                     backgroundColor: "var(--ink-primary)",
                     color: "var(--bg-canvas)",
@@ -1088,12 +1088,12 @@ export function InspectorPane({
                     item.ext.toLowerCase() === "pdf" ? (
                       <>
                         <Eye className="w-3.5 h-3.5 stroke-[1.4]" />
-                        View in Atelier
+                        View in Aterves
                       </>
                     ) : (
                       <>
                         <FilePenLine className="w-3.5 h-3.5 stroke-[1.4]" />
-                        {t.ctxEditInAtelier}
+                        {t.ctxEditInAterves}
                       </>
                     )}
                   </span>
@@ -1106,7 +1106,7 @@ export function InspectorPane({
                   item.ext.toLowerCase() === "htm") && (
                   <button
                     onClick={() => onOpenInBrowser(item.path)}
-                    className="atelier-btn atelier-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                    className="aterves-btn aterves-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                     style={{
                       borderColor: "var(--rule-strong)",
                       color: "var(--ink-primary)",
@@ -1128,7 +1128,7 @@ export function InspectorPane({
                 {item.category === "video" && (
                   <button
                     onClick={() => onOpenInEditor(item)}
-                    className="atelier-btn atelier-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
+                    className="aterves-btn aterves-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
                     style={{
                       backgroundColor: "var(--ink-primary)",
                       color: "var(--bg-canvas)",
@@ -1136,7 +1136,7 @@ export function InspectorPane({
                   >
                     <span className="flex items-center gap-2">
                       <Play className="w-3.5 h-3.5 stroke-[1.4]" />
-                      {t.ctxPlayInAtelier}
+                      {t.ctxPlayInAterves}
                     </span>
                     <span className="font-mono-tech text-[9.5px] opacity-70">
                       ENTER
@@ -1146,7 +1146,7 @@ export function InspectorPane({
 
                 <button
                   onClick={() => onOpenMediaStudio(item)}
-                  className="atelier-btn atelier-btn-accent w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
+                  className="aterves-btn aterves-btn-accent w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
                   style={{
                     backgroundColor: "var(--accent)",
                     color: "var(--accent-ink)",
@@ -1163,7 +1163,7 @@ export function InspectorPane({
 
                 <button
                   onClick={() => onTriggerMediaJob(item, "AUTO-COMPRESS → 8MB")}
-                  className="atelier-btn atelier-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                  className="aterves-btn aterves-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                   style={{
                     borderColor: "var(--rule-strong)",
                     color: "var(--ink-primary)",
@@ -1181,7 +1181,7 @@ export function InspectorPane({
             <div className="space-y-2">
               <button
                 onClick={() => onOpenInEditor(item)}
-                className="atelier-btn atelier-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
+                className="aterves-btn aterves-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
                 style={{
                   backgroundColor: "var(--ink-primary)",
                   color: "var(--bg-canvas)",
@@ -1189,7 +1189,7 @@ export function InspectorPane({
               >
                 <span className="flex items-center gap-2">
                   <FilePenLine className="w-3.5 h-3.5 stroke-[1.4]" />
-                  {t.ctxEditInAtelier}
+                  {t.ctxEditInAterves}
                 </span>
                 <span className="font-mono-tech text-[9.5px] opacity-70">
                   ENTER
@@ -1198,7 +1198,7 @@ export function InspectorPane({
 
               <button
                 onClick={() => onOpenImageStudio(item)}
-                className="atelier-btn atelier-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                className="aterves-btn aterves-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                 style={{
                   borderColor: "var(--rule-strong)",
                   color: "var(--ink-primary)",
@@ -1213,7 +1213,7 @@ export function InspectorPane({
               {onOpenWaifu2x && (
                 <button
                   onClick={() => onOpenWaifu2x(item)}
-                  className="atelier-btn atelier-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                  className="aterves-btn aterves-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
                   style={{
                     borderColor: "var(--rule-strong)",
                     color: "var(--ink-primary)",

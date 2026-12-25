@@ -607,7 +607,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
         section: "commands",
         filterKind: "command",
         label: "Sweep OS Intake → Shared Library",
-        subLabel: "Pull loose files from enabled system-drive folders into Atelier Library",
+        subLabel: "Pull loose files from enabled system-drive folders into Aterves Library",
         keywords: ["intake", "sweep", "library", "downloads", "screenshots", "clean", "sort", "書庫"],
         badge:
           p.osIntakePendingCount && p.osIntakePendingCount > 0
@@ -1017,8 +1017,10 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   });
 
   const themes: { id: ThemeMode; label: string; other: string }[] = [
-    { id: "light", label: p.t.themeLight, other: otherDict.themeLight },
-    { id: "dark", label: p.t.themeDark, other: otherDict.themeDark },
+    { id: "vesper-basalt", label: p.t.themeVesperBasalt, other: otherDict.themeVesperBasalt },
+    { id: "vesper-pearl", label: p.t.themeVesperPearl, other: otherDict.themeVesperPearl },
+    { id: "obsidian-smoke", label: p.t.themeObsidianSmoke, other: otherDict.themeObsidianSmoke },
+    { id: "alabaster-paper", label: p.t.themeAlabasterPaper, other: otherDict.themeAlabasterPaper },
     { id: "system", label: p.t.themeSystem, other: otherDict.themeSystem },
   ];
   for (const th of themes) {
@@ -1071,11 +1073,11 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
   }
 
   const cursorModes: { id: CursorMode; label: string; other: string }[] = [
-    { id: "atelier", label: p.t.cursorAtelier, other: otherDict.cursorAtelier },
+    { id: "aterves", label: p.t.cursorAterves, other: otherDict.cursorAterves },
     {
-      id: "atelier-large",
-      label: p.t.cursorAtelierLarge,
-      other: otherDict.cursorAtelierLarge,
+      id: "aterves-large",
+      label: p.t.cursorAtervesLarge,
+      other: otherDict.cursorAtervesLarge,
     },
     { id: "system", label: p.t.cursorSystem, other: otherDict.cursorSystem },
   ];

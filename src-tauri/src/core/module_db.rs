@@ -34,7 +34,7 @@ pub fn apply_base_pragmas(conn: &Connection) -> Result<(), String> {
 }
 
 /// Manages lazily-opened, per-module isolated SQLite connections under
-/// `<AtelierRoot>/.atelier/plugin_data/<module_id>/plugin.db`.
+/// `<AtervesRoot>/.aterves/plugin_data/<module_id>/plugin.db`.
 #[derive(Default)]
 pub struct ModuleDbRegistry {
     slots: Mutex<HashMap<String, Arc<Mutex<Option<Connection>>>>>,
@@ -175,14 +175,14 @@ impl ModuleDbRegistry {
     }
 }
 
-/// Opens an already-existing isolated module DB for the active Atelier root without creating one.
+/// Opens an already-existing isolated module DB for the active Aterves root without creating one.
 /// Used by low-level core hooks (e.g. `core::file_identity`) that don't take `&AppState`.
 pub fn open_existing_module_db_for_active_root(module_id: &str) -> Result<Option<Connection>, String> {
     let Some(root) = get_active_root_dir() else {
         return Ok(None);
     };
     let db_path = root
-        .join(".atelier")
+        .join(".aterves")
         .join("plugin_data")
         .join(module_id)
         .join("plugin.db");
@@ -196,7 +196,7 @@ pub fn open_existing_module_db_for_active_root(module_id: &str) -> Result<Option
 }
 
 // ============================================================================
-// Built-in Plugin JSON State (.atelier/plugin_data/<module_id>/state.json)
+// Built-in Plugin JSON State (.aterves/plugin_data/<module_id>/state.json)
 // ============================================================================
 
 pub fn read_builtin_plugin_state_json(
@@ -352,7 +352,7 @@ pub fn collect_plugin_data_usage(state: &AppState) -> Result<Vec<PluginDataUsage
             }
         }
 
-        // Attribute encrypted vault blobs (.atelier/vault_files) to the vault plugin
+        // Attribute encrypted vault blobs (.aterves/vault_files) to the vault plugin
         let vault_files = app_data.join("vault_files");
         if vault_files.is_dir() {
             let vf_size = dir_size_bytes(&vault_files);
@@ -373,7 +373,7 @@ pub fn collect_plugin_data_usage(state: &AppState) -> Result<Vec<PluginDataUsage
         }
     }
 
-    // Include external plugin_kv storage stored in atelier.db
+    // Include external plugin_kv storage stored in aterves.db
     {
         let conn = state.db.lock().map_err(|e| e.to_string())?;
         if let Ok(mut stmt) = conn.prepare(
@@ -622,7 +622,7 @@ pub fn export_plugin_data_impl(
             record_count += 1;
         }
         let mut root = serde_json::Map::new();
-        root.insert("format".into(), serde_json::json!("atelier-plugin-export-v1"));
+        root.insert("format".into(), serde_json::json!("aterves-plugin-export-v1"));
         root.insert("pluginId".into(), serde_json::json!(plugin_id));
         root.insert("exportedAt".into(), serde_json::json!(now_unix()));
         if !tables_map.is_empty() {
@@ -862,7 +862,7 @@ mod tests {
     #[test]
     fn test_fresh_root_has_no_optional_plugin_tables_and_resets_on_root_switch() {
         let _root_guard = crate::core::db::lock_active_root_for_test();
-        let base = std::env::temp_dir().join(format!("atelier_mod_db_test_{}", new_id()));
+        let base = std::env::temp_dir().join(format!("aterves_mod_db_test_{}", new_id()));
         let bootstrap = base.join("bootstrap");
         let root_a = base.join("root_a");
         let root_b = base.join("root_b");
@@ -879,7 +879,7 @@ mod tests {
             .is_none());
         assert!(!ModuleDbRegistry::db_path(&state, "tasks").exists());
 
-        // Writing through tasks DB creates .atelier/plugin_data/tasks/plugin.db
+        // Writing through tasks DB creates .aterves/plugin_data/tasks/plugin.db
         crate::modules::tasks::with_tasks_db(&state, |conn| {
             conn.execute(
                 "INSERT INTO tasks (id, workspace_id, title, created_at, updated_at)
@@ -891,7 +891,7 @@ mod tests {
         })
         .unwrap();
         assert!(root_a
-            .join(".atelier")
+            .join(".aterves")
             .join("plugin_data")
             .join("tasks")
             .join("plugin.db")
@@ -907,7 +907,7 @@ mod tests {
             Some(r#"{"memory":42}"#)
         );
         assert!(root_a
-            .join(".atelier")
+            .join(".aterves")
             .join("plugin_data")
             .join("calculator")
             .join("state.json")
@@ -931,7 +931,7 @@ mod tests {
     #[test]
     fn test_plugin_data_usage_export_and_safe_clear() {
         let _root_guard = crate::core::db::lock_active_root_for_test();
-        let base = std::env::temp_dir().join(format!("atelier_usage_exp_{}", new_id()));
+        let base = std::env::temp_dir().join(format!("aterves_usage_exp_{}", new_id()));
         let bootstrap = base.join("bootstrap");
         let root = base.join("root");
         fs::create_dir_all(&bootstrap).unwrap();

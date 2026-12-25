@@ -1,8 +1,8 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { isTauriRuntime, tauriInvoke } from "./ipc";
-import { initAtelierHostSdk } from "./pluginSdk";
+import { initAtervesHostSdk } from "./pluginSdk";
 import { registerModule, unregisterModule } from "./registry";
-import type { AtelierPlugin, ModuleCategory } from "./types";
+import type { AtervesPlugin, ModuleCategory } from "./types";
 
 export interface PluginManifestDto {
   id: string;
@@ -30,7 +30,7 @@ function normalizeCategory(cat: string): ModuleCategory {
 
 export async function loadInstalledPlugins(): Promise<InstalledPluginDto[]> {
   if (!isTauriRuntime()) return [];
-  initAtelierHostSdk();
+  initAtervesHostSdk();
 
   const installed = await tauriInvoke<InstalledPluginDto[]>("list_installed_plugins");
   for (const item of installed) {
@@ -44,9 +44,9 @@ export async function loadInstalledPlugins(): Promise<InstalledPluginDto[]> {
 }
 
 export async function loadSingleExternalPlugin(item: InstalledPluginDto): Promise<void> {
-  initAtelierHostSdk();
+  initAtervesHostSdk();
   const assetUrl = `${convertFileSrc(item.entryPath)}?v=${encodeURIComponent(item.manifest.version)}&t=${Date.now()}`;
-  const mod = (await import(/* @vite-ignore */ assetUrl)) as { default?: AtelierPlugin };
+  const mod = (await import(/* @vite-ignore */ assetUrl)) as { default?: AtervesPlugin };
   const plugin = mod?.default;
   if (!plugin || typeof plugin !== "object") {
     throw new Error(`Plugin "${item.manifest.id}" did not export a default plugin object`);

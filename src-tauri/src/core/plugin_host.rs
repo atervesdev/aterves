@@ -151,12 +151,12 @@ fn ensure_within_workspace_write(ws_root: &Path, rel: &str) -> Result<PathBuf, S
 
 fn plugins_root_dir() -> Result<PathBuf, String> {
     let root = require_active_root_dir()?;
-    Ok(root.join(".atelier").join("plugins"))
+    Ok(root.join(".aterves").join("plugins"))
 }
 
 fn plugin_data_root_dir() -> Result<PathBuf, String> {
     let root = require_active_root_dir()?;
-    Ok(root.join(".atelier").join("plugin_data"))
+    Ok(root.join(".aterves").join("plugin_data"))
 }
 
 fn plugin_data_dir(plugin_id: &str) -> Result<PathBuf, String> {
@@ -203,7 +203,7 @@ fn is_archive_path(path: &Path) -> bool {
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase());
-    matches!(ext.as_deref(), Some("zip") | Some("atelier-plugin"))
+    matches!(ext.as_deref(), Some("zip") | Some("aterves-plugin"))
 }
 
 fn detect_zip_prefix(archive: &mut ZipArchive<fs::File>) -> Result<(Option<String>, PluginManifest), String> {
@@ -345,7 +345,7 @@ pub fn inspect_plugin_package(source_path: String) -> Result<PluginManifest, Str
         let (_prefix, manifest) = detect_zip_prefix(&mut archive)?;
         return Ok(manifest);
     }
-    Err("Selected path must be a plugin folder or .atelier-plugin / .zip file".to_string())
+    Err("Selected path must be a plugin folder or .aterves-plugin / .zip file".to_string())
 }
 
 #[tauri::command]
@@ -376,7 +376,7 @@ pub fn install_plugin_package(source_dir: String) -> Result<InstalledPluginDto, 
         return read_manifest_from_dir(&dest);
     }
 
-    Err("Selected path must be a plugin folder or .atelier-plugin / .zip file".to_string())
+    Err("Selected path must be a plugin folder or .aterves-plugin / .zip file".to_string())
 }
 
 #[tauri::command]
@@ -640,7 +640,7 @@ pub fn plugin_data_write_bytes(
 }
 
 // ============================================================================
-// Plugin-Private File Storage (storage:files -> .atelier/plugin_data/<id>/files/)
+// Plugin-Private File Storage (storage:files -> .aterves/plugin_data/<id>/files/)
 // ============================================================================
 
 #[tauri::command]
@@ -735,7 +735,7 @@ pub fn plugin_data_list(
 }
 
 // ============================================================================
-// Per-Plugin Isolated SQLite (storage:sqlite -> .atelier/plugin_data/<id>/plugin.db)
+// Per-Plugin Isolated SQLite (storage:sqlite -> .aterves/plugin_data/<id>/plugin.db)
 // ============================================================================
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1060,9 +1060,9 @@ mod tests {
 
     #[test]
     fn extracts_zip_plugin_package() {
-        let tmp = std::env::temp_dir().join(format!("atelier_plugin_test_{}", Utc::now().timestamp_nanos_opt().unwrap_or(0)));
+        let tmp = std::env::temp_dir().join(format!("aterves_plugin_test_{}", Utc::now().timestamp_nanos_opt().unwrap_or(0)));
         fs::create_dir_all(&tmp).unwrap();
-        let zip_path = tmp.join("demo.atelier-plugin");
+        let zip_path = tmp.join("demo.aterves-plugin");
         {
             let file = fs::File::create(&zip_path).unwrap();
             let mut zip = zip::ZipWriter::new(file);
@@ -1103,7 +1103,7 @@ mod tests {
     #[test]
     fn plugin_sqlite_exec_query_and_transaction_rollback() {
         let tmp = std::env::temp_dir().join(format!(
-            "atelier_plugin_db_test_{}",
+            "aterves_plugin_db_test_{}",
             Utc::now().timestamp_nanos_opt().unwrap_or(0)
         ));
         let db_path = tmp.join("plugin.db");

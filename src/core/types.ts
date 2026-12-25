@@ -69,7 +69,7 @@ export interface LibraryCounts {
   [bucket: string]: number;
 }
 
-export interface AtelierRootStatus {
+export interface AtervesRootStatus {
   configured: boolean;
   rootDir: string | null;
   configuredHint: string | null;
@@ -537,14 +537,14 @@ export interface ModulePaneProps {
   onClose: () => void;
 }
 
-export interface AtelierModule {
+export interface AtervesModule {
   id: string;
   code: string;
   /** Plugin API version (1 for current) */
   apiVersion?: number;
   /** Core modules cannot be disabled by the user */
   core?: boolean;
-  /** True for user-installed external plugins loaded from .atelier/plugins */
+  /** True for user-installed external plugins loaded from .aterves/plugins */
   isExternal?: boolean;
   /** Version string for plugins */
   version?: string;
@@ -606,7 +606,7 @@ export interface AtelierModule {
   ) => boolean | void;
 }
 
-export type AtelierPlugin = AtelierModule;
+export type AtervesPlugin = AtervesModule;
 
 export interface BackgroundJob {
   id: string;

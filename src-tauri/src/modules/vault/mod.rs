@@ -287,7 +287,7 @@ fn generate_recovery_code() -> String {
     for b in raw {
         chars.push(CROCKFORD_ALPHABET[(b & 0x1F) as usize] as char);
     }
-    let mut formatted = String::from("ATEL");
+    let mut formatted = String::from("ATRV");
     for chunk in chars.chunks(4) {
         formatted.push('-');
         for ch in chunk {
@@ -305,7 +305,7 @@ fn normalize_recovery_code(input: &str) -> Result<String, String> {
         }
         cleaned.push(ch.to_ascii_uppercase());
     }
-    let stripped = cleaned.strip_prefix("ATEL").unwrap_or(&cleaned);
+    let stripped = cleaned.strip_prefix("ATRV").unwrap_or(&cleaned);
     let mut normalized = String::with_capacity(stripped.len());
     for ch in stripped.chars() {
         let mapped = match ch {
@@ -327,7 +327,7 @@ fn normalize_recovery_code(input: &str) -> Result<String, String> {
 fn derive_recovery_wrap_key(normalized_code: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, String> {
     let hk = Hkdf::<Sha256>::new(Some(salt), normalized_code.as_bytes());
     let mut out = Zeroizing::new([0u8; 32]);
-    hk.expand(b"atelier-vault-recovery-wrap-v1", out.as_mut())
+    hk.expand(b"aterves-vault-recovery-wrap-v1", out.as_mut())
         .map_err(|_| "HKDF expansion failed".to_string())?;
     Ok(out)
 }
@@ -335,7 +335,7 @@ fn derive_recovery_wrap_key(normalized_code: &str, salt: &[u8]) -> Result<Zeroiz
 fn derive_file_subkey(dek: &[u8; 32], salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, String> {
     let hk = Hkdf::<Sha256>::new(Some(salt), dek);
     let mut out = Zeroizing::new([0u8; 32]);
-    hk.expand(b"atelier-vault-file-key-v1", out.as_mut())
+    hk.expand(b"aterves-vault-file-key-v1", out.as_mut())
         .map_err(|_| "file subkey derivation failed".to_string())?;
     Ok(out)
 }
@@ -350,7 +350,7 @@ fn format_recovery_kit_text(vault_id: &str, codes: &[String], regenerated: bool)
 
     let mut lines = vec![
         "========================================================================".to_string(),
-        "  ATELIER VAULT — EMERGENCY RECOVERY KIT  //  アトリエ金庫・復旧鍵".to_string(),
+        "  ATERVES VAULT — EMERGENCY RECOVERY KIT  //  アテルヴェス金庫・復旧鍵".to_string(),
         "========================================================================".to_string(),
         format!("Status     : {header_action}"),
         format!("Vault ID   : {vault_id}"),
@@ -377,7 +377,7 @@ fn format_recovery_kit_text(vault_id: &str, codes: &[String], regenerated: bool)
 }
 
 // ============================================================================
-// Chunked Encrypted File Storage (.atelier/vault_files/<uuid>.enc)
+// Chunked Encrypted File Storage (.aterves/vault_files/<uuid>.enc)
 // ============================================================================
 
 fn vault_files_dir(state: &AppState) -> PathBuf {
@@ -437,7 +437,7 @@ fn encrypt_reader_to_blob<R: Read>(
         let mut full_nonce = [0u8; 24];
         full_nonce[..20].copy_from_slice(&nonce_prefix);
         full_nonce[20..24].copy_from_slice(&chunk_idx.to_be_bytes());
-        let aad = format!("atelier-vault-file-v1:{item_id}:{chunk_idx}:{is_final}");
+        let aad = format!("aterves-vault-file-v1:{item_id}:{chunk_idx}:{is_final}");
 
         let ct = cipher
             .encrypt(
@@ -556,7 +556,7 @@ fn decrypt_blob_to_writer<W: Write>(
         let mut full_nonce = [0u8; 24];
         full_nonce[..20].copy_from_slice(&nonce_prefix);
         full_nonce[20..24].copy_from_slice(&chunk_idx.to_be_bytes());
-        let aad = format!("atelier-vault-file-v1:{item_id}:{chunk_idx}:{is_final}");
+        let aad = format!("aterves-vault-file-v1:{item_id}:{chunk_idx}:{is_final}");
 
         let pt = cipher
             .decrypt(
@@ -613,7 +613,7 @@ fn decrypt_blob_to_writer<W: Write>(
             let mut n2 = [0u8; 24];
             n2[..20].copy_from_slice(&nonce_prefix);
             n2[20..24].copy_from_slice(&chunk_idx.to_be_bytes());
-            let aad2 = format!("atelier-vault-file-v1:{item_id}:{chunk_idx}:{fin2}");
+            let aad2 = format!("aterves-vault-file-v1:{item_id}:{chunk_idx}:{fin2}");
 
             let pt2 = cipher
                 .decrypt(
@@ -661,7 +661,7 @@ fn decrypt_blob_to_writer<W: Write>(
 }
 
 // ============================================================================
-// DB & Runtime Helpers (Isolated .atelier/plugin_data/vault/plugin.db)
+// DB & Runtime Helpers (Isolated .aterves/plugin_data/vault/plugin.db)
 // ============================================================================
 
 const VAULT_MODULE_ID: &str = "vault";
@@ -927,7 +927,7 @@ fn unwrap_dek_with_password(meta: &VaultMetaRow, password: &str) -> Result<Zeroi
         meta.kdf_iterations,
         meta.kdf_parallelism,
     )?;
-    let aad = format!("atelier-vault-dek-v1:{}", meta.vault_id);
+    let aad = format!("aterves-vault-dek-v1:{}", meta.vault_id);
     let dek_vec = aead_decrypt(&master_key, &nonce, &ct, aad.as_bytes())
         .map_err(|_| "Incorrect Master Password".to_string())?;
     if dek_vec.len() != 32 {
@@ -954,7 +954,7 @@ fn generate_and_store_recovery_keys(
         let rec_id = new_id();
         let salt = random_bytes::<16>();
         let wrap_key = derive_recovery_wrap_key(&norm, &salt)?;
-        let aad = format!("atelier-vault-recovery-v1:{vault_id}:{rec_id}");
+        let aad = format!("aterves-vault-recovery-v1:{vault_id}:{rec_id}");
         let (nonce, wrapped) = aead_encrypt(&wrap_key, dek, aad.as_bytes())?;
 
         conn.execute(
@@ -1005,7 +1005,7 @@ fn encrypt_folder_payload(
 ) -> Result<(String, String), String> {
     let json =
         serde_json::to_vec(payload).map_err(|e| format!("serialize folder payload failed: {e}"))?;
-    let aad = format!("atelier-vault-folder-v1:{folder_id}");
+    let aad = format!("aterves-vault-folder-v1:{folder_id}");
     let (nonce, ct) = aead_encrypt(dek, &json, aad.as_bytes())?;
     Ok((BASE64.encode(nonce), BASE64.encode(ct)))
 }
@@ -1024,7 +1024,7 @@ fn decrypt_folder_row(
     let ct = BASE64
         .decode(ct_b64)
         .map_err(|_| "corrupt folder ciphertext".to_string())?;
-    let aad = format!("atelier-vault-folder-v1:{id}");
+    let aad = format!("aterves-vault-folder-v1:{id}");
     let pt = aead_decrypt(dek, &nonce, &ct, aad.as_bytes())?;
     let payload: VaultFolderPayload =
         serde_json::from_slice(&pt).map_err(|e| format!("failed to parse vault folder: {e}"))?;
@@ -1054,7 +1054,7 @@ fn encrypt_item_payload(
     payload: &VaultItemPayload,
 ) -> Result<(String, String), String> {
     let json = serde_json::to_vec(payload).map_err(|e| format!("serialize payload failed: {e}"))?;
-    let aad = format!("atelier-vault-item-v1:{item_id}:{item_type}");
+    let aad = format!("aterves-vault-item-v1:{item_id}:{item_type}");
     let (nonce, ct) = aead_encrypt(dek, &json, aad.as_bytes())?;
     Ok((BASE64.encode(nonce), BASE64.encode(ct)))
 }
@@ -1077,7 +1077,7 @@ fn decrypt_item_row(
     let ct = BASE64
         .decode(ct_b64)
         .map_err(|_| "corrupt item ciphertext".to_string())?;
-    let aad = format!("atelier-vault-item-v1:{id}:{item_type}");
+    let aad = format!("aterves-vault-item-v1:{id}:{item_type}");
     let pt = aead_decrypt(dek, &nonce, &ct, aad.as_bytes())?;
     let payload: VaultItemPayload =
         serde_json::from_slice(&pt).map_err(|e| format!("failed to parse vault item: {e}"))?;
@@ -1245,7 +1245,7 @@ fn compute_totp_at(raw_secret: &str, unix_secs: u64) -> Result<TotpCodeDto, Stri
 // ============================================================================
 
 const PASSPHRASE_WORDS: &[&str] = &[
-    "amber", "anchor", "anise", "arcade", "arbor", "ash", "atelier", "atlas", "autumn", "bamboo",
+    "amber", "anchor", "anise", "arcade", "arbor", "ash", "atlas", "autumn", "bamboo", "vesper",
     "basalt", "beacon", "birch", "bistro", "brass", "breeze", "bridge", "bronze", "cairn", "camphor",
     "candle", "canopy", "canyon", "carbon", "cedar", "chalk", "cinder", "cipher", "citron", "clay",
     "clover", "cobalt", "coffee", "compass", "copper", "coral", "cotton", "craft", "crane", "creek",
@@ -1538,7 +1538,7 @@ fn vault_setup_sync(
             KDF_DEFAULT_ITERATIONS,
             KDF_DEFAULT_PARALLELISM,
         )?;
-        let aad = format!("atelier-vault-dek-v1:{vault_id}");
+        let aad = format!("aterves-vault-dek-v1:{vault_id}");
         let (dek_nonce, wrapped_dek) = aead_encrypt(&master_key, dek.as_ref(), aad.as_bytes())?;
 
         conn.execute_batch("BEGIN IMMEDIATE;")
@@ -1705,7 +1705,7 @@ fn vault_recover_with_code_sync(
                 continue;
             };
             if let Ok(wrap_key) = derive_recovery_wrap_key(&normalized, &salt) {
-                let aad = format!("atelier-vault-recovery-v1:{}:{rec_id}", meta.vault_id);
+                let aad = format!("aterves-vault-recovery-v1:{}:{rec_id}", meta.vault_id);
                 if let Ok(pt) = aead_decrypt(&wrap_key, &nonce, &wrapped, aad.as_bytes()) {
                     if pt.len() == 32 {
                         let mut dek = Zeroizing::new([0u8; 32]);
@@ -1732,7 +1732,7 @@ fn vault_recover_with_code_sync(
             KDF_DEFAULT_ITERATIONS,
             KDF_DEFAULT_PARALLELISM,
         )?;
-        let aad = format!("atelier-vault-dek-v1:{}", meta.vault_id);
+        let aad = format!("aterves-vault-dek-v1:{}", meta.vault_id);
         let (new_nonce, new_wrapped) = aead_encrypt(&new_master_key, dek.as_ref(), aad.as_bytes())?;
 
         conn.execute_batch("BEGIN IMMEDIATE;")
@@ -1856,7 +1856,7 @@ fn vault_change_master_password_sync(
             KDF_DEFAULT_ITERATIONS,
             KDF_DEFAULT_PARALLELISM,
         )?;
-        let aad = format!("atelier-vault-dek-v1:{}", meta.vault_id);
+        let aad = format!("aterves-vault-dek-v1:{}", meta.vault_id);
         let (new_nonce, new_wrapped) = aead_encrypt(&new_master_key, dek.as_ref(), aad.as_bytes())?;
 
         conn.execute(
@@ -2434,7 +2434,7 @@ pub async fn vault_import_file(
         let id = new_id();
         let blob_name = format!("{id}.enc");
         let blob_abs = vault_files_dir(&state).join(&blob_name);
-        let blob_rel = format!(".atelier/vault_files/{blob_name}");
+        let blob_rel = format!(".aterves/vault_files/{blob_name}");
 
         let in_file = File::open(&src).map_err(|e| format!("failed to open source file: {e}"))?;
         let (orig_size, sha256) = encrypt_reader_to_blob(in_file, &blob_abs, &*dek, &id)?;
@@ -2525,7 +2525,7 @@ pub fn vault_create_text_file(
         let id = new_id();
         let blob_name = format!("{id}.enc");
         let blob_abs = vault_files_dir(&state).join(&blob_name);
-        let blob_rel = format!(".atelier/vault_files/{blob_name}");
+        let blob_rel = format!(".aterves/vault_files/{blob_name}");
 
         let (orig_size, sha256) =
             encrypt_reader_to_blob(content.as_bytes(), &blob_abs, &*dek, &id)?;
@@ -2921,7 +2921,7 @@ fn format_vault_export_payload(
     match format {
         "json" => {
             let doc = serde_json::json!({
-                "format": "atelier-vault-export-v1",
+                "format": "aterves-vault-export-v1",
                 "exportedAt": now_unix(),
                 "vaultId": vault_id,
                 "folders": folders,
@@ -3222,7 +3222,7 @@ pub async fn vault_export_data(
 }
 
 // ============================================================================
-// Password Import (Google Password Manager CSV, Bitwarden JSON/CSV, Atelier JSON)
+// Password Import (Google Password Manager CSV, Bitwarden JSON/CSV, Aterves JSON)
 // ============================================================================
 
 const MAX_IMPORT_FILE_BYTES: u64 = 25 * 1024 * 1024; // 25 MiB
@@ -3488,7 +3488,7 @@ fn apply_bitwarden_extra_fields(
                 payload.tags = tags;
             }
         } else if lower == "encrypted file" || lower == "file sha-256" {
-            // Skip read-only file metadata exported from Atelier
+            // Skip read-only file metadata exported from Aterves
         } else if !name.is_empty() && !value.is_empty() {
             let line = format!("{name}: {value}");
             if payload.notes.is_empty() {
@@ -3517,9 +3517,9 @@ fn detect_import_format(content: &str, format_hint: Option<&str>) -> Result<Stri
         .unwrap_or_else(|| "auto".into());
     if !hint.is_empty() && hint != "auto" {
         return match hint.as_str() {
-            "bitwarden_json" | "bitwarden_csv" | "browser_csv" | "atelier_json" => Ok(hint),
+            "bitwarden_json" | "bitwarden_csv" | "browser_csv" | "aterves_json" => Ok(hint),
             other => Err(format!(
-                "Unsupported import format '{other}' (use 'auto', 'bitwarden_json', 'bitwarden_csv', 'browser_csv', or 'atelier_json')."
+                "Unsupported import format '{other}' (use 'auto', 'bitwarden_json', 'bitwarden_csv', 'browser_csv', or 'aterves_json')."
             )),
         };
     }
@@ -3532,8 +3532,8 @@ fn detect_import_format(content: &str, format_hint: Option<&str>) -> Result<Stri
     if trimmed.starts_with('{') {
         let val: serde_json::Value = serde_json::from_str(trimmed)
             .map_err(|e| format!("Invalid JSON import file: {e}"))?;
-        if val.get("format").and_then(|v| v.as_str()) == Some("atelier-vault-export-v1") {
-            return Ok("atelier_json".into());
+        if val.get("format").and_then(|v| v.as_str()) == Some("aterves-vault-export-v1") {
+            return Ok("aterves_json".into());
         }
         if val.get("encrypted").and_then(|v| v.as_bool()) == Some(true) {
             return Err("Encrypted Bitwarden JSON exports are not supported yet. Please export an unencrypted JSON or CSV file and try again.".into());
@@ -3541,7 +3541,7 @@ fn detect_import_format(content: &str, format_hint: Option<&str>) -> Result<Stri
         if val.get("items").and_then(|v| v.as_array()).is_some() {
             return Ok("bitwarden_json".into());
         }
-        return Err("Unrecognized JSON structure. Expected a Bitwarden JSON export or Atelier Vault JSON backup.".into());
+        return Err("Unrecognized JSON structure. Expected a Bitwarden JSON export or Aterves Vault JSON backup.".into());
     }
 
     let rows = parse_rfc4180_csv(trimmed)?;
@@ -3570,12 +3570,12 @@ fn detect_import_format(content: &str, format_hint: Option<&str>) -> Result<Stri
     Err("Unrecognized CSV format. Expected a Google Password Manager / Chrome CSV, Firefox CSV, Safari CSV, or Bitwarden CSV export.".into())
 }
 
-fn parse_atelier_json(content: &str) -> Result<ParsedImportBundle, String> {
+fn parse_aterves_json(content: &str) -> Result<ParsedImportBundle, String> {
     let trimmed = strip_utf8_bom(content).trim_start();
     let doc: serde_json::Value = serde_json::from_str(trimmed)
-        .map_err(|e| format!("Invalid Atelier Vault JSON: {e}"))?;
-    if doc.get("format").and_then(|v| v.as_str()) != Some("atelier-vault-export-v1") {
-        return Err("This file is not an Atelier Vault export (atelier-vault-export-v1).".into());
+        .map_err(|e| format!("Invalid Aterves Vault JSON: {e}"))?;
+    if doc.get("format").and_then(|v| v.as_str()) != Some("aterves-vault-export-v1") {
+        return Err("This file is not an Aterves Vault export (aterves-vault-export-v1).".into());
     }
 
     let folders: Vec<VaultFolderDto> = doc
@@ -3583,7 +3583,7 @@ fn parse_atelier_json(content: &str) -> Result<ParsedImportBundle, String> {
         .cloned()
         .map(serde_json::from_value)
         .transpose()
-        .map_err(|e| format!("Invalid folders array in Atelier Vault JSON: {e}"))?
+        .map_err(|e| format!("Invalid folders array in Aterves Vault JSON: {e}"))?
         .unwrap_or_default();
 
     let raw_items: Vec<VaultItemDto> = doc
@@ -3591,7 +3591,7 @@ fn parse_atelier_json(content: &str) -> Result<ParsedImportBundle, String> {
         .cloned()
         .map(serde_json::from_value)
         .transpose()
-        .map_err(|e| format!("Invalid items array in Atelier Vault JSON: {e}"))?
+        .map_err(|e| format!("Invalid items array in Aterves Vault JSON: {e}"))?
         .unwrap_or_default();
 
     let mut folder_id_to_name = std::collections::HashMap::new();
@@ -3645,12 +3645,12 @@ fn parse_atelier_json(content: &str) -> Result<ParsedImportBundle, String> {
 
     if skipped_files > 0 {
         warnings.push(format!(
-            "Skipped {skipped_files} encrypted file metadata record(s); Atelier JSON exports do not include binary .enc file blobs."
+            "Skipped {skipped_files} encrypted file metadata record(s); Aterves JSON exports do not include binary .enc file blobs."
         ));
     }
 
     Ok(ParsedImportBundle {
-        detected_format: "atelier_json".into(),
+        detected_format: "aterves_json".into(),
         folders: parsed_folders,
         items,
         skipped_count,
@@ -4050,7 +4050,7 @@ fn parse_browser_csv(content: &str) -> Result<ParsedImportBundle, String> {
 fn parse_import_content(content: &str, format_hint: Option<&str>) -> Result<ParsedImportBundle, String> {
     let fmt = detect_import_format(content, format_hint)?;
     match fmt.as_str() {
-        "atelier_json" => parse_atelier_json(content),
+        "aterves_json" => parse_aterves_json(content),
         "bitwarden_json" => parse_bitwarden_json(content),
         "bitwarden_csv" => parse_bitwarden_csv(content),
         "browser_csv" => parse_browser_csv(content),
@@ -4450,7 +4450,7 @@ mod tests {
         let dek = Zeroizing::new(random_bytes::<32>());
         let salt = random_bytes::<16>();
         let mk = derive_master_key("correct-horse-battery-staple", &salt, 16_384, 1, 1).unwrap();
-        let aad = format!("atelier-vault-dek-v1:{vault_id}");
+        let aad = format!("aterves-vault-dek-v1:{vault_id}");
         let (nonce, ct) = aead_encrypt(&mk, dek.as_ref(), aad.as_bytes()).unwrap();
 
         let unwrapped = aead_decrypt(&mk, &nonce, &ct, aad.as_bytes()).unwrap();
@@ -4461,7 +4461,7 @@ mod tests {
 
         // Recovery code format & normalization (O->0, I/L->1)
         let code = generate_recovery_code();
-        assert!(code.starts_with("ATEL-"));
+        assert!(code.starts_with("ATRV-"));
         let norm = normalize_recovery_code(&code).unwrap();
         assert_eq!(norm.len(), RECOVERY_KEY_LEN);
 
@@ -4475,7 +4475,7 @@ mod tests {
     #[test]
     fn test_chunked_file_encryption_empty_and_multichunk() {
         let dek = random_bytes::<32>();
-        let tmp_dir = std::env::temp_dir().join(format!("atelier_vault_test_{}", new_id()));
+        let tmp_dir = std::env::temp_dir().join(format!("aterves_vault_test_{}", new_id()));
         fs::create_dir_all(&tmp_dir).unwrap();
 
         // 1. Empty file
@@ -4520,7 +4520,7 @@ mod tests {
         assert_eq!(res.code, "287082");
         assert_eq!(res.remaining_seconds, 1);
 
-        let uri = "otpauth://totp/Atelier:test?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8&period=30";
+        let uri = "otpauth://totp/Aterves:test?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8&period=30";
         let res8 = compute_totp_at(uri, 59).unwrap();
         assert_eq!(res8.code, "94287082");
     }
@@ -4624,7 +4624,7 @@ mod tests {
     #[test]
     fn test_app_state_vault_db_isolated_and_resets_on_root_switch() {
         let _root_guard = crate::core::db::lock_active_root_for_test();
-        let base = std::env::temp_dir().join(format!("atelier_vault_iso_{}", new_id()));
+        let base = std::env::temp_dir().join(format!("aterves_vault_iso_{}", new_id()));
         let bootstrap = base.join("bootstrap");
         let root_a = base.join("root_a");
         let root_b = base.join("root_b");
@@ -4639,7 +4639,7 @@ mod tests {
         assert!(!vault_storage_exists(&state).unwrap());
         assert!(!vault_db_path(&state).exists());
 
-        // Writing through with_vault_db creates isolated .atelier/vault/vault.db
+        // Writing through with_vault_db creates isolated .aterves/vault/vault.db
         with_vault_db(&state, |conn| {
             conn.execute(
                 "INSERT INTO vault_meta (
@@ -4655,7 +4655,7 @@ mod tests {
         .unwrap();
 
         assert!(root_a
-            .join(".atelier")
+            .join(".aterves")
             .join("plugin_data")
             .join("vault")
             .join("plugin.db")
@@ -4667,7 +4667,7 @@ mod tests {
             .unwrap();
         assert!(!vault_storage_exists(&state).unwrap());
         assert!(!root_b
-            .join(".atelier")
+            .join(".aterves")
             .join("plugin_data")
             .join("vault")
             .join("plugin.db")
@@ -4679,7 +4679,7 @@ mod tests {
     }
 
     #[test]
-    fn test_vault_bitwarden_json_csv_and_atelier_json_formatting() {
+    fn test_vault_bitwarden_json_csv_and_aterves_json_formatting() {
         let folders = vec![VaultFolderDto {
             id: "f-work".into(),
             name: "Work".into(),
@@ -4750,10 +4750,10 @@ mod tests {
         assert!(bw_csv.contains("\"p@ss,word\"\"1\""));
         assert!(bw_csv.contains("API Key: sk-test-123"));
 
-        // 3. Full Atelier JSON
+        // 3. Full Aterves JSON
         let full_str = format_vault_export_payload("json", "vid-1", &folders, &items).unwrap();
         let full: serde_json::Value = serde_json::from_str(&full_str).unwrap();
-        assert_eq!(full["format"], "atelier-vault-export-v1");
+        assert_eq!(full["format"], "aterves-vault-export-v1");
         assert_eq!(full["vaultId"], "vid-1");
         assert_eq!(full["items"].as_array().unwrap().len(), 2);
     }
@@ -4791,7 +4791,7 @@ AWS,https://console.aws.amazon.com,admin,aws-pw,prod,otpauth://totp/AWS:admin?se
     }
 
     #[test]
-    fn test_vault_import_roundtrip_bitwarden_and_atelier_json() {
+    fn test_vault_import_roundtrip_bitwarden_and_aterves_json() {
         let folders = vec![VaultFolderDto {
             id: "f-work".into(),
             name: "Work".into(),
@@ -4874,11 +4874,11 @@ AWS,https://console.aws.amazon.com,admin,aws-pw,prod,otpauth://totp/AWS:admin?se
         assert_eq!(csv_parsed.items[1].item_type, "api_key");
         assert_eq!(csv_parsed.items[1].payload.api_key, "sk-test-123");
 
-        // Atelier JSON round-trip skips file metadata with warning
+        // Aterves JSON round-trip skips file metadata with warning
         let full_json =
             format_vault_export_payload("json", "vid-1", &folders, &items).unwrap();
         let full_parsed = parse_import_content(&full_json, None).unwrap();
-        assert_eq!(full_parsed.detected_format, "atelier_json");
+        assert_eq!(full_parsed.detected_format, "aterves_json");
         assert_eq!(full_parsed.items.len(), 2);
         assert_eq!(full_parsed.skipped_count, 1);
         assert!(!full_parsed.warnings.is_empty());

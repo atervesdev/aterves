@@ -45,8 +45,8 @@ export const Slider = forwardRef<HTMLInputElement, SliderProps>(function Slider(
       defaultValue={defaultValue}
       disabled={disabled}
       className={cn(
-        "atelier-slider w-full min-w-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
-        size === "md" && "atelier-slider-md",
+        "aterves-slider w-full min-w-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
+        size === "md" && "aterves-slider-md",
         className
       )}
       style={

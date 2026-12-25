@@ -4,7 +4,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import * as UI from "./ui";
 import { tauriInvoke } from "./ipc";
 import { notifyError, notifyInfo, notifySuccess } from "./notifications";
-import type { AtelierPlugin } from "./types";
+import type { AtervesPlugin } from "./types";
 
 export interface PluginDbExecResult {
   rowsAffected: number;
@@ -21,12 +21,12 @@ export interface PluginEventBus {
   emit: (event: string, payload?: unknown) => void;
 }
 
-export interface AtelierHostSdk {
+export interface AtervesHostSdk {
   apiVersion: 1;
   React: typeof React;
   ReactDOM: typeof ReactDOM;
   ui: typeof UI;
-  definePlugin: (plugin: AtelierPlugin) => AtelierPlugin;
+  definePlugin: (plugin: AtervesPlugin) => AtervesPlugin;
   notifications: {
     info: typeof notifyInfo;
     success: typeof notifySuccess;
@@ -115,21 +115,21 @@ const defaultEventBus: PluginEventBus = {
 
 declare global {
   interface Window {
-    __ATELIER_SDK__?: AtelierHostSdk;
+    __ATERVES_SDK__?: AtervesHostSdk;
   }
 }
 
-export function initAtelierHostSdk(): AtelierHostSdk {
-  if (window.__ATELIER_SDK__) {
-    return window.__ATELIER_SDK__;
+export function initAtervesHostSdk(): AtervesHostSdk {
+  if (window.__ATERVES_SDK__) {
+    return window.__ATERVES_SDK__;
   }
 
-  const sdk: AtelierHostSdk = Object.freeze({
+  const sdk: AtervesHostSdk = Object.freeze({
     apiVersion: 1,
     React,
     ReactDOM,
     ui: UI,
-    definePlugin: (plugin: AtelierPlugin) => plugin,
+    definePlugin: (plugin: AtervesPlugin) => plugin,
     notifications: {
       info: notifyInfo,
       success: notifySuccess,
@@ -230,6 +230,6 @@ export function initAtelierHostSdk(): AtelierHostSdk {
     }),
   });
 
-  window.__ATELIER_SDK__ = sdk;
+  window.__ATERVES_SDK__ = sdk;
   return sdk;
 }

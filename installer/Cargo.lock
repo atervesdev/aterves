@@ -426,7 +426,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "atelier-setup"
+name = "aterves-setup"
 version = "0.1.0"
 dependencies = [
  "rfd",

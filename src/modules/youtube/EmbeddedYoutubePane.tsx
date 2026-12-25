@@ -46,7 +46,7 @@ interface Playlist {
   itemIds: string[];
 }
 
-const PLAYLISTS_KEY = "atelier:youtube:playlists:v1";
+const PLAYLISTS_KEY = "aterves:youtube:playlists:v1";
 
 const YOUTUBE_FILTER_OPTIONS: DropdownOption<ExplorerFilterValue>[] = [
   { value: "all", label: "All" },
@@ -538,7 +538,7 @@ export function EmbeddedYoutubePane({
           <button
             type="button"
             onClick={() => setActivePlaylist("")}
-            className="atelier-title text-[12px] hover:underline cursor-pointer truncate"
+            className="aterves-title text-[12px] hover:underline cursor-pointer truncate"
             style={{ color: "var(--ink-primary)" }}
           >
             {t.youtubeTitle}
@@ -568,7 +568,7 @@ export function EmbeddedYoutubePane({
         <button
           type="button"
           onClick={() => setShowAddBar((v) => !v)}
-          className="atelier-btn atelier-btn-outline h-7 px-2.5 border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+          className="aterves-btn aterves-btn-outline h-7 px-2.5 border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
           style={{
             borderColor: "var(--rule-strong)",
             color: "var(--ink-primary)",
@@ -633,7 +633,7 @@ export function EmbeddedYoutubePane({
           <button
             type="submit"
             disabled={!quickVid}
-            className="atelier-btn atelier-btn-primary h-8 px-3.5 text-[11.5px] font-normal cursor-pointer disabled:opacity-35 disabled:cursor-default"
+            className="aterves-btn aterves-btn-primary h-8 px-3.5 text-[11.5px] font-normal cursor-pointer disabled:opacity-35 disabled:cursor-default"
             style={{
               backgroundColor: "var(--ink-primary)",
               color: "var(--bg-canvas)",

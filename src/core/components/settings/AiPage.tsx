@@ -10,7 +10,7 @@ import {
   type AiProviderMode,
   type AiSettingsConfig,
 } from "../../../modules/ai/types";
-import { ATELIER_AI_TOOLS } from "../../../modules/ai/tools";
+import { ATERVES_AI_TOOLS } from "../../../modules/ai/tools";
 import { Checkbox, Dropdown, Input } from "../../ui";
 
 interface AiPageProps {
@@ -519,7 +519,7 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
             {modelMenuOpen && (
               <div
                 role="listbox"
-                className="atelier-modal absolute left-0 right-0 top-[calc(100%+4px)] z-40 border rounded-[2px] overflow-hidden backdrop-blur-xl"
+                className="aterves-modal absolute left-0 right-0 top-[calc(100%+4px)] z-40 border rounded-[2px] overflow-hidden backdrop-blur-xl"
                 style={{
                   backgroundColor: "var(--bg-elevated)",
                   borderColor: "var(--rule-strong)",
@@ -646,7 +646,7 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
                 userNickname: "",
                 userOccupation: "",
                 userAbout: "",
-                includeAtelierContext: false,
+                includeAtervesContext: false,
               })
             }
             className="h-6 px-2 rounded-[2px] border flex items-center gap-1 font-mono-tech text-[9.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
@@ -805,40 +805,40 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
           />
         </div>
 
-        {/* Include Atelier Modules Context Toggle */}
+        {/* Include Aterves Modules Context Toggle */}
         <div
           className="flex items-center justify-between gap-4 pt-3 border-t"
           style={{ borderColor: "var(--rule)" }}
         >
           <div>
             <div className="text-[11.5px] font-normal" style={{ color: "var(--ink-primary)" }}>
-              Include Atelier Modules Context
+              Include Aterves Modules Context
             </div>
             <div className="text-[10px] font-light" style={{ color: "var(--ink-muted)" }}>
-              Share a compact summary of active Atelier modules (PLG.01–PLG.13) with the AI
+              Share a compact summary of active Aterves modules (PLG.01–PLG.13) with the AI
             </div>
           </div>
           <button
             type="button"
             onClick={() =>
               onUpdateAiSettings({
-                includeAtelierContext: !aiSettings.includeAtelierContext,
+                includeAtervesContext: !aiSettings.includeAtervesContext,
               })
             }
             className="h-7 px-3 rounded-[2px] border font-mono-tech text-[10px] tracking-[0.1em] cursor-pointer shrink-0"
             style={{
-              backgroundColor: aiSettings.includeAtelierContext
+              backgroundColor: aiSettings.includeAtervesContext
                 ? "var(--accent)"
                 : "var(--bg-elevated)",
-              borderColor: aiSettings.includeAtelierContext
+              borderColor: aiSettings.includeAtervesContext
                 ? "var(--accent)"
                 : "var(--rule-strong)",
-              color: aiSettings.includeAtelierContext
+              color: aiSettings.includeAtervesContext
                 ? "var(--accent-ink)"
                 : "var(--ink-muted)",
             }}
           >
-            {aiSettings.includeAtelierContext ? "ON" : "OFF"}
+            {aiSettings.includeAtervesContext ? "ON" : "OFF"}
           </button>
         </div>
 
@@ -883,7 +883,7 @@ export function AiPage({ aiSettings, onUpdateAiSettings }: AiPageProps) {
       <section className="p-4 border rounded-[2px] space-y-3" style={{ borderColor: "var(--rule)", backgroundColor: "var(--bg-surface)" }}>
         <div className="font-mono-tech text-[11px] uppercase tracking-[0.14em]">AI TOOL ACCESS</div>
         <p className="text-xs" style={{ color: "var(--ink-muted)" }}>Enabled tools are sent with AI requests when the chat Tools switch is on.</p>
-        {ATELIER_AI_TOOLS.map((tool) => {
+        {ATERVES_AI_TOOLS.map((tool) => {
           const name = tool.function.name;
           const enabled = aiSettings.enabledTools.includes(name);
           return (

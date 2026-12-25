@@ -32,7 +32,7 @@ export function SidebarStreetMark({
     <div className="mt-auto pt-6 px-2 pb-1 select-none">
       {/* Graphic Block: Sharp Neo-Graffiti Tag + Vertical Katakana Spine */}
       <div className="relative h-[132px] flex items-end justify-between overflow-hidden">
-        {/* Stylized Angular Japanese Street-Tag SVG (abstract "アトリエ" slash motif) */}
+        {/* Stylized Angular Japanese Street-Tag SVG (abstract "アテルヴェス" slash motif) */}
         <svg
           viewBox="0 0 156 124"
           fill="none"
@@ -100,7 +100,7 @@ export function SidebarStreetMark({
             opacity="0.82"
             style={{ fontFamily: "var(--font-jp-display)", fontWeight: 300 }}
           >
-            跡
+            宵
           </text>
         </svg>
 
@@ -113,7 +113,7 @@ export function SidebarStreetMark({
             className="font-jp-display text-[9.5px] tracking-[0.34em] font-extralight"
             style={{ writingMode: "vertical-rl" }}
           >
-            {bilingual ? jpLabel : "アトリエ"}
+            {bilingual ? jpLabel : "アテルヴェス"}
           </span>
         </div>
       </div>
@@ -132,7 +132,7 @@ export function SidebarStreetMark({
 
 /**
  * Shared Japanese zine header stamp + tracked katakana/kanji sub-label.
- * Echoes the exact geometric kanji seal (`跡`) and angular slash grammar
+ * Echoes the exact geometric kanji seal (`宵`) and angular slash grammar
  * from `SidebarStreetMark` across pane headers, TitleBar, Inspector & Settings.
  */
 export function ZineKanjiStamp({
@@ -193,7 +193,7 @@ const EMPTY_META: Record<
 };
 
 /**
- * Cohesive street-zine empty-state artwork shared across all Atelier panes.
+ * Cohesive street-zine empty-state artwork shared across all Aterves panes.
  * Uses the same architectural crosshair, sumi-wash angular slash strokes,
  * speed-flick accent underline, boxed kanji seal, and vertical Japanese spine
  * as `SidebarStreetMark` so the entire app speaks one unmistakable visual language.

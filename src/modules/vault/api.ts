@@ -34,14 +34,14 @@ export async function vaultGetStatus(): Promise<VaultStatus> {
 
 export async function vaultSetup(masterPassword: string): Promise<VaultRecoveryKit> {
   if (!isTauriRuntime()) {
-    throw new Error("Vault requires the Atelier desktop runtime.");
+    throw new Error("Vault requires the Aterves desktop runtime.");
   }
   return tauriInvoke<VaultRecoveryKit>("vault_setup", { masterPassword });
 }
 
 export async function vaultUnlock(masterPassword: string): Promise<VaultStatus> {
   if (!isTauriRuntime()) {
-    throw new Error("Vault requires the Atelier desktop runtime.");
+    throw new Error("Vault requires the Aterves desktop runtime.");
   }
   return tauriInvoke<VaultStatus>("vault_unlock", { masterPassword });
 }
@@ -99,11 +99,11 @@ export async function vaultDownloadRecoveryKit(
   vaultId: string
 ): Promise<string | null> {
   const shortId = (vaultId || "vault").slice(0, 8);
-  const defaultName = `atelier-vault-recovery-kit-${shortId}.txt`;
+  const defaultName = `aterves-vault-recovery-kit-${shortId}.txt`;
 
   if (isTauriRuntime()) {
     const destPath = await save({
-      title: "Save Atelier Vault Recovery Kit",
+      title: "Save Aterves Vault Recovery Kit",
       defaultPath: defaultName,
       filters: [{ name: "Text File", extensions: ["txt"] }],
     });
@@ -189,7 +189,7 @@ export async function vaultRestoreItemHistory(itemId: string, historyId: string)
 export async function vaultPickFilesToImport(): Promise<string[]> {
   if (!isTauriRuntime()) return [];
   const selected = await open({
-    title: "Select files to encrypt into Atelier Vault",
+    title: "Select files to encrypt into Aterves Vault",
     multiple: true,
     directory: false,
   });
@@ -257,7 +257,7 @@ export async function vaultExportFileWithDialog(
 ): Promise<{ path: string; bytes: number } | null> {
   if (!isTauriRuntime()) return null;
   const destPath = await save({
-    title: "Export decrypted copy from Atelier Vault",
+    title: "Export decrypted copy from Aterves Vault",
     defaultPath: defaultFileName || "vault-file",
   });
   if (!destPath) return null;
@@ -289,7 +289,7 @@ export async function vaultGeneratePassword(
 export async function vaultPickPasswordImportFile(): Promise<string | null> {
   if (!isTauriRuntime()) return null;
   const selected = await open({
-    title: "Select password export file (Google Password Manager, Bitwarden, or Atelier)",
+    title: "Select password export file (Google Password Manager, Bitwarden, or Aterves)",
     multiple: false,
     directory: false,
     filters: [

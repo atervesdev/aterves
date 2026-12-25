@@ -39,10 +39,10 @@ import { vpnModule } from "./vpn";
 let initialized = false;
 
 /**
- * Single registration point for all Atelier feature modules (PLG.01 → PLG.29).
+ * Single registration point for all Aterves feature modules (PLG.01 → PLG.29).
  * Display order is controlled by `order`, and editor precedence by `editorPriority`.
  * To add a new feature module:
- *   1. Create `src/modules/<feature>/index.ts(x)` exporting an `AtelierModule`.
+ *   1. Create `src/modules/<feature>/index.ts(x)` exporting an `AtervesModule`.
  *   2. Add it to the array below.
  */
 export function registerBuiltinModules(): void {

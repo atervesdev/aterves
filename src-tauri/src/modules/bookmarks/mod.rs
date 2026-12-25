@@ -355,7 +355,7 @@ pub async fn fetch_bookmark_metadata(
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(12))
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AtelierStudio/1.0")
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AtervesStudio/1.0")
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
 

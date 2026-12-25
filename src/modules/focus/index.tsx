@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Timer } from "lucide-react";
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 import { FloatingFocusTimer, FocusStatusPill } from "./FloatingFocusTimer";
 import { FocusPane } from "./FocusPane";
 import {
@@ -37,7 +37,7 @@ export {
   toggleFloatingFocus,
 } from "./store";
 
-export const focusModule: AtelierModule = {
+export const focusModule: AtervesModule = {
   id: "focus",
   code: "PLG.19",
   order: 19,

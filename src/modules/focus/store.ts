@@ -34,7 +34,7 @@ export interface FocusTimerState {
   sessionStartedAt: number | null;
 }
 
-const GOAL_KEY = "atelier:focus:dailyGoal:v1";
+const GOAL_KEY = "aterves:focus:dailyGoal:v1";
 const PREF_GOAL_KEY = "focusDailyGoal";
 const PREF_SOUND_KEY = "focusSoundEnabled";
 

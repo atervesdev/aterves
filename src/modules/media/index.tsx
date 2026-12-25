@@ -1,6 +1,6 @@
 import { isTauriRuntime } from "../../core/ipc";
 import type {
-  AtelierModule,
+  AtervesModule,
   ModuleRuntimeContext,
   WorkspaceItem,
 } from "../../core/types";
@@ -109,7 +109,7 @@ export function runQuickCompress(
   );
 }
 
-export const mediaModule: AtelierModule = {
+export const mediaModule: AtervesModule = {
   id: "media-ffmpeg",
   code: "PLG.09",
   order: 9,

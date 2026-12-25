@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { isTauriRuntime, tauriInvoke } from "../../core/ipc";
 import type {
-  AtelierRootStatus,
+  AtervesRootStatus,
   WorkspaceEntry,
   WorkspaceOrganizationMode,
 } from "../../core/types";
@@ -12,43 +12,43 @@ export interface RootCandidateInfo {
   existingWorkspaceDirs: number;
 }
 
-export async function pickAtelierRootDialog(): Promise<string | null> {
+export async function pickAtervesRootDialog(): Promise<string | null> {
   if (!isTauriRuntime()) return null;
   const selected = await open({
     directory: true,
     multiple: false,
-    title: "Choose where to place Atelier (an Atelier folder will be created inside)",
+    title: "Choose where to place Aterves (an Aterves folder will be created inside)",
   });
   return typeof selected === "string" ? selected : null;
 }
 
-export async function getAtelierRootStatus(): Promise<AtelierRootStatus> {
+export async function getAtervesRootStatus(): Promise<AtervesRootStatus> {
   if (!isTauriRuntime()) {
     return {
       configured: true,
-      rootDir: "D:\\Atelier",
-      configuredHint: "D:\\Atelier",
+      rootDir: "D:\\Aterves",
+      configuredHint: "D:\\Aterves",
       missingOnDisk: false,
       hasLegacyAppdata: false,
-      roots: ["D:\\Atelier"],
+      roots: ["D:\\Aterves"],
     };
   }
-  return tauriInvoke<AtelierRootStatus>("get_atelier_root_status");
+  return tauriInvoke<AtervesRootStatus>("get_aterves_root_status");
 }
 
-export async function inspectAtelierRootCandidate(
+export async function inspectAtervesRootCandidate(
   path: string
 ): Promise<RootCandidateInfo> {
   if (!isTauriRuntime()) {
     return { path, hasExistingDb: false, existingWorkspaceDirs: 0 };
   }
-  return tauriInvoke<RootCandidateInfo>("inspect_atelier_root_candidate", { path });
+  return tauriInvoke<RootCandidateInfo>("inspect_aterves_root_candidate", { path });
 }
 
-export async function configureAtelierRoot(
+export async function configureAtervesRoot(
   rootPath: string,
   migrateLegacy = true
-): Promise<AtelierRootStatus> {
+): Promise<AtervesRootStatus> {
   if (!isTauriRuntime()) {
     return {
       configured: true,
@@ -59,22 +59,22 @@ export async function configureAtelierRoot(
       roots: [rootPath],
     };
   }
-  return tauriInvoke<AtelierRootStatus>("configure_atelier_root", {
+  return tauriInvoke<AtervesRootStatus>("configure_aterves_root", {
     rootPath,
     migrateLegacy,
   });
 }
 
-export async function registerAtelierRoot(path: string): Promise<string[]> {
-  return tauriInvoke<string[]>("register_atelier_root", { path });
+export async function registerAtervesRoot(path: string): Promise<string[]> {
+  return tauriInvoke<string[]>("register_aterves_root", { path });
 }
 
-export async function activateAtelierRoot(path: string): Promise<AtelierRootStatus> {
-  return tauriInvoke<AtelierRootStatus>("activate_atelier_root", { path });
+export async function activateAtervesRoot(path: string): Promise<AtervesRootStatus> {
+  return tauriInvoke<AtervesRootStatus>("activate_aterves_root", { path });
 }
 
 export async function pickFolderDialog(): Promise<string | null> {
-  return pickAtelierRootDialog();
+  return pickAtervesRootDialog();
 }
 
 export async function listWorkspaces(): Promise<WorkspaceEntry[]> {

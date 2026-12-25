@@ -1,6 +1,6 @@
-import type { AtelierModule } from "../../core/types";
+import type { AtervesModule } from "../../core/types";
 
-export const metadataModule: AtelierModule = {
+export const metadataModule: AtervesModule = {
   id: "metadata",
   code: "PLG.03",
   order: 3,

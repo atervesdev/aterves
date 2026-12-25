@@ -1,13 +1,13 @@
 [package]
-name = "atelier"
+name = "aterves"
 version = "0.1.0"
-description = "Atelier — Plugin-Based Windows Workspace Manager"
+description = "Aterves — Plugin-Based Windows Workspace Manager"
 authors = ["Kur Zagin"]
 license = "Apache-2.0"
 edition = "2021"
 
 [lib]
-name = "atelier_lib"
+name = "aterves_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

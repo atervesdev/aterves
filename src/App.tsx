@@ -71,7 +71,7 @@ import {
 } from "./core/notifications";
 import { CommandPalette, type PaletteItem } from "./core/components/CommandPalette";
 import { buildPaletteItems } from "./core/components/buildPaletteItems";
-import { AtelierCursor } from "./core/components/AtelierCursor";
+import { AtervesCursor } from "./core/components/AtervesCursor";
 import { Button, Modal } from "./core/ui";
 
 // Feature Module Panes & Helpers
@@ -263,9 +263,9 @@ export function App() {
 
   useEffect(() => {
     const onOpenUnlinked = () => setUnlinkedModalOpen(true);
-    window.addEventListener("atelier:open-unlinked-modal", onOpenUnlinked);
+    window.addEventListener("aterves:open-unlinked-modal", onOpenUnlinked);
     return () => {
-      window.removeEventListener("atelier:open-unlinked-modal", onOpenUnlinked);
+      window.removeEventListener("aterves:open-unlinked-modal", onOpenUnlinked);
     };
   }, []);
 
@@ -407,7 +407,7 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [vpnEnabled, vpnStatus?.connectionState, vpnOpen]);
 
-  // Refresh local-only Git status for the currently open folder (detects nested repos like Projects/apps/atelier; never runs git fetch)
+  // Refresh local-only Git status for the currently open folder (detects nested repos; never runs git fetch)
   const refreshGitStatus = useCallback(async () => {
     if (!gitEnabled || !ws.activeWorkspaceId) {
       setGitStatus(null);
@@ -1213,7 +1213,7 @@ export function App() {
       };
     };
 
-    void listen<Waifu2xDoneEvent>("atelier://waifu2x-done", (event) => {
+    void listen<Waifu2xDoneEvent>("aterves://waifu2x-done", (event) => {
       const payload = event.payload;
       if (!payload?.outputPath) return;
       const outItem = toImageItem(payload.outputPath);
@@ -1977,7 +1977,7 @@ export function App() {
             }
             onWorkspaceMutated={ws.refreshCurrent}
             onLibraryMutated={ws.bumpLibrary}
-            onOpenInAtelier={openItem}
+            onOpenInAterves={openItem}
             onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)}
             inspectorOpen={prefs.inspectorOpen}
             onToggleInspector={prefs.toggleInspector}
@@ -2012,7 +2012,7 @@ export function App() {
             onLibraryMutated={ws.bumpLibrary}
             onWorkspaceMutated={ws.refreshCurrent}
             onThisPcMutated={bumpThisPc}
-            onOpenInAtelier={openItem}
+            onOpenInAterves={openItem}
             onOpenImageStudio={(items) =>
               openModal(IMAGE_STUDIO_MODAL_ID, { item: items[0], items })
             }
@@ -2034,7 +2034,7 @@ export function App() {
       }
       case "library-custom": {
         const bucket = tab.libraryFolder ?? "";
-        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAtelier={openItem} onOpenImageStudio={(items) => openModal(IMAGE_STUDIO_MODAL_ID, { item: items[0], items })} onOpenMediaStudio={(items) => openModal(MEDIA_STUDIO_MODAL_ID, { item: items[0], items })} onOpenWaifu2x={(items) => openModal(WAIFU2X_MODAL_ID, items)} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
+        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAterves={openItem} onOpenImageStudio={(items) => openModal(IMAGE_STUDIO_MODAL_ID, { item: items[0], items })} onOpenMediaStudio={(items) => openModal(MEDIA_STUDIO_MODAL_ID, { item: items[0], items })} onOpenWaifu2x={(items) => openModal(WAIFU2X_MODAL_ID, items)} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
       }
       case "ashtray":
         return (
@@ -2210,7 +2210,7 @@ export function App() {
       }}
     >
       {/* Ultra-subtle analog matte grain */}
-      <div className="atelier-grain" aria-hidden="true" />
+      <div className="aterves-grain" aria-hidden="true" />
 
       <TitleBar
         t={t}
@@ -2704,8 +2704,8 @@ export function App() {
         </Modal>
       )}
 
-      {/* Software-rendered Atelier cursor (immune to Windows 11 cursor disappearance bug) */}
-      <AtelierCursor
+      {/* Software-rendered Aterves cursor (immune to Windows 11 cursor disappearance bug) */}
+      <AtervesCursor
         mode={prefs.cursorMode}
         overrideCursor={dragState ? (dragState.copyMode ? "copy" : "grabbing") : null}
       />

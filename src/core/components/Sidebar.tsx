@@ -90,7 +90,7 @@ interface SidebarCategory {
   items: SidebarNavItem[];
 }
 
-const SIDEBAR_CATS_STORAGE_KEY = "atelier:sidebar:categories:v1";
+const SIDEBAR_CATS_STORAGE_KEY = "aterves:sidebar:categories:v1";
 const SIDEBAR_CATS_PREF_KEY = "sidebarCategories";
 
 let cachedSidebarCats: Record<CategoryId, boolean> | null = null;
@@ -549,7 +549,7 @@ export function Sidebar({
   return (
     <>
       <aside
-        className="atelier-sidebar-shell relative shrink-0 border-r overflow-hidden select-none"
+        className="aterves-sidebar-shell relative shrink-0 border-r overflow-hidden select-none"
         style={{
           width: collapsed ? 46 : 196,
           backgroundColor: "var(--bg-surface)",
@@ -562,8 +562,8 @@ export function Sidebar({
           inert={!collapsed || undefined}
           className={`w-[46px] h-full absolute inset-y-0 left-0 flex flex-col items-center py-2.5 px-1.5 ${
             collapsed
-              ? "atelier-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
-              : "atelier-sidebar-layer opacity-0 -translate-x-2 pointer-events-none"
+              ? "aterves-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
+              : "aterves-sidebar-layer opacity-0 -translate-x-2 pointer-events-none"
           }`}
         >
           {/* Top Fixed: Expand, Home, Explorer */}
@@ -828,7 +828,7 @@ export function Sidebar({
                   className="font-jp-display text-[9px] tracking-[0.28em] font-extralight"
                   style={{ writingMode: "vertical-rl" }}
                 >
-                  {activeWorkspace?.jpLabel || "アトリエ"}
+                  {activeWorkspace?.jpLabel || "アテルヴェス"}
                 </span>
               </div>
             )}
@@ -841,8 +841,8 @@ export function Sidebar({
           inert={collapsed || undefined}
           className={`w-[196px] h-full flex flex-col px-2.5 py-3 ${
             !collapsed
-              ? "atelier-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
-              : "atelier-sidebar-layer opacity-0 -translate-x-3 pointer-events-none"
+              ? "aterves-sidebar-layer-enter opacity-100 translate-x-0 pointer-events-auto"
+              : "aterves-sidebar-layer opacity-0 -translate-x-3 pointer-events-none"
           }`}
         >
           {/* Compact Workspace Switcher + Collapse Toggle */}
@@ -857,7 +857,7 @@ export function Sidebar({
             >
               <div className="min-w-0">
                 <div
-                  className="atelier-title text-[13px] truncate"
+                  className="aterves-title text-[13px] truncate"
                   style={{ color: "var(--ink-primary)" }}
                 >
                   {activeWorkspace ? activeWorkspace.name.toLowerCase() : "—"}
@@ -1030,7 +1030,7 @@ export function Sidebar({
                     }}
                   />
                   <span
-                    className="atelier-control text-[11.5px] truncate"
+                    className="aterves-control text-[11.5px] truncate"
                     style={{ fontWeight: homeOpen ? 500 : 300 }}
                   >
                     {t.homeTitle}
@@ -1165,7 +1165,7 @@ export function Sidebar({
                         style={{ color: "var(--accent)" }}
                       />
                       <span
-                        className="atelier-control text-[11.5px] truncate"
+                        className="aterves-control text-[11.5px] truncate"
                         style={{ fontWeight: item.active ? 500 : 300 }}
                       >
                         {item.label}
@@ -1243,7 +1243,7 @@ export function Sidebar({
                         style={{ color: "var(--accent)" }}
                       />
                       <span
-                        className="atelier-control text-[11.5px] truncate"
+                        className="aterves-control text-[11.5px] truncate"
                         style={{
                           fontWeight: item.active || isDropTarget ? 500 : 300,
                         }}
@@ -1363,7 +1363,7 @@ export function Sidebar({
                                   }}
                                 />
                                 <span
-                                  className="atelier-control text-[11.5px] truncate"
+                                  className="aterves-control text-[11.5px] truncate"
                                   style={{ fontWeight: item.active ? 500 : 300 }}
                                 >
                                   {item.label}
@@ -1410,7 +1410,7 @@ export function Sidebar({
                   style={{ color: "var(--accent)" }}
                 />
                 <span
-                  className="atelier-control text-[11.5px] truncate"
+                  className="aterves-control text-[11.5px] truncate"
                   style={{
                     fontWeight: ashtrayOpen || isAshtrayDrop ? 500 : 300,
                   }}
@@ -1433,7 +1433,7 @@ export function Sidebar({
 
             {/* Bottom Japanese Street-Tag & Vertical Zine Spine Anchor */}
             <SidebarStreetMark
-              jpLabel={activeWorkspace?.jpLabel || "アトリエ"}
+              jpLabel={activeWorkspace?.jpLabel || "アテルヴェス"}
               bilingual={bilingual}
             />
           </div>
@@ -1460,7 +1460,7 @@ export function Sidebar({
           <div
             ref={flyoutRef}
             role="menu"
-            className="atelier-modal fixed z-50 min-w-[184px] py-1.5 border backdrop-blur-xl select-none"
+            className="aterves-modal fixed z-50 min-w-[184px] py-1.5 border backdrop-blur-xl select-none"
             style={{
               left: 52,
               top: railFlyout.top,
@@ -1521,7 +1521,7 @@ export function Sidebar({
                       }}
                     />
                     <span
-                      className="atelier-control text-[11.5px] truncate"
+                      className="aterves-control text-[11.5px] truncate"
                       style={{ fontWeight: item.active ? 500 : 300 }}
                     >
                       {item.label}

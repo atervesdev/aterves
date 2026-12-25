@@ -20,7 +20,7 @@ export interface QuickLocation {
   name: string;
   path: string;
   exists: boolean;
-  kind: "desktop" | "documents" | "downloads" | "pictures" | "videos" | "music" | "home" | "atelier";
+  kind: "desktop" | "documents" | "downloads" | "pictures" | "videos" | "music" | "home" | "aterves";
 }
 
 export interface PinnedFolder {

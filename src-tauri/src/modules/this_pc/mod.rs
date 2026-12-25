@@ -421,7 +421,7 @@ fn build_quick_locations(app: &AppHandle) -> Vec<QuickLocationDto> {
             .or_else(|| profile.as_ref().map(|p| p.join("Music"))),
     );
     push_opt(&mut out, "home", "User Profile", "home", profile);
-    push_opt(&mut out, "atelier", "Atelier Root", "atelier", get_active_root_dir());
+    push_opt(&mut out, "aterves", "Aterves Root", "aterves", get_active_root_dir());
 
     out
 }
@@ -721,7 +721,7 @@ pub async fn batch_rename_pc_items(
             if final_dst == src {
                 continue;
             }
-            let temp_dst = parent.join(format!(".atelier_tmp_rename_{ts}_{idx}_{clean}"));
+            let temp_dst = parent.join(format!(".aterves_tmp_rename_{ts}_{idx}_{clean}"));
             if let Err(e) = fs::rename(&src, &temp_dst) {
                 errors.push(format!("{}: {e}", entry.old_path));
                 continue;
