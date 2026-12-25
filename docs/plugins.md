@@ -33,15 +33,15 @@ com.example.hello-studio/
 ### Supported Permissions
 | Permission | Capability |
 | :--- | :--- |
-| `storage:kv` | Lightweight JSON key-value storage (`sdk.createPluginStorage(id)`, up to 2 MiB per key) |
-| `storage:files` | Plugin-private text & binary files under `<AtervesRoot>/.aterves/plugin_data/<plugin-id>/files/` (`sdk.createPluginDataFs(id)`) |
-| `storage:sqlite` | Dedicated per-plugin SQLite database at `<AtervesRoot>/.aterves/plugin_data/<plugin-id>/plugin.db` (`sdk.createPluginDb(id)`) |
+| `storage:kv` | Lightweight JSON key-value storage (`sdk.createPluginStorage(id)`, max key length 128 chars, up to 2 MiB per key) |
+| `storage:files` | Plugin-private text & binary files under `<AtervesRoot>/.aterves/plugin_data/<plugin-id>/files/` (`sdk.createPluginDataFs(id)`, up to 8 MiB per write) |
+| `storage:sqlite` | Dedicated per-plugin SQLite database at `<AtervesRoot>/.aterves/plugin_data/<plugin-id>/plugin.db` (`sdk.createPluginDb(id)`, max 64 KiB SQL, 10,000 query rows, 256 statements/tx) |
 | `fs:workspace-read` | Read text & binary files strictly inside the active workspace (`sdk.createPluginFs(id).readText` / `readBytes`) |
-| `fs:workspace-write` | Write text & binary files strictly inside the active workspace (`sdk.createPluginFs(id).writeText` / `writeBytes`) |
+| `fs:workspace-write` | Write text & binary files strictly inside the active workspace (`sdk.createPluginFs(id).writeText` / `writeBytes`, up to 8 MiB per write) |
 
 > **Security model (Trusted Local Code):** External plugins load as ES modules inside Aterves's WebView. Permissions are enforced on all SDK-provided Rust commands, and Aterves displays a **Trusted Local Code** notice on install — only install plugins from authors you trust.
 
-> **Storage isolation & upgrades:** Plugin data stored via `storage:sqlite` and `storage:files` lives under `<AtervesRoot>/.aterves/plugin_data/<plugin-id>/` (separate from the code directory `.aterves/plugins/<plugin-id>/`), so reinstalling or upgrading a plugin preserves its data, while uninstalling removes it cleanly.
+> **Storage isolation & upgrades:** Plugin data stored via `storage:sqlite` and `storage:files` lives under `<AtervesRoot>/.aterves/plugin_data/<plugin-id>/` (separate from the code directory `.aterves/plugins/<plugin-id>/`), so reinstalling or upgrading a plugin preserves its data. By default, uninstalling also preserves data (`purgeData` defaults to `false`); pass or confirm data purge to remove it.
 
 ---
 

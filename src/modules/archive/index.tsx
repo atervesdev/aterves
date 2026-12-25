@@ -8,7 +8,7 @@ export const archiveModule: AtervesModule = {
   id: "archive",
   code: "PLG.23",
   name: "Archive Inspector",
-  jpName: "書庫",
+  jpName: "圧縮",
   category: "workspace",
   order: 7,
   enabled: true,

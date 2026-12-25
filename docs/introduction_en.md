@@ -20,7 +20,7 @@
 - **Workspaces, Shared Library & System Access**  
   Create or link multiple local folders as independent workspaces (organized physically or via virtual folders), collect cross-workspace media and documents in **Shared Library** buckets with optional Auto-Sort and OS Intake, and browse any local drive directly via **This PC**.
 - **Restrained Craft Aesthetic**  
-  Guided by a *Tokyo Indie Zine × Quiet Speakeasy × Monospace Craft* visual language: hairline `1px` rules, crisp `2px` geometry, tabular monospace telemetry, Light / Dark / System themes, and three muted accents (**Ember**, **Amber**, **Monochrome**).
+  Guided by a *Tokyo Indie Zine × Quiet Speakeasy × Monospace Craft* visual language: hairline `1px` rules, crisp geometry, tabular monospace telemetry, 4 palettes (**Vesper Basalt** default dark, **Vesper Pearl**, **Classic Noir**, **Classic Blanc**) plus System Sync, 4 muted accents (**Celadon** default, **Ember**, **Amber**, **Monochrome**), 4 Japanese UI style variants (**Tokyo Editorial**, **Shibuya Street**, **Kyoto Mincho**, **Neo Blueprint**), 3 font scales, and an optional software-rendered custom cursor.
 
 ---
 
@@ -43,42 +43,48 @@
 | **Global Search** (`横断検索`) | Unified `Ctrl+Shift+F` search across filenames, text/code/PDF/DOCX contents, tags, Notes, Tasks, Bookmarks, Moodboard items, YouTube library, and Expense Ledger. |
 | **Shared Library** (`書庫`) | Cross-workspace `Documents`, `Pictures`, `Audio`, and `Videos` buckets inside the Aterves Root with full Explorer parity, optional per-workspace Auto-Sort, and opt-in OS Intake rules. |
 | **This PC** (`PC・ドライブ`) | Lightweight local drives & OS filesystem browser (`C:\`, `D:\`, USB drives, Quick Access, pinned folders) with live capacity telemetry, direct inline opening in Aterves editors/players, one-click Move/Copy into Workspaces or Shared Library, and Windows Recycle Bin deletion. |
-
----
-
-### Built-in Optional Plugins
-
-All plugins below can be toggled **ON / OFF** at runtime in **Settings → Plugins**:
-
-#### Workspace Utilities & Security
-| Plugin | Highlights |
-| :--- | :--- |
 | **Archive Inspector** (`書庫`) | Peek inside `.zip` / `.tar` / `.tar.gz` archives without extracting, extract all or selected entries, or compress multi-selected workspace items into a `.zip`. |
-| **Storage Inspector** (`容量解析`) | Folder & category disk-usage breakdown, top largest files, and SHA-256 duplicate finder with one-click Send Extra Copies to Ashtray. |
-| **Git Integration** (`版管理`) | Lightweight branch & dirty-count pill in the StatusBar, subtle `M`/`A`/`?`/`D` badges in Explorer, plus inline working-tree/staged diffs, commit history, and stash viewer. |
-| **Vault** (`金庫`) | Zero-knowledge E2EE local safe (`Argon2id` + `XChaCha20-Poly1305`) for logins, TOTP 2FA, recovery codes, API/`.env` secrets, secure notes, licenses, and encrypted files—featuring encrypted Folders, 6 downloadable single-use hybrid Recovery Keys, in-memory preview/edit, Windows `Win+V`/Cloud Clipboard exclusion with auto-clear, `Ctrl+Shift+L` lock, and strict isolation from AI & Global Search. |
 
-#### Inline Editors & Media
-| Plugin | Highlights |
+#### Core Editors, Media & Studio Modules (Always On)
+| Module | Highlights |
 | :--- | :--- |
 | **Text Editor** (`エディタ`) | Built-in CodeMirror 6 editor with syntax highlighting (JS/TS, Rust, Python, HTML/CSS, JSON, YAML, SQL, Markdown), Obsidian-style Markdown live preview, and search/replace. |
 | **CSV Editor** (`CSVエディタ`) | Spreadsheet-style tabular editor for `.csv` and `.tsv` files with inline cell editing, row/column tools, and search/filter. |
 | **Image Editor** (`画像編集`) | Full-canvas viewer and editor with zoom/pan, crop, rotation/transforms, adjustments, palette extraction to Swatch Vault, image splitting, and non-destructive export. |
-| **FFmpeg Media** (`映像圧縮`) | `ffmpeg` / `ffprobe`-powered Media & Image Studio with one-click target-size video compression (e.g. 8 MB), transcoding, trimming, image conversion, and live background job progress. |
 | **Video Player** (`映像再生`) | Inline HTML5 player for MP4, WebM, MOV, and M4V with frame-stepping (`,` / `.`), playback speed (`0.25x–2x`), looping, PNG frame capture, and cached FFmpeg thumbnails. |
 | **Audio Player** (`音声再生`) | Inline audio deck for MP3, WAV, FLAC, OGG, OPUS, M4A, and AAC with live spectrum visualizer, A–B looping, speed control, FFmpeg segment trim, and a compact docked bottom audio bar / persistent mini-deck. |
 | **PDF Reader** (`文書閲覧`) | Inline PDF.js reader with page thumbnails, zoom/rotation, text search & copy, cached PDF text indexing for AI & Global Search, page extraction, and multi-PDF merge. |
-| **Compare / Diff** (`差分比較`) | Side-by-side & unified line diffs for text/code files and interactive before/after drag-slider, side-by-side, and onion-skin comparison for images. |
 | **DOCX Viewer** (`ワード閲覧`) | Read-only inline Word (`.docx`) viewer with paginated Page & responsive Flow layouts, auto-detected heading outline, zoom / Fit Width, live in-document find (`Ctrl+F`), text copy, and cached text indexing for Global Search & AI. |
+| **Notes** (`記録`) | Per-workspace Markdown notes library with search, pinning, live preview, one-click export to `.md`, and floating multi-sticky notes from anywhere (`Alt+N`). |
+| **Moodboard** (`画廊`) | Infinite spatial pan/zoom canvas for pinning images, sticky notes, pure text, freehand pen/marker sketches, shapes, and links—with marquee multi-select, alignment, layers, grid snap, and undo/redo. |
+| **AI Chat** (`人工知能`) | Local Ollama & OpenAI-compatible assistant (`Ctrl+Shift+A`) with live streaming, thinking traces, vision/file attachments, auto-tagging, and studio tools (file/PDF/DOCX search, Notes, Tasks, virtual folders, confirmed FFmpeg presets). |
+| **Downloads** (`受信箱`) | Shared OS Downloads inbox across workspaces to quickly triage, move, copy into the active workspace, or flick unwanted files to Ashtray. |
+
+---
+
+### Built-in Optional Plugins (16 Modules)
+
+All 16 optional plugins start **disabled** on first install and can be toggled **ON / OFF** at runtime in **Settings → Plugins** (Onboarding offers a curated picker):
+
+#### Workspace Utilities & Security
+| Plugin | Highlights |
+| :--- | :--- |
+| **Storage Inspector** (`容量解析`) | Folder & category disk-usage breakdown, top largest files, and SHA-256 duplicate finder with one-click Send Extra Copies to Ashtray. |
+| **Git Integration** (`版管理`) | Lightweight branch & dirty-count pill in the StatusBar, subtle `M`/`A`/`?`/`D` badges in Explorer, plus inline working-tree/staged diffs, commit history, and stash viewer. |
+| **Package Runner** (`実行`) | Auto-detects Node.js (`npm`), Bun, pnpm, and Yarn repos; StatusBar popover lists `package.json` scripts with one-click OS terminal Run and missing `node_modules` warnings/install. |
+| **Vault** (`金庫`) | Zero-knowledge E2EE local safe (`Argon2id` + `XChaCha20-Poly1305`) for logins, TOTP 2FA, recovery codes, API/`.env` secrets, secure notes, licenses, and encrypted files—featuring encrypted Folders, 6 downloadable single-use hybrid Recovery Keys, in-memory preview/edit, Windows `Win+V`/Cloud Clipboard exclusion with auto-clear, `Ctrl+Shift+L` lock, and strict isolation from AI & Global Search. |
+
+#### Media & Diff Tools
+| Plugin | Highlights |
+| :--- | :--- |
+| **FFmpeg Media** (`映像圧縮`) | `ffmpeg` / `ffprobe`-powered Media & Image Studio with one-click target-size video compression (e.g. 8 MB), transcoding, trimming, image conversion, and live background job progress. |
+| **Waifu2x Enlarge** (`AI高解像度化`) | AI image enlargement & denoising (2×–32×) via `waifu2x-ncnn-vulkan` with Vulkan GPU acceleration and automatic `models-*` detection. |
+| **Compare / Diff** (`差分比較`) | Side-by-side & unified line diffs for text/code files and interactive before/after drag-slider, side-by-side, and onion-skin comparison for images. |
 
 #### Studio Tools
 | Plugin | Highlights |
 | :--- | :--- |
-| **Notes** (`記録`) | Per-workspace Markdown notes library with search, pinning, live preview, one-click export to `.md`, and floating multi-sticky notes from anywhere (`Alt+N`). |
-| **Moodboard** (`画廊`) | Infinite spatial pan/zoom canvas for pinning images, sticky notes, pure text, freehand pen/marker sketches, shapes, and links—with marquee multi-select, alignment, layers, grid snap, and undo/redo. |
 | **Embedded YouTube** (`映像書庫`) | Curated YouTube reference shelf with inline playback, custom titles/notes, and direct video/audio downloading into the workspace via `yt-dlp`. |
-| **AI Chat** (`人工知能`) | Local Ollama & OpenAI-compatible assistant (`Ctrl+Shift+A`) with live streaming, thinking traces, vision/file attachments, auto-tagging, and studio tools (file/PDF/DOCX search, Notes, Tasks, virtual folders, confirmed FFmpeg presets). |
-| **Downloads** (`受信箱`) | Shared OS Downloads inbox across workspaces to quickly triage, move, copy into the active workspace, or flick unwanted files to Ashtray. |
 | **Calculator** (`電卓`) | Dual-mode studio calculator: floating quick window (`Alt+C`) plus a full math workspace with multi-line variable scratchpad, scientific mode, 2D function grapher, programmer bitwise grid, and unit/media converters. |
 | **Focus Timer** (`集中`) | Floating Pomodoro/stopwatch drawer (`Alt+P`), StatusBar pill, zen chime, daily goal tracking, and 14-day SQLite session log. |
 | **Expense Ledger** (`出納帳`) | Global & per-workspace finance ledger (`Alt+E`) with custom Wallets/Accounts (`Cash`, `GoPay`, `Bank`, etc.), transfers, multi-currency FX (`USD`/`JPY`/`IDR`), monthly budgets, receipt linking, and CSV import/export. |
@@ -89,7 +95,7 @@ All plugins below can be toggled **ON / OFF** at runtime in **Settings → Plugi
 | **VPN** (`通信`) | System-wide WireGuard VPN controller (`Alt+V`) with `.conf` profile management, one-time elevated Windows service ACL setup for zero-UAC daily toggling, live Rx/Tx throughput sparkline via native Win32 adapter stats, endpoint latency ping, public IP/geolocation check, StatusBar pill, and built-in Ubuntu/OCI server script & Curve25519 keypair generator. |
 
 ### External User Plugins
-Build and install your own plugins into `<AtervesRoot>/.aterves/plugins/` using `manifest.json` and `window.__ATERVES_SDK__`, with permission-gated SQLite KV storage (`storage:kv`) and workspace file access (`fs:workspace-read`, `fs:workspace-write`). See [docs/plugins.md](docs/plugins.md) for the authoring guide.
+Build and install your own plugins into `<AtervesRoot>/.aterves/plugins/` using `manifest.json` and `window.__ATERVES_SDK__`, with permission-gated SQLite KV storage (`storage:kv`), private files (`storage:files`), per-plugin SQLite databases (`storage:sqlite`), and workspace file access (`fs:workspace-read`, `fs:workspace-write`). See [docs/plugins.md](plugins.md) for the authoring guide.
 
 ---
 
@@ -101,14 +107,14 @@ Build and install your own plugins into `<AtervesRoot>/.aterves/plugins/` using 
 | **Frontend** | React 19, TypeScript, Tailwind CSS v4, Vite, CodeMirror 6, PDF.js, `docx-preview`, Lucide Icons |
 | **Package Manager** | Bun |
 | **Local Storage** | Bundled SQLite (`rusqlite`) & WebView2 data inside `<AtervesRoot>/.aterves` (bootstrapped via `%LOCALAPPDATA%`) |
-| **External Tools (Optional)** | `ffmpeg` / `ffprobe`, `yt-dlp`, WireGuard for Windows (`wireguard.exe` / `wg.exe`), Ollama or OpenAI-compatible endpoint |
+| **External Tools (Optional)** | `ffmpeg` / `ffprobe`, `yt-dlp`, `waifu2x-ncnn-vulkan`, WireGuard for Windows (`wireguard.exe` / `wg.exe`), Ollama or OpenAI-compatible endpoint |
 
 ### Getting Started
 
 #### Prerequisites
 - [Bun](https://bun.sh/)
 - [Rust toolchain](https://rustup.rs/) & Tauri v2 Windows prerequisites (WebView2 / MSVC Build Tools)
-- *(Optional)* `ffmpeg` & `ffprobe` for media inspection/transcoding, `yt-dlp` for YouTube downloads, [WireGuard for Windows](https://www.wireguard.com/install/) for VPN, and [Ollama](https://ollama.com/) for local AI
+- *(Optional)* `ffmpeg` & `ffprobe` for media inspection/transcoding, `yt-dlp` for YouTube downloads, `waifu2x-ncnn-vulkan` for AI image upscaling, [WireGuard for Windows](https://www.wireguard.com/install/) for VPN, and [Ollama](https://ollama.com/) for local AI
 
 #### Run in Development
 ```bash
@@ -125,4 +131,4 @@ bun run tauri build
 
 ### Author & License
 - **Author**: Kur Zagin ([GitHub @kurzagin](https://github.com/kurzagin))
-- **License**: [Apache License 2.0](LICENSE)
+- **License**: [Apache License 2.0](../LICENSE)

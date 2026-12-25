@@ -13,50 +13,64 @@ Inspired by Japanese indie culture (Amazarashi, vocalo-P, indie zines, understat
 ---
 
 ## Color System
-Supports **Light (default)**, **Dark**, and **System** modes, plus three selectable restrained accents.
-Tokens are defined in `src/styles/index.css` and mapped into Tailwind v4 via `@theme inline` (e.g., `bg-canvas`, `bg-surface`, `bg-elevated`, `bg-glass`, `hover:bg-hover`, `text-ink-primary`, `text-ink-muted`, `border-rule`, `border-rule-strong`, `bg-accent`, `text-accent-ink`).
+Supports **4 concrete palettes** plus **System Sync** (`system` follows OS light/dark using the Vesper brand pair), **4 restrained accents**, **4 Japanese UI style variants**, **3 font scales**, and a **software-rendered custom cursor**.
 
-### Surfaces & Ink
-| CSS Token | Tailwind Token | Light ("Classic Blanc") | Dark ("Classic Noir") |
-| :--- | :--- | :--- | :--- |
-| `--bg-canvas` | `canvas` | `#fafafa` | `#0b0b0c` |
-| `--bg-surface` | `surface` | `#f4f4f3` | `#101012` |
-| `--bg-elevated` | `elevated` | `#ffffff` | `#161618` |
-| `--bg-glass` | `glass` | `rgba(255, 255, 255, 0.86)` | `rgba(20, 20, 22, 0.86)` |
-| `--bg-hover` | `hover` | `rgba(15, 15, 16, 0.04)` | `rgba(255, 255, 255, 0.04)` |
-| `--bg-active` | `active` | `rgba(15, 15, 16, 0.07)` | `rgba(255, 255, 255, 0.075)` |
-| `--ink-primary` | `ink-primary` | `#111112` | `#f2f2f3` |
-| `--ink-secondary` | `ink-secondary` | `#525256` | `#a1a1a8` |
-| `--ink-muted` | `ink-muted` | `#8a8a90` | `#66666d` |
-| `--ink-faint` | `ink-faint` | `#b8b8be` | `#3f3f45` |
-| `--rule` | `rule` | `rgba(15, 15, 16, 0.07)` | `rgba(255, 255, 255, 0.07)` |
-| `--rule-strong` | `rule-strong` | `rgba(15, 15, 16, 0.14)` | `rgba(255, 255, 255, 0.14)` |
+Tokens are defined in `src/styles/index.css` and mapped into Tailwind v4 via `@theme inline` (e.g., `bg-canvas`, `bg-surface`, `bg-elevated`, `bg-glass`, `hover:bg-hover`, `text-ink-primary`, `text-ink-muted`, `border-rule`, `border-rule-strong`, `bg-accent`, `text-accent-ink`). Palette definitions live in `src/core/theme.ts`.
 
-### Accent Presets (Single Restrained Accent)
+### Palettes (`data-palette`)
+| Palette ID | Label | Polarity | Canvas | Surface | Ink Primary | Default Accent |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`vesper-basalt`** *(default)* | Vesper Basalt (`宵・玄武`) | Dark | `#161412` | `#1e1b18` | `#f4efe6` | `celadon` (`#a8c5ad`) |
+| `vesper-pearl` | Vesper Pearl (`宵・真珠`) | Light | `#f5f1ea` | `#ece6dc` | `#26211c` | `celadon` (`#52785b`) |
+| `obsidian-smoke` | Classic Noir (`定番・黒`) | Dark | `#0b0b0c` | `#101012` | `#f2f2f3` | `ember` (`#ef4b3c`) |
+| `alabaster-paper` | Classic Blanc (`定番・白`) | Light | `#fafafa` | `#f4f4f3` | `#111112` | `ember` (`#d93829`) |
+| `system` | System Sync (`自動・宵`) | Auto | Follows OS (`vesper-pearl` / `vesper-basalt`) | — | — | `celadon` |
+
+Legacy theme strings (`"dark"`, `"light"`) are normalized via `parseThemeMode()` to `"obsidian-smoke"` and `"alabaster-paper"`.
+
+### Accent Presets (`data-accent`)
 | Preset | Light | Dark | Character |
 | :--- | :--- | :--- | :--- |
-| **Ember** *(default)* | `#d93829` | `#ef4b3c` | Surgical ember / matchstick / vermilion |
-| **Amber** | `#a8620c` | `#e5a93c` | Warm honey amber |
-| **Monochrome** | `#111112` | `#f2f2f3` | Pure sumi ink & ash only |
+| **Celadon** *(default)* | `#52785b` | `#a8c5ad` | Pale celadon green (`薄緑・青磁`) |
+| **Ember** | `#d93829` | `#ef4b3c` | Surgical ember / matchstick / vermilion (`熾火・朱`) |
+| **Amber** | `#a8620c` | `#e5a93c` | Warm honey amber (`温かな琥珀`) |
+| **Monochrome** | `var(--ink-primary)` | `var(--ink-primary)` | Pure sumi ink & ash only (`墨・灰のみ`) |
+
+### Syntax & Cursor Tokens
+- Editorial syntax tokens: `--syn-keyword`, `--syn-string`, `--syn-func`, `--syn-number`, `--syn-type`, `--syn-comment` (adjusted per palette).
+- Software-rendered custom cursor (`CursorMode`: `"aterves"` | `"aterves-large"` | `"system"`): `--cursor-fill`, `--cursor-stroke`, `--cursor-shadow`.
+- Analog matte print / film grain overlay: `.aterves-grain` (subtle SVG noise texture).
 
 ---
 
-## Typography
-- **UI Sans (EN + JA):** `Inter`, `Noto Sans JP`, `Yu Gothic UI`, system-ui, sans-serif
+## Japanese UI Style Variants (`data-jp-style`)
+Four real typographic, border, and shadow variants selectable in **Settings → Appearance**:
+
+| Variant ID | Label | Display / UI Fonts | Radius & Borders | Character |
+| :--- | :--- | :--- | :--- | :--- |
+| **`tokyo-editorial`** *(default)* | Tokyo Editorial (`東京・編集`) | `Space Grotesk`, `Zen Kaku Gothic New` | `2px`, `1px solid` | Architectural zine & crisp hairlines |
+| `shibuya-street` | Shibuya Street (`渋谷・街角`) | `Syne`, `Dela Gothic One`, `Zen Kaku Gothic New` | `0px`, `1.5px solid`, hard ink offset shadows | Bold poster display & sharp cuts |
+| `kyoto-mincho` | Kyoto Mincho (`京都・明朝`) | `Cormorant Garamond`, `Shippori Mincho` | `1px`, `3px double` keisen | Literary print monograph serif |
+| `cyber-brutal` | Neo Blueprint (`電脳・構造`) | `DotGothic16`, `JetBrains Mono` | `0px`, `1px dashed`, `[bracket]` buttons | Pixel-gothic technical hardware |
+
+## Typography & Font Size Presets (`data-font-size`)
+- **UI Sans (EN + JA):** `Inter`, `Noto Sans JP`, `Yu Gothic UI`, system-ui, sans-serif (overridden per `data-jp-style`)
   - Default weights: `300` (Light) and `400` (Regular); `500` only for subtle emphasis
 - **Technical Monospace:** `JetBrains Mono`, `Cascadia Mono`, `Consolas`, monospace (`.font-mono-tech` adds `tabular-nums`)
   - Used for file sizes, extensions, paths, timestamps, `ffprobe` specs, CLI previews, index codes (`01`, `//`), and status telemetry
+- **Font Scale (`--font-scale`):** `small` (`1.0` / 100%), `normal` (`1.12` / 112%, default), `large` (`1.25` / 125%)
 
 ## Geometry & Motion
-- **Border radius:** `2px` for controls/inputs/buttons, `3px` for modal/popover shells
+- **Border radius:** Driven by `--ui-radius` / `--ui-card-radius` (`2px` default in Tokyo Editorial; `0px` in Shibuya Street & Neo Blueprint; `1px` in Kyoto Mincho)
 - **Elevation:** Flat surfaces separated by `1px` hairline rules (`border-rule` / `border-rule-strong`); translucent `bg-glass backdrop-blur-xl` for modals
 - **Window Header:** Razor-thin custom frameless titlebar (`32px`)
 - **Transitions:** `80–120ms` crisp ease-out; zero spring/bounce animations
 
 ## Core UI Primitives (`src/core/ui/`)
 Shared primitives live in `src/core/ui/` and are exported from `src/core/ui/index.ts`:
+- `cn` — Class name merge helper
 - `Modal` — Backdrop overlay, Escape-key capture, glass shell, header with icon/title/subtitle/close button; sizes: `sm`, `md`, `lg`, `xl`, `2xl`
-- `Button` — Variants: `primary` (ink fill), `accent` (accent fill), `outline`, `ghost`, `icon`, `danger`; sizes: `sm`, `md`
+- `Button` — Variants: `primary`, `accent`, `outline`, `ghost`, `icon`, `danger`; sizes: `sm`, `md`
 - `Input`, `Textarea` — Standardized hairline-bordered controls with `mono` and `size` options
 - `Dropdown` — Portal-rendered select menu with `toolbar` and `field` variants, option `hint`s, icons, and keyboard navigation
 - `Checkbox`, `Slider` — Standardized form toggle and range controls

@@ -58,7 +58,7 @@ function StickyNotesLayer({ ctx }: { ctx: ModuleRuntimeContext }) {
 
 export const notesModule: AtervesModule = {
   id: "notes",
-  code: "PLG.11",
+  code: "PLG.10",
   order: 11,
   category: "workspace",
   name: "Notes",
