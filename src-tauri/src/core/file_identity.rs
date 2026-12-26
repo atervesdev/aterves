@@ -2,15 +2,36 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Emitter};
 
 use crate::core::db::{normalize_win_path, now_unix, resolve_stored_path};
 use crate::modules::explorer::{
     get_workspace_root, safe_join_rel, walk_workspace_entries,
 };
+
+pub const FILE_MOVED_EVENT: &str = "aterves://file-moved";
+
+static FILE_IDENTITY_APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
+
+pub fn register_app_handle(app: AppHandle) {
+    let _ = FILE_IDENTITY_APP_HANDLE.set(app);
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileMovedEventPayload {
+    pub old_workspace_id: String,
+    pub new_workspace_id: String,
+    pub old_rel_path: String,
+    pub new_rel_path: String,
+    pub old_abs_path: String,
+    pub new_abs_path: String,
+}
 
 pub const QUICK_HASH_MIN_BYTES: u64 = 64;
 pub const QUICK_HASH_CHUNK_BYTES: usize = 64 * 1024;
@@ -278,8 +299,9 @@ pub fn stamp_file_fingerprint(conn: &Connection, file_id: &str, full_path: &Path
     }
 }
 
-/// Updates secondary tables that store direct file paths (`expenses.receipt_path`,
-/// `color_palettes.source_file`, and PDF/DOCX text caches) whenever a file is moved or relinked.
+/// Updates core secondary caches (PDF/DOCX text caches) and emits a generic
+/// `aterves://file-moved` event so installed plugins (e.g., `aterves.expenses`,
+/// `aterves.swatches`) can update their own file references cleanly.
 pub fn rewrite_related_file_paths(
     conn: &Connection,
     old_workspace_id: &str,
@@ -294,52 +316,7 @@ pub fn rewrite_related_file_paths(
     let old_abs_fwd = old_abs_str.replace('\\', "/");
     let new_abs_fwd = new_abs_str.replace('\\', "/");
 
-    // 1. Expenses receipts (isolated expenses plugin.db + best-effort legacy fallback on conn)
-    crate::modules::expenses::rewrite_receipt_paths_for_active_root(
-        old_workspace_id,
-        new_workspace_id,
-        old_rel,
-        new_rel,
-        &old_abs_str,
-        &new_abs_str,
-        &old_abs_fwd,
-    );
-    let _ = conn.execute(
-        "UPDATE expenses
-         SET receipt_path = ?1, receipt_workspace_id = ?2
-         WHERE receipt_workspace_id = ?3 AND receipt_path = ?4",
-        params![new_rel, new_workspace_id, old_workspace_id, old_rel],
-    );
-    let _ = conn.execute(
-        "UPDATE expenses
-         SET receipt_path = ?1, receipt_workspace_id = ?2
-         WHERE receipt_path = ?3 OR receipt_path = ?4",
-        params![&new_abs_str, new_workspace_id, &old_abs_str, &old_abs_fwd],
-    );
-
-    // 2. Color palettes source_file (isolated swatches plugin.db + best-effort legacy fallback on conn)
-    crate::modules::swatches::rewrite_source_file_paths_for_active_root(
-        old_workspace_id,
-        old_rel,
-        new_rel,
-        &old_abs_str,
-        &new_abs_str,
-        &old_abs_fwd,
-    );
-    let _ = conn.execute(
-        "UPDATE color_palettes
-         SET source_file = ?1
-         WHERE workspace_id = ?2 AND source_file = ?3",
-        params![new_rel, old_workspace_id, old_rel],
-    );
-    let _ = conn.execute(
-        "UPDATE color_palettes
-         SET source_file = ?1
-         WHERE source_file = ?2 OR source_file = ?3",
-        params![&new_abs_str, &old_abs_str, &old_abs_fwd],
-    );
-
-    // 3. PDF & DOCX text caches (keyed by file_path)
+    // 1. Core PDF & DOCX text caches (keyed by file_path)
     let _ = conn.execute(
         "UPDATE OR IGNORE pdf_text_cache SET file_path = ?1 WHERE file_path = ?2 OR file_path = ?3",
         params![&new_abs_str, &old_abs_str, &old_abs_fwd],
@@ -348,6 +325,21 @@ pub fn rewrite_related_file_paths(
         "UPDATE OR IGNORE docx_text_cache SET file_path = ?1 WHERE file_path = ?2 OR file_path = ?3",
         params![&new_abs_str, &old_abs_str, &old_abs_fwd],
     );
+
+    // 2. Notify plugins asynchronously via generic `aterves://file-moved` event
+    if let Some(app) = FILE_IDENTITY_APP_HANDLE.get() {
+        let _ = app.emit(
+            FILE_MOVED_EVENT,
+            FileMovedEventPayload {
+                old_workspace_id: old_workspace_id.to_string(),
+                new_workspace_id: new_workspace_id.to_string(),
+                old_rel_path: old_rel.to_string(),
+                new_rel_path: new_rel.to_string(),
+                old_abs_path: old_abs_str.clone(),
+                new_abs_path: new_abs_str.clone(),
+            },
+        );
+    }
     let _ = new_abs_fwd;
 }
 
@@ -713,35 +705,7 @@ where
             rows.push(r);
         }
 
-        // Check secondary references (isolated expenses & swatches DBs + legacy fallback on conn)
-        for p in crate::modules::expenses::collect_referenced_receipt_paths_for_active_root(
-            workspace_id,
-        ) {
-            referenced_rels.insert(p);
-        }
-        for p in crate::modules::swatches::collect_referenced_palette_paths_for_active_root(
-            workspace_id,
-        ) {
-            referenced_rels.insert(p);
-        }
-        if let Ok(mut estmt) = conn.prepare(
-            "SELECT receipt_path FROM expenses WHERE receipt_workspace_id = ?1 AND receipt_path != ''",
-        ) {
-            if let Ok(erows) = estmt.query_map(params![workspace_id], |r| r.get::<_, String>(0)) {
-                for p in erows.flatten() {
-                    referenced_rels.insert(p);
-                }
-            }
-        }
-        if let Ok(mut pstmt) = conn.prepare(
-            "SELECT source_file FROM color_palettes WHERE workspace_id = ?1 AND source_file != ''",
-        ) {
-            if let Ok(prows) = pstmt.query_map(params![workspace_id], |r| r.get::<_, String>(0)) {
-                for p in prows.flatten() {
-                    referenced_rels.insert(p);
-                }
-            }
-        }
+        let _ = &mut referenced_rels;
         Ok(())
     })?;
 
@@ -1370,16 +1334,6 @@ mod tests {
                 quick_hash TEXT NOT NULL DEFAULT '',
                 missing_since INTEGER NOT NULL DEFAULT 0,
                 UNIQUE(workspace_id, rel_path)
-            );
-            CREATE TABLE expenses (
-                id TEXT PRIMARY KEY,
-                receipt_path TEXT NOT NULL DEFAULT '',
-                receipt_workspace_id TEXT NOT NULL DEFAULT ''
-            );
-            CREATE TABLE color_palettes (
-                id TEXT PRIMARY KEY,
-                workspace_id TEXT NOT NULL DEFAULT '',
-                source_file TEXT NOT NULL DEFAULT ''
             );
             CREATE TABLE pdf_text_cache (file_path TEXT PRIMARY KEY);
             CREATE TABLE docx_text_cache (file_path TEXT PRIMARY KEY);

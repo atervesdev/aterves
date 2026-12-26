@@ -10,9 +10,14 @@ export interface PluginManifestDto {
   jpName: string;
   version: string;
   apiVersion: number;
+  minAppVersion?: string | null;
   author: string;
+  license?: string;
+  homepage?: string;
   description: string;
   entry: string;
+  styles?: string | null;
+  icon?: string | null;
   category: string;
   permissions: string[];
 }
@@ -21,11 +26,72 @@ export interface InstalledPluginDto {
   manifest: PluginManifestDto;
   pluginDir: string;
   entryPath: string;
+  stylesPath?: string | null;
+}
+
+export type CatalogInstallStatus =
+  | "not_installed"
+  | "installed"
+  | "update_available"
+  | "incompatible";
+
+export interface CatalogPluginItemDto {
+  id: string;
+  name: string;
+  jpName: string;
+  version: string;
+  installedVersion: string | null;
+  apiVersion: number;
+  minAppVersion: string;
+  category: string;
+  icon: string | null;
+  author: string;
+  license: string;
+  homepage: string;
+  description: string;
+  permissions: string[];
+  starter: boolean;
+  size: number;
+  sha256: string;
+  status: CatalogInstallStatus;
+  incompatibleReason: string | null;
+}
+
+export interface PluginCatalogResponseDto {
+  signingConfigured: boolean;
+  registryUrl: string;
+  fetchedAt: number;
+  updateCount: number;
+  plugins: CatalogPluginItemDto[];
 }
 
 function normalizeCategory(cat: string): ModuleCategory {
   if (cat === "workspace" || cat === "editors" || cat === "studio") return cat;
   return "studio";
+}
+
+function removePluginStyles(pluginId: string): void {
+  if (typeof document === "undefined") return;
+  const existing = document.querySelectorAll(
+    `link[data-aterves-plugin-style="${CSS.escape(pluginId)}"]`
+  );
+  existing.forEach((el) => el.remove());
+}
+
+function injectPluginStyles(
+  pluginId: string,
+  stylesPath: string | null | undefined,
+  version: string
+): void {
+  if (typeof document === "undefined") return;
+  removePluginStyles(pluginId);
+  if (!stylesPath) return;
+
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.setAttribute("data-aterves-plugin-style", pluginId);
+  link.href = `${convertFileSrc(stylesPath)}?v=${encodeURIComponent(version)}&t=${Date.now()}`;
+  document.head.appendChild(link);
 }
 
 export async function loadInstalledPlugins(): Promise<InstalledPluginDto[]> {
@@ -45,16 +111,20 @@ export async function loadInstalledPlugins(): Promise<InstalledPluginDto[]> {
 
 export async function loadSingleExternalPlugin(item: InstalledPluginDto): Promise<void> {
   initAtervesHostSdk();
+  injectPluginStyles(item.manifest.id, item.stylesPath, item.manifest.version);
+
   const assetUrl = `${convertFileSrc(item.entryPath)}?v=${encodeURIComponent(item.manifest.version)}&t=${Date.now()}`;
   const mod = (await import(/* @vite-ignore */ assetUrl)) as { default?: AtervesPlugin };
   const plugin = mod?.default;
   if (!plugin || typeof plugin !== "object") {
+    removePluginStyles(item.manifest.id);
     throw new Error(`Plugin "${item.manifest.id}" did not export a default plugin object`);
   }
 
   registerModule({
     ...plugin,
     id: item.manifest.id,
+    apiVersion: item.manifest.apiVersion,
     code: plugin.code || `PLG.${item.manifest.id.slice(0, 6).toUpperCase()}`,
     name: plugin.name || item.manifest.name,
     jpName: plugin.jpName || item.manifest.jpName || "",
@@ -79,6 +149,7 @@ export async function inspectPluginPackage(sourcePath: string): Promise<PluginMa
 
 export async function installPluginFromDir(sourceDir: string): Promise<InstalledPluginDto> {
   const dto = await tauriInvoke<InstalledPluginDto>("install_plugin_package", { sourceDir });
+  unregisterModule(dto.manifest.id);
   await loadSingleExternalPlugin(dto);
   return dto;
 }
@@ -92,6 +163,38 @@ export async function reloadExternalPlugin(pluginId: string): Promise<void> {
   }
   unregisterModule(pluginId);
   await loadSingleExternalPlugin(target);
+}
+
+export async function fetchPluginRegistry(
+  forceRefresh = false
+): Promise<PluginCatalogResponseDto> {
+  if (!isTauriRuntime()) {
+    return {
+      signingConfigured: false,
+      registryUrl: "",
+      fetchedAt: 0,
+      updateCount: 0,
+      plugins: [],
+    };
+  }
+  return tauriInvoke<PluginCatalogResponseDto>("plugin_registry_fetch", {
+    forceRefresh,
+  });
+}
+
+/**
+ * Download, Ed25519/SHA-256 verify, atomically swap, and hot-reload an official
+ * plugin from `atervesdev/plugins` with zero app restart.
+ */
+export async function installRegistryPlugin(
+  pluginId: string
+): Promise<InstalledPluginDto> {
+  const dto = await tauriInvoke<InstalledPluginDto>("plugin_registry_install", {
+    pluginId,
+  });
+  unregisterModule(dto.manifest.id);
+  await loadSingleExternalPlugin(dto);
+  return dto;
 }
 
 export interface PluginDataUsageDto {
@@ -115,6 +218,7 @@ export async function uninstallExternalPlugin(
   purgeData = false
 ): Promise<void> {
   unregisterModule(pluginId);
+  removePluginStyles(pluginId);
   await tauriInvoke("uninstall_plugin_package", { pluginId, purgeData });
 }
 

@@ -258,10 +258,7 @@ export function WorkspacesPage({
         res.counts.files +
         res.counts.notes +
         res.counts.moodboards +
-        res.counts.tasks +
-        res.counts.bookmarks +
-        res.counts.palettes +
-        res.counts.expenses;
+        res.counts.pluginRecords;
       const msg = `Exported ${total} metadata records (${(
         res.sizeBytes / 1024
       ).toFixed(1)} KB) → ${res.path.split(/[\\/]/).pop()}`;
@@ -292,7 +289,7 @@ export function WorkspacesPage({
       const sourcePath = typeof selected === "string" ? selected : null;
       if (!sourcePath) return;
       const counts = await importWorkspaceBackup(sourcePath);
-      const msg = `Imported: ${counts.workspaces} workspaces, ${counts.files} file tags/notes, ${counts.notes} notes, ${counts.tasks} tasks, ${counts.bookmarks} bookmarks, ${counts.palettes} palettes, ${counts.expenses} expenses.`;
+      const msg = `Imported: ${counts.workspaces} workspaces, ${counts.files} file tags/notes, ${counts.notes} notes, ${counts.pluginRecords} plugin records.`;
       notifyInfo("Backup imported", {
         category: "backup",
         source: "Backup",
@@ -859,7 +856,7 @@ export function WorkspacesPage({
       {subTab === "backup" && (
         <SettingSection
           title="Metadata Backup & Restore"
-          description="Export or import SQLite metadata (file tags/notes, Notes, Moodboards, YouTube, Tasks, Swatches, Bookmarks, Focus & Ledger) without touching media files."
+          description="Export or import SQLite metadata (file tags/notes, Notes, Moodboards, YouTube, Bookmarks, and installed plugin databases) without touching media files."
         >
           <SettingRow
             label="Export all workspaces"

@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
   ArrowUpRight,
-  Calculator,
-  CheckSquare,
   Cloud,
   CloudDrizzle,
   CloudFog,
@@ -18,8 +16,6 @@ import {
   Sparkles,
   StickyNote,
   Sun,
-  Timer,
-  Wallet,
   Wind,
 } from "lucide-react";
 import type { Dictionary, Locale } from "../../core/i18n";
@@ -46,8 +42,9 @@ import {
   type HomeWeatherDto,
   type WeatherIconKind,
 } from "./api";
-
-import { listTasks, type TaskItem } from "../tasks/api";
+import { getPluginHomeWidgets, subscribeModules } from "../../core/registry";
+import { PluginErrorBoundary } from "../../core/components/PluginErrorBoundary";
+import { useSyncExternalStore } from "react";
 
 interface HomePaneProps {
   t: Dictionary;
@@ -67,13 +64,7 @@ interface HomePaneProps {
   onOpenAi?: () => void;
   onOpenQuickNote?: () => void;
   onOpenNotesTab?: () => void;
-  onOpenQuickCalculator?: () => void;
-  onOpenCalculatorTab?: () => void;
-  onOpenQuickFocus?: () => void;
-  onOpenFocusTab?: () => void;
-  onOpenExpenses?: () => void;
-  onOpenTasks?: () => void;
-  tasksRefreshTick?: number;
+  onOpenPluginTab?: (pluginId: string, state?: unknown) => void;
   isActive?: boolean;
 }
 
@@ -328,32 +319,15 @@ export function HomePane({
   onOpenAi,
   onOpenQuickNote,
   onOpenNotesTab,
-  onOpenQuickCalculator,
-  onOpenCalculatorTab,
-  onOpenQuickFocus,
-  onOpenFocusTab,
-  onOpenExpenses,
-  onOpenTasks,
-  tasksRefreshTick = 0,
+  onOpenPluginTab,
   isActive = true,
 }: HomePaneProps) {
   const primaryCity = REGIONAL_CITIES.find((entry) => entry.id === city) ?? REGIONAL_CITIES[0];
   const secondCity = REGIONAL_CITIES.find((entry) => entry.id === comparisonCity && entry.id !== city) ?? REGIONAL_CITIES.find((entry) => entry.id !== city)!;
   const selectedCities = useMemo(() => [primaryCity, secondCity], [primaryCity, secondCity]);
   const selectedCurrencies = useMemo(() => [...new Set(homeCurrencies)].filter((code) => REGIONAL_CURRENCIES.some((item) => item.code === code)), [homeCurrencies]);
-  const [upNextTasks, setUpNextTasks] = useState<TaskItem[]>([]);
-
-  useEffect(() => {
-    if (!workspaceId || !onOpenTasks) {
-      setUpNextTasks([]);
-      return;
-    }
-    void listTasks(workspaceId, "workspace")
-      .then((list) =>
-        setUpNextTasks(list.filter((tk) => tk.status !== "done").slice(0, 4))
-      )
-      .catch(() => setUpNextTasks([]));
-  }, [workspaceId, onOpenTasks, tasksRefreshTick, isActive]);
+  useSyncExternalStore(subscribeModules, () => getPluginHomeWidgets().length);
+  const pluginHomeWidgets = getPluginHomeWidgets();
   const [now, setNow] = useState<Date>(() => new Date());
   const [tempUnit, setTempUnit] = useState<"C" | "F">(() => loadTempUnit());
 
@@ -1306,250 +1280,22 @@ export function HomePane({
                       </div>
                     )}
 
-                    {/* Quick Calculator (Floating Window + Full Tab Jump) */}
-                    {onOpenQuickCalculator && (
-                      <div className="group relative" style={{ borderColor: "var(--rule)" }}>
-                        <button
-                          type="button"
-                          onClick={onOpenQuickCalculator}
-                          className={`w-full pl-5 ${onOpenCalculatorTab ? "pr-11" : "pr-5"} py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer relative`}
-                        >
-                          <span
-                            className="absolute left-0 top-0 bottom-0 w-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-100"
-                            style={{ backgroundColor: "var(--accent)" }}
-                          />
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span
-                              className="font-mono-tech text-[9.5px] shrink-0"
-                              style={{ color: "var(--ink-faint)" }}
-                            >
-                              {nextSlot()}
-                            </span>
-                            <Calculator
-                              className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
-                              style={{ color: "var(--accent)" }}
-                            />
-                            <div className="min-w-0">
-                              <div className="flex items-baseline gap-2">
-                                <span
-                                  className="aterves-title text-[12px] truncate"
-                                  style={{ color: "var(--ink-primary)" }}
-                                >
-                                  {t.calcQuickTitle}
-                                </span>
-                                {bilingual && (
-                                  <span
-                                    className="font-jp-display text-[9.5px] font-extralight shrink-0"
-                                    style={{ color: "var(--ink-faint)" }}
-                                  >
-                                    電卓
-                                  </span>
-                                )}
-                              </div>
-                              <div
-                                className="font-mono-tech text-[9.5px] truncate mt-0.5"
-                                style={{ color: "var(--ink-muted)" }}
-                              >
-                                QUICK WINDOW · MATH
-                              </div>
-                            </div>
-                          </div>
-                          <Kbd>Alt+C</Kbd>
-                        </button>
-
-                        {onOpenCalculatorTab && (
-                          <button
-                            type="button"
-                            onClick={onOpenCalculatorTab}
-                            title={t.calcOpenFullPage}
-                            aria-label={t.calcOpenFullPage}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-[2px] opacity-55 hover:opacity-100 hover:bg-[var(--bg-active)] transition-all cursor-pointer"
-                            style={{ color: "var(--ink-muted)" }}
-                          >
-                            <ArrowUpRight className="w-3 h-3 stroke-[1.4]" />
-                          </button>
-                        )}
+                    {/* Dynamic Plugin Home Widgets (SDK v2 `homeWidgets`) */}
+                    {pluginHomeWidgets.map(({ module, widget }) => (
+                      <div
+                        key={`${module.id}:${widget.id}`}
+                        className="group relative"
+                        style={{ borderColor: "var(--rule)" }}
+                      >
+                        <PluginErrorBoundary pluginId={module.id} pluginName={module.name}>
+                          {widget.render({
+                            activeWorkspaceId: workspaceId ?? "",
+                            activeWorkspaceName: workspaceName,
+                            openPluginTab: (pid, st) => onOpenPluginTab?.(pid, st),
+                          })}
+                        </PluginErrorBoundary>
                       </div>
-                    )}
-
-                    {/* Focus Timer */}
-                    {onOpenQuickFocus && (
-                      <div className="group relative" style={{ borderColor: "var(--rule)" }}>
-                        <button
-                          type="button"
-                          onClick={onOpenQuickFocus}
-                          className={`w-full pl-5 ${onOpenFocusTab ? "pr-11" : "pr-5"} py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer relative`}
-                        >
-                          <span
-                            className="absolute left-0 top-0 bottom-0 w-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-100"
-                            style={{ backgroundColor: "var(--accent)" }}
-                          />
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span
-                              className="font-mono-tech text-[9.5px] shrink-0"
-                              style={{ color: "var(--ink-faint)" }}
-                            >
-                              {nextSlot()}
-                            </span>
-                            <Timer
-                              className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
-                              style={{ color: "var(--accent)" }}
-                            />
-                            <div className="min-w-0">
-                              <div className="flex items-baseline gap-2">
-                                <span
-                                  className="aterves-title text-[12px] truncate"
-                                  style={{ color: "var(--ink-primary)" }}
-                                >
-                                  {t.focusTitle}
-                                </span>
-                                {bilingual && (
-                                  <span
-                                    className="font-jp-display text-[9.5px] font-extralight shrink-0"
-                                    style={{ color: "var(--ink-faint)" }}
-                                  >
-                                    集中
-                                  </span>
-                                )}
-                              </div>
-                              <div
-                                className="font-mono-tech text-[9.5px] truncate mt-0.5"
-                                style={{ color: "var(--ink-muted)" }}
-                              >
-                                POMODORO · SESSION LOG
-                              </div>
-                            </div>
-                          </div>
-                          <Kbd>Alt+P</Kbd>
-                        </button>
-
-                        {onOpenFocusTab && (
-                          <button
-                            type="button"
-                            onClick={onOpenFocusTab}
-                            title="Open Focus Studio (Alt+Shift+P)"
-                            aria-label="Open Focus Studio"
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-[2px] opacity-55 hover:opacity-100 hover:bg-[var(--bg-active)] transition-all cursor-pointer"
-                            style={{ color: "var(--ink-muted)" }}
-                          >
-                            <ArrowUpRight className="w-3 h-3 stroke-[1.4]" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Expense Ledger */}
-                    {onOpenExpenses && (
-                      <div className="group relative" style={{ borderColor: "var(--rule)" }}>
-                        <button
-                          type="button"
-                          onClick={onOpenExpenses}
-                          className="w-full px-5 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer relative"
-                        >
-                          <span
-                            className="absolute left-0 top-0 bottom-0 w-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-100"
-                            style={{ backgroundColor: "var(--accent)" }}
-                          />
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span
-                              className="font-mono-tech text-[9.5px] shrink-0"
-                              style={{ color: "var(--ink-faint)" }}
-                            >
-                              {nextSlot()}
-                            </span>
-                            <Wallet
-                              className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
-                              style={{ color: "var(--accent)" }}
-                            />
-                            <div className="min-w-0">
-                              <div className="flex items-baseline gap-2">
-                                <span
-                                  className="aterves-title text-[12px] truncate"
-                                  style={{ color: "var(--ink-primary)" }}
-                                >
-                                  {t.expensesTitle}
-                                </span>
-                                {bilingual && (
-                                  <span
-                                    className="font-jp-display text-[9.5px] font-extralight shrink-0"
-                                    style={{ color: "var(--ink-faint)" }}
-                                  >
-                                    出納帳
-                                  </span>
-                                )}
-                              </div>
-                              <div
-                                className="font-mono-tech text-[9.5px] truncate mt-0.5"
-                                style={{ color: "var(--ink-muted)" }}
-                              >
-                                LEDGER · FX · BUDGETS
-                              </div>
-                            </div>
-                          </div>
-                          <Kbd>Alt+E</Kbd>
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Tasks / Today & Up Next Strip */}
-                    {onOpenTasks && (
-                      <div className="group relative" style={{ borderColor: "var(--rule)" }}>
-                        <button
-                          type="button"
-                          onClick={onOpenTasks}
-                          className="w-full px-5 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer relative"
-                        >
-                          <span
-                            className="absolute left-0 top-0 bottom-0 w-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-100"
-                            style={{ backgroundColor: "var(--accent)" }}
-                          />
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span
-                              className="font-mono-tech text-[9.5px] shrink-0"
-                              style={{ color: "var(--ink-faint)" }}
-                            >
-                              {nextSlot()}
-                            </span>
-                            <CheckSquare
-                              className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
-                              style={{ color: "var(--accent)" }}
-                            />
-                            <div className="min-w-0">
-                              <div className="flex items-baseline gap-2">
-                                <span
-                                  className="aterves-title text-[12px] truncate"
-                                  style={{ color: "var(--ink-primary)" }}
-                                >
-                                  Today / Up Next
-                                </span>
-                                {bilingual && (
-                                  <span
-                                    className="font-jp-display text-[9.5px] font-extralight shrink-0"
-                                    style={{ color: "var(--ink-faint)" }}
-                                  >
-                                    課題
-                                  </span>
-                                )}
-                              </div>
-                              <div
-                                className="font-mono-tech text-[9.5px] truncate mt-0.5"
-                                style={{ color: "var(--ink-muted)" }}
-                              >
-                                {upNextTasks.length > 0
-                                  ? upNextTasks.map((tk) => tk.title).slice(0, 2).join(" · ")
-                                  : "KANBAN · TODO.MD SYNC"}
-                              </div>
-                            </div>
-                          </div>
-                          <span
-                            className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded-[2px]"
-                            style={{ backgroundColor: "var(--bg-active)", color: "var(--ink-secondary)" }}
-                          >
-                            {upNextTasks.length}
-                          </span>
-                        </button>
-                      </div>
-                    )}
+                    ))}
                   </>
                 );
               })()}

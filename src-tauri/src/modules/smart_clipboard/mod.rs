@@ -8,7 +8,7 @@ use crate::core::db::{now_unix, AppState};
 use crate::modules::explorer::{
     build_item_dto, get_workspace_root, safe_join_rel, WorkspaceItemDto,
 };
-use crate::modules::media::JobProgressEvent;
+use crate::core::media_core::JobProgressEvent;
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;

@@ -1,14 +1,41 @@
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
 
-use rusqlite::params;
+use rusqlite::{params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::core::db::{now_unix, AppState};
+use crate::core::plugin_host::{is_valid_plugin_id, validate_plugin_sql};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginKvBackupEntry {
+    pub key: String,
+    pub value_json: String,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginTableBackupEntry {
+    pub create_sql: String,
+    pub rows: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginDataBackupEntry {
+    pub plugin_id: String,
+    #[serde(default)]
+    pub kv: Vec<PluginKvBackupEntry>,
+    #[serde(default)]
+    pub tables: BTreeMap<String, PluginTableBackupEntry>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,14 +49,8 @@ pub struct BackupBundle {
     pub notes: Vec<serde_json::Value>,
     pub moodboards: Vec<serde_json::Value>,
     pub moodboard_items: Vec<serde_json::Value>,
-    pub embedded_youtube: Vec<serde_json::Value>,
-    pub tasks: Vec<serde_json::Value>,
-    pub color_palettes: Vec<serde_json::Value>,
-    pub bookmarks: Vec<serde_json::Value>,
-    pub focus_sessions: Vec<serde_json::Value>,
-    pub expense_wallets: Vec<serde_json::Value>,
-    pub expenses: Vec<serde_json::Value>,
-    pub expense_budgets: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub plugin_data: Vec<PluginDataBackupEntry>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -49,12 +70,231 @@ pub struct BackupCountsDto {
     pub notes: usize,
     pub moodboards: usize,
     pub moodboard_items: usize,
-    pub youtube: usize,
-    pub tasks: usize,
-    pub palettes: usize,
-    pub bookmarks: usize,
-    pub focus_sessions: usize,
-    pub expenses: usize,
+    pub plugin_records: usize,
+}
+
+fn is_safe_sql_ident(ident: &str) -> bool {
+    !ident.is_empty()
+        && ident.len() <= 128
+        && ident
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !ident.starts_with("sqlite_")
+}
+
+fn collect_generic_plugin_backups(state: &AppState) -> Result<(Vec<PluginDataBackupEntry>, usize), String> {
+    let mut by_plugin: BTreeMap<String, PluginDataBackupEntry> = BTreeMap::new();
+    let mut total_records = 0usize;
+
+    // 1. Collect plugin_kv rows from main DB (skipping E2EE vault)
+    {
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        if let Ok(mut stmt) =
+            conn.prepare("SELECT plugin_id, key, value_json, updated_at FROM plugin_kv ORDER BY plugin_id, key")
+        {
+            if let Ok(rows) = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    PluginKvBackupEntry {
+                        key: row.get(1)?,
+                        value_json: row.get(2)?,
+                        updated_at: row.get(3)?,
+                    },
+                ))
+            }) {
+                for (pid, kv) in rows.flatten() {
+                    if pid == "vault" || !is_valid_plugin_id(&pid) {
+                        continue;
+                    }
+                    total_records += 1;
+                    by_plugin
+                        .entry(pid.clone())
+                        .or_insert_with(|| PluginDataBackupEntry {
+                            plugin_id: pid,
+                            kv: Vec::new(),
+                            tables: BTreeMap::new(),
+                        })
+                        .kv
+                        .push(kv);
+                }
+            }
+        };
+    }
+
+    // 2. Snapshot isolated per-plugin SQLite databases under .aterves/plugin_data/<id>/plugin.db
+    // (skipping E2EE vault which uses encrypted export)
+    if state.current_root_dir().is_some() {
+        let plugin_data_root = state.current_app_data_dir().join("plugin_data");
+        if let Ok(entries) = fs::read_dir(&plugin_data_root) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_dir() {
+                    continue;
+                }
+                let pid = entry.file_name().to_string_lossy().to_string();
+                if pid == "vault" || !is_valid_plugin_id(&pid) {
+                    continue;
+                }
+                let db_path = p.join("plugin.db");
+                if !db_path.is_file() {
+                    continue;
+                }
+                let tables_res = state.module_dbs.with_db_if_exists(
+                    state,
+                    &pid,
+                    |_| Ok(()),
+                    |pconn| {
+                        let mut tables = BTreeMap::new();
+                        let mut stmt = pconn
+                            .prepare(
+                                "SELECT name, sql FROM sqlite_master
+                                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL
+                                 ORDER BY name",
+                            )
+                            .map_err(|e| e.to_string())?;
+                        let defs: Vec<(String, String)> = stmt
+                            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                            .map_err(|e| e.to_string())?
+                            .flatten()
+                            .collect();
+                        for (tname, create_sql) in defs {
+                            if !is_safe_sql_ident(&tname) {
+                                continue;
+                            }
+                            let rows = query_rows_as_json(
+                                pconn,
+                                &format!("SELECT * FROM \"{tname}\""),
+                                None,
+                            )?;
+                            tables.insert(tname, PluginTableBackupEntry { create_sql, rows });
+                        }
+                        Ok(tables)
+                    },
+                )?;
+
+                if let Some(tables) = tables_res {
+                    let row_sum: usize = tables.values().map(|t| t.rows.len()).sum();
+                    if !tables.is_empty() {
+                        total_records += row_sum;
+                        let slot = by_plugin
+                            .entry(pid.clone())
+                            .or_insert_with(|| PluginDataBackupEntry {
+                                plugin_id: pid,
+                                kv: Vec::new(),
+                                tables: BTreeMap::new(),
+                            });
+                        slot.tables = tables;
+                    }
+                }
+            }
+        }
+    }
+
+    Ok((by_plugin.into_values().collect(), total_records))
+}
+
+fn json_to_sql_param(v: &serde_json::Value) -> rusqlite::types::Value {
+    match v {
+        serde_json::Value::Null => rusqlite::types::Value::Null,
+        serde_json::Value::Bool(b) => rusqlite::types::Value::Integer(if *b { 1 } else { 0 }),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                rusqlite::types::Value::Integer(i)
+            } else if let Some(f) = n.as_f64() {
+                rusqlite::types::Value::Real(f)
+            } else {
+                rusqlite::types::Value::Null
+            }
+        }
+        serde_json::Value::String(s) => rusqlite::types::Value::Text(s.clone()),
+        other => rusqlite::types::Value::Text(other.to_string()),
+    }
+}
+
+fn restore_generic_plugin_backups(
+    state: &AppState,
+    entries: &[PluginDataBackupEntry],
+) -> Result<usize, String> {
+    let mut restored = 0usize;
+
+    for entry in entries {
+        if entry.plugin_id == "vault" || !is_valid_plugin_id(&entry.plugin_id) {
+            continue;
+        }
+
+        if !entry.kv.is_empty() {
+            let conn = state.db.lock().map_err(|e| e.to_string())?;
+            for kv in &entry.kv {
+                if let Ok(n) = conn.execute(
+                    "INSERT OR IGNORE INTO plugin_kv (plugin_id, key, value_json, updated_at)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![&entry.plugin_id, &kv.key, &kv.value_json, kv.updated_at],
+                ) {
+                    restored += n;
+                }
+            }
+        }
+
+        if !entry.tables.is_empty() {
+            let pid = entry.plugin_id.clone();
+            let count = state.module_dbs.with_db(state, &pid, |_| Ok(()), |pconn| {
+                let mut local_count = 0usize;
+                pconn
+                    .execute_batch("BEGIN IMMEDIATE;")
+                    .map_err(|e| e.to_string())?;
+
+                for (tname, tbl) in &entry.tables {
+                    if !is_safe_sql_ident(tname) {
+                        continue;
+                    }
+                    let create_sql = tbl
+                        .create_sql
+                        .replacen("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1);
+                    if validate_plugin_sql(&create_sql).is_ok() {
+                        let _ = pconn.execute(&create_sql, []);
+                    }
+
+                    for row in &tbl.rows {
+                        let Some(obj) = row.as_object() else {
+                            continue;
+                        };
+                        let cols: Vec<&String> = obj
+                            .keys()
+                            .filter(|k| is_safe_sql_ident(k))
+                            .collect();
+                        if cols.is_empty() {
+                            continue;
+                        }
+                        let col_list = cols
+                            .iter()
+                            .map(|c| format!("\"{c}\""))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        let placeholders = (1..=cols.len())
+                            .map(|i| format!("?{i}"))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        let sql = format!(
+                            "INSERT OR IGNORE INTO \"{tname}\" ({col_list}) VALUES ({placeholders})"
+                        );
+                        let vals: Vec<rusqlite::types::Value> = cols
+                            .iter()
+                            .map(|c| json_to_sql_param(&obj[*c]))
+                            .collect();
+                        if let Ok(n) = pconn.execute(&sql, params_from_iter(vals.iter())) {
+                            local_count += n;
+                        }
+                    }
+                }
+
+                pconn.execute_batch("COMMIT;").map_err(|e| e.to_string())?;
+                Ok(local_count)
+            })?;
+            restored += count;
+        }
+    }
+
+    Ok(restored)
 }
 
 fn query_rows_as_json(
@@ -156,64 +396,7 @@ pub async fn export_workspace_backup(
                 (workspaces, files, virtual_folders, notes, moodboards, moodboard_items)
             };
 
-            // Read optional plugins from their isolated SQLite databases (skipping unused plugins cleanly)
-            let embedded_youtube = crate::modules::youtube::with_youtube_db_if_exists(&state, |pconn| {
-                if ws_ref.is_some() {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, video_id, url, title, note, created_at FROM embedded_youtube WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)
-                } else {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, video_id, url, title, note, created_at FROM embedded_youtube", None)
-                }
-            })?
-            .unwrap_or_default();
-
-            let tasks = crate::modules::tasks::with_tasks_db_if_exists(&state, |pconn| {
-                if ws_ref.is_some() {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, title, description, status, priority, due_date, tags_json, position, created_at, updated_at FROM tasks WHERE workspace_id = ?1", ws_ref)
-                } else {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, title, description, status, priority, due_date, tags_json, position, created_at, updated_at FROM tasks", None)
-                }
-            })?
-            .unwrap_or_default();
-
-            let color_palettes = crate::modules::swatches::with_swatches_db_if_exists(&state, |pconn| {
-                if ws_ref.is_some() {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, name, source_file, swatches_json, note, created_at, updated_at FROM color_palettes WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)
-                } else {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, name, source_file, swatches_json, note, created_at, updated_at FROM color_palettes", None)
-                }
-            })?
-            .unwrap_or_default();
-
-            let bookmarks = crate::modules::bookmarks::with_bookmarks_db_if_exists(&state, |pconn| {
-                if ws_ref.is_some() {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at FROM bookmarks WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)
-                } else {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at FROM bookmarks", None)
-                }
-            })?
-            .unwrap_or_default();
-
-            let focus_sessions = crate::modules::focus::with_focus_db_if_exists(&state, |pconn| {
-                if ws_ref.is_some() {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, mode, label, duration_sec, completed_sec, completed, started_at, ended_at FROM focus_sessions WHERE workspace_id = ?1", ws_ref)
-                } else {
-                    query_rows_as_json(pconn, "SELECT id, workspace_id, mode, label, duration_sec, completed_sec, completed, started_at, ended_at FROM focus_sessions", None)
-                }
-            })?
-            .unwrap_or_default();
-
-            let (expense_wallets, expenses, expense_budgets) =
-                crate::modules::expenses::with_expenses_db_if_exists(&state, |pconn| {
-                    let wallets = query_rows_as_json(pconn, "SELECT id, name, wallet_type, currency, initial_balance, note, archived, created_at, updated_at FROM expense_wallets", None)?;
-                    let exp = if ws_ref.is_some() {
-                        query_rows_as_json(pconn, "SELECT id, workspace_id, wallet_id, transfer_to_wallet_id, kind, amount, currency, category, title, vendor, date, payment_method, recurring, tags_json, note, receipt_path, receipt_workspace_id, created_at, updated_at FROM expenses WHERE workspace_id = ?1 OR workspace_id = ''", ws_ref)?
-                    } else {
-                        query_rows_as_json(pconn, "SELECT id, workspace_id, wallet_id, transfer_to_wallet_id, kind, amount, currency, category, title, vendor, date, payment_method, recurring, tags_json, note, receipt_path, receipt_workspace_id, created_at, updated_at FROM expenses", None)?
-                    };
-                    let budgets = query_rows_as_json(pconn, "SELECT id, scope, month, category, amount, currency, updated_at FROM expense_budgets", None)?;
-                    Ok((wallets, exp, budgets))
-                })?
-                .unwrap_or_default();
+            let (plugin_data, plugin_records) = collect_generic_plugin_backups(&state)?;
 
             let counts = BackupCountsDto {
                 workspaces: workspaces.len(),
@@ -221,16 +404,11 @@ pub async fn export_workspace_backup(
                 notes: notes.len(),
                 moodboards: moodboards.len(),
                 moodboard_items: moodboard_items.len(),
-                youtube: embedded_youtube.len(),
-                tasks: tasks.len(),
-                palettes: color_palettes.len(),
-                bookmarks: bookmarks.len(),
-                focus_sessions: focus_sessions.len(),
-                expenses: expenses.len(),
+                plugin_records,
             };
 
             let bundle = BackupBundle {
-                schema_version: 2,
+                schema_version: 3,
                 exported_at: now_unix(),
                 scope: ws_opt.unwrap_or_else(|| "all".into()),
                 workspaces,
@@ -239,14 +417,7 @@ pub async fn export_workspace_backup(
                 notes,
                 moodboards,
                 moodboard_items,
-                embedded_youtube,
-                tasks,
-                color_palettes,
-                bookmarks,
-                focus_sessions,
-                expense_wallets,
-                expenses,
-                expense_budgets,
+                plugin_data,
             };
             (counts, bundle)
         };
@@ -472,224 +643,8 @@ fn import_workspace_backup_sync(
         .map_err(|e| format!("failed to commit core backup import: {e}"))?;
     drop(conn);
 
-    if !bundle.embedded_youtube.is_empty() {
-        crate::modules::youtube::with_youtube_db(&state, |pconn| {
-            pconn
-                .execute_batch("BEGIN IMMEDIATE;")
-                .map_err(|e| e.to_string())?;
-            for yt in &bundle.embedded_youtube {
-                if let Ok(n) = pconn.execute(
-                    "INSERT OR IGNORE INTO embedded_youtube (id, workspace_id, video_id, url, title, note, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![
-                        s_val(yt, "id"),
-                        s_val(yt, "workspace_id"),
-                        s_val(yt, "video_id"),
-                        s_val(yt, "url"),
-                        s_val(yt, "title"),
-                        s_val(yt, "note"),
-                        i_val(yt, "created_at", now_unix())
-                    ],
-                ) {
-                    counts.youtube += n;
-                }
-            }
-            pconn.execute_batch("COMMIT;").map_err(|e| e.to_string())
-        })?;
-    }
-
-    if !bundle.tasks.is_empty() {
-        crate::modules::tasks::with_tasks_db(&state, |pconn| {
-            pconn
-                .execute_batch("BEGIN IMMEDIATE;")
-                .map_err(|e| e.to_string())?;
-            for t in &bundle.tasks {
-                if let Ok(n) = pconn.execute(
-                    "INSERT OR IGNORE INTO tasks (id, workspace_id, title, description, status, priority, due_date, tags_json, position, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-                    params![
-                        s_val(t, "id"),
-                        s_val(t, "workspace_id"),
-                        s_val(t, "title"),
-                        s_val(t, "description"),
-                        if s_val(t, "status").is_empty() { "todo".into() } else { s_val(t, "status") },
-                        if s_val(t, "priority").is_empty() { "med".into() } else { s_val(t, "priority") },
-                        s_val(t, "due_date"),
-                        if s_val(t, "tags_json").is_empty() { "[]".into() } else { s_val(t, "tags_json") },
-                        i_val(t, "position", 0),
-                        i_val(t, "created_at", now_unix()),
-                        i_val(t, "updated_at", now_unix())
-                    ],
-                ) {
-                    counts.tasks += n;
-                }
-            }
-            pconn.execute_batch("COMMIT;").map_err(|e| e.to_string())
-        })?;
-    }
-
-    if !bundle.color_palettes.is_empty() {
-        crate::modules::swatches::with_swatches_db(&state, |pconn| {
-            pconn
-                .execute_batch("BEGIN IMMEDIATE;")
-                .map_err(|e| e.to_string())?;
-            for p in &bundle.color_palettes {
-                if let Ok(n) = pconn.execute(
-                    "INSERT OR IGNORE INTO color_palettes (id, workspace_id, name, source_file, swatches_json, note, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        s_val(p, "id"),
-                        s_val(p, "workspace_id"),
-                        s_val(p, "name"),
-                        s_val(p, "source_file"),
-                        if s_val(p, "swatches_json").is_empty() { "[]".into() } else { s_val(p, "swatches_json") },
-                        s_val(p, "note"),
-                        i_val(p, "created_at", now_unix()),
-                        i_val(p, "updated_at", now_unix())
-                    ],
-                ) {
-                    counts.palettes += n;
-                }
-            }
-            pconn.execute_batch("COMMIT;").map_err(|e| e.to_string())
-        })?;
-    }
-
-    if !bundle.bookmarks.is_empty() {
-        crate::modules::bookmarks::with_bookmarks_db(&state, |pconn| {
-            pconn
-                .execute_batch("BEGIN IMMEDIATE;")
-                .map_err(|e| e.to_string())?;
-            for b in &bundle.bookmarks {
-                if let Ok(n) = pconn.execute(
-                    "INSERT OR IGNORE INTO bookmarks (id, workspace_id, url, title, description, site_name, image_url, favicon_url, category, tags_json, note, snapshot_md, pinned, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-                    params![
-                        s_val(b, "id"),
-                        s_val(b, "workspace_id"),
-                        s_val(b, "url"),
-                        s_val(b, "title"),
-                        s_val(b, "description"),
-                        s_val(b, "site_name"),
-                        s_val(b, "image_url"),
-                        s_val(b, "favicon_url"),
-                        if s_val(b, "category").is_empty() { "article".into() } else { s_val(b, "category") },
-                        if s_val(b, "tags_json").is_empty() { "[]".into() } else { s_val(b, "tags_json") },
-                        s_val(b, "note"),
-                        s_val(b, "snapshot_md"),
-                        i_val(b, "pinned", 0),
-                        i_val(b, "created_at", now_unix()),
-                        i_val(b, "updated_at", now_unix())
-                    ],
-                ) {
-                    counts.bookmarks += n;
-                }
-            }
-            pconn.execute_batch("COMMIT;").map_err(|e| e.to_string())
-        })?;
-    }
-
-    if !bundle.focus_sessions.is_empty() {
-        crate::modules::focus::with_focus_db(&state, |pconn| {
-            pconn
-                .execute_batch("BEGIN IMMEDIATE;")
-                .map_err(|e| e.to_string())?;
-            for fs_row in &bundle.focus_sessions {
-                if let Ok(n) = pconn.execute(
-                    "INSERT OR IGNORE INTO focus_sessions (id, workspace_id, mode, label, duration_sec, completed_sec, completed, started_at, ended_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                    params![
-                        s_val(fs_row, "id"),
-                        s_val(fs_row, "workspace_id"),
-                        s_val(fs_row, "mode"),
-                        s_val(fs_row, "label"),
-                        i_val(fs_row, "duration_sec", 1500),
-                        i_val(fs_row, "completed_sec", 0),
-                        i_val(fs_row, "completed", 1),
-                        i_val(fs_row, "started_at", now_unix()),
-                        i_val(fs_row, "ended_at", now_unix())
-                    ],
-                ) {
-                    counts.focus_sessions += n;
-                }
-            }
-            pconn.execute_batch("COMMIT;").map_err(|e| e.to_string())
-        })?;
-    }
-
-    if !bundle.expense_wallets.is_empty()
-        || !bundle.expenses.is_empty()
-        || !bundle.expense_budgets.is_empty()
-    {
-        crate::modules::expenses::with_expenses_db(&state, |pconn| {
-            pconn
-                .execute_batch("BEGIN IMMEDIATE;")
-                .map_err(|e| e.to_string())?;
-            for ew in &bundle.expense_wallets {
-                let _ = pconn.execute(
-                    "INSERT OR IGNORE INTO expense_wallets (id, name, wallet_type, currency, initial_balance, note, archived, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                    params![
-                        s_val(ew, "id"),
-                        s_val(ew, "name"),
-                        s_val(ew, "wallet_type"),
-                        s_val(ew, "currency"),
-                        f_val(ew, "initial_balance", 0.0),
-                        s_val(ew, "note"),
-                        i_val(ew, "archived", 0),
-                        i_val(ew, "created_at", now_unix()),
-                        i_val(ew, "updated_at", now_unix())
-                    ],
-                );
-            }
-
-            for ex in &bundle.expenses {
-                if let Ok(n) = pconn.execute(
-                    "INSERT OR IGNORE INTO expenses (id, workspace_id, wallet_id, transfer_to_wallet_id, kind, amount, currency, category, title, vendor, date, payment_method, recurring, tags_json, note, receipt_path, receipt_workspace_id, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
-                    params![
-                        s_val(ex, "id"),
-                        s_val(ex, "workspace_id"),
-                        s_val(ex, "wallet_id"),
-                        s_val(ex, "transfer_to_wallet_id"),
-                        s_val(ex, "kind"),
-                        f_val(ex, "amount", 0.0),
-                        s_val(ex, "currency"),
-                        s_val(ex, "category"),
-                        s_val(ex, "title"),
-                        s_val(ex, "vendor"),
-                        s_val(ex, "date"),
-                        s_val(ex, "payment_method"),
-                        s_val(ex, "recurring"),
-                        if s_val(ex, "tags_json").is_empty() { "[]".into() } else { s_val(ex, "tags_json") },
-                        s_val(ex, "note"),
-                        s_val(ex, "receipt_path"),
-                        s_val(ex, "receipt_workspace_id"),
-                        i_val(ex, "created_at", now_unix()),
-                        i_val(ex, "updated_at", now_unix())
-                    ],
-                ) {
-                    counts.expenses += n;
-                }
-            }
-
-            for eb in &bundle.expense_budgets {
-                let _ = pconn.execute(
-                    "INSERT OR IGNORE INTO expense_budgets (id, scope, month, category, amount, currency, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![
-                        s_val(eb, "id"),
-                        s_val(eb, "scope"),
-                        s_val(eb, "month"),
-                        s_val(eb, "category"),
-                        f_val(eb, "amount", 0.0),
-                        s_val(eb, "currency"),
-                        i_val(eb, "updated_at", now_unix())
-                    ],
-                );
-            }
-            pconn.execute_batch("COMMIT;").map_err(|e| e.to_string())
-        })?;
+    if !bundle.plugin_data.is_empty() {
+        counts.plugin_records += restore_generic_plugin_backups(&state, &bundle.plugin_data)?;
     }
 
     Ok(counts)

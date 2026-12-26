@@ -19,6 +19,7 @@ import {
   pickAtervesRootDialog,
   type RootCandidateInfo,
 } from "../../modules/workspaces/api";
+import { fetchPluginRegistry, type CatalogPluginItemDto } from "../pluginLoader";
 import { ZineKanjiStamp } from "./ZineArt";
 
 interface OnboardingViewProps {
@@ -33,9 +34,8 @@ interface OnboardingViewProps {
   onEnterWorkspace: () => void;
   onFinishSetup: (options: {
     enabledPluginIds: string[];
+    installCatalogPluginIds?: string[];
     openPluginsSettings: boolean;
-    walletName: string;
-    walletType: string;
     libraryFolder: string;
     openVault: boolean;
     openAi: boolean;
@@ -56,15 +56,13 @@ interface OnboardingViewProps {
   onThemeChange: (theme: ThemeMode) => void;
 }
 
-type OnboardingStep = "root" | "workspace" | "choice" | "appearance" | "language" | "city" | "currency" | "date-time" | "plugins" | "wallet" | "library" | "finish";
+type OnboardingStep = "root" | "workspace" | "choice" | "appearance" | "language" | "city" | "currency" | "date-time" | "plugins" | "library" | "finish";
 
-const FEATURED_ONBOARDING_PLUGINS = [
+const BUILTIN_ONBOARDING_PLUGINS = [
   { id: "vault", name: "Vault", tag: "E2EE", desc: "Passwords, TOTP 2FA & encrypted files" },
-  { id: "calculator", name: "Calculator", tag: "Alt+C", desc: "Quick floating math & conversions" },
-  { id: "focus", name: "Focus Timer", tag: "Alt+P", desc: "Pomodoro & session tracking" },
   { id: "git", name: "Git", tag: "Status Bar", desc: "Branches, commits & diff history" },
-  { id: "expenses", name: "Expenses", tag: "Ledger", desc: "Local wallets, budgets & receipts" },
-  { id: "tasks", name: "Tasks", tag: "Kanban", desc: "Project boards & checklists" },
+  { id: "vpn", name: "VPN", tag: "WireGuard", desc: "Local WireGuard tunnels & exit IP monitor" },
+  { id: "media", name: "Media Studio", tag: "FFmpeg", desc: "Video/audio transcoding & compression" },
 ] as const;
 
 function OnboardingChoice({ label, detail, selected, onClick }: { label: string; detail?: string; selected: boolean; onClick: () => void }) {
@@ -133,8 +131,6 @@ export function OnboardingView({
   const [wsName, setWsName] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [walletName, setWalletName] = useState("");
-  const [walletType, setWalletType] = useState("");
   const [libraryFolder, setLibraryFolder] = useState("");
   const [selectedPlugins, setSelectedPlugins] = useState<string[]>([]);
   const [afterFinish, setAfterFinish] = useState<"none" | "plugins" | "vault" | "ai">("none");
@@ -248,7 +244,31 @@ export function OnboardingView({
     /[\\/]+$/,
     ""
   );
-  const hasExpenses = selectedPlugins.includes("expenses");
+  const [catalogStarters, setCatalogStarters] = useState<CatalogPluginItemDto[]>([]);
+  const [selectedCatalogPlugins, setSelectedCatalogPlugins] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (step !== "plugins") return;
+    let active = true;
+    void fetchPluginRegistry(false)
+      .then((res) => {
+        if (!active || !res.signingConfigured) return;
+        setCatalogStarters(res.plugins.filter((p) => p.starter && p.status === "not_installed"));
+      })
+      .catch(() => {
+        // Offline — gracefully skip remote starter catalog
+      });
+    return () => {
+      active = false;
+    };
+  }, [step]);
+
+  const toggleCatalogPlugin = (id: string) => {
+    setSelectedCatalogPlugins((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
   const hasVault = selectedPlugins.includes("vault");
   const setupSteps: OnboardingStep[] = [
     "appearance",
@@ -257,7 +277,6 @@ export function OnboardingView({
     "currency",
     "date-time",
     "plugins",
-    ...(hasExpenses ? (["wallet"] as const) : []),
     "library",
     "finish",
   ];
@@ -266,10 +285,9 @@ export function OnboardingView({
     appearance: { eyebrow: "01 / LOOK & FEEL", title: "How should Aterves look?", description: "Choose a starting appearance. You can refine colors and typography later." },
     language: { eyebrow: "02 / DISPLAY LANGUAGE", title: "Choose your language.", description: "This controls Aterves’s interface language." },
     city: { eyebrow: "03 / CITY & TIME", title: "Choose your Home cities.", description: "Set the main and secondary clocks side by side." },
-    currency: { eyebrow: "04 / CURRENCY", title: "Choose your Home currencies.", description: "The first currency is also the default for new wallets and expenses." },
+    currency: { eyebrow: "04 / CURRENCY", title: "Choose your Home currencies.", description: "Your primary currency is used across Home FX and compatible plugins." },
     "date-time": { eyebrow: "05 / DATE & TIME", title: "Choose how dates appear.", description: "The regional default follows your selected city. Timestamps use its time zone." },
-    plugins: { eyebrow: "06 / PLUGINS · OPTIONAL", title: "Pick optional plugins.", description: "All optional plugins start disabled for a clean workspace. Enable the ones you want now, or browse all 16 later in Settings." },
-    wallet: { eyebrow: "WALLET · OPTIONAL", title: "Add your first wallet?", description: "Skip this if you’d rather start with an empty ledger." },
+    plugins: { eyebrow: "06 / PLUGINS · OPTIONAL", title: "Pick optional plugins.", description: "Start with a clean core, enable built-in tools, or install official plugins from the catalog anytime in Settings → Plugins." },
     library: { eyebrow: "LIBRARY · OPTIONAL", title: "Create a Library folder?", description: "Documents, Pictures, Audio, and Videos are already included." },
     finish: { eyebrow: "FINISH", title: "You’re all set.", description: "Start in your workspace, or jump straight into one of these." },
   };
@@ -277,9 +295,8 @@ export function OnboardingView({
     setBusy(true);
     void onFinishSetup({
       enabledPluginIds: selectedPlugins,
+      installCatalogPluginIds: selectedCatalogPlugins,
       openPluginsSettings: afterFinish === "plugins",
-      walletName: hasExpenses ? walletName.trim() : "",
-      walletType: hasExpenses ? walletType.trim() : "",
       libraryFolder: libraryFolder.trim(),
       openVault: hasVault && afterFinish === "vault",
       openAi: afterFinish === "ai",
@@ -289,17 +306,12 @@ export function OnboardingView({
   };
   const continueSetup = () => {
     setError(null);
-    if (step === "wallet" && Boolean(walletName.trim()) !== Boolean(walletType.trim())) {
-      setError("Enter both a wallet name and type, or leave both blank.");
-      return;
-    }
     if (step === "finish") { finishSetup(); return; }
     const nextIndex = setupSteps.indexOf(step) + 1;
     if (nextIndex < setupSteps.length) setStep(setupSteps[nextIndex]);
   };
   const isStepEmptyOptional =
-    (step === "plugins" && selectedPlugins.length === 0) ||
-    (step === "wallet" && !walletName.trim() && !walletType.trim()) ||
+    (step === "plugins" && selectedPlugins.length === 0 && selectedCatalogPlugins.length === 0) ||
     (step === "library" && !libraryFolder.trim());
   const primaryActionLabel =
     step === "finish" ? "Finish" : isStepEmptyOptional ? "Skip" : "Continue";
@@ -1133,7 +1145,7 @@ export function OnboardingView({
             {step === "plugins" && (
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {FEATURED_ONBOARDING_PLUGINS.map((plugin) => {
+                  {BUILTIN_ONBOARDING_PLUGINS.map((plugin) => {
                     const selected = selectedPlugins.includes(plugin.id);
                     return (
                       <button
@@ -1178,24 +1190,52 @@ export function OnboardingView({
                       </button>
                     );
                   })}
+                  {catalogStarters.map((plugin) => {
+                    const selected = selectedCatalogPlugins.includes(plugin.id);
+                    return (
+                      <button
+                        key={plugin.id}
+                        type="button"
+                        onClick={() => toggleCatalogPlugin(plugin.id)}
+                        className="group w-full p-3.5 border rounded-[2px] text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{
+                          borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
+                          backgroundColor: selected ? "var(--accent-soft)" : "var(--bg-surface)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[13.5px] font-light truncate" style={{ color: "var(--ink-primary)" }}>
+                              {plugin.name}
+                            </span>
+                            <span
+                              className="font-mono-tech text-[9px] uppercase px-1.5 py-[1px] rounded-[2px] shrink-0"
+                              style={{
+                                backgroundColor: "var(--bg-base)",
+                                color: selected ? "var(--accent)" : "var(--ink-faint)",
+                              }}
+                            >
+                              Catalog · v{plugin.version}
+                            </span>
+                          </div>
+                          <span
+                            className="w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0"
+                            style={{
+                              borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
+                              backgroundColor: selected ? "var(--accent)" : "transparent",
+                              color: "var(--accent-ink, #fff)",
+                            }}
+                          >
+                            {selected && <Check className="w-2.5 h-2.5 stroke-[2.2]" />}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 text-[11px] font-light leading-snug line-clamp-2" style={{ color: "var(--ink-muted)" }}>
+                          {plugin.description}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
-            )}
-            {step === "wallet" && (
-              <div className="grid grid-cols-1 gap-2.5">
-                <Input
-                  autoFocus
-                  value={walletName}
-                  onChange={(e) => setWalletName(e.target.value)}
-                  placeholder="Wallet name"
-                  className="h-10 bg-surface"
-                />
-                <Input
-                  value={walletType}
-                  onChange={(e) => setWalletType(e.target.value)}
-                  placeholder="Type (for example, cash or bank)"
-                  className="h-10 bg-surface"
-                />
               </div>
             )}
             {step === "library" && (
@@ -1216,8 +1256,8 @@ export function OnboardingView({
                   onClick={() => setAfterFinish("none")}
                 />
                 <OnboardingChoice
-                  label="Browse all plugins"
-                  detail="Open Settings → Plugins to explore all 16 optional plugins"
+                  label="Browse plugin catalog"
+                  detail="Open Settings → Plugins to install official plugins from atervesdev/plugins"
                   selected={afterFinish === "plugins"}
                   onClick={() => setAfterFinish("plugins")}
                 />

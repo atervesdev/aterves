@@ -31,6 +31,7 @@ flate2 = "1"
 tar = "0.4"
 sha2 = "0.10"
 sha1 = "0.10"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 hmac = "0.12"
 hkdf = "0.12"
 argon2 = "0.5"

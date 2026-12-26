@@ -1,39 +1,28 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { GitBranch, Package, X } from "lucide-react";
 import {
-  GitStatusPopover,
-  type GitStatusDto,
-} from "../../modules/git";
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { X } from "lucide-react";
 import {
-  PackageRunnerPopover,
-  type PackageManagerId,
-  type PackageProjectStatusDto,
-} from "../../modules/package-runner";
+  getModulesSnapshot,
+  getStatusBarDrawers,
+  subscribeModules,
+} from "../registry";
+import type { ModuleRuntimeContext } from "../types";
+import { PluginErrorBoundary } from "./PluginErrorBoundary";
 import { NotificationToasts } from "./NotificationToasts";
 
 interface StatusBarProps {
   sidebarCollapsed?: boolean;
-  gitEnabled?: boolean;
-  gitStatus?: GitStatusDto | null;
-  gitWorkspaceName?: string;
-  onOpenGit?: () => void;
-  onCheckGitRemote?: () => Promise<void>;
-  onPushGit?: (setUpstream: boolean) => Promise<void>;
-  onOpenGitCommit?: () => void;
-  onOpenGitRemote?: () => void;
-  onOpenGitIgnore?: () => void;
-  onOpenGitConfig?: () => void;
-  pkgEnabled?: boolean;
-  pkgStatus?: PackageProjectStatusDto | null;
-  onRunPackageScript?: (script: string, overridePm?: PackageManagerId) => Promise<void>;
-  onInstallPackageDeps?: (overridePm?: PackageManagerId) => Promise<void>;
-  onRefreshPackageStatus?: () => Promise<void>;
+  moduleCtx: ModuleRuntimeContext;
   pluginLeftItems?: ReactNode;
   pluginRightItems?: ReactNode;
   bottomOffset?: boolean;
 }
-
-type BottomPanelId = "git" | "pkg" | null;
 
 const PANEL_HEIGHT_STORAGE_KEY = "aterves:bottom-panel-height";
 const DEFAULT_PANEL_HEIGHT = 300;
@@ -52,63 +41,39 @@ function readInitialPanelHeight(): number {
   return DEFAULT_PANEL_HEIGHT;
 }
 
-/** VS Code-style docked bottom status bar aligned to the right of the sidebar, with a resizable full-width drawer for Git & Package Runner. */
+/** VS Code-style docked bottom status bar aligned to the right of the sidebar, with generic resizable plugin drawers. */
 export function StatusBar({
   sidebarCollapsed = false,
-  gitEnabled = false,
-  gitStatus,
-  gitWorkspaceName = "",
-  onOpenGit,
-  onCheckGitRemote,
-  onPushGit,
-  onOpenGitCommit,
-  onOpenGitRemote,
-  onOpenGitIgnore,
-  onOpenGitConfig,
-  pkgEnabled = false,
-  pkgStatus,
-  onRunPackageScript,
-  onInstallPackageDeps,
-  onRefreshPackageStatus,
+  moduleCtx,
   pluginLeftItems,
   pluginRightItems,
   bottomOffset = false,
 }: StatusBarProps) {
-  const [openPanel, setOpenPanel] = useState<BottomPanelId>(null);
+  useSyncExternalStore(subscribeModules, getModulesSnapshot);
+  const [, setRefreshTick] = useState(0);
+  const [openDrawerId, setOpenDrawerId] = useState<string | null>(null);
   const [panelHeight, setPanelHeight] = useState<number>(readInitialPanelHeight);
   const [resizing, setResizing] = useState(false);
   const dragStartRef = useRef<{ y: number; height: number } | null>(null);
 
-  const showPkgPill = Boolean(pkgEnabled && pkgStatus?.isProject);
-  const gitDirtyCount =
-    (gitStatus?.stagedCount ?? 0) +
-    (gitStatus?.modifiedCount ?? 0) +
-    (gitStatus?.untrackedCount ?? 0);
+  useEffect(() => {
+    return moduleCtx.events.on("statusbar:refresh", () => {
+      setRefreshTick((t) => t + 1);
+    });
+  }, [moduleCtx.events]);
 
-  const showGitPill = Boolean(gitEnabled && gitStatus?.isRepo && onOpenGit);
-  const gitNeedsAttention =
-    gitDirtyCount > 0 ||
-    (gitStatus?.ahead ?? 0) > 0 ||
-    (gitStatus?.behind ?? 0) > 0;
+  const visibleDrawers = getStatusBarDrawers().filter(({ drawer }) => {
+    try {
+      return drawer.isVisible ? drawer.isVisible(moduleCtx) : true;
+    } catch {
+      return false;
+    }
+  });
 
-  const canShowGitPanel = Boolean(
-    openPanel === "git" &&
-      showGitPill &&
-      gitStatus &&
-      onCheckGitRemote &&
-      onPushGit &&
-      onOpenGitIgnore &&
-      onOpenGitConfig
-  );
-  const canShowPkgPanel = Boolean(
-    openPanel === "pkg" &&
-      showPkgPill &&
-      pkgStatus &&
-      onRunPackageScript &&
-      onInstallPackageDeps &&
-      onRefreshPackageStatus
-  );
-  const panelVisible = canShowGitPanel || canShowPkgPanel;
+  const activeEntry = openDrawerId
+    ? visibleDrawers.find(({ drawer }) => drawer.id === openDrawerId) ?? null
+    : null;
+  const panelVisible = Boolean(activeEntry);
   const occupiedHeightPx = panelVisible ? panelHeight + 24 : 24;
 
   useEffect(() => {
@@ -126,7 +91,7 @@ export function StatusBar({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        setOpenPanel(null);
+        setOpenDrawerId(null);
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
@@ -143,7 +108,10 @@ export function StatusBar({
         if (!dragStartRef.current) return;
         const delta = dragStartRef.current.y - ev.clientY;
         const maxH = Math.max(MIN_PANEL_HEIGHT, Math.floor(window.innerHeight * 0.65));
-        const next = Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, dragStartRef.current.height + delta));
+        const next = Math.min(
+          maxH,
+          Math.max(MIN_PANEL_HEIGHT, dragStartRef.current.height + delta)
+        );
         setPanelHeight(next);
       };
 
@@ -202,7 +170,7 @@ export function StatusBar({
         }}
       >
         {/* Expandable resizable panel drawer */}
-        {panelVisible && (
+        {panelVisible && activeEntry && (
           <div
             className="relative border-b flex flex-col"
             style={{
@@ -226,66 +194,54 @@ export function StatusBar({
               />
             </div>
 
-            {/* VS Code-style panel header with tabs */}
+            {/* Panel header with plugin drawer tabs */}
             <div
               className="h-[34px] px-4 border-b flex items-center justify-between shrink-0"
               style={{ borderColor: "var(--rule)" }}
             >
               <div className="flex items-center gap-5 h-full">
-                {showGitPill && onCheckGitRemote && onPushGit && onOpenGitIgnore && onOpenGitConfig && (
-                  <button
-                    type="button"
-                    onClick={() => setOpenPanel("git")}
-                    className="h-full flex items-center gap-1.5 text-[10px] uppercase tracking-[0.07em] border-b-[1.5px] cursor-pointer transition-colors"
-                    style={{
-                      borderColor: openPanel === "git" ? "var(--accent)" : "transparent",
-                      color: openPanel === "git" ? "var(--ink-primary)" : "var(--ink-muted)",
-                    }}
-                  >
-                    <span>Git</span>
-                    {gitDirtyCount > 0 && (
-                      <span
-                        className="px-1.5 py-[1px] rounded-full text-[9px]"
-                        style={{
-                          backgroundColor: "var(--accent-soft)",
-                          color: "var(--accent)",
-                        }}
-                      >
-                        {gitDirtyCount}
-                      </span>
-                    )}
-                  </button>
-                )}
-                {showPkgPill && onRunPackageScript && onInstallPackageDeps && onRefreshPackageStatus && (
-                  <button
-                    type="button"
-                    onClick={() => setOpenPanel("pkg")}
-                    className="h-full flex items-center gap-1.5 text-[10px] uppercase tracking-[0.07em] border-b-[1.5px] cursor-pointer transition-colors"
-                    style={{
-                      borderColor: openPanel === "pkg" ? "var(--accent)" : "transparent",
-                      color: openPanel === "pkg" ? "var(--ink-primary)" : "var(--ink-muted)",
-                    }}
-                  >
-                    <span>Package Runner</span>
-                    {pkgStatus?.scripts && pkgStatus.scripts.length > 0 && (
-                      <span
-                        className="px-1.5 py-[1px] rounded-full text-[9px]"
-                        style={{
-                          backgroundColor: "var(--bg-active)",
-                          color: "var(--ink-muted)",
-                        }}
-                      >
-                        {pkgStatus.scripts.length}
-                      </span>
-                    )}
-                  </button>
-                )}
+                {visibleDrawers.map(({ drawer }) => {
+                  const isActive = openDrawerId === drawer.id;
+                  let badgeVal: string | number | null = null;
+                  try {
+                    badgeVal = drawer.badge ? drawer.badge(moduleCtx) : null;
+                  } catch {
+                    badgeVal = null;
+                  }
+                  return (
+                    <button
+                      key={drawer.id}
+                      type="button"
+                      onClick={() => setOpenDrawerId(drawer.id)}
+                      className="h-full flex items-center gap-1.5 text-[10px] uppercase tracking-[0.07em] border-b-[1.5px] cursor-pointer transition-colors"
+                      style={{
+                        borderColor: isActive ? "var(--accent)" : "transparent",
+                        color: isActive ? "var(--ink-primary)" : "var(--ink-muted)",
+                      }}
+                    >
+                      <span>{drawer.title}</span>
+                      {badgeVal !== null && badgeVal !== "" && badgeVal !== 0 && (
+                        <span
+                          className="px-1.5 py-[1px] rounded-full text-[9px]"
+                          style={{
+                            backgroundColor: isActive
+                              ? "var(--accent-soft)"
+                              : "var(--bg-active)",
+                            color: isActive ? "var(--accent)" : "var(--ink-muted)",
+                          }}
+                        >
+                          {badgeVal}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setOpenPanel(null)}
+                  onClick={() => setOpenDrawerId(null)}
                   className="p-1 rounded-[3px] hover:bg-[var(--bg-hover)] cursor-pointer"
                   style={{ color: "var(--ink-muted)" }}
                   title="Close panel (Esc)"
@@ -297,106 +253,35 @@ export function StatusBar({
 
             {/* Panel body */}
             <div className="flex-1 min-h-0 overflow-hidden w-full flex">
-              {canShowGitPanel && gitStatus && onCheckGitRemote && onPushGit && onOpenGitIgnore && onOpenGitConfig && (
-                <GitStatusPopover
-                  embedded
-                  status={gitStatus}
-                  workspaceName={gitWorkspaceName}
-                  onClose={() => setOpenPanel(null)}
-                  onCheckRemote={onCheckGitRemote}
-                  onPush={onPushGit}
-                  onOpenCommit={onOpenGitCommit}
-                  onOpenRemote={onOpenGitRemote}
-                  onOpenHistory={() => onOpenGit?.()}
-                  onOpenGitIgnore={onOpenGitIgnore}
-                  onOpenGitConfig={onOpenGitConfig}
-                />
-              )}
-              {canShowPkgPanel && pkgStatus && onRunPackageScript && onInstallPackageDeps && onRefreshPackageStatus && (
-                <PackageRunnerPopover
-                  embedded
-                  status={pkgStatus}
-                  onClose={() => setOpenPanel(null)}
-                  onRunScript={onRunPackageScript}
-                  onInstall={onInstallPackageDeps}
-                  onRefresh={onRefreshPackageStatus}
-                />
-              )}
+              <PluginErrorBoundary
+                pluginId={activeEntry.module.id}
+                pluginName={activeEntry.module.name}
+                inline
+              >
+                {activeEntry.drawer.render(moduleCtx, () => setOpenDrawerId(null))}
+              </PluginErrorBoundary>
             </div>
           </div>
         )}
 
         {/* Always-visible 24px status strip */}
         <div className="h-[24px] px-2 flex items-center justify-between gap-2 shrink-0">
-          {/* Left group: Repo / Project context (Git, Package Runner) */}
+          {/* Left group: Generic plugin drawers + left status items */}
           <div className="flex items-center gap-0.5 min-w-0 h-full">
-            {showGitPill && gitStatus && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (onCheckGitRemote && onPushGit && onOpenGitIgnore && onOpenGitConfig) {
-                    setOpenPanel((cur) => (cur === "git" ? null : "git"));
-                  } else {
-                    onOpenGit?.();
-                  }
-                }}
-                className="h-full px-2 flex items-center gap-1.5 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: openPanel === "git" ? "var(--bg-active)" : undefined,
-                  color: gitNeedsAttention ? "var(--ink-primary)" : "var(--ink-secondary)",
-                }}
-                title="Toggle Git panel (PLG.26)"
+            {visibleDrawers.map(({ module, drawer }) => (
+              <PluginErrorBoundary
+                key={drawer.id}
+                pluginId={module.id}
+                pluginName={module.name}
+                inline
               >
-                <GitBranch className="w-3 h-3 stroke-[1.5]" style={{ color: "var(--accent)" }} />
-                {gitStatus.repoRoot && (
-                  <span style={{ color: "var(--ink-muted)" }}>
-                    {gitStatus.repoRoot.split("/").pop()}
-                  </span>
-                )}
-                <span style={{ color: "var(--ink-primary)" }}>{gitStatus.branch || "HEAD"}</span>
-                {gitDirtyCount > 0 && (
-                  <span style={{ color: "var(--accent)" }}>*{gitDirtyCount}</span>
-                )}
-                {gitStatus.ahead > 0 && <span>↑{gitStatus.ahead}</span>}
-                {gitStatus.behind > 0 && <span>↓{gitStatus.behind}</span>}
-                {gitStatus.syncState === "synced" && gitStatus.lastCheckedUnix !== null && (
-                  <span style={{ color: "#22a06b" }}>✓</span>
-                )}
-              </button>
-            )}
-
-            {showPkgPill && pkgStatus && (
-              <button
-                type="button"
-                onClick={() => setOpenPanel((cur) => (cur === "pkg" ? null : "pkg"))}
-                className="h-full px-2 flex items-center gap-1.5 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: openPanel === "pkg" ? "var(--bg-active)" : undefined,
-                  color: pkgStatus.missingNodeModules ? "#d97706" : "var(--ink-secondary)",
-                }}
-                title="Toggle Package Runner panel (PLG.36)"
-              >
-                <Package
-                  className="w-3 h-3 stroke-[1.5]"
-                  style={{ color: pkgStatus.missingNodeModules ? "#d97706" : "var(--accent)" }}
-                />
-                <span style={{ color: "var(--ink-muted)" }}>{pkgStatus.projectName}</span>
-                <span className="uppercase" style={{ color: "var(--ink-primary)" }}>
-                  {pkgStatus.packageManager || "npm"}
-                </span>
-                {pkgStatus.missingNodeModules && (
-                  <span
-                    className="px-1 rounded-[2px] text-[9px]"
-                    style={{
-                      backgroundColor: "rgba(217, 119, 6, 0.14)",
-                      color: "#d97706",
-                    }}
-                  >
-                    NO MODULES
-                  </span>
-                )}
-              </button>
-            )}
+                {drawer.renderPill(moduleCtx, {
+                  open: openDrawerId === drawer.id,
+                  toggle: () =>
+                    setOpenDrawerId((cur) => (cur === drawer.id ? null : drawer.id)),
+                })}
+              </PluginErrorBoundary>
+            ))}
 
             {pluginLeftItems}
           </div>

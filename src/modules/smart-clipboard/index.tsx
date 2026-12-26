@@ -4,8 +4,8 @@ import type {
   ModuleRuntimeContext,
   WorkspaceItem,
 } from "../../core/types";
-import { notifyError, notifySuccess } from "../../core/notifications";
-import { downloadYoutubeVideo } from "../youtube/api";
+import { notifyError, notifyInfo, notifySuccess } from "../../core/notifications";
+import { isModuleEnabled } from "../../core/registry";
 import {
   createFileWithContent,
   downloadUrlToFile,
@@ -27,7 +27,7 @@ export async function handleSmartPasteEvent(
   if (
     ctx.activeModal ||
     ctx.editingItemId ||
-    (!ctx.explorerOpen && !ctx.notesOpen && !ctx.youtubeOpen)
+    (!ctx.explorerOpen && !ctx.notesOpen && ctx.activePluginId !== "aterves.youtube")
   ) {
     return;
   }
@@ -251,28 +251,21 @@ export const smartClipboardModule: AtervesModule = {
     };
 
     const handleDownloadYoutube = async (url: string, format: "mp4" | "mp3") => {
-      if (!isTauriRuntime()) {
-        ctx.reportJob({
-          id: `yt-${Date.now()}`,
-          moduleId: "youtube",
-          label: "done",
-          targetFile: `yt-dlp (${format})`,
-          progress: 100,
-          status: "done",
-          detail: "preview",
+      if (!isModuleEnabled("aterves.youtube")) {
+        notifyInfo("YouTube plugin not installed", {
+          category: "downloads",
+          source: "Smart Clipboard",
+          workspaceId: wsId,
+          message: "Install Embedded YouTube from Settings → Plugins → Catalog to download via yt-dlp.",
         });
         return;
       }
-      try {
-        await downloadYoutubeVideo(wsId, relDir, url, format);
-      } catch (err) {
-        notifyError(`YouTube download failed (${format})`, err, {
-          category: "downloads",
-          source: "PLG.12 YouTube",
-          workspaceId: wsId,
-        });
-        throw err;
-      }
+      ctx.events.emit("youtube:download", {
+        workspaceId: wsId,
+        relDir,
+        url,
+        format,
+      });
     };
 
     const handleEmbedYoutube = async (
@@ -280,8 +273,22 @@ export const smartClipboardModule: AtervesModule = {
       url: string,
       title: string
     ) => {
-      await ctx.addEmbeddedYoutubeItem(videoId, url, title);
-      ctx.openYoutube();
+      if (!isModuleEnabled("aterves.youtube")) {
+        notifyInfo("YouTube plugin not installed", {
+          category: "module",
+          source: "Smart Clipboard",
+          workspaceId: wsId,
+          message: "Install Embedded YouTube from Settings → Plugins → Catalog to save YouTube embeds.",
+        });
+        return;
+      }
+      ctx.events.emit("youtube:embed", {
+        workspaceId: wsId,
+        videoId,
+        url,
+        title,
+      });
+      ctx.openPluginTab("aterves.youtube");
     };
 
     const handleSaveQuickNote = async (title: string, content: string) => {

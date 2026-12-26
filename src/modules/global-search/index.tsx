@@ -14,15 +14,15 @@ export const globalSearchModule: AtervesModule = {
   enabled: true,
   docs: {
     summary:
-      "Unified Ctrl+Shift+F search across workspace files, text contents, tags, Notes, Moodboard cards, YouTube shelf, and Studio Ledger.",
+      "Unified Ctrl+Shift+F search across workspace files, text contents, tags, Notes, Moodboard cards, YouTube shelf, Bookmarks, and installed plugins.",
     capabilities: [
       "Search across active workspace or all watched workspaces simultaneously",
-      "Filter by Files, Notes, Moodboard, YouTube, or Expense Ledger",
-      "Jump directly to any matched file, note, board, video, or transaction",
+      "Filter by Files, Notes, Moodboard, YouTube, Bookmarks, or Plugins",
+      "Jump directly to any matched file, note, board, video, bookmark, or plugin item",
     ],
     shortcuts: ["Ctrl+Shift+F"],
     aiContext:
-      "Unified cross-workspace full-text and metadata search modal (Ctrl+Shift+F) spanning Files, Notes, Moodboard, YouTube, and Expenses.",
+      "Unified cross-workspace full-text and metadata search modal (Ctrl+Shift+F) spanning Files, Notes, Moodboard, YouTube, Bookmarks, and installed plugins.",
   },
   quickActions: [
     {
@@ -57,6 +57,14 @@ export const globalSearchModule: AtervesModule = {
     if (ctx.activeModal?.id !== GLOBAL_SEARCH_MODAL_ID) return null;
 
     const handleSelectHit = (hit: GlobalSearchHit) => {
+      if (hit.kind === "plugin") {
+        if (hit.onPluginOpen) {
+          hit.onPluginOpen();
+        } else if (hit.pluginId) {
+          ctx.openPluginTab(hit.pluginId);
+        }
+        return;
+      }
       if (hit.workspaceId && ctx.activeWorkspace?.id !== hit.workspaceId) {
         ctx.selectWorkspace(hit.workspaceId);
       }
@@ -66,14 +74,6 @@ export const globalSearchModule: AtervesModule = {
         ctx.openNotes(hit.id);
       } else if (hit.kind === "moodboard") {
         ctx.openMoodboard();
-      } else if (hit.kind === "youtube") {
-        ctx.openYoutube();
-      } else if (hit.kind === "expense") {
-        ctx.openExpenses();
-      } else if (hit.kind === "task") {
-        ctx.openTasks();
-      } else if (hit.kind === "bookmark") {
-        ctx.openBookmarks();
       }
     };
 

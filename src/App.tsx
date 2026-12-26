@@ -27,7 +27,8 @@ import {
   setModuleEnabled,
   subscribeModules,
 } from "./core/registry";
-import { loadInstalledPlugins } from "./core/pluginLoader";
+import { getHostEventBus } from "./core/pluginSdk";
+import { installRegistryPlugin, loadInstalledPlugins } from "./core/pluginLoader";
 import { PluginErrorBoundary } from "./core/components/PluginErrorBoundary";
 import { savePreference } from "./modules/preferences/api";
 import type {
@@ -52,7 +53,11 @@ import { TitleBar } from "./core/components/TitleBar";
 import { TabBar } from "./core/components/TabBar";
 import { OnboardingView } from "./core/components/OnboardingView";
 import { NewWorkspaceModal } from "./core/components/NewWorkspaceModal";
-import { SettingsView, type SettingsPageId } from "./core/components/SettingsView";
+import {
+  SettingsView,
+  type RequestedSubTab,
+  type SettingsPageId,
+} from "./core/components/SettingsView";
 import { Sidebar, hydrateSidebarFromPreferences } from "./core/components/Sidebar";
 import { InspectorPane } from "./core/components/InspectorPane";
 import type { LibrarySidebarActions } from "./core/components/ExplorerShellHeader";
@@ -65,10 +70,17 @@ import {
   notify,
   notifyError,
   notifyInfo,
-  notifySuccess,
   setNotificationWorkspaceContext,
   toggleNotificationCenter,
 } from "./core/notifications";
+import {
+  applyStagedUpdateNow,
+  getUpdaterState,
+  hydrateUpdaterPreferences,
+  initUpdaterLifecycle,
+  registerUpdaterRestartHandler,
+  subscribeUpdater,
+} from "./core/updater";
 import { CommandPalette, type PaletteItem } from "./core/components/CommandPalette";
 import { buildPaletteItems } from "./core/components/buildPaletteItems";
 import { AtervesCursor } from "./core/components/AtervesCursor";
@@ -100,36 +112,9 @@ import {
 } from "./modules/this-pc/api";
 import { spawnStickyNote } from "./modules/notes";
 import { hydrateNoteColorFromPreferences } from "./modules/notes/colors";
-import {
-  hydrateCalculatorFromPreferences,
-  openFloatingCalculator,
-} from "./modules/calculator/store";
-import {
-  openFloatingFocus,
-  setFocusWorkspaceContext,
-} from "./modules/focus";
-import { hydrateFocusFromPreferences } from "./modules/focus/store";
-import { createExpenseWallet, hydrateExpensePrefsFromPreferences, saveExpenseDisplayCurrency } from "./modules/expenses/api";
 import { createLibraryRootFolder, listLibraryFolders, removeCustomLibraryFolder } from "./modules/library/api";
 import { MiniAudioDeck } from "./modules/audio-player";
 import { getAudioDeckState, subscribeAudioDeck } from "./modules/audio-player/store";
-import { setCompareItems } from "./modules/compare";
-import {
-  GIT_CLONE_MODAL_ID,
-  GIT_COMMIT_MODAL_ID,
-  GIT_IGNORE_MODAL_ID,
-  GIT_REMOTE_MODAL_ID,
-  getGitStatus,
-  gitCheckRemote,
-  gitPush,
-  type GitStatusDto,
-} from "./modules/git";
-import {
-  getPackageProjectStatus,
-  runPackageCommand,
-  type PackageManagerId,
-  type PackageProjectStatusDto,
-} from "./modules/package-runner";
 import {
   vpnDisconnect,
   vpnGetRuntimeStatus,
@@ -146,58 +131,25 @@ import { GLOBAL_SEARCH_MODAL_ID } from "./modules/global-search";
 import { autoTagWorkspaceItem, inspectAiModel } from "./modules/ai/api";
 import { handleSmartPasteEvent } from "./modules/smart-clipboard";
 import { recordClipboardEntry } from "./modules/smart-clipboard/historyApi";
-import {
-  IMAGE_STUDIO_MODAL_ID,
-  MEDIA_STUDIO_MODAL_ID,
-  runQuickCompress,
-} from "./modules/media";
-import { probeMedia } from "./modules/media/api";
-import { WAIFU2X_MODAL_ID, type Waifu2xDoneEvent } from "./modules/waifu2x";
+import { probeMedia } from "./core/mediaApi";
 
 export function App() {
   const registeredModules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
-  const gitEnabled = registeredModules.some((m) => m.id === "git" && m.enabled);
-  const pkgEnabled = registeredModules.some((m) => m.id === "package-runner" && m.enabled);
+  const gitPluginEnabled = registeredModules.some((m) => m.id === "aterves.git" && m.enabled);
+  const mediaPluginEnabled = registeredModules.some((m) => m.id === "aterves.media" && m.enabled);
+  const waifu2xPluginEnabled = registeredModules.some((m) => m.id === "aterves.waifu2x" && m.enabled);
   const aiEnabled = registeredModules.some((m) => m.id === "ai" && m.enabled);
   const notesEnabled = registeredModules.some((m) => m.id === "notes" && m.enabled);
-  const calculatorEnabled = registeredModules.some((m) => m.id === "calculator" && m.enabled);
-  const focusEnabled = registeredModules.some((m) => m.id === "focus" && m.enabled);
-  const expensesEnabled = registeredModules.some((m) => m.id === "expenses" && m.enabled);
-  const tasksEnabled = registeredModules.some((m) => m.id === "tasks" && m.enabled);
   const vaultEnabled = registeredModules.some((m) => m.id === "vault" && m.enabled);
   const vpnEnabled = registeredModules.some((m) => m.id === "vpn" && m.enabled);
-  const pluginListenersRef = useRef<Map<string, Set<(payload?: unknown) => void>>>(new Map());
-  const pluginEvents = useMemo(
-    () => ({
-      emit: (event: string, payload?: unknown) => {
-        const set = pluginListenersRef.current.get(event);
-        if (!set) return;
-        for (const handler of set) {
-          try {
-            handler(payload);
-          } catch (err) {
-            console.error(`[plugin:event:${event}] handler failed:`, err);
-          }
-        }
-      },
-      on: (event: string, handler: (payload?: unknown) => void) => {
-        let set = pluginListenersRef.current.get(event);
-        if (!set) {
-          set = new Set();
-          pluginListenersRef.current.set(event, set);
-        }
-        set.add(handler);
-        return () => {
-          set?.delete(handler);
-        };
-      },
-    }),
-    []
-  );
+  const pluginEvents = useMemo(() => getHostEventBus(), []);
   const [screen, setScreen] = useState<"onboarding" | "workspace" | "settings">(
     "workspace"
   );
   const [settingsPage, setSettingsPage] = useState<SettingsPageId>("appearance");
+  const [settingsSubTab, setSettingsSubTab] = useState<RequestedSubTab | null>(null);
+  const [updateRestartModalOpen, setUpdateRestartModalOpen] = useState(false);
+  const updaterState = useSyncExternalStore(subscribeUpdater, getUpdaterState);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [recentCommandIds, setRecentCommandIds] = useState<string[]>([]);
   const [contextMenu, setContextMenu] = useState<{
@@ -229,13 +181,11 @@ export function App() {
   const handleLoadedPreferences = useCallback(
     (loaded: Record<string, string>) => {
       prefs.applyLoadedPreferences(loaded);
-      hydrateCalculatorFromPreferences(loaded);
-      hydrateFocusFromPreferences(loaded);
-      hydrateExpensePrefsFromPreferences(loaded);
       hydrateHomeFromPreferences(loaded);
       hydrateNoteColorFromPreferences(loaded);
       hydrateSidebarFromPreferences(loaded);
       hydrateExplorerDisplayPrefs(loaded);
+      hydrateUpdaterPreferences(loaded);
       if (loaded.disabledPlugins) {
         try {
           const parsed = JSON.parse(loaded.disabledPlugins);
@@ -321,24 +271,9 @@ export function App() {
     await ws.refreshCurrent();
     ws.bumpLibrary();
   }, [activeTab, tabState.tabs, tabState.closeTab, tabState.openExplorerTab, ws.activeWorkspaceId, ws.bumpLibrary, ws.refreshCurrent, setScreen]);
-  const calculatorOpen = activePluginId === "calculator";
-  const focusOpen = activePluginId === "focus";
-  const expensesOpen = activePluginId === "expenses";
-  const compareOpen = activePluginId === "compare";
-  const tasksOpen = activePluginId === "tasks";
-  const storageOpen = activePluginId === "storage";
-  const gitOpen = activePluginId === "git";
-  const swatchesOpen = activePluginId === "swatches";
-  const bookmarksOpen = activePluginId === "bookmarks";
-  const devToolsOpen = activePluginId === "devtools";
   const vpnOpen = activePluginId === "vpn";
-  const youtubeOpen = activePluginId === "youtube";
   const ashtrayOpen = activeTab?.kind === "ashtray";
   const audioDeck = useSyncExternalStore(subscribeAudioDeck, getAudioDeckState);
-  const [expensesRefreshTick, setExpensesRefreshTick] = useState(0);
-  const [tasksRefreshTick, setTasksRefreshTick] = useState(0);
-  const [gitStatus, setGitStatus] = useState<GitStatusDto | null>(null);
-  const [pkgStatus, setPkgStatus] = useState<PackageProjectStatusDto | null>(null);
   const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
   const [vaultRefreshTick, setVaultRefreshTick] = useState(0);
   const [vpnStatus, setVpnStatus] = useState<VpnRuntimeStatus | null>(null);
@@ -346,9 +281,28 @@ export function App() {
   const editingItemId = editingItem?.id ?? null;
 
   useEffect(() => {
-    setFocusWorkspaceContext(ws.activeWorkspaceId);
     setNotificationWorkspaceContext(ws.activeWorkspaceId);
-  }, [ws.activeWorkspaceId]);
+    pluginEvents.emit("workspace:active-changed", {
+      workspaceId: ws.activeWorkspaceId,
+      workspaceName: ws.activeWorkspace?.name ?? "",
+    });
+  }, [ws.activeWorkspaceId, ws.activeWorkspace?.name, pluginEvents]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen("aterves://file-moved", (event) => {
+      pluginEvents.emit("workspace:file-moved", event.payload);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [pluginEvents]);
 
   useEffect(() => {
     installGlobalErrorListeners();
@@ -413,234 +367,24 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [vpnEnabled, vpnStatus?.connectionState, vpnOpen]);
 
-  // Refresh local-only Git status for the currently open folder (detects nested repos; never runs git fetch)
-  const refreshGitStatus = useCallback(async () => {
-    if (!gitEnabled || !ws.activeWorkspaceId) {
-      setGitStatus(null);
-      return;
-    }
-    try {
-      const st = await getGitStatus(ws.activeWorkspaceId, ws.activeRelDir);
-      setGitStatus(st.isRepo ? st : null);
-    } catch {
-      setGitStatus(null);
-    }
-  }, [gitEnabled, ws.activeWorkspaceId, ws.activeRelDir]);
-
+  // Notify external plugins when the active workspace folder or item count changes
   useEffect(() => {
-    if (!gitEnabled || !ws.activeWorkspaceId || screen !== "workspace") {
-      setGitStatus(null);
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void getGitStatus(ws.activeWorkspaceId, ws.activeRelDir)
-        .then((st) => {
-          if (!cancelled) setGitStatus(st.isRepo ? st : null);
-        })
-        .catch(() => {
-          if (!cancelled) setGitStatus(null);
-        });
-    }, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [gitEnabled, ws.activeWorkspaceId, ws.activeRelDir, ws.items.length, screen]);
-
-  const refreshPackageStatus = useCallback(async () => {
-    if (!pkgEnabled || !ws.activeWorkspaceId) {
-      setPkgStatus(null);
-      return;
-    }
-    try {
-      const st = await getPackageProjectStatus(ws.activeWorkspaceId, ws.activeRelDir);
-      setPkgStatus(st.isProject ? st : null);
-    } catch {
-      setPkgStatus(null);
-    }
-  }, [pkgEnabled, ws.activeWorkspaceId, ws.activeRelDir]);
-
-  useEffect(() => {
-    if (!pkgEnabled || !ws.activeWorkspaceId || screen !== "workspace") {
-      setPkgStatus(null);
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void getPackageProjectStatus(ws.activeWorkspaceId, ws.activeRelDir)
-        .then((st) => {
-          if (!cancelled) {
-            setPkgStatus(st.isProject ? st : null);
-          }
-        })
-        .catch((err) => {
-          console.warn("[package-runner] status check failed:", err);
-          if (!cancelled) setPkgStatus(null);
-        });
-    }, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [pkgEnabled, ws.activeWorkspaceId, ws.activeRelDir, ws.items.length, screen]);
-
-  const handleRunPackageScript = useCallback(
-    async (script: string, overridePm?: PackageManagerId) => {
-      if (!pkgEnabled || !ws.activeWorkspaceId) return;
-      const cmd = await runPackageCommand(
-        ws.activeWorkspaceId,
-        ws.activeRelDir,
-        "run",
-        script,
-        overridePm
-      );
-      notifySuccess(`Launched "${cmd}"`, {
-        category: "system",
-        source: "Package Runner",
-        workspaceId: ws.activeWorkspaceId,
-        message: "Opened in OS terminal.",
-      });
-    },
-    [pkgEnabled, ws.activeWorkspaceId, ws.activeRelDir]
-  );
-
-  const handleInstallPackageDeps = useCallback(
-    async (overridePm?: PackageManagerId) => {
-      if (!pkgEnabled || !ws.activeWorkspaceId) return;
-      const cmd = await runPackageCommand(
-        ws.activeWorkspaceId,
-        ws.activeRelDir,
-        "install",
-        undefined,
-        overridePm
-      );
-      notifySuccess(`Launched "${cmd}"`, {
-        category: "system",
-        source: "Package Runner",
-        workspaceId: ws.activeWorkspaceId,
-        message: "Opened in OS terminal. Refresh after install completes.",
-      });
-    },
-    [pkgEnabled, ws.activeWorkspaceId, ws.activeRelDir]
-  );
-
-  const handleCheckGitRemote = useCallback(async () => {
-    if (!gitEnabled || !ws.activeWorkspaceId || !gitStatus?.isRepo) return;
-    const st = await gitCheckRemote(ws.activeWorkspaceId, ws.activeRelDir);
-    setGitStatus(st.isRepo ? st : null);
-    const msg =
-      st.syncState === "synced"
-        ? "Up to date with remote"
-        : st.syncState === "ahead"
-        ? `Ahead by ${st.ahead} commit${st.ahead === 1 ? "" : "s"}`
-        : st.syncState === "behind"
-        ? `Behind by ${st.behind} commit${st.behind === 1 ? "" : "s"}`
-        : st.syncState === "diverged"
-        ? `Diverged (↑${st.ahead} ↓${st.behind})`
-        : st.syncState === "no_upstream"
-        ? "No upstream branch configured"
-        : "No remote configured";
-    notifyInfo(`Remote checked · ${st.branch || "HEAD"}`, {
-      category: "system",
-      source: "Git",
+    pluginEvents.emit("workspace:dir-changed", {
       workspaceId: ws.activeWorkspaceId,
-      message: msg,
+      relDir: ws.activeRelDir,
+      itemCount: ws.items.length,
+      screen,
     });
-  }, [gitEnabled, ws.activeWorkspaceId, ws.activeRelDir, gitStatus?.isRepo]);
+  }, [pluginEvents, ws.activeWorkspaceId, ws.activeRelDir, ws.items.length, screen]);
 
-  const handlePushGit = useCallback(
-    async (setUpstream = false) => {
-      if (!gitEnabled || !ws.activeWorkspaceId || !gitStatus?.isRepo) return;
-      const res = await gitPush(ws.activeWorkspaceId, setUpstream, ws.activeRelDir);
-      setGitStatus(res.status.isRepo ? res.status : null);
-      notifySuccess("Pushed to remote", {
-        category: "system",
-        source: "Git",
-        workspaceId: ws.activeWorkspaceId,
-        message: res.output,
-      });
-    },
-    [gitEnabled, ws.activeWorkspaceId, ws.activeRelDir, gitStatus?.isRepo]
-  );
-
-  const openGitIgnoreModal = useCallback(() => {
-    if (!gitEnabled || !gitStatus?.isRepo) return;
-    setActiveModal({ id: GIT_IGNORE_MODAL_ID });
-  }, [gitEnabled, gitStatus?.isRepo]);
-
-  const openGitCloneModal = useCallback(() => {
-    if (!gitEnabled) return;
-    setActiveModal({ id: GIT_CLONE_MODAL_ID });
-  }, [gitEnabled]);
-
+  // Generic workspace registration bridge for plugins that clone/import a workspace folder
   useEffect(() => {
-    const offs = [
-      pluginEvents.on("git:status-changed", (payload) => {
-        if (payload && typeof payload === "object") {
-          setGitStatus(payload as GitStatusDto);
-        }
-      }),
-      pluginEvents.on("git:refresh-status", () => {
-        void refreshGitStatus();
-      }),
-      pluginEvents.on("git:check-remote", () => {
-        void handleCheckGitRemote().catch((err) => {
-          notifyError("Remote check failed", err, {
-            category: "system",
-            source: "Git",
-            workspaceId: ws.activeWorkspaceId,
-          });
-        });
-      }),
-      pluginEvents.on("git:push", () => {
-        const needsUpstream = Boolean(gitStatus?.hasRemote && !gitStatus.upstream);
-        void handlePushGit(needsUpstream).catch((err) => {
-          notifyError("Git push failed", err, {
-            category: "system",
-            source: "Git",
-            workspaceId: ws.activeWorkspaceId,
-          });
-        });
-      }),
-      pluginEvents.on("git:workspace-cloned", (payload) => {
-        if (payload && typeof payload === "object") {
-          void ws.registerExistingWorkspace(payload as typeof ws.workspaces[number]);
-        }
-      }),
-      pluginEvents.on("package-runner:install", () => {
-        void handleInstallPackageDeps().catch((err) => {
-          notifyError("Install launch failed", err, {
-            category: "system",
-            source: "Package Runner",
-            workspaceId: ws.activeWorkspaceId,
-          });
-        });
-      }),
-    ];
-    return () => {
-      for (const off of offs) off();
-    };
-  }, [
-    pluginEvents,
-    refreshGitStatus,
-    handleCheckGitRemote,
-    handlePushGit,
-    handleInstallPackageDeps,
-    gitStatus?.hasRemote,
-    gitStatus?.upstream,
-    ws.activeWorkspaceId,
-    ws.registerExistingWorkspace,
-  ]);
-
-  const gitFileBadges = useMemo(() => {
-    if (!gitEnabled || !gitStatus?.isRepo || gitStatus.files.length === 0) return undefined;
-    const map: Record<string, string> = {};
-    for (const f of gitStatus.files) {
-      map[f.relPath] = f.badge;
-    }
-    return map;
-  }, [gitEnabled, gitStatus]);
+    return pluginEvents.on("workspace:registered", (payload) => {
+      if (payload && typeof payload === "object") {
+        void ws.registerExistingWorkspace(payload as typeof ws.workspaces[number]);
+      }
+    });
+  }, [pluginEvents, ws.registerExistingWorkspace]);
 
   // Keep open editor tabs' metadata in sync with refreshed directory items
   useEffect(() => {
@@ -1092,11 +836,6 @@ export function App() {
     setActiveModal(null);
   }, []);
 
-  const openYoutube = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("youtube");
-  }, [tabState.openPluginTab]);
-
   const openAshtray = useCallback(() => {
     setScreen("workspace");
     tabState.openModuleTab("ashtray");
@@ -1171,126 +910,6 @@ export function App() {
     [tabState.openModuleTab, ws.refreshLibraryCounts]
   );
 
-  const openCalculator = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("calculator");
-  }, [tabState.openPluginTab]);
-
-  const openFocus = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("focus");
-  }, [tabState.openPluginTab]);
-
-  const openExpenses = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("expenses");
-  }, [tabState.openPluginTab]);
-
-  const openCompare = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("compare");
-  }, [tabState.openPluginTab]);
-
-  useEffect(() => {
-    if (!isTauriRuntime()) return;
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-
-    const toImageItem = (pathStr: string): WorkspaceItem => {
-      const existing = ws.items.find((it) => it.path === pathStr);
-      if (existing) return existing;
-      const normalized = pathStr.replace(/\\/g, "/");
-      const name = normalized.split("/").pop() || "image.png";
-      const dot = name.lastIndexOf(".");
-      const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "png";
-      return {
-        id: `w2x:${pathStr}`,
-        index: "00",
-        name,
-        ext,
-        category: "image",
-        path: pathStr,
-        relPath: name,
-        sizeBytes: 0,
-        sizeLabel: "",
-        modified: "",
-        tags: [],
-        note: "",
-      };
-    };
-
-    void listen<Waifu2xDoneEvent>("aterves://waifu2x-done", (event) => {
-      const payload = event.payload;
-      if (!payload?.outputPath) return;
-      const outItem = toImageItem(payload.outputPath);
-      const inItem = toImageItem(payload.inputPath);
-      notify({
-        level: "success",
-        category: "media",
-        source: "waifu2x",
-        title: `Enlarged ${payload.scale}× · ${outItem.name}`,
-        message: payload.model,
-        actions: [
-          {
-            label: "Compare",
-            accent: true,
-            run: () => {
-              setCompareItems(inItem, outItem);
-              openCompare();
-            },
-          },
-          {
-            label: "Open",
-            run: () => {
-              openInEditor(outItem);
-            },
-          },
-        ],
-      });
-    }).then((fn) => {
-      if (cancelled) {
-        fn();
-      } else {
-        unlisten = fn;
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, [openCompare, openInEditor, ws.items]);
-
-  const openTasks = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("tasks");
-  }, [tabState.openPluginTab]);
-
-  const openStorage = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("storage");
-  }, [tabState.openPluginTab]);
-
-  const openGit = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("git");
-  }, [tabState.openPluginTab]);
-
-  const openSwatches = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("swatches");
-  }, [tabState.openPluginTab]);
-
-  const openBookmarks = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("bookmarks");
-  }, [tabState.openPluginTab]);
-
-  const openDevTools = useCallback(() => {
-    setScreen("workspace");
-    tabState.openPluginTab("devtools");
-  }, [tabState.openPluginTab]);
-
   const openVpn = useCallback(() => {
     setScreen("workspace");
     tabState.openPluginTab("vpn");
@@ -1312,10 +931,6 @@ export function App() {
           source: "PLG.33 VPN",
         });
       });
-  }, []);
-
-  const notifyExpensesChanged = useCallback(() => {
-    setExpensesRefreshTick((v) => v + 1);
   }, []);
 
   const openReceiptPath = useCallback(
@@ -1340,6 +955,18 @@ export function App() {
     [ws.workspaces, ws.activeWorkspace, ws.activeWorkspaceId, ws.selectWorkspace, openWorkspaceRelPath]
   );
 
+  // Generic open-file-path event bridge for external plugins (e.g., Waifu2x toast actions)
+  useEffect(() => {
+    return pluginEvents.on("workspace:open-file-path", (payload) => {
+      if (typeof payload === "string") {
+        openReceiptPath(payload);
+      } else if (payload && typeof payload === "object") {
+        const obj = payload as { path?: string; workspaceId?: string };
+        if (obj.path) openReceiptPath(obj.path, obj.workspaceId);
+      }
+    });
+  }, [pluginEvents, openReceiptPath]);
+
   const openHome = useCallback(() => {
     setScreen(ws.workspaces.length > 0 ? "workspace" : "onboarding");
     tabState.openHomeTab();
@@ -1350,8 +977,22 @@ export function App() {
     tabState.openExplorerTab();
   }, [ws.workspaces.length, tabState.openExplorerTab]);
 
-  const openSettings = useCallback((page: SettingsPageId = "appearance") => {
+  useEffect(() => {
+    if (!ws.hydrated) return;
+    initUpdaterLifecycle();
+  }, [ws.hydrated]);
+
+  const openSettings = useCallback((page: SettingsPageId = "appearance", subTab?: string) => {
     setSettingsPage(page);
+    if (subTab) {
+      setSettingsSubTab((prev) => ({
+        page,
+        tab: subTab,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+    } else {
+      setSettingsSubTab(null);
+    }
     setScreen("settings");
   }, []);
 
@@ -1503,7 +1144,6 @@ export function App() {
     explorerOpen,
     homeOpen,
     ashtrayOpen,
-    youtubeOpen,
     moodboardOpen,
     notesOpen,
     aiOpen,
@@ -1511,16 +1151,6 @@ export function App() {
     thisPcOpen,
     vaultOpen,
     libraryBucketOpen: activeLibraryBucket,
-    calculatorOpen,
-    focusOpen,
-    expensesOpen,
-    compareOpen,
-    tasksOpen,
-    storageOpen,
-    gitOpen,
-    swatchesOpen,
-    bookmarksOpen,
-    devToolsOpen,
     vpnOpen,
     activeModal,
     t,
@@ -1539,10 +1169,6 @@ export function App() {
     navigateUp,
     openHome,
     openMoodboard,
-    openYoutube,
-    addEmbeddedYoutubeItem: async (videoId, url, title) => {
-      await ws.addYoutubeItem(videoId, url, title);
-    },
     openNotes,
     addQuickNote: ws.addQuickNote,
     saveNoteItem: ws.saveNoteItem,
@@ -1553,21 +1179,20 @@ export function App() {
     moveItemsToVault,
     notifyVaultChanged,
     openLibraryBucket,
-    openCalculator,
-    openFocus,
-    openExpenses,
-    openCompare,
-    openTasks,
-    openStorage,
-    openGit,
-    openSwatches,
-    openBookmarks,
-    openDevTools,
     openVpn,
     disconnectVpn,
-    openPluginTab: tabState.openPluginTab,
+    openPluginTab: (pluginId: string, state?: unknown) => {
+      setScreen("workspace");
+      tabState.openPluginTab(pluginId, state);
+    },
+    openFilePath: openReceiptPath,
+    openSettings: (tab?: string, subTab?: string) =>
+      openSettings((tab as SettingsPageId) || "appearance", subTab),
+    bumpLibrary: ws.bumpLibrary,
+    rootDir: ws.rootStatus.rootDir,
     events: pluginEvents,
     city: prefs.city,
+    currency: prefs.currency,
     dateFormat: prefs.dateFormat,
     shell: {
       aiSettings: prefs.aiSettings,
@@ -1585,7 +1210,6 @@ export function App() {
       revealWorkspaceRelPath,
       openSettings,
       rootDir: ws.rootStatus.rootDir,
-      gitStatus,
       activeNoteId: ws.activeNoteId,
       setActiveNoteId: ws.setActiveNoteId,
       removeNoteItem: ws.removeNoteItem,
@@ -1596,10 +1220,6 @@ export function App() {
       createNewMoodboard: ws.createNewMoodboard,
       renameActiveMoodboard: ws.renameActiveMoodboard,
       deleteActiveMoodboard: ws.deleteActiveMoodboard,
-      youtubeItems: ws.youtubeItems,
-      addYoutubeItem: ws.addYoutubeItem,
-      updateYoutubeItem: ws.updateYoutubeItem,
-      removeYoutubeItem: ws.removeYoutubeItem,
       bumpLibrary: ws.bumpLibrary,
       openInBrowser,
       downloadsDir: ws.downloadsDir,
@@ -1620,11 +1240,7 @@ export function App() {
       setVpnStatus,
       wireguardPath: prefs.wireguardPath,
       setWireguardPath: prefs.setWireguardPath,
-      expensesRefreshTick,
-      openReceiptPath,
-      bumpTasksRefresh: () => setTasksRefreshTick((v) => v + 1),
     },
-    notifyExpensesChanged,
     openInspector: prefs.openInspector,
     openModal,
     closeModal,
@@ -1775,8 +1391,6 @@ export function App() {
       homeOpen,
       ashtrayOpen,
       ashtrayCount: ws.ashtrayItems.length,
-      youtubeOpen,
-      youtubeCount: ws.youtubeItems.length,
       notesOpen,
       notesCount: ws.notes.length,
       aiOpen,
@@ -1790,9 +1404,6 @@ export function App() {
       onSweepOsIntake: () => void ws.sweepOsIntakeNow(),
       osIntakePendingCount: ws.osIntake.totalPendingEnabled,
       libraryCounts: ws.libraryCounts,
-      calculatorOpen,
-      focusOpen,
-      expensesOpen,
       editingItemId,
       moduleCtx,
       onSelectWorkspace: ws.selectWorkspace,
@@ -1802,43 +1413,9 @@ export function App() {
       onOpenHome: openHome,
       onOpenExplorer: openExplorer,
       onOpenAshtray: openAshtray,
-      onOpenYoutube: openYoutube,
       onOpenNotes: () => openNotes(),
       onOpenAi: () => openAi(),
       onOpenLibraryBucket: openLibraryBucket,
-      onOpenCalculator: openCalculator,
-      onOpenFocus: openFocus,
-      onOpenExpenses: openExpenses,
-      onOpenTasks: openTasks,
-      onOpenBookmarks: openBookmarks,
-      onOpenSwatches: openSwatches,
-      onOpenCompare: openCompare,
-      onOpenStorage: openStorage,
-      gitEnabled,
-      gitIsRepo: Boolean(gitStatus?.isRepo),
-      onOpenGit: openGit,
-      onCloneGitWorkspace: openGitCloneModal,
-      onCheckGitRemote: () => {
-        void handleCheckGitRemote().catch((err) => {
-          notifyError("Remote check failed", err, {
-            category: "system",
-            source: "Git",
-            workspaceId: ws.activeWorkspaceId,
-          });
-        });
-      },
-      onPushGit: () => {
-        const needsUpstream = Boolean(gitStatus?.hasRemote && !gitStatus.upstream);
-        void handlePushGit(needsUpstream).catch((err) => {
-          notifyError("Git push failed", err, {
-            category: "system",
-            source: "Git",
-            workspaceId: ws.activeWorkspaceId,
-          });
-        });
-      },
-      onOpenGitIgnore: openGitIgnoreModal,
-      onOpenDevTools: openDevTools,
       vpnConnected: vpnStatus?.connectionState === "connected",
       onOpenVpn: openVpn,
       onDisconnectVpn: disconnectVpn,
@@ -1862,16 +1439,12 @@ export function App() {
     ws,
     homeOpen,
     ashtrayOpen,
-    youtubeOpen,
     notesOpen,
     aiOpen,
     thisPcOpen,
     vaultOpen,
     vaultStatus?.unlocked,
     lockVault,
-    calculatorOpen,
-    focusOpen,
-    expensesOpen,
     editingItemId,
     moduleCtx,
     navigateToDir,
@@ -1879,25 +1452,39 @@ export function App() {
     openHome,
     openExplorer,
     openAshtray,
-    openYoutube,
     openNotes,
     openAi,
     openThisPc,
     openVault,
-    lockVault,
     moveItemsToVault,
     notifyVaultChanged,
     openLibraryBucket,
-    openCalculator,
-    openFocus,
-    openExpenses,
     openVpn,
-    disconnectVpn,
     disconnectVpn,
     vpnStatus?.connectionState,
     openSettings,
     openItem,
+    updaterState.status.phase,
+    updaterState.status.release?.version,
   ]);
+
+  const dirtyTabsForUpdate = useMemo(
+    () => tabState.tabs.filter((tab) => tab.dirty),
+    [tabState.tabs]
+  );
+
+  useEffect(() => {
+    registerUpdaterRestartHandler(() => {
+      const hasDirty = tabState.tabs.some((tab) => tab.dirty);
+      const hasVpn = vpnStatus?.connectionState === "connected";
+      if (hasDirty || hasVpn) {
+        setUpdateRestartModalOpen(true);
+      } else {
+        void applyStagedUpdateNow(true);
+      }
+    });
+    return () => registerUpdaterRestartHandler(null);
+  }, [tabState.tabs, vpnStatus?.connectionState]);
 
   const handleExecutePaletteItem = useCallback((item: PaletteItem) => {
     setPaletteOpen(false);
@@ -1953,13 +1540,10 @@ export function App() {
             onOpenAi={aiEnabled ? () => openAi() : undefined}
             onOpenQuickNote={notesEnabled ? () => spawnStickyNote() : undefined}
             onOpenNotesTab={notesEnabled ? () => openNotes() : undefined}
-            onOpenQuickCalculator={calculatorEnabled ? () => openFloatingCalculator() : undefined}
-            onOpenCalculatorTab={calculatorEnabled ? openCalculator : undefined}
-            onOpenQuickFocus={focusEnabled ? () => openFloatingFocus() : undefined}
-            onOpenFocusTab={focusEnabled ? openFocus : undefined}
-            onOpenExpenses={expensesEnabled ? openExpenses : undefined}
-            onOpenTasks={tasksEnabled ? openTasks : undefined}
-            tasksRefreshTick={tasksRefreshTick}
+            onOpenPluginTab={(pid, st) => {
+              setScreen("workspace");
+              tabState.openPluginTab(pid, st);
+            }}
             isActive={isActive}
           />
         );
@@ -2020,13 +1604,39 @@ export function App() {
             onWorkspaceMutated={ws.refreshCurrent}
             onThisPcMutated={bumpThisPc}
             onOpenInAterves={openItem}
-            onOpenImageStudio={(items) =>
-              openModal(IMAGE_STUDIO_MODAL_ID, { item: items[0], items })
-            }
-            onOpenMediaStudio={(items) =>
-              openModal(MEDIA_STUDIO_MODAL_ID, { item: items[0], items })
-            }
-            onOpenWaifu2x={(items) => openModal(WAIFU2X_MODAL_ID, items)}
+            onOpenImageStudio={(items) => {
+              if (mediaPluginEnabled) {
+                pluginEvents.emit("media:open-image-studio", { item: items[0], items });
+              } else {
+                notifyInfo("FFmpeg Media plugin not installed", {
+                  category: "module",
+                  source: "Library",
+                  message: "Install FFmpeg Media from Settings → Plugins → Catalog.",
+                });
+              }
+            }}
+            onOpenMediaStudio={(items) => {
+              if (mediaPluginEnabled) {
+                pluginEvents.emit("media:open-studio", { item: items[0], items });
+              } else {
+                notifyInfo("FFmpeg Media plugin not installed", {
+                  category: "module",
+                  source: "Library",
+                  message: "Install FFmpeg Media from Settings → Plugins → Catalog.",
+                });
+              }
+            }}
+            onOpenWaifu2x={(items) => {
+              if (waifu2xPluginEnabled) {
+                pluginEvents.emit("waifu2x:open", items);
+              } else {
+                notifyInfo("Waifu2x plugin not installed", {
+                  category: "module",
+                  source: "Library",
+                  message: "Install Waifu2x Enlarge from Settings → Plugins → Catalog.",
+                });
+              }
+            }}
             onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })}
             inspectorOpen={prefs.inspectorOpen}
             onToggleInspector={prefs.toggleInspector}
@@ -2041,7 +1651,7 @@ export function App() {
       }
       case "library-custom": {
         const bucket = tab.libraryFolder ?? "";
-        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAterves={openItem} onOpenImageStudio={(items) => openModal(IMAGE_STUDIO_MODAL_ID, { item: items[0], items })} onOpenMediaStudio={(items) => openModal(MEDIA_STUDIO_MODAL_ID, { item: items[0], items })} onOpenWaifu2x={(items) => openModal(WAIFU2X_MODAL_ID, items)} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
+        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAterves={openItem} onOpenImageStudio={(items) => { if (mediaPluginEnabled) pluginEvents.emit("media:open-image-studio", { item: items[0], items }); else notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Library", message: "Install FFmpeg Media from Settings → Plugins → Catalog." }); }} onOpenMediaStudio={(items) => { if (mediaPluginEnabled) pluginEvents.emit("media:open-studio", { item: items[0], items }); else notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Library", message: "Install FFmpeg Media from Settings → Plugins → Catalog." }); }} onOpenWaifu2x={(items) => { if (waifu2xPluginEnabled) pluginEvents.emit("waifu2x:open", items); else notifyInfo("Waifu2x plugin not installed", { category: "module", source: "Library", message: "Install Waifu2x Enlarge from Settings → Plugins → Catalog." }); }} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
       }
       case "ashtray":
         return (
@@ -2163,17 +1773,6 @@ export function App() {
             dragState={dragState}
             inspectorOpen={prefs.inspectorOpen}
             onToggleInspector={prefs.toggleInspector}
-            gitFileBadges={gitFileBadges}
-            pkgStatus={pkgEnabled ? pkgStatus : null}
-            onInstallPackageDeps={() => {
-              void handleInstallPackageDeps().catch((err) => {
-                notifyError("Install launch failed", err, {
-                  category: "system",
-                  source: "Package Runner",
-                  workspaceId: ws.activeWorkspaceId,
-                });
-              });
-            }}
             unlinkedCount={ws.unlinkedRecords.length}
             onOpenUnlinkedModal={() => setUnlinkedModalOpen(true)}
           />
@@ -2245,6 +1844,7 @@ export function App() {
           setContextMenu(null);
           setPaletteOpen(true);
         }}
+        onOpenUpdates={() => openSettings("shortcuts", "about")}
         onToggleSettings={() =>
           setScreen((prev) =>
             prev === "settings"
@@ -2263,6 +1863,7 @@ export function App() {
           t={t}
           locale={prefs.locale}
           initialPage={settingsPage}
+          initialSubTab={settingsSubTab}
           onLocaleChange={prefs.setLocalePersisted}
           city={prefs.city}
           homeComparisonCity={prefs.homeComparisonCity}
@@ -2272,7 +1873,10 @@ export function App() {
           onCityChange={prefs.setCityPersisted}
           onHomeComparisonCityChange={prefs.setHomeComparisonCityPersisted}
           onHomeCurrenciesChange={prefs.setHomeCurrenciesPersisted}
-          onCurrencyChange={(value) => { prefs.setCurrencyPersisted(value); saveExpenseDisplayCurrency(value); }}
+          onCurrencyChange={(value) => {
+            prefs.setCurrencyPersisted(value);
+            pluginEvents.emit("aterves:currency-changed", value);
+          }}
           onDateFormatChange={prefs.setDateFormatPersisted}
           bilingual={prefs.bilingual}
           onBilingualChange={prefs.setBilingualPersisted}
@@ -2350,7 +1954,10 @@ export function App() {
           onLocaleChange={prefs.setLocalePersisted}
           onCityChange={prefs.setCityPersisted}
           onComparisonCityChange={prefs.setHomeComparisonCityPersisted}
-          onCurrencyChange={(value) => { prefs.setCurrencyPersisted(value); saveExpenseDisplayCurrency(value); }}
+          onCurrencyChange={(value) => {
+            prefs.setCurrencyPersisted(value);
+            pluginEvents.emit("aterves:currency-changed", value);
+          }}
           onHomeCurrenciesChange={prefs.setHomeCurrenciesPersisted}
           onDateFormatChange={prefs.setDateFormatPersisted}
           theme={prefs.theme}
@@ -2360,15 +1967,20 @@ export function App() {
               setModuleEnabled(id, options.enabledPluginIds.includes(id));
             }
             void savePreference("disabledPlugins", JSON.stringify(getDisabledModuleIds()));
-            if (options.walletName || options.walletType) {
-              if (!options.walletName || !options.walletType) throw new Error("Enter both wallet name and type, or leave both blank.");
-              await createExpenseWallet({ name: options.walletName, walletType: options.walletType, currency: prefs.currency, initialBalance: 0 });
+            if (options.installCatalogPluginIds?.length) {
+              for (const pid of options.installCatalogPluginIds) {
+                try {
+                  await installRegistryPlugin(pid);
+                } catch (err) {
+                  console.warn(`[onboarding] failed installing catalog plugin ${pid}:`, err);
+                }
+              }
             }
             if (options.libraryFolder) await addLibraryFolder(options.libraryFolder);
             void savePreference("onboardingCompleted", "true");
             setOnboardingInitialStep(undefined);
             setScreen("workspace");
-            if (options.openPluginsSettings) openSettings("modules");
+            if (options.openPluginsSettings) openSettings("modules", "catalog");
             else if (options.openVault) openVault();
             else if (options.openAi) openSettings("ai");
           }}
@@ -2387,8 +1999,8 @@ export function App() {
             activeWorkspaceId={ws.activeWorkspace.id}
             onSelectWorkspace={ws.selectWorkspace}
             onAddWorkspace={() => setNewWorkspaceModalOpen(true)}
-            onCloneWorkspace={gitEnabled ? openGitCloneModal : undefined}
-            showGitIndicators={gitEnabled}
+            onCloneWorkspace={gitPluginEnabled ? () => pluginEvents.emit("git:open-clone") : undefined}
+            showGitIndicators={gitPluginEnabled}
             folderTree={ws.folderTree}
             activeRelDir={ws.activeRelDir}
             onNavigateDir={navigateToDir}
@@ -2420,7 +2032,6 @@ export function App() {
               ai: ws.aiChats.length,
               notes: ws.notes.length,
               moodboard: ws.moodboards.length,
-              youtube: ws.youtubeItems.length,
               downloads: ws.downloadItems.length,
               vault: vaultStatus?.itemCount ?? 0,
             }}
@@ -2483,9 +2094,18 @@ export function App() {
                 onClose={prefs.toggleInspector}
                 onOpenInEditor={openInEditor}
                 onOpenInBrowser={(p) => void openInBrowser(p).catch(console.error)}
-                onOpenMediaStudio={(it) => openModal(MEDIA_STUDIO_MODAL_ID, { item: it })}
-                onOpenImageStudio={(it) => openModal(IMAGE_STUDIO_MODAL_ID, it)}
-                onOpenWaifu2x={(it) => openModal(WAIFU2X_MODAL_ID, [it])}
+                onOpenMediaStudio={(it) => {
+                  if (mediaPluginEnabled) pluginEvents.emit("media:open-studio", { item: it });
+                  else notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Inspector", message: "Install FFmpeg Media from Settings → Plugins → Catalog." });
+                }}
+                onOpenImageStudio={(it) => {
+                  if (mediaPluginEnabled) pluginEvents.emit("media:open-image-studio", { item: it, items: [it] });
+                  else notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Inspector", message: "Install FFmpeg Media from Settings → Plugins → Catalog." });
+                }}
+                onOpenWaifu2x={(it) => {
+                  if (waifu2xPluginEnabled) pluginEvents.emit("waifu2x:open", [it]);
+                  else notifyInfo("Waifu2x plugin not installed", { category: "module", source: "Inspector", message: "Install Waifu2x Enlarge from Settings → Plugins → Catalog." });
+                }}
                 onUpdateMedia={ws.updateMedia}
                 onUpdateNote={ws.updateNote}
                 onAddTag={ws.addTag}
@@ -2493,7 +2113,22 @@ export function App() {
                 onAiAutoTag={(it) => aiAutoTagItems([it])}
                 aiAutoTaggingId={aiAutoTaggingId}
                 aiSupportsVision={aiSupportsVision}
-                onTriggerMediaJob={(it) => runQuickCompress(it, 8, moduleCtx)}
+                onTriggerMediaJob={(it) => {
+                  if (!mediaPluginEnabled) {
+                    notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Inspector", message: "Install FFmpeg Media from Settings → Plugins → Catalog." });
+                    return;
+                  }
+                  const dot = it.name.lastIndexOf(".");
+                  const stem = dot > 0 ? it.name.slice(0, dot) : it.name;
+                  pluginEvents.emit("media:run-ffmpeg", {
+                    inputPath: it.path,
+                    outputFilename: `${stem}_8mb.mp4`,
+                    mode: "ui",
+                    format: "mp4_h264",
+                    targetMb: 8,
+                    audioBitrateKbps: 128,
+                  });
+                }}
               />
             </div>
           </div>
@@ -2507,21 +2142,7 @@ export function App() {
 
       <StatusBar
         sidebarCollapsed={prefs.sidebarCollapsed}
-        gitEnabled={gitEnabled}
-        gitStatus={gitStatus}
-        gitWorkspaceName={ws.activeWorkspace?.name ?? ""}
-        onOpenGit={openGit}
-        onCheckGitRemote={handleCheckGitRemote}
-        onPushGit={handlePushGit}
-        onOpenGitCommit={() => setActiveModal({ id: GIT_COMMIT_MODAL_ID })}
-        onOpenGitRemote={() => setActiveModal({ id: GIT_REMOTE_MODAL_ID })}
-        onOpenGitIgnore={openGitIgnoreModal}
-        onOpenGitConfig={() => openSettings("tools")}
-        pkgEnabled={pkgEnabled}
-        pkgStatus={pkgStatus}
-        onRunPackageScript={handleRunPackageScript}
-        onInstallPackageDeps={handleInstallPackageDeps}
-        onRefreshPackageStatus={refreshPackageStatus}
+        moduleCtx={moduleCtx}
         pluginLeftItems={getStatusBarItems("left").map(({ module, item }) => (
           <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
             {item.render(moduleCtx)}
@@ -2602,15 +2223,9 @@ export function App() {
               contextMenu.item?.category,
               contextMenu.item?.ext,
               effectiveCount,
-              contextMenu.item?.name
-            ).filter((a) => {
-              if (a.moduleId === "package-runner") {
-                return Boolean(pkgStatus?.isProject);
-              }
-              if (a.moduleId !== "git") return true;
-              if (gitStatus?.isRepo) return a.id !== "git-init";
-              return a.id === "git-init";
-            });
+              contextMenu.item?.name,
+              moduleCtx
+            );
             if (!contextMenu.item || !ws.activeWorkspaceId) return actions;
             const destinations = ws.workspaces.filter((w) => w.id !== ws.activeWorkspaceId);
             if (destinations.length === 0) return actions;
@@ -2680,6 +2295,15 @@ export function App() {
         />
       )}
 
+      {/* Module-owned non-blocking floating overlays (SDK v2 `renderOverlay`) */}
+      {getEnabledModules().map((mod) =>
+        mod.renderOverlay ? (
+          <PluginErrorBoundary key={`overlay:${mod.id}`} pluginId={mod.id} pluginName={mod.name}>
+            {mod.renderOverlay(moduleCtx)}
+          </PluginErrorBoundary>
+        ) : null
+      )}
+
       {/* Module-owned modals */}
       {getEnabledModules().map((mod) =>
         mod.renderModal ? (
@@ -2718,6 +2342,82 @@ export function App() {
                 }}
               >
                 Discard &amp; Close
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {updateRestartModalOpen && (
+        <Modal
+          title={
+            updaterState.status.release
+              ? `Restart to Update (v${updaterState.status.release.version})`
+              : "Restart to Update"
+          }
+          size="sm"
+          onClose={() => setUpdateRestartModalOpen(false)}
+        >
+          <div className="p-5 space-y-4">
+            <div
+              className="text-[12.5px] font-light leading-relaxed space-y-2.5"
+              style={{ color: "var(--ink-secondary)" }}
+            >
+              <p>
+                Aterves will close briefly and reopen automatically on the updated build.
+              </p>
+              {dirtyTabsForUpdate.length > 0 && (
+                <div
+                  className="p-2.5 border text-[11.5px] space-y-1"
+                  style={{
+                    borderRadius: "var(--ui-radius, 2px)",
+                    borderColor: "var(--accent)",
+                    backgroundColor: "var(--bg-canvas)",
+                  }}
+                >
+                  <div
+                    className="font-mono-tech text-[10px] uppercase tracking-[0.08em]"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    Unsaved tabs ({dirtyTabsForUpdate.length})
+                  </div>
+                  <div className="truncate" style={{ color: "var(--ink-primary)" }}>
+                    {dirtyTabsForUpdate
+                      .map((tab) => tab.item?.name ?? "Untitled tab")
+                      .slice(0, 4)
+                      .join(", ")}
+                    {dirtyTabsForUpdate.length > 4
+                      ? ` +${dirtyTabsForUpdate.length - 4} more`
+                      : ""}
+                  </div>
+                </div>
+              )}
+              {vpnStatus?.connectionState === "connected" && (
+                <div
+                  className="p-2.5 border text-[11.5px]"
+                  style={{
+                    borderRadius: "var(--ui-radius, 2px)",
+                    borderColor: "var(--rule-strong)",
+                    backgroundColor: "var(--bg-canvas)",
+                    color: "var(--ink-primary)",
+                  }}
+                >
+                  WireGuard VPN is currently active — your tunnel remains managed by the Windows service, though monitoring will briefly reconnect after restart.
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="ghost" onClick={() => setUpdateRestartModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setUpdateRestartModalOpen(false);
+                  void applyStagedUpdateNow(true);
+                }}
+              >
+                Restart &amp; Update
               </Button>
             </div>
           </div>

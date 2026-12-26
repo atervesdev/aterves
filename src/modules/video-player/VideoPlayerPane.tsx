@@ -27,7 +27,7 @@ import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
 import type { WorkspaceItem } from "../../core/types";
 import { saveVideoFrame } from "./api";
-import { extractVideoSubtitle, probeMedia, type VideoSubtitleStream } from "../media/api";
+import { extractVideoSubtitle, probeMedia, type VideoSubtitleStream } from "../../core/mediaApi";
 
 const PLAYBACK_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const IDLE_HIDE_DELAY_MS = 2500;

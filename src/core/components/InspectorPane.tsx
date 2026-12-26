@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RightSidebarShell } from "./RightSidebarShell";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { probeMedia, type VideoSubtitleStream } from "../../modules/media/api";
+import { probeMedia, type VideoSubtitleStream } from "../mediaApi";
 import {
   X,
   Scissors,

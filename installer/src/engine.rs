@@ -4,13 +4,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::windows_integration::{
     close_running_app, create_shortcut, desktop_shortcut_path, ensure_webview2_installed,
     is_webview2_installed, normalize_compare_path, remove_app_config_data, remove_shortcut,
-    remove_uninstall_registry, schedule_self_delete, start_menu_shortcut_path,
-    write_uninstall_registry,
+    remove_uninstall_registry, schedule_self_delete, schedule_temp_file_delete,
+    start_menu_shortcut_path, wait_for_pid_exit, write_uninstall_registry,
 };
 
 pub const PRODUCT_NAME: &str = env!("ATERVES_PRODUCT_NAME");
@@ -45,6 +45,17 @@ pub struct InstallOptions {
 pub struct UninstallOptions {
     pub install_dir: PathBuf,
     pub remove_app_config: bool,
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeadlessUpdateOptions {
+    pub install_dir: PathBuf,
+    pub wait_pid: Option<u32>,
+    pub relaunch: bool,
+    pub cleanup_self: bool,
+    pub result_file: Option<PathBuf>,
+    pub previous_version: Option<String>,
     pub dry_run: bool,
 }
 
@@ -93,6 +104,63 @@ pub fn is_uninstall_invocation(args: &[String], current_exe: Option<&Path>) -> b
 pub fn is_quiet_invocation(args: &[String]) -> bool {
     args.iter()
         .any(|a| a.eq_ignore_ascii_case("--quiet") || a.eq_ignore_ascii_case("/S"))
+}
+
+/// Determine whether the setup binary was launched explicitly in update mode.
+pub fn is_update_invocation(args: &[String]) -> bool {
+    args.iter()
+        .any(|a| a.eq_ignore_ascii_case("--update") || a.eq_ignore_ascii_case("/update"))
+}
+
+fn parse_arg_value(args: &[String], flag: &str) -> Option<String> {
+    let prefix = format!("{flag}=");
+    for (idx, arg) in args.iter().enumerate() {
+        if arg.eq_ignore_ascii_case(flag) {
+            if let Some(next) = args.get(idx + 1) {
+                let trimmed = next.trim();
+                if !trimmed.is_empty() {
+                    return Some(trimmed.to_string());
+                }
+            }
+        } else if arg.len() > prefix.len()
+            && arg[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        {
+            let rest = arg[prefix.len()..].trim();
+            if !rest.is_empty() {
+                return Some(rest.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Parse CLI arguments for a headless `--update --quiet` invocation.
+pub fn parse_headless_update_options(
+    args: &[String],
+    existing: Option<&ExistingInstall>,
+    dry_run: bool,
+) -> HeadlessUpdateOptions {
+    let install_dir = parse_arg_value(args, "--install-dir")
+        .map(PathBuf::from)
+        .or_else(|| existing.and_then(|e| e.install_dir.clone()))
+        .unwrap_or_else(default_install_dir);
+
+    let wait_pid = parse_arg_value(args, "--wait-pid").and_then(|s| s.parse::<u32>().ok());
+    let relaunch = args.iter().any(|a| a.eq_ignore_ascii_case("--relaunch"));
+    let cleanup_self = args.iter().any(|a| a.eq_ignore_ascii_case("--cleanup-self"));
+    let result_file = parse_arg_value(args, "--result-file").map(PathBuf::from);
+    let previous_version = parse_arg_value(args, "--previous-version")
+        .or_else(|| existing.map(|e| e.version.clone()));
+
+    HeadlessUpdateOptions {
+        install_dir,
+        wait_pid,
+        relaunch,
+        cleanup_self,
+        result_file,
+        previous_version,
+        dry_run,
+    }
 }
 
 /// Resolve the install directory to target when uninstalling.
@@ -145,30 +213,55 @@ pub fn detect_existing_install() -> Option<ExistingInstall> {
     None
 }
 
-/// Compare simple dot-separated semver strings (ignoring pre-release suffixes).
+/// Compare SemVer 2.0 version strings, including pre-release precedence
+/// (e.g., `0.1.0-alpha.1 < 0.1.0-alpha.2 < 0.1.0-alpha.10 < 0.1.0-beta.1 < 0.1.0`).
 pub fn compare_versions(new_ver: &str, existing_ver: &str) -> Ordering {
-    let parse = |v: &str| -> Vec<u64> {
-        v.trim()
-            .trim_start_matches('v')
-            .split(['-', '+'])
-            .next()
-            .unwrap_or("")
+    fn parse_semver(raw: &str) -> (Vec<u64>, Option<Vec<&str>>) {
+        let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+        let without_build = trimmed.split('+').next().unwrap_or("");
+        let (core, pre) = match without_build.split_once('-') {
+            Some((c, p)) if !p.is_empty() => (c, Some(p.split('.').collect())),
+            Some((c, _)) => (c, None),
+            None => (without_build, None),
+        };
+        let nums = core
             .split('.')
             .map(|p| p.parse::<u64>().unwrap_or(0))
-            .collect()
-    };
-    let a = parse(new_ver);
-    let b = parse(existing_ver);
-    let max_len = a.len().max(b.len());
+            .collect();
+        (nums, pre)
+    }
+
+    let (a_core, a_pre) = parse_semver(new_ver);
+    let (b_core, b_pre) = parse_semver(existing_ver);
+    let max_len = a_core.len().max(b_core.len());
     for i in 0..max_len {
-        let av = *a.get(i).unwrap_or(&0);
-        let bv = *b.get(i).unwrap_or(&0);
+        let av = *a_core.get(i).unwrap_or(&0);
+        let bv = *b_core.get(i).unwrap_or(&0);
         match av.cmp(&bv) {
             Ordering::Equal => continue,
             ord => return ord,
         }
     }
-    Ordering::Equal
+
+    match (a_pre, b_pre) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(ap), Some(bp)) => {
+            for (ai, bi) in ap.iter().zip(bp.iter()) {
+                let ord = match (ai.parse::<u64>(), bi.parse::<u64>()) {
+                    (Ok(an), Ok(bn)) => an.cmp(&bn),
+                    (Ok(_), Err(_)) => Ordering::Less,
+                    (Err(_), Ok(_)) => Ordering::Greater,
+                    (Err(_), Err(_)) => ai.cmp(bi),
+                };
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            ap.len().cmp(&bp.len())
+        }
+    }
 }
 
 /// Atomically write the embedded `aterves.exe` payload into `target_path` with rollback on failure.
@@ -190,13 +283,28 @@ fn write_binary_atomic(target_path: &Path, bytes: &[u8]) -> Result<(), String> {
 
     let had_existing = target_path.exists();
     if had_existing {
-        fs::rename(target_path, &bak_path).map_err(|e| {
+        let mut last_err = None;
+        for attempt in 0..10 {
+            match fs::rename(target_path, &bak_path) {
+                Ok(()) => {
+                    last_err = None;
+                    break;
+                }
+                Err(e) => {
+                    last_err = Some(e);
+                    if attempt < 9 {
+                        thread::sleep(Duration::from_millis(250));
+                    }
+                }
+            }
+        }
+        if let Some(e) = last_err {
             let _ = fs::remove_file(&tmp_path);
-            format!(
+            return Err(format!(
                 "Could not replace {} (close Aterves and retry): {e}",
                 target_path.display()
-            )
-        })?;
+            ));
+        }
     }
 
     if let Err(e) = fs::rename(&tmp_path, target_path) {
@@ -478,6 +586,90 @@ pub fn finalize_self_delete(uninstaller_exe: &Path, install_dir: &Path) {
     let _ = schedule_self_delete(uninstaller_exe, install_dir);
 }
 
+fn write_update_result_file(
+    result_file: &Path,
+    ok: bool,
+    previous_version: Option<&str>,
+    error: Option<&str>,
+) {
+    if let Some(parent) = result_file.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let payload = serde_json::json!({
+        "ok": ok,
+        "version": APP_VERSION,
+        "previousVersion": previous_version,
+        "error": error,
+        "timestamp": timestamp,
+    });
+    if let Ok(text) = serde_json::to_string_pretty(&payload) {
+        let tmp = result_file.with_extension("json.tmp");
+        if fs::write(&tmp, &text).is_ok() {
+            let _ = fs::rename(&tmp, result_file);
+        } else {
+            let _ = fs::write(result_file, &text);
+        }
+    }
+}
+
+/// Run a completely headless in-place update (`--update --quiet`).
+///
+/// - Waits cleanly for `--wait-pid` (if provided) before updating.
+/// - Preserves the user's existing Desktop shortcut choice (refreshes only if already present).
+/// - Writes a structured JSON outcome to `--result-file` (if provided) so Aterves can show
+///   a post-update confirmation toast or error diagnostic on next start.
+/// - On failure after atomic rollback, still relaunches the previous `aterves.exe` when
+///   `--relaunch` is set so the user is never left stranded.
+/// - Schedules self-deletion of the temporary staged installer when `--cleanup-self` is set.
+pub fn run_headless_update(opts: &HeadlessUpdateOptions) -> bool {
+    if let Some(pid) = opts.wait_pid {
+        wait_for_pid_exit(pid, Duration::from_secs(10));
+    }
+
+    let keep_desktop_shortcut = desktop_shortcut_path(PRODUCT_NAME)
+        .map(|p| p.exists())
+        .unwrap_or(false);
+
+    let install_opts = InstallOptions {
+        install_dir: opts.install_dir.clone(),
+        create_desktop_shortcut: keep_desktop_shortcut,
+        is_update: true,
+        dry_run: opts.dry_run,
+    };
+
+    let result = run_install(&install_opts, |_| {});
+    let ok = result.is_ok();
+
+    if let Some(ref result_file) = opts.result_file {
+        write_update_result_file(
+            result_file,
+            ok,
+            opts.previous_version.as_deref(),
+            result.as_ref().err().map(String::as_str),
+        );
+    }
+
+    if opts.relaunch && !opts.dry_run {
+        let _ = launch_app(&opts.install_dir);
+    }
+
+    if opts.cleanup_self && !opts.dry_run {
+        if let Ok(current_exe) = std::env::current_exe() {
+            let installed_uninstaller = opts.install_dir.join(UNINSTALLER_BINARY_NAME);
+            if normalize_compare_path(&current_exe) != normalize_compare_path(&installed_uninstaller)
+            {
+                let _ = schedule_temp_file_delete(&current_exe);
+            }
+        }
+    }
+
+    ok
+}
+
 /// Launch the installed Aterves executable detached.
 pub fn launch_app(install_dir: &Path) -> Result<(), String> {
     let exe_path = install_dir.join(MAIN_BINARY_NAME);
@@ -501,6 +693,63 @@ mod tests {
         assert_eq!(compare_versions("0.1.0", "0.1.0"), Ordering::Equal);
         assert_eq!(compare_versions("0.1.0", "0.2.0"), Ordering::Less);
         assert_eq!(compare_versions("v1.0.1", "1.0.0"), Ordering::Greater);
+        // SemVer 2.0 pre-release precedence
+        assert_eq!(
+            compare_versions("0.1.0-alpha.2", "0.1.0-alpha.1"),
+            Ordering::Greater
+        );
+        assert_eq!(
+            compare_versions("0.1.0-alpha.10", "0.1.0-alpha.2"),
+            Ordering::Greater
+        );
+        assert_eq!(
+            compare_versions("0.1.0-beta.1", "0.1.0-alpha.9"),
+            Ordering::Greater
+        );
+        assert_eq!(
+            compare_versions("0.1.0", "0.1.0-alpha.1"),
+            Ordering::Greater
+        );
+        assert_eq!(
+            compare_versions("0.1.0-alpha.1", "0.1.0"),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_versions("v0.1.0-alpha.1+build.42", "0.1.0-alpha.1"),
+            Ordering::Equal
+        );
+    }
+
+    #[test]
+    fn headless_update_cli_parsing_supports_space_and_equals_flags() {
+        let existing = ExistingInstall {
+            version: "0.1.0-alpha.1".to_string(),
+            install_dir: Some(PathBuf::from(r"C:\Users\Test\AppData\Local\Aterves")),
+        };
+        let args: Vec<String> = vec![
+            "--update",
+            "--quiet",
+            "--relaunch",
+            "--cleanup-self",
+            "--wait-pid",
+            "4242",
+            "--install-dir=D:\\Apps\\Aterves",
+            "--result-file",
+            r"C:\Temp\result.json",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+
+        assert!(is_update_invocation(&args));
+        assert!(is_quiet_invocation(&args));
+        let opts = parse_headless_update_options(&args, Some(&existing), false);
+        assert_eq!(opts.install_dir, PathBuf::from(r"D:\Apps\Aterves"));
+        assert_eq!(opts.wait_pid, Some(4242));
+        assert!(opts.relaunch);
+        assert!(opts.cleanup_self);
+        assert_eq!(opts.result_file, Some(PathBuf::from(r"C:\Temp\result.json")));
+        assert_eq!(opts.previous_version.as_deref(), Some("0.1.0-alpha.1"));
     }
 
     #[test]

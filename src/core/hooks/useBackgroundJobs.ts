@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauriRuntime, tauriInvoke } from "../ipc";
 import type { BackgroundJob } from "../types";
-import type { JobProgressPayload } from "../../modules/media/api";
+import type { JobProgressPayload } from "../mediaApi";
 import {
   notify,
   upsertLiveJob,

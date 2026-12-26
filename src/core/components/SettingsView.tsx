@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -29,6 +29,11 @@ import type {
   SortWorkspaceResult,
 } from "../../modules/library/api";
 import { ZineKanjiStamp } from "./ZineArt";
+import {
+  getModulesSnapshot,
+  getPluginSettingsSections,
+  subscribeModules,
+} from "../registry";
 import { AppearancePage } from "./settings/AppearancePage";
 import { WorkspacesPage } from "./settings/WorkspacesPage";
 import { ToolsPage } from "./settings/ToolsPage";
@@ -37,6 +42,7 @@ import { ShortcutsPage } from "./settings/ShortcutsPage";
 import { AiPage } from "./settings/AiPage";
 import type { AiSettingsConfig } from "../../modules/ai/types";
 import type { CityPreference, CurrencyPreference } from "../regional";
+import { getUpdaterState, subscribeUpdater } from "../updater";
 
 export type SettingsPageId =
   | "appearance"
@@ -56,6 +62,7 @@ interface SettingsViewProps {
   t: Dictionary;
   locale: Locale;
   initialPage?: SettingsPageId;
+  initialSubTab?: RequestedSubTab | null;
   onLocaleChange: (locale: Locale) => void;
   city: CityPreference;
   homeComparisonCity: CityPreference;
@@ -284,16 +291,6 @@ const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: "ffmpeg ffprobe yt-dlp ytdlp youtube waifu2x vulkan upscale video audio path winget executable",
   },
   {
-    id: "tools-git",
-    pageId: "tools",
-    subTab: "git",
-    labelEn: "Git Global Configuration",
-    labelJa: "Git グローバル設定",
-    pathEn: "Tools & Binaries · Git",
-    pathJa: "外部ツール · Git",
-    keywords: "git user name email branch credential helper config",
-  },
-  {
     id: "ai-connection",
     pageId: "ai",
     subTab: "connection",
@@ -375,12 +372,24 @@ const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     pathJa: "操作・情報 · 情報",
     keywords: "colophon version about license architecture tauri sqlite バージョン 情報",
   },
+  {
+    id: "updates",
+    pageId: "shortcuts",
+    subTab: "about",
+    labelEn: "Software Updates & Release Channel",
+    labelJa: "自動アップデート・リリースチャンネル",
+    pathEn: "Shortcuts & About · About",
+    pathJa: "操作・情報 · 情報",
+    keywords:
+      "update auto upgrade version check download restart prerelease alpha stable channel github signature アップデート 更新 自動更新",
+  },
 ];
 
 export function SettingsView({
   t,
   locale,
   initialPage = "appearance",
+  initialSubTab = null,
   onLocaleChange,
   city,
   homeComparisonCity,
@@ -436,13 +445,24 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [activePage, setActivePage] = useState<SettingsPageId>(initialPage);
   const [requestedSubTab, setRequestedSubTab] =
-    useState<RequestedSubTab | null>(null);
+    useState<RequestedSubTab | null>(initialSubTab);
   const [searchQuery, setSearchQuery] = useState("");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const updaterState = useSyncExternalStore(subscribeUpdater, getUpdaterState);
+  const modulesSnapshot = useSyncExternalStore(
+    subscribeModules,
+    getModulesSnapshot
+  );
 
   useEffect(() => {
     setActivePage(initialPage);
   }, [initialPage]);
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setRequestedSubTab(initialSubTab);
+    }
+  }, [initialSubTab?.page, initialSubTab?.tab, initialSubTab?.nonce]);
 
   useEffect(() => {
     scrollContainerRef.current?.scrollTo({ top: 0 });
@@ -455,12 +475,24 @@ export function SettingsView({
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
     const tokens = q.split(/\s+/).filter(Boolean);
-    return SETTINGS_SEARCH_INDEX.filter((entry) => {
+    const dynamicEntries: SettingsSearchEntry[] = getPluginSettingsSections("tools").map(
+      ({ module, section }) => ({
+        id: `plugin-tools-${module.id}-${section.id}`,
+        pageId: "tools",
+        subTab: section.id,
+        labelEn: `${section.tabLabel} (${module.name})`,
+        labelJa: `${section.tabJpLabel ?? section.tabLabel} (${module.name})`,
+        pathEn: `Tools & Binaries · ${section.tabLabel}`,
+        pathJa: `外部ツール · ${section.tabJpLabel ?? section.tabLabel}`,
+        keywords: `${module.id} ${module.name} ${section.id} ${section.tabLabel} ${(section.keywords ?? []).join(" ")}`,
+      })
+    );
+    return [...SETTINGS_SEARCH_INDEX, ...dynamicEntries].filter((entry) => {
       const haystack =
         `${entry.labelEn} ${entry.labelJa} ${entry.pathEn} ${entry.pathJa} ${entry.keywords}`.toLowerCase();
       return tokens.every((tok) => haystack.includes(tok));
     });
-  }, [searchQuery]);
+  }, [searchQuery, modulesSnapshot]);
 
   const jumpToSearchResult = (entry: SettingsSearchEntry) => {
     setActivePage(entry.pageId);
@@ -705,7 +737,16 @@ export function SettingsView({
           style={{ borderColor: "var(--rule)", color: "var(--ink-faint)" }}
         >
           <span>ATERVES</span>
-          <span>v0.1.0</span>
+          <span className="inline-flex items-center gap-1.5">
+            {updaterState.status.phase === "ready" && (
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ backgroundColor: "var(--accent)" }}
+                title="Update ready to install"
+              />
+            )}
+            <span>v{updaterState.status.currentVersion}</span>
+          </span>
         </div>
       </aside>
 

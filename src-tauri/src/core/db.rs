@@ -12,6 +12,8 @@ use zeroize::Zeroizing;
 
 use super::fs_ops::copy_path_recursive;
 use super::module_db::ModuleDbRegistry;
+use super::plugin_registry::PluginRegistryRuntimeState;
+use super::updater::UpdaterRuntimeState;
 use super::watcher::WatcherHandle;
 use tokio::sync::Notify;
 
@@ -201,12 +203,16 @@ pub struct AppState {
     pub file_op_cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub vault: Mutex<VaultRuntimeState>,
     pub vpn: Mutex<VpnRuntimeState>,
+    pub updater: Arc<Mutex<UpdaterRuntimeState>>,
+    pub plugin_registry: Arc<Mutex<PluginRegistryRuntimeState>>,
 }
 
 impl AppState {
     pub fn init(bootstrap_dir: PathBuf) -> Result<Self, String> {
         fs::create_dir_all(&bootstrap_dir)
             .map_err(|e| format!("failed to create bootstrap dir: {e}"))?;
+        let updater = Arc::new(Mutex::new(UpdaterRuntimeState::init(&bootstrap_dir)));
+        let plugin_registry = Arc::new(Mutex::new(PluginRegistryRuntimeState::default()));
 
         if let Some(cfg) = read_bootstrap_config(&bootstrap_dir) {
             let candidate = PathBuf::from(&cfg.root_dir);
@@ -233,6 +239,8 @@ impl AppState {
                     file_op_cancellations: Mutex::new(HashMap::new()),
                     vault: Mutex::new(VaultRuntimeState::default()),
                     vpn: Mutex::new(VpnRuntimeState::default()),
+                    updater,
+                    plugin_registry,
                 });
             }
         }
@@ -256,6 +264,8 @@ impl AppState {
             file_op_cancellations: Mutex::new(HashMap::new()),
             vault: Mutex::new(VaultRuntimeState::default()),
             vpn: Mutex::new(VpnRuntimeState::default()),
+            updater,
+            plugin_registry,
         })
     }
 

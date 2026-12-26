@@ -26,6 +26,10 @@ installer/target/
 !.env.example
 *.local
 
+# Release signing private keys (never commit)
+*.pem
+.aterves-release/
+
 # Logs
 *.log
 npm-debug.log*

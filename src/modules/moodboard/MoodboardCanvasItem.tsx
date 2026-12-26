@@ -6,7 +6,7 @@ import { isTauriRuntime } from "../../core/ipc";
 import type { MoodboardItem } from "../../core/types";
 import { openInBrowser, openWithDefault } from "../explorer/api";
 import { getNoteColor } from "../notes/colors";
-import { extractYoutubeVideoId, getYoutubeEmbedUrl } from "../youtube/api";
+import { extractYoutubeVideoId, getYoutubeEmbedUrl } from "../../core/youtubeUtils";
 import { buildSmoothSvgPath, denormalizeStrokePoints } from "./drawing";
 import {
   parseItemMeta,

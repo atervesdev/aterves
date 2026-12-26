@@ -12,7 +12,11 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "build:installer": "bun run tauri build --no-bundle && cargo build --release --manifest-path installer/Cargo.toml && node -e \"console.log('\\nInstaller built at: ' + require('path').resolve('installer/target/release/aterves-setup.exe'))\"",
-    "dev:installer": "cargo run --manifest-path installer/Cargo.toml -- --dry-run"
+    "dev:installer": "cargo run --manifest-path installer/Cargo.toml -- --dry-run",
+    "release:keygen": "node scripts/release-keygen.mjs",
+    "release:version": "node scripts/bump-version.mjs",
+    "release:manifest": "node scripts/release-manifest.mjs",
+    "build:release": "bun run build:installer && bun run release:manifest"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

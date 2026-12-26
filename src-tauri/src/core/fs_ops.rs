@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::core::db::{new_id, AppState};
-use crate::modules::media::JobProgressEvent;
+use crate::core::media_core::JobProgressEvent;
 
 const CHUNK_SIZE: usize = 512 * 1024; // 512 KB streaming buffer
 const AUTO_PROGRESS_THRESHOLD_BYTES: u64 = 20 * 1024 * 1024; // 20 MB

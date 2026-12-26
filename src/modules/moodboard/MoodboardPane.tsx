@@ -30,7 +30,7 @@ import { useMultiSelect } from "../../core/hooks/useMultiSelect";
 import { ZineEmptyArt, ZineKanjiStamp } from "../../core/components/ZineArt";
 import { retrieveAshtrayToMoodboard } from "../ashtray/api";
 import { getLastNoteColor, setLastNoteColor } from "../notes/colors";
-import { extractYoutubeVideoId } from "../youtube/api";
+import { extractYoutubeVideoId } from "../../core/youtubeUtils";
 import {
   addMoodboardBytesItem,
   addMoodboardFileItem,

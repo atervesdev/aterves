@@ -1,6 +1,15 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, X, Settings, Search, Bell } from "lucide-react";
+import {
+  ArrowDownToLine,
+  Minus,
+  RotateCw,
+  Search,
+  Settings,
+  Square,
+  Bell,
+  X,
+} from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type { JpStyleMode } from "../theme";
 import {
@@ -8,6 +17,11 @@ import {
   subscribeNotifications,
   toggleNotificationCenter,
 } from "../notifications";
+import {
+  getUpdaterState,
+  requestRestartToUpdate,
+  subscribeUpdater,
+} from "../updater";
 import { ZineKanjiStamp } from "./ZineArt";
 import { AtervesMark } from "./AtervesMark";
 
@@ -20,6 +34,7 @@ interface TitleBarProps {
   onToggleSettings: () => void;
   onOpenPalette: () => void;
   onOpenGlobalSearch: () => void;
+  onOpenUpdates?: () => void;
   pluginActions?: ReactNode;
   minimal?: boolean;
 }
@@ -49,6 +64,7 @@ export function TitleBar({
   onToggleSettings,
   onOpenPalette,
   onOpenGlobalSearch,
+  onOpenUpdates,
   pluginActions,
   minimal = false,
 }: TitleBarProps) {
@@ -57,6 +73,8 @@ export function TitleBar({
     subscribeNotifications,
     getNotificationsState
   );
+  const updaterState = useSyncExternalStore(subscribeUpdater, getUpdaterState);
+  const upd = updaterState.status;
   const hasUnread = notifState.unreadCount > 0;
   const hasErrors = notifState.unreadErrorCount > 0;
   const hasLiveJobs = notifState.liveJobs.length > 0;
@@ -177,6 +195,67 @@ export function TitleBar({
         </button>
 
         {pluginActions}
+
+        {upd.phase === "ready" && upd.release && (
+          <button
+            type="button"
+            onClick={() => requestRestartToUpdate()}
+            className="aterves-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border transition-opacity duration-100 hover:opacity-90 cursor-pointer"
+            style={{
+              backgroundColor: "var(--accent)",
+              borderColor: "var(--accent)",
+              color: "var(--accent-ink)",
+            }}
+            title={`Aterves v${upd.release.version} is downloaded and verified — click to restart and update`}
+            aria-label={`Restart to update to v${upd.release.version}`}
+          >
+            <RotateCw className="w-3 h-3 stroke-[1.6]" />
+            <span className="font-mono-tech text-[9.5px] tracking-[0.06em] uppercase">
+              Restart · v{upd.release.version}
+            </span>
+          </button>
+        )}
+
+        {upd.phase === "downloading" && (
+          <button
+            type="button"
+            onClick={() => onOpenUpdates?.()}
+            className="aterves-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+            style={{
+              borderColor: "var(--rule-strong)",
+              color: "var(--ink-secondary)",
+            }}
+            title={`Downloading Aterves update (${upd.progressPercent}%)`}
+            aria-label={`Downloading update (${upd.progressPercent}%)`}
+          >
+            <ArrowDownToLine
+              className="w-3 h-3 stroke-[1.5] animate-pulse"
+              style={{ color: "var(--accent)" }}
+            />
+            <span className="font-mono-tech text-[9.5px] tracking-[0.06em]">
+              {upd.progressPercent}%
+            </span>
+          </button>
+        )}
+
+        {upd.phase === "available" && upd.release && (
+          <button
+            type="button"
+            onClick={() => onOpenUpdates?.()}
+            className="aterves-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
+            style={{
+              borderColor: "var(--accent)",
+              color: "var(--accent)",
+            }}
+            title={`Aterves v${upd.release.version} is available — click to review and download`}
+            aria-label={`Update v${upd.release.version} available`}
+          >
+            <ArrowDownToLine className="w-3 h-3 stroke-[1.5]" />
+            <span className="font-mono-tech text-[9.5px] tracking-[0.06em]">
+              v{upd.release.version}
+            </span>
+          </button>
+        )}
 
         <button
           onClick={toggleNotificationCenter}

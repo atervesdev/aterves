@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
-  CheckSquare,
+  Boxes,
   FileCode2,
   FileText,
   Film,
@@ -10,13 +10,13 @@ import {
   LayoutDashboard,
   Music,
   PlaySquare,
-  Receipt,
   Search,
   StickyNote,
   X,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import { isTauriRuntime } from "../../core/ipc";
+import { getPluginSearchProviders } from "../../core/registry";
 import type { ModuleRuntimeContext } from "../../core/types";
 import {
   runGlobalSearch,
@@ -35,21 +35,19 @@ const KIND_TABS: { id: "all" | GlobalSearchKind; label: string }[] = [
   { id: "all", label: "ALL" },
   { id: "file", label: "FILES" },
   { id: "note", label: "NOTES" },
-  { id: "task", label: "TASKS" },
   { id: "bookmark", label: "BOOKMARKS" },
   { id: "moodboard", label: "MOODBOARD" },
   { id: "youtube", label: "YOUTUBE" },
-  { id: "expense", label: "LEDGER" },
+  { id: "plugin", label: "PLUGINS" },
 ];
 
 function hitIcon(hit: GlobalSearchHit) {
   const cls = "w-3.5 h-3.5 stroke-[1.4] shrink-0";
   if (hit.kind === "note") return <StickyNote className={cls} />;
-  if (hit.kind === "task") return <CheckSquare className={cls} />;
   if (hit.kind === "bookmark") return <Bookmark className={cls} />;
   if (hit.kind === "moodboard") return <LayoutDashboard className={cls} />;
   if (hit.kind === "youtube") return <PlaySquare className={cls} />;
-  if (hit.kind === "expense") return <Receipt className={cls} />;
+  if (hit.kind === "plugin") return <Boxes className={cls} />;
   switch (hit.category) {
     case "code":
       return <FileCode2 className={cls} />;
@@ -148,16 +146,55 @@ export function GlobalSearchModal({
       }
 
       setLoading(true);
-      void runGlobalSearch({
-        query: q,
-        scope,
-        activeWorkspaceId: ctx.activeWorkspace?.id,
-        kinds: kindFilter === "all" ? undefined : [kindFilter],
-        limit: 60,
-      })
-        .then((res) => {
+      const activeWsId = ctx.activeWorkspace?.id ?? "";
+      const wantCore = kindFilter !== "plugin";
+      const wantPlugins = kindFilter === "all" || kindFilter === "plugin";
+
+      const corePromise = wantCore
+        ? runGlobalSearch({
+            query: q,
+            scope,
+            activeWorkspaceId: activeWsId || undefined,
+            kinds: kindFilter === "all" ? undefined : [kindFilter],
+            limit: 60,
+          })
+        : Promise.resolve<GlobalSearchHit[]>([]);
+
+      const pluginPromise: Promise<GlobalSearchHit[]> = wantPlugins
+        ? Promise.all(
+            getPluginSearchProviders().map(async (mod) => {
+              try {
+                const items = await mod.searchProvider!(q, {
+                  activeWorkspaceId: activeWsId,
+                  scopeAll: scope === "all",
+                });
+                return items.map<GlobalSearchHit>((p) => ({
+                  kind: "plugin",
+                  id: `${p.pluginId}:${p.id}`,
+                  workspaceId: activeWsId,
+                  workspaceName: p.kindLabel || mod.name,
+                  title: p.title,
+                  subtitle: p.subtitle,
+                  snippet: p.snippet ?? "",
+                  score: p.score,
+                  pluginId: p.pluginId,
+                  onPluginOpen: p.onOpen,
+                  tags: p.tags ?? [],
+                }));
+              } catch {
+                return [];
+              }
+            })
+          ).then((lists) => lists.flat())
+        : Promise.resolve<GlobalSearchHit[]>([]);
+
+      void Promise.all([corePromise, pluginPromise])
+        .then(([coreHits, pluginHits]) => {
           if (cancelled) return;
-          setHits(res);
+          const merged = [...coreHits, ...pluginHits]
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 60);
+          setHits(merged);
           setActiveIdx(0);
         })
         .catch((err) => {

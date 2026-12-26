@@ -8,7 +8,6 @@ import type {
   AtervesRootStatus,
   DownloadItem,
   DragSourceKind,
-  EmbeddedYoutubeItem,
   FileClipboardState,
   FolderNode,
   LibraryBucket,
@@ -77,13 +76,7 @@ import {
   renameMoodboard,
 } from "../../modules/moodboard/api";
 import { saveFileMetadata } from "../../modules/metadata/api";
-import { probeMedia } from "../../modules/media/api";
-import {
-  addEmbeddedYoutube,
-  listEmbeddedYoutube,
-  removeEmbeddedYoutube,
-  updateEmbeddedYoutube,
-} from "../../modules/youtube/api";
+import { probeMedia } from "../mediaApi";
 import {
   createNote,
   deleteNote,
@@ -148,8 +141,6 @@ export function useWorkspace({
   const [items, setItems] = useState<WorkspaceItem[]>([]);
   const [ashtrayItems, setAshtrayItems] = useState<AshtrayItem[]>([]);
   const [ashtrayOpen, setAshtrayOpen] = useState<boolean>(false);
-  const [youtubeItems, setYoutubeItems] = useState<EmbeddedYoutubeItem[]>([]);
-  const [youtubeOpen, setYoutubeOpen] = useState<boolean>(false);
   const [moodboards, setMoodboards] = useState<MoodboardEntry[]>([]);
   const [activeMoodboardId, setActiveMoodboardId] = useState<string | null>(null);
   const [moodboardOpen, setMoodboardOpen] = useState<boolean>(false);
@@ -293,12 +284,11 @@ export function useWorkspace({
     if (!isTauriRuntime() || !wsId) return;
     const seq = ++fullRefreshSeqRef.current;
     try {
-      const [dirItems, tree, ash, yt, boards, wsNotes, wsAiChats, dlSnap, libCounts] =
+      const [dirItems, tree, ash, boards, wsNotes, wsAiChats, dlSnap, libCounts] =
         await Promise.all([
           listDirectory(wsId, relDir),
           listFolderTree(wsId),
           listAshtray(wsId),
-          listEmbeddedYoutube(wsId),
           listMoodboards(wsId),
           listNotes(wsId),
           listAiChats(wsId),
@@ -321,7 +311,6 @@ export function useWorkspace({
       setItems(dirItems);
       setFolderTree(tree);
       setAshtrayItems(ash);
-      setYoutubeItems(yt);
       setMoodboards(boards);
       setNotes(wsNotes);
       setAiChats(wsAiChats);
@@ -1015,7 +1004,6 @@ export function useWorkspace({
 
   const navigateToDir = useCallback((rel: string) => {
     setAshtrayOpen(false);
-    setYoutubeOpen(false);
     setMoodboardOpen(false);
     setNotesOpen(false);
     setAiOpen(false);
@@ -1535,7 +1523,6 @@ export function useWorkspace({
           setActiveMoodboardId(created.id);
           setMoodboardOpen(true);
           setAshtrayOpen(false);
-          setYoutubeOpen(false);
           setNotesOpen(false);
           setEditingItemId(null);
           setSelectedId(null);
@@ -1559,7 +1546,6 @@ export function useWorkspace({
       setActiveMoodboardId(mock.id);
       setMoodboardOpen(true);
       setAshtrayOpen(false);
-      setYoutubeOpen(false);
       setNotesOpen(false);
     },
     [activeWorkspaceId, moodboards.length, setSelectedId]
@@ -1638,60 +1624,6 @@ export function useWorkspace({
     }
     setAshtrayItems([]);
   }, [activeWorkspace, activeRelDir, refreshWorkspaceFiles]);
-
-  const addYoutubeItem = useCallback(
-    async (videoId: string, url: string, title: string) => {
-      if (!activeWorkspaceId) return;
-      if (isTauriRuntime()) {
-        const added = await addEmbeddedYoutube(
-          activeWorkspaceId,
-          videoId,
-          url,
-          title
-        );
-        setYoutubeItems((prev) => [added, ...prev]);
-        return added;
-      }
-      const fallback: EmbeddedYoutubeItem = {
-        id: `YT-${Date.now()}`,
-        workspaceId: activeWorkspaceId,
-        videoId,
-        url,
-        title: title || `YouTube (${videoId})`,
-        note: "",
-        createdAt: Math.floor(Date.now() / 1000),
-      };
-      setYoutubeItems((prev) => [fallback, ...prev]);
-      return fallback;
-    },
-    [activeWorkspaceId]
-  );
-
-  const updateYoutubeItem = useCallback(
-    async (id: string, title: string, note: string) => {
-      setYoutubeItems((prev) =>
-        prev.map((it) => (it.id === id ? { ...it, title, note } : it))
-      );
-      if (isTauriRuntime()) {
-        await updateEmbeddedYoutube(id, title, note).catch(console.error);
-      }
-    },
-    []
-  );
-
-  const removeYoutubeItem = useCallback(async (id: string) => {
-    if (isTauriRuntime()) {
-      try {
-        await removeEmbeddedYoutube(id);
-        setYoutubeItems((prev) => prev.filter((it) => it.id !== id));
-        if (activeWorkspace) await refreshWorkspaceFiles(activeWorkspace.id, activeRelDir);
-      } catch (err) {
-        notifyError("Failed to move YouTube bookmark to Ashtray", err, { category: "files", source: "YouTube", workspaceId: activeWorkspaceId });
-      }
-      return;
-    }
-    setYoutubeItems((prev) => prev.filter((it) => it.id !== id));
-  }, [activeWorkspace, activeWorkspaceId, activeRelDir, refreshWorkspaceFiles]);
 
   const addQuickNote = useCallback(
     async (title: string, content: string, color?: string): Promise<NoteItem | null> => {
@@ -2174,9 +2106,6 @@ export function useWorkspace({
     ashtrayItems,
     ashtrayOpen,
     setAshtrayOpen,
-    youtubeItems,
-    youtubeOpen,
-    setYoutubeOpen,
     moodboards,
     activeMoodboardId,
     setActiveMoodboardId,
@@ -2249,9 +2178,6 @@ export function useWorkspace({
     retrieveAshtrayToWs,
     burnAshtray,
     emptyAshtray,
-    addYoutubeItem,
-    updateYoutubeItem,
-    removeYoutubeItem,
     toggleWorkspaceAutoTag,
     toggleWorkspaceAutoSort,
     sortWorkspaceNow,

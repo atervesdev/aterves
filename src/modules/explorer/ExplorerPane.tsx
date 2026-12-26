@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Folder,
   FolderOpen,
@@ -14,7 +14,12 @@ import {
   MoreHorizontal,
   Scissors,
 } from "lucide-react";
-import type { PackageProjectStatusDto } from "../package-runner";
+import {
+  getExplorerBadgesForWorkspace,
+  getExplorerBannersForWorkspace,
+  getExplorerDecorationsRevision,
+  subscribeExplorerDecorations,
+} from "../../core/explorerDecorations";
 import type { Dictionary } from "../../core/i18n";
 import type {
   DragState,
@@ -73,9 +78,6 @@ interface ExplorerPaneProps {
   dragState: DragState | null;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
-  gitFileBadges?: Record<string, string>;
-  pkgStatus?: PackageProjectStatusDto | null;
-  onInstallPackageDeps?: () => void;
   unlinkedCount?: number;
   onOpenUnlinkedModal?: () => void;
   workspaceId: string;
@@ -128,13 +130,24 @@ export function ExplorerPane({
   dragState,
   inspectorOpen,
   onToggleInspector,
-  gitFileBadges,
-  pkgStatus,
-  onInstallPackageDeps,
   unlinkedCount = 0,
   onOpenUnlinkedModal,
   workspaceId,
 }: ExplorerPaneProps) {
+  const decorationRev = useSyncExternalStore(
+    subscribeExplorerDecorations,
+    getExplorerDecorationsRevision
+  );
+  const pluginBadges = useMemo(
+    () => getExplorerBadgesForWorkspace(workspaceId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [workspaceId, decorationRev]
+  );
+  const pluginBanners = useMemo(
+    () => getExplorerBannersForWorkspace(workspaceId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [workspaceId, decorationRev]
+  );
   const [query, setQuery] = useState("");
   const [deepResults, setDeepResults] = useState<WorkspaceSearchHit[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -362,50 +375,69 @@ export function ExplorerPane({
         itemsCountLabel={t.itemsCount}
       />
 
-      {pkgStatus?.isProject && pkgStatus.missingNodeModules && (
-        <div
-          className="mx-4 mt-2 px-3 py-1.5 rounded-[3px] border flex items-center justify-between gap-3 shrink-0"
-          style={{
-            backgroundColor: "rgba(217, 119, 6, 0.08)",
-            borderColor: "rgba(217, 119, 6, 0.32)",
-          }}
-        >
-          <div className="flex items-center gap-2 min-w-0 font-mono-tech text-[10.5px]">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: "#d97706" }} />
-            <span className="truncate" style={{ color: "var(--ink-primary)" }}>
-              Dependencies not installed
-            </span>
-            <span
-              className="text-[9.5px] uppercase px-1.5 py-[1px] rounded-[2px] border shrink-0"
-              style={{
-                borderColor: "rgba(217, 119, 6, 0.3)",
-                color: "#d97706",
-              }}
-            >
-              {pkgStatus.packageManager || "npm"}
-            </span>
-            <span className="text-[9.5px] truncate hidden sm:inline" style={{ color: "var(--ink-muted)" }}>
-              node_modules is missing for {pkgStatus.projectName}
-            </span>
+      {pluginBanners.map((banner) => {
+        const isWarn = banner.tone === "warning";
+        const accentColor = isWarn ? "#d97706" : "var(--accent)";
+        return (
+          <div
+            key={`${banner.pluginId}:${banner.id}`}
+            className="mx-4 mt-2 px-3 py-1.5 rounded-[3px] border flex items-center justify-between gap-3 shrink-0"
+            style={{
+              backgroundColor: isWarn
+                ? "rgba(217, 119, 6, 0.08)"
+                : "var(--accent-soft)",
+              borderColor: isWarn
+                ? "rgba(217, 119, 6, 0.32)"
+                : "var(--rule-strong)",
+            }}
+          >
+            <div className="flex items-center gap-2 min-w-0 font-mono-tech text-[10.5px]">
+              <AlertTriangle
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: accentColor }}
+              />
+              <span className="truncate" style={{ color: "var(--ink-primary)" }}>
+                {banner.title}
+              </span>
+              {banner.badge && (
+                <span
+                  className="text-[9.5px] uppercase px-1.5 py-[1px] rounded-[2px] border shrink-0"
+                  style={{
+                    borderColor: isWarn ? "rgba(217, 119, 6, 0.3)" : "var(--rule-strong)",
+                    color: accentColor,
+                  }}
+                >
+                  {banner.badge}
+                </span>
+              )}
+              {banner.subtitle && (
+                <span
+                  className="text-[9.5px] truncate hidden sm:inline"
+                  style={{ color: "var(--ink-muted)" }}
+                >
+                  {banner.subtitle}
+                </span>
+              )}
+            </div>
+            {banner.actionLabel && banner.onAction && (
+              <button
+                type="button"
+                onClick={banner.onAction}
+                className="h-6 px-2.5 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[10px] shrink-0 cursor-pointer hover:opacity-90"
+                style={{
+                  borderColor: accentColor,
+                  backgroundColor: accentColor,
+                  color: "#fff",
+                }}
+                title={banner.actionTitle || banner.actionLabel}
+              >
+                <Download className="w-3 h-3 stroke-[1.8]" />
+                <span>{banner.actionLabel}</span>
+              </button>
+            )}
           </div>
-          {onInstallPackageDeps && (
-            <button
-              type="button"
-              onClick={onInstallPackageDeps}
-              className="h-6 px-2.5 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[10px] shrink-0 cursor-pointer hover:opacity-90"
-              style={{
-                borderColor: "#d97706",
-                backgroundColor: "#d97706",
-                color: "#fff",
-              }}
-              title={`Open terminal and run ${pkgStatus.packageManager || "npm"} install`}
-            >
-              <Download className="w-3 h-3 stroke-[1.8]" />
-              <span>Install</span>
-            </button>
-          )}
-        </div>
-      )}
+        );
+      })}
 
       {/* Main Explorer Content */}
       <div
@@ -592,18 +624,29 @@ export function ExplorerPane({
                       >
                         {item.name}
                       </span>
-                      {gitFileBadges?.[item.relPath] && (
+                      {pluginBadges[item.relPath]?.map((b) => (
                         <span
+                          key={`${b.pluginId}:${b.label}`}
                           className="font-mono-tech text-[9px] px-1 py-[0.5px] rounded-[2px] shrink-0"
                           style={{
-                            backgroundColor: "var(--accent-soft)",
-                            color: "var(--accent)",
+                            backgroundColor:
+                              b.tone === "warning"
+                                ? "rgba(217, 119, 6, 0.14)"
+                                : b.tone === "muted"
+                                ? "var(--bg-active)"
+                                : "var(--accent-soft)",
+                            color:
+                              b.tone === "warning"
+                                ? "#d97706"
+                                : b.tone === "muted"
+                                ? "var(--ink-muted)"
+                                : "var(--accent)",
                           }}
-                          title={`Git status: ${gitFileBadges[item.relPath]}`}
+                          title={b.title || b.label}
                         >
-                          {gitFileBadges[item.relPath]}
+                          {b.label}
                         </span>
-                      )}
+                      ))}
                     </div>
 
                     <span
@@ -714,17 +757,29 @@ export function ExplorerPane({
                   >
                     {item.name}
                   </span>
-                  {gitFileBadges?.[item.relPath] && (
+                  {pluginBadges[item.relPath]?.map((b) => (
                     <span
+                      key={`${b.pluginId}:${b.label}`}
                       className="font-mono-tech text-[9px] px-1 rounded-[2px] shrink-0"
                       style={{
-                        backgroundColor: "var(--accent-soft)",
-                        color: "var(--accent)",
+                        backgroundColor:
+                          b.tone === "warning"
+                            ? "rgba(217, 119, 6, 0.14)"
+                            : b.tone === "muted"
+                            ? "var(--bg-active)"
+                            : "var(--accent-soft)",
+                        color:
+                          b.tone === "warning"
+                            ? "#d97706"
+                            : b.tone === "muted"
+                            ? "var(--ink-muted)"
+                            : "var(--accent)",
                       }}
+                      title={b.title || b.label}
                     >
-                      {gitFileBadges[item.relPath]}
+                      {b.label}
                     </span>
-                  )}
+                  ))}
                 </div>
               );
             })}

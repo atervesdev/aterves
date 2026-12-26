@@ -10,13 +10,17 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { isTauriRuntime } from "../../ipc";
-import { getModulesSnapshot, subscribeModules } from "../../registry";
+import {
+  getModulesSnapshot,
+  getPluginSettingsSections,
+  subscribeModules,
+} from "../../registry";
 import {
   checkMediaTools,
   type MediaToolsStatus,
-} from "../../../modules/media/api";
+} from "../../mediaApi";
 import { savePreference } from "../../../modules/preferences/api";
-import { GitConfigCard } from "../../../modules/git";
+import { PluginErrorBoundary } from "../PluginErrorBoundary";
 import type { RequestedSubTab } from "../SettingsView";
 import {
   SettingSection,
@@ -24,7 +28,7 @@ import {
   StatusDot,
 } from "./SettingsPrimitives";
 
-type ToolsSubTab = "binaries" | "git";
+type ToolsSubTab = string;
 
 interface ToolsPageProps {
   requestedSubTab?: RequestedSubTab;
@@ -321,22 +325,24 @@ export function ToolsPage({
   const [subTab, setSubTab] = useState<ToolsSubTab>("binaries");
   const [status, setStatus] = useState<MediaToolsStatus | null>(null);
   const [checking, setChecking] = useState(false);
-  const modules = useSyncExternalStore(subscribeModules, getModulesSnapshot);
-  const gitEnabled = modules.some((m) => m.id === "git" && m.enabled);
+  useSyncExternalStore(subscribeModules, getModulesSnapshot);
+  const pluginSections = getPluginSettingsSections("tools");
 
   useEffect(() => {
-    if (requestedSubTab?.tab === "git" && gitEnabled) {
-      setSubTab("git");
-    } else if (requestedSubTab?.tab === "binaries") {
+    const req = requestedSubTab?.tab;
+    if (!req) return;
+    if (req === "binaries") {
       setSubTab("binaries");
+    } else if (pluginSections.some((s) => s.section.id === req)) {
+      setSubTab(req);
     }
-  }, [requestedSubTab, gitEnabled]);
+  }, [requestedSubTab, pluginSections]);
 
   useEffect(() => {
-    if (!gitEnabled && subTab === "git") {
+    if (subTab !== "binaries" && !pluginSections.some((s) => s.section.id === subTab)) {
       setSubTab("binaries");
     }
-  }, [gitEnabled, subTab]);
+  }, [pluginSections, subTab]);
 
   const recheck = useCallback(async () => {
     setChecking(true);
@@ -365,7 +371,7 @@ export function ToolsPage({
 
   return (
     <div>
-      {gitEnabled && (
+      {pluginSections.length > 0 && (
         <SettingsSubTabs<ToolsSubTab>
           activeTab={subTab}
           onChange={setSubTab}
@@ -375,7 +381,10 @@ export function ToolsPage({
               label: "Media Binaries",
               count: readyCount !== undefined ? `${readyCount}/4` : undefined,
             },
-            { id: "git", label: "Git" },
+            ...pluginSections.map(({ section }) => ({
+              id: section.id,
+              label: section.tabLabel,
+            })),
           ]}
         />
       )}
@@ -460,7 +469,17 @@ export function ToolsPage({
         </SettingSection>
       )}
 
-      {subTab === "git" && gitEnabled && <GitConfigCard />}
+      {pluginSections.map(({ module, section }) =>
+        subTab === section.id ? (
+          <PluginErrorBoundary
+            key={`${module.id}:${section.id}`}
+            pluginId={module.id}
+            pluginName={module.name}
+          >
+            {section.render({ bilingual: false })}
+          </PluginErrorBoundary>
+        ) : null
+      )}
     </div>
   );
 }

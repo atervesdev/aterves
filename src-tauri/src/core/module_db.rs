@@ -7,7 +7,7 @@ use rusqlite::{params, Connection};
 use serde::Serialize;
 use tauri::State;
 
-use super::db::{get_active_root_dir, now_unix, AppState};
+use super::db::{now_unix, AppState};
 
 const MAX_PLUGIN_STATE_JSON_BYTES: usize = 8 * 1024 * 1024; // 8 MiB
 
@@ -173,26 +173,6 @@ impl ModuleDbRegistry {
 
         Ok(None)
     }
-}
-
-/// Opens an already-existing isolated module DB for the active Aterves root without creating one.
-/// Used by low-level core hooks (e.g. `core::file_identity`) that don't take `&AppState`.
-pub fn open_existing_module_db_for_active_root(module_id: &str) -> Result<Option<Connection>, String> {
-    let Some(root) = get_active_root_dir() else {
-        return Ok(None);
-    };
-    let db_path = root
-        .join(".aterves")
-        .join("plugin_data")
-        .join(module_id)
-        .join("plugin.db");
-    if !db_path.is_file() {
-        return Ok(None);
-    }
-    let conn = Connection::open(&db_path)
-        .map_err(|e| format!("failed to open isolated '{module_id}' DB: {e}"))?;
-    apply_base_pragmas(&conn)?;
-    Ok(Some(conn))
 }
 
 // ============================================================================
@@ -873,23 +853,46 @@ mod tests {
             .configure_root(&root_a.to_string_lossy(), false)
             .unwrap();
 
+        let init_tasks = |conn: &Connection| -> Result<(), String> {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS tasks (
+                    id TEXT PRIMARY KEY,
+                    workspace_id TEXT NOT NULL DEFAULT '',
+                    title TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'todo',
+                    priority TEXT NOT NULL DEFAULT 'med',
+                    due_date TEXT NOT NULL DEFAULT '',
+                    tags_json TEXT NOT NULL DEFAULT '[]',
+                    position INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );",
+            )
+            .map_err(|e| e.to_string())
+        };
+
         // Read-only lookups on unused plugins must NOT create empty plugin.db files
-        assert!(crate::modules::tasks::with_tasks_db_if_exists(&state, |_| Ok(1))
+        assert!(state
+            .module_dbs
+            .with_db_if_exists(&state, "tasks", init_tasks, |_| Ok(1))
             .unwrap()
             .is_none());
         assert!(!ModuleDbRegistry::db_path(&state, "tasks").exists());
 
         // Writing through tasks DB creates .aterves/plugin_data/tasks/plugin.db
-        crate::modules::tasks::with_tasks_db(&state, |conn| {
-            conn.execute(
-                "INSERT INTO tasks (id, workspace_id, title, created_at, updated_at)
-                 VALUES ('t1', 'ws1', 'Ship isolated DBs', 1, 1)",
-                [],
-            )
-            .map_err(|e| e.to_string())?;
-            Ok(())
-        })
-        .unwrap();
+        state
+            .module_dbs
+            .with_db(&state, "tasks", init_tasks, |conn| {
+                conn.execute(
+                    "INSERT INTO tasks (id, workspace_id, title, created_at, updated_at)
+                     VALUES ('t1', 'ws1', 'Ship isolated DBs', 1, 1)",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                Ok(())
+            })
+            .unwrap();
         assert!(root_a
             .join(".aterves")
             .join("plugin_data")
@@ -917,7 +920,9 @@ mod tests {
         state
             .configure_root(&root_b.to_string_lossy(), false)
             .unwrap();
-        assert!(crate::modules::tasks::with_tasks_db_if_exists(&state, |_| Ok(1))
+        assert!(state
+            .module_dbs
+            .with_db_if_exists(&state, "tasks", init_tasks, |_| Ok(1))
             .unwrap()
             .is_none());
         assert!(read_builtin_plugin_state_json(&state, "calculator")
@@ -939,17 +944,38 @@ mod tests {
         let state = AppState::init(bootstrap).unwrap();
         state.configure_root(&root.to_string_lossy(), false).unwrap();
 
-        // Populate tasks (SQLite), calculator (state.json), and an external KV plugin
-        crate::modules::tasks::with_tasks_db(&state, |conn| {
-            conn.execute(
-                "INSERT INTO tasks (id, workspace_id, title, description, status, priority, due_date, tags_json, position, created_at, updated_at)
-                 VALUES ('t1', 'ws1', 'Hello, \"World\"', 'line1\nline2', 'todo', 'high', '', '[]', 0, 1, 1)",
-                [],
+        let init_tasks = |conn: &Connection| -> Result<(), String> {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS tasks (
+                    id TEXT PRIMARY KEY,
+                    workspace_id TEXT NOT NULL DEFAULT '',
+                    title TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'todo',
+                    priority TEXT NOT NULL DEFAULT 'med',
+                    due_date TEXT NOT NULL DEFAULT '',
+                    tags_json TEXT NOT NULL DEFAULT '[]',
+                    position INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );",
             )
-            .map_err(|e| e.to_string())?;
-            Ok(())
-        })
-        .unwrap();
+            .map_err(|e| e.to_string())
+        };
+
+        // Populate tasks (SQLite), calculator (state.json), and an external KV plugin
+        state
+            .module_dbs
+            .with_db(&state, "tasks", init_tasks, |conn| {
+                conn.execute(
+                    "INSERT INTO tasks (id, workspace_id, title, description, status, priority, due_date, tags_json, position, created_at, updated_at)
+                     VALUES ('t1', 'ws1', 'Hello, \"World\"', 'line1\nline2', 'todo', 'high', '', '[]', 0, 1, 1)",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                Ok(())
+            })
+            .unwrap();
 
         write_builtin_plugin_state_json(
             &state,

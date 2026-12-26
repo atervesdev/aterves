@@ -487,6 +487,34 @@ pub fn close_running_app(_install_dir: &Path, _exe_name: &str) -> Result<usize, 
     Ok(0)
 }
 
+/// Wait up to `timeout` for a specific process ID to exit cleanly (used during headless self-updates
+/// so the launching `aterves.exe` finishes flushing SQLite and releasing file handles).
+#[cfg(windows)]
+pub fn wait_for_pid_exit(pid: u32, timeout: Duration) {
+    use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+
+    if pid == 0 || pid == std::process::id() {
+        return;
+    }
+
+    unsafe {
+        let Ok(handle) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) else {
+            return;
+        };
+        let wait_ms = timeout.as_millis().min(u32::MAX as u128) as u32;
+        let res = WaitForSingleObject(handle, wait_ms);
+        let _ = CloseHandle(handle);
+        if res == WAIT_OBJECT_0 {
+            // Brief grace period so Windows & WebView2 child processes release file locks.
+            thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn wait_for_pid_exit(_pid: u32, _timeout: Duration) {}
+
 /// Resolve a Windows Known Folder via `SHGetKnownFolderPath`.
 #[cfg(windows)]
 fn known_folder_path(folder_id: &windows::core::GUID) -> Option<PathBuf> {
@@ -814,5 +842,26 @@ pub fn schedule_self_delete(uninstaller_exe: &Path, install_dir: &Path) -> Resul
 
 #[cfg(not(windows))]
 pub fn schedule_self_delete(_uninstaller_exe: &Path, _install_dir: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// Schedule deletion of a single temporary setup executable after this process exits,
+/// without touching its parent directory.
+#[cfg(windows)]
+pub fn schedule_temp_file_delete(exe_path: &Path) -> Result<(), String> {
+    let exe_str = exe_path.to_string_lossy().replace('"', "");
+    let script = format!("ping -n 3 127.0.0.1 >nul & del /F /Q \"{exe_str}\" >nul 2>&1");
+
+    let mut cmd = Command::new("cmd.exe");
+    cmd.creation_flags(CREATE_NO_WINDOW)
+        .raw_arg(format!("/C \"{script}\""));
+
+    cmd.spawn()
+        .map_err(|e| format!("Failed to schedule temp installer cleanup: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn schedule_temp_file_delete(_exe_path: &Path) -> Result<(), String> {
     Ok(())
 }

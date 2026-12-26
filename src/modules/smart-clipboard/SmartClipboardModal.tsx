@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
 import { Button, Dropdown, Input, Modal, SegmentedButton } from "../../core/ui";
-import { getYoutubeThumbnail } from "../youtube/api";
+import { getYoutubeThumbnail } from "../../core/youtubeUtils";
 import type { SmartClipboardPayload } from "./classifier";
 
 const FORMAT_OPTIONS = [

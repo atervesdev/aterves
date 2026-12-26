@@ -1,6 +1,6 @@
 import { isTauriRuntime, tauriInvoke } from "../../core/ipc";
 
-export type GlobalSearchKind = "file" | "note" | "moodboard" | "youtube" | "expense" | "task" | "bookmark";
+export type GlobalSearchKind = "file" | "note" | "moodboard" | "youtube" | "bookmark" | "plugin";
 
 export interface GlobalSearchHit {
   kind: GlobalSearchKind;
@@ -16,6 +16,8 @@ export interface GlobalSearchHit {
   ext?: string | null;
   boardId?: string | null;
   url?: string | null;
+  pluginId?: string | null;
+  onPluginOpen?: () => void;
   tags: string[];
 }
 

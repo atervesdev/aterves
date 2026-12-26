@@ -368,7 +368,7 @@ pub async fn retrieve_from_ashtray(
                 )
                 .map_err(|e| format!("ashtray item not found: {e}"))?;
 
-            let ws_root_opt = if (row.8 == "library" && !row.9.is_empty()) || row.8 == "library_root" || row.8 == "youtube" || row.8 == "note" {
+            let ws_root_opt = if (row.8 == "library" && !row.9.is_empty()) || row.8 == "library_root" || row.8 == "note" {
                 None
             } else {
                 Some(get_workspace_root(&conn, &row.1)?)
@@ -378,25 +378,6 @@ pub async fn retrieve_from_ashtray(
             )
         };
 
-        if source_kind == "youtube" {
-            #[derive(serde::Deserialize)]
-            #[serde(rename_all="camelCase")]
-            struct YoutubePayload { id:String, workspace_id:String, video_id:String, url:String, title:String, note:String, created_at:i64 }
-            let item: YoutubePayload = serde_json::from_str(payload_json.as_deref().ok_or("Missing YouTube payload")?).map_err(|e|e.to_string())?;
-            crate::modules::youtube::restore_youtube_from_ashtray(
-                &state,
-                &item.id,
-                &item.workspace_id,
-                &item.video_id,
-                &item.url,
-                &item.title,
-                &item.note,
-                item.created_at,
-            )?;
-            let conn=state.db.lock().map_err(|e|e.to_string())?;
-            conn.execute("DELETE FROM ashtray WHERE id=?1",params![ashtray_id]).map_err(|e|e.to_string())?;
-            return Ok(item.id);
-        }
         if source_kind == "note" {
             #[derive(serde::Deserialize)]
             #[serde(rename_all="camelCase")]

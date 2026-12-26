@@ -6,12 +6,7 @@ export interface BackupCounts {
   notes: number;
   moodboards: number;
   moodboardItems: number;
-  youtube: number;
-  tasks: number;
-  palettes: number;
-  bookmarks: number;
-  focusSessions: number;
-  expenses: number;
+  pluginRecords: number;
 }
 
 export interface BackupExportResult {

@@ -1,12 +1,16 @@
+import { notifyInfo } from "../../core/notifications";
+import { isModuleEnabled } from "../../core/registry";
 import type { AtervesModule } from "../../core/types";
 import { openWithDefault } from "../explorer/api";
-import {
-  executeFfmpegJob,
-  MEDIA_STUDIO_MODAL_ID,
-  runQuickCompress,
-  type MediaStudioPayload,
-} from "../media";
 import { VideoPlayerPane } from "./VideoPlayerPane";
+
+function warnMediaPluginMissing() {
+  notifyInfo("FFmpeg Media plugin not installed", {
+    category: "module",
+    source: "Video Player",
+    message: "Install FFmpeg Media from Settings → Plugins → Catalog.",
+  });
+}
 
 export const videoPlayerModule: AtervesModule = {
   id: "video-player",
@@ -27,7 +31,7 @@ export const videoPlayerModule: AtervesModule = {
     ],
     shortcuts: ["Space / K", "Left / Right", ", / .", "M", "F", "Esc"],
     aiContext:
-      "Inline video player for workspace clips with frame-stepping, PNG frame capture, and direct FFmpeg Studio integration.",
+      "Inline video player for workspace clips with frame-stepping, PNG frame capture, and optional FFmpeg Studio integration.",
   },
   hideInspectorWhenEditing: true,
   contextActions: [
@@ -63,23 +67,43 @@ export const videoPlayerModule: AtervesModule = {
         onClose={onClose}
         isActive={isActive}
         onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}
-        onOpenMediaStudio={(it) =>
-          ctx.openModal(MEDIA_STUDIO_MODAL_ID, { item: it } satisfies MediaStudioPayload)
-        }
-        onQuickCompress={(it) => runQuickCompress(it, 8, ctx)}
+        onOpenMediaStudio={(it) => {
+          if (isModuleEnabled("aterves.media")) {
+            ctx.events.emit("media:open-studio", { item: it });
+          } else {
+            warnMediaPluginMissing();
+          }
+        }}
+        onQuickCompress={(it) => {
+          if (!isModuleEnabled("aterves.media")) {
+            warnMediaPluginMissing();
+            return;
+          }
+          const dot = it.name.lastIndexOf(".");
+          const stem = dot > 0 ? it.name.slice(0, dot) : it.name;
+          ctx.events.emit("media:run-ffmpeg", {
+            inputPath: it.path,
+            outputFilename: `${stem}_8mb.mp4`,
+            mode: "ui",
+            format: "mp4_h264",
+            targetMb: 8,
+            audioBitrateKbps: 128,
+          });
+        }}
         onConvertMp4={(it) => {
+          if (!isModuleEnabled("aterves.media")) {
+            warnMediaPluginMissing();
+            return;
+          }
           const stem = it.name.replace(/\.[^.]+$/, "");
-          void executeFfmpegJob(
-            {
-              inputPath: it.path,
-              outputFilename: `${stem}_h264.mp4`,
-              mode: "ui",
-              format: "mp4_h264",
-              crf: 23,
-              audioBitrateKbps: 128,
-            },
-            ctx
-          );
+          ctx.events.emit("media:run-ffmpeg", {
+            inputPath: it.path,
+            outputFilename: `${stem}_h264.mp4`,
+            mode: "ui",
+            format: "mp4_h264",
+            crf: 23,
+            audioBitrateKbps: 128,
+          });
         }}
         onFrameCaptured={() => void ctx.refreshWorkspace()}
       />

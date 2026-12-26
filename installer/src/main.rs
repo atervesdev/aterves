@@ -10,7 +10,8 @@ use std::thread;
 
 use engine::{
     compare_versions, default_install_dir, detect_existing_install, finalize_self_delete,
-    is_quiet_invocation, is_uninstall_invocation, launch_app, resolve_uninstall_dir, run_install,
+    is_quiet_invocation, is_uninstall_invocation, is_update_invocation, launch_app,
+    parse_headless_update_options, resolve_uninstall_dir, run_headless_update, run_install,
     run_uninstall, InstallOptions, UninstallOptions, APP_VERSION, LICENSE_TEXT, PRODUCT_NAME,
 };
 
@@ -22,6 +23,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let dry_run = args.iter().any(|a| a.eq_ignore_ascii_case("--dry-run"));
     let is_uninstall = is_uninstall_invocation(&args, current_exe.as_deref());
+    let is_update_flag = is_update_invocation(&args);
     let is_quiet = is_quiet_invocation(&args);
     let existing = detect_existing_install();
 
@@ -41,6 +43,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 return Ok(());
             }
             Err(_) => std::process::exit(1),
+        }
+    }
+
+    // Headless quiet in-place update (spawned invisibly by Aterves auto-updater).
+    if is_update_flag && is_quiet {
+        let opts = parse_headless_update_options(&args, existing.as_ref(), dry_run);
+        let ok = run_headless_update(&opts);
+        if ok {
+            return Ok(());
+        } else {
+            std::process::exit(1);
         }
     }
 

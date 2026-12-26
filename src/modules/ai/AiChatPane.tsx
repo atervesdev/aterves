@@ -60,6 +60,7 @@ import {
   ATERVES_AI_TOOLS,
   buildAiToolsSystemAddendum,
   executeAiToolCall,
+  getEffectiveAiTools,
 } from "./tools";
 import {
   composeEffectiveSystemPrompt,
@@ -1099,7 +1100,13 @@ export function AiChatPane({
               model: targetModel,
               messages: workingMessages,
               params: genParams,
-              tools: useTools ? ATERVES_AI_TOOLS.filter((tool) => aiSettings.enabledTools.includes(tool.function.name)) : [],
+              tools: useTools
+                ? getEffectiveAiTools().filter(
+                    (tool) =>
+                      aiSettings.enabledTools.includes(tool.function.name) ||
+                      !ATERVES_AI_TOOLS.some((core) => core.function.name === tool.function.name)
+                  )
+                : [],
             },
             (payload: AiStreamEventPayload) => {
               if (!payload || payload.streamId !== activeStreamIdRef.current) return;

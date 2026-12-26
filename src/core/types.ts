@@ -284,6 +284,8 @@ export interface ContextAction {
   /** Place less frequent actions under "Show more options" */
   secondary?: boolean;
   group: "core" | "create" | "transfer" | "media" | "metadata" | "danger";
+  /** Optional dynamic visibility predicate evaluated against the active runtime context */
+  when?: (ctx: ModuleRuntimeContext) => boolean;
   children?: ContextAction[];
 }
 
@@ -360,7 +362,6 @@ export interface ModuleRuntimeContext {
   explorerOpen: boolean;
   homeOpen: boolean;
   ashtrayOpen: boolean;
-  youtubeOpen: boolean;
   moodboardOpen: boolean;
   notesOpen: boolean;
   aiOpen: boolean;
@@ -368,16 +369,6 @@ export interface ModuleRuntimeContext {
   thisPcOpen?: boolean;
   vaultOpen: boolean;
   libraryBucketOpen?: LibraryBucket | null;
-  calculatorOpen: boolean;
-  focusOpen: boolean;
-  expensesOpen: boolean;
-  compareOpen: boolean;
-  tasksOpen: boolean;
-  storageOpen: boolean;
-  gitOpen: boolean;
-  swatchesOpen: boolean;
-  bookmarksOpen: boolean;
-  devToolsOpen: boolean;
   vpnOpen: boolean;
   activeModal: ActiveModal | null;
   t: Dictionary;
@@ -398,8 +389,6 @@ export interface ModuleRuntimeContext {
   navigateUp: () => void;
   openHome: () => void;
   openMoodboard: () => void;
-  openYoutube: () => void;
-  addEmbeddedYoutubeItem: (videoId: string, url: string, title: string) => Promise<void>;
   openNotes: (noteId?: string | null) => void;
   addQuickNote: (title: string, content: string, color?: string) => Promise<NoteItem | null>;
   saveNoteItem: (
@@ -416,29 +405,24 @@ export interface ModuleRuntimeContext {
   moveItemsToVault: (items: WorkspaceItem[], copyMode?: boolean) => Promise<void>;
   notifyVaultChanged: () => void;
   openLibraryBucket?: (bucket: LibraryBucket) => void;
-  openCalculator: () => void;
-  openFocus: () => void;
-  openExpenses: () => void;
-  openCompare: () => void;
-  openTasks: () => void;
-  openStorage: () => void;
-  openGit: () => void;
-  openSwatches: () => void;
-  openBookmarks: () => void;
-  openDevTools: () => void;
   openVpn: () => void;
   disconnectVpn?: () => void;
   openPluginTab: (pluginId: string, state?: unknown) => void;
+  openFilePath?: (filePath: string, workspaceId?: string) => void;
+  openSettings?: (tab?: string, subTab?: string) => void;
+  bumpLibrary?: () => void;
+  rootDir?: string | null;
+  refreshWorkspaces?: () => Promise<void>;
   events: {
     emit: (event: string, payload?: unknown) => void;
     on: (event: string, handler: (payload?: unknown) => void) => () => void;
   };
   city?: string;
+  currency?: string;
   dateFormat?: "system" | "mdy" | "dmy" | "ymd";
   /** Internal bridge for built-in plugins that integrate with core workspace/shell state */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   shell?: Record<string, any>;
-  notifyExpensesChanged: () => void;
   openInspector: () => void;
   openModal: (id: string, payload?: unknown) => void;
   closeModal: () => void;
@@ -490,6 +474,7 @@ export type PluginIconName =
   | "lock"
   | "monitor"
   | "music"
+  | "package"
   | "palette"
   | "play-square"
   | "shield"
@@ -528,6 +513,80 @@ export interface ModuleStatusBarItem {
   align: "left" | "right";
   order?: number;
   render: (ctx: ModuleRuntimeContext) => ReactNode;
+}
+
+export interface ModuleStatusBarDrawer {
+  id: string;
+  title: string;
+  order?: number;
+  isVisible?: (ctx: ModuleRuntimeContext) => boolean;
+  renderPill: (
+    ctx: ModuleRuntimeContext,
+    state: { open: boolean; toggle: () => void }
+  ) => ReactNode;
+  badge?: (ctx: ModuleRuntimeContext) => string | number | null;
+  render: (ctx: ModuleRuntimeContext, onClose: () => void) => ReactNode;
+}
+
+export interface PluginSettingsSection {
+  id: string;
+  page: "tools";
+  tabLabel: string;
+  tabJpLabel?: string;
+  keywords?: string[];
+  order?: number;
+  render: (ctx: { bilingual: boolean }) => ReactNode;
+}
+
+export interface PluginPaletteCommand {
+  id: string;
+  label: string;
+  subLabel?: string;
+  keywords?: string[];
+  badge?: string;
+  shortcut?: string;
+  icon?: PluginIconName;
+  section?: "commands" | "navigation";
+  run: () => void | Promise<void>;
+}
+
+export interface PluginShortcutDoc {
+  keys: string;
+  action: string;
+  category?: "navigation" | "search" | "files" | "studio";
+}
+
+export interface PluginAiToolDefinition {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  execute: (
+    args: Record<string, unknown>,
+    ctx: { activeWorkspaceId: string }
+  ) => Promise<{ ok: boolean; summary: string; data?: unknown }>;
+}
+
+export interface PluginHomeWidget {
+  id: string;
+  title: string;
+  order?: number;
+  render: (props: {
+    activeWorkspaceId: string;
+    activeWorkspaceName: string;
+    openPluginTab: (pluginId: string, state?: unknown) => void;
+  }) => ReactNode;
+}
+
+export interface PluginSearchHit {
+  id: string;
+  pluginId: string;
+  kindLabel: string;
+  title: string;
+  subtitle: string;
+  snippet?: string;
+  score: number;
+  tags?: string[];
+  onOpen?: () => void;
 }
 
 export interface ModulePaneProps {
@@ -598,6 +657,25 @@ export interface AtervesModule {
   renderEditor?: (props: ModuleEditorProps) => ReactNode;
   /** Render any modal owned by this module when `ctx.activeModal` matches */
   renderModal?: (ctx: ModuleRuntimeContext) => ReactNode;
+  /** Render non-blocking floating overlays (e.g. Floating Calculator, Floating Focus Timer) */
+  renderOverlay?: (ctx: ModuleRuntimeContext) => ReactNode;
+  /** Declarative Command Palette entries contributed by this plugin */
+  paletteCommands?: (ctx: ModuleRuntimeContext) => PluginPaletteCommand[];
+  /** Declarative shortcut rows displayed in Settings → Shortcuts */
+  shortcutDocs?: PluginShortcutDoc[];
+  /** Declarative AI function-calling tools contributed by this plugin */
+  aiTools?: PluginAiToolDefinition[];
+  /** Declarative compact widgets rendered on the Home dashboard */
+  homeWidgets?: PluginHomeWidget[];
+  /** Optional provider for Ctrl+Shift+F Unified Global Search */
+  searchProvider?: (
+    query: string,
+    opts: { activeWorkspaceId: string; scopeAll: boolean }
+  ) => Promise<PluginSearchHit[]>;
+  /** Optional bottom StatusBar resizable drawer tabs */
+  statusBarDrawers?: ModuleStatusBarDrawer[];
+  /** Optional Settings sub-tab sections contributed by this plugin */
+  settingsSections?: PluginSettingsSection[];
   /** Handle global keyboard shortcuts owned by this module; return true if handled */
   onKeyDown?: (
     e: KeyboardEvent,

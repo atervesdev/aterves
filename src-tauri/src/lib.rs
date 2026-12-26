@@ -15,6 +15,7 @@ pub fn run() {
                 .app_local_data_dir()
                 .map_err(|e| format!("failed to resolve app local data dir: {e}"))?;
             let state = AppState::init(app_data)?;
+            core::file_identity::register_app_handle(app.handle().clone());
             let webview_data_dir = state
                 .current_root_dir()
                 .map(|_| state.current_app_data_dir().join("webview"));
@@ -35,6 +36,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // Core file operation cancellation
             core::fs_ops::cancel_file_operation,
+            // Core auto-updater
+            core::updater::updater_get_status,
+            core::updater::updater_sync_settings,
+            core::updater::updater_consume_post_update_notice,
+            core::updater::updater_check_now,
+            core::updater::updater_download_update,
+            core::updater::updater_cancel_download,
+            core::updater::updater_apply_now,
             // Core plugin host & scoped storage
             core::plugin_host::list_installed_plugins,
             core::plugin_host::inspect_plugin_package,
@@ -56,6 +65,29 @@ pub fn run() {
             core::plugin_host::plugin_db_execute,
             core::plugin_host::plugin_db_query,
             core::plugin_host::plugin_db_transaction,
+            core::plugin_host::plugin_dialog_open_text,
+            core::plugin_host::plugin_dialog_save_text,
+            core::plugin_capabilities::plugin_net_fetch_text,
+            core::plugin_capabilities::plugin_fs_walk_workspace,
+            core::plugin_capabilities::plugin_fs_hash_files,
+            core::plugin_capabilities::plugin_fs_list_dir,
+            core::plugin_capabilities::plugin_fs_stat_path,
+            core::plugin_capabilities::plugin_fs_find_enclosing,
+            core::plugin_capabilities::plugin_fs_write_unique_text,
+            core::plugin_capabilities::plugin_fs_resolve_workspace_path,
+            core::plugin_capabilities::plugin_process_exec,
+            core::plugin_capabilities::plugin_process_spawn_stream,
+            core::plugin_capabilities::plugin_binaries_info,
+            core::plugin_capabilities::plugin_path_sibling_output,
+            core::plugin_capabilities::plugin_path_file_size,
+            core::plugin_capabilities::plugin_temp_file_path,
+            core::plugin_capabilities::plugin_temp_file_remove,
+            core::plugin_capabilities::plugin_shell_open_external,
+            core::plugin_capabilities::plugin_shell_open_terminal,
+            core::plugin_capabilities::plugin_workspace_register_cloned,
+            core::plugin_capabilities::plugin_emit_job_progress,
+            core::plugin_registry::plugin_registry_fetch,
+            core::plugin_registry::plugin_registry_install,
             core::module_db::builtin_plugin_state_read,
             core::module_db::builtin_plugin_state_write,
             core::module_db::list_plugin_data_usage,
@@ -164,31 +196,21 @@ pub fn run() {
             // Text Editor module
             modules::text_editor::read_text_file,
             modules::text_editor::write_text_file,
-            // Media (FFmpeg & Image) module
-            modules::media::check_media_tools,
-            modules::media::probe_media,
-            modules::media::extract_video_subtitle,
-            modules::media::run_ffmpeg_job,
-            modules::media::run_image_job,
-            modules::media::get_video_thumbnail,
-            modules::media::get_image_thumbnail,
-            modules::media::save_video_frame,
+            // Core Media primitives (thumbnails, probe, subtitle extraction, frame capture, tools check)
+            core::media_core::check_media_tools,
+            core::media_core::probe_media,
+            core::media_core::extract_video_subtitle,
+            core::media_core::get_video_thumbnail,
+            core::media_core::get_image_thumbnail,
+            core::media_core::save_video_frame,
             // Image Editor Page module
             modules::image_editor::inspect_image_exif,
             modules::image_editor::run_image_edit,
             modules::image_editor::split_image,
-            // Waifu2x AI Enlarge module
-            modules::waifu2x::run_waifu2x_job,
             // Smart Clipboard module
             modules::smart_clipboard::create_file_with_content,
             modules::smart_clipboard::save_clipboard_image,
             modules::smart_clipboard::download_url_to_file,
-            // Embedded YouTube module
-            modules::youtube::list_embedded_youtube,
-            modules::youtube::add_embedded_youtube,
-            modules::youtube::update_embedded_youtube,
-            modules::youtube::remove_embedded_youtube,
-            modules::youtube::download_youtube_video,
             // Moodboard module
             modules::moodboard::list_moodboards,
             modules::moodboard::create_moodboard,
@@ -230,25 +252,6 @@ pub fn run() {
             modules::home::fetch_home_currency,
             // Global Search module
             modules::global_search::global_search,
-            // Focus Timer module
-            modules::focus::list_focus_sessions,
-            modules::focus::record_focus_session,
-            modules::focus::delete_focus_session,
-            // Expense Tracker / Studio Ledger module
-            modules::expenses::list_expense_wallets,
-            modules::expenses::create_expense_wallet,
-            modules::expenses::update_expense_wallet,
-            modules::expenses::delete_expense_wallet,
-            modules::expenses::list_expenses,
-            modules::expenses::create_expense,
-            modules::expenses::update_expense,
-            modules::expenses::delete_expense,
-            modules::expenses::bulk_import_expenses,
-            modules::expenses::list_expense_budgets,
-            modules::expenses::upsert_expense_budget,
-            modules::expenses::delete_expense_budget,
-            modules::expenses::export_expenses_csv_file,
-            modules::expenses::read_expenses_csv_file,
             // PDF Reader & Tools module (MOD.21)
             modules::pdf::read_pdf_base64,
             modules::pdf::extract_pdf_text,
@@ -261,51 +264,6 @@ pub fn run() {
             modules::archive::inspect_archive,
             modules::archive::extract_archive,
             modules::archive::compress_to_zip,
-            // Tasks / Kanban module (MOD.24)
-            modules::tasks::list_tasks,
-            modules::tasks::create_task,
-            modules::tasks::update_task,
-            modules::tasks::delete_task,
-            modules::tasks::export_tasks_to_todo_md,
-            modules::tasks::import_tasks_from_todo_md,
-            // Storage & Duplicate Inspector module (MOD.25)
-            modules::storage::analyze_workspace_storage,
-            modules::storage::find_workspace_duplicates,
-            // Lightweight Git Integration module (MOD.26)
-            modules::git::get_git_status,
-            modules::git::get_git_diff,
-            modules::git::get_git_log,
-            modules::git::get_git_commit_diff,
-            modules::git::list_git_stashes,
-            modules::git::get_git_stash_diff,
-            modules::git::get_global_git_config,
-            modules::git::set_global_git_config,
-            modules::git::git_check_remote,
-            modules::git::git_init_repo,
-            modules::git::git_set_remote,
-            modules::git::git_commit,
-            modules::git::git_push,
-            modules::git::git_clone_workspace,
-            modules::git::git_clone_into_dir,
-            modules::git::list_gitignore_templates,
-            modules::git::read_gitignore,
-            modules::git::apply_gitignore_template,
-            modules::git::add_to_gitignore,
-            // Package Runner module (MOD.36)
-            modules::package_runner::get_package_project_status,
-            modules::package_runner::run_package_command,
-            // Color & Token Swatch Vault module (MOD.27)
-            modules::swatches::list_color_palettes,
-            modules::swatches::create_color_palette,
-            modules::swatches::update_color_palette,
-            modules::swatches::delete_color_palette,
-            // Reference Bookmarks / Web Clippings module (MOD.28)
-            modules::bookmarks::fetch_bookmark_metadata,
-            modules::bookmarks::list_bookmarks,
-            modules::bookmarks::create_bookmark,
-            modules::bookmarks::update_bookmark,
-            modules::bookmarks::delete_bookmark,
-            modules::bookmarks::export_bookmark_snapshot,
             // Clipboard History module (MOD.04 extension)
             modules::clipboard_history::list_clipboard_history,
             modules::clipboard_history::record_clipboard_entry,
@@ -363,6 +321,11 @@ pub fn run() {
             modules::vpn::vpn_generate_keypair,
             modules::vpn::vpn_export_config,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                core::updater::maybe_spawn_on_quit(app_handle);
+            }
+        });
 }

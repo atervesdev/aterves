@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -9,11 +10,13 @@ use rusqlite::limits::Limit;
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 use zip::ZipArchive;
 
 use super::db::{canonicalize_dir, require_active_root_dir, resolve_stored_path, AppState};
 use super::fs_ops::copy_path_recursive;
+use super::updater::{compare_semver, current_app_version};
 
 const MAX_KV_KEY_LEN: usize = 128;
 const MAX_KV_VALUE_BYTES: usize = 2 * 1024 * 1024; // 2 MiB
@@ -34,11 +37,21 @@ pub struct PluginManifest {
     #[serde(default = "default_api_version")]
     pub api_version: u32,
     #[serde(default)]
+    pub min_app_version: Option<String>,
+    #[serde(default)]
     pub author: String,
+    #[serde(default)]
+    pub license: String,
+    #[serde(default)]
+    pub homepage: String,
     #[serde(default)]
     pub description: String,
     #[serde(default = "default_entry")]
     pub entry: String,
+    #[serde(default)]
+    pub styles: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
     #[serde(default = "default_category")]
     pub category: String,
     #[serde(default)]
@@ -67,34 +80,54 @@ pub struct InstalledPluginDto {
     pub manifest: PluginManifest,
     pub plugin_dir: String,
     pub entry_path: String,
+    #[serde(default)]
+    pub styles_path: Option<String>,
 }
 
-fn is_valid_plugin_id(id: &str) -> bool {
+pub(crate) const SUPPORTED_MAX_PLUGIN_API_VERSION: u32 = 3;
+
+pub(crate) fn is_valid_plugin_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
         && !id.contains("..")
+        && !id.starts_with('.')
+        && !id.ends_with('.')
 }
 
-fn validate_manifest(manifest: &PluginManifest) -> Result<(), String> {
+pub(crate) fn validate_manifest(manifest: &PluginManifest) -> Result<(), String> {
     if !is_valid_plugin_id(&manifest.id) {
         return Err(format!("Invalid plugin id '{}'", manifest.id));
     }
     if manifest.name.trim().is_empty() {
         return Err("Plugin manifest 'name' cannot be empty".to_string());
     }
-    if manifest.api_version != 1 {
+    if manifest.api_version < 1 || manifest.api_version > SUPPORTED_MAX_PLUGIN_API_VERSION {
         return Err(format!(
-            "Unsupported plugin apiVersion {} (expected 1)",
+            "Unsupported plugin apiVersion {} (supported: 1..={SUPPORTED_MAX_PLUGIN_API_VERSION})",
             manifest.api_version
         ));
+    }
+    if let Some(min_ver) = manifest
+        .min_app_version
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let current = current_app_version();
+        if compare_semver(&current, min_ver) == Ordering::Less {
+            return Err(format!(
+                "Plugin '{}' requires Aterves v{min_ver} or newer (current: v{current})",
+                manifest.id
+            ));
+        }
     }
     Ok(())
 }
 
-fn resolve_safe_relative(base: &Path, rel: &str) -> Result<PathBuf, String> {
+pub(crate) fn resolve_safe_relative(base: &Path, rel: &str) -> Result<PathBuf, String> {
     let rel_path = Path::new(rel.trim());
     if rel_path.is_absolute() {
         return Err("Plugin path must be relative".to_string());
@@ -110,7 +143,7 @@ fn resolve_safe_relative(base: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(out)
 }
 
-fn ensure_within_workspace_read(ws_root: &Path, rel: &str) -> Result<PathBuf, String> {
+pub(crate) fn ensure_within_workspace_read(ws_root: &Path, rel: &str) -> Result<PathBuf, String> {
     let canonical_root = canonicalize_dir(ws_root);
     let candidate = resolve_safe_relative(&canonical_root, rel)?;
     let canonical_target = candidate
@@ -149,7 +182,7 @@ fn ensure_within_workspace_write(ws_root: &Path, rel: &str) -> Result<PathBuf, S
     Ok(candidate)
 }
 
-fn plugins_root_dir() -> Result<PathBuf, String> {
+pub(crate) fn plugins_root_dir() -> Result<PathBuf, String> {
     let root = require_active_root_dir()?;
     Ok(root.join(".aterves").join("plugins"))
 }
@@ -170,11 +203,7 @@ fn plugin_private_files_dir(plugin_id: &str) -> Result<PathBuf, String> {
     Ok(plugin_data_dir(plugin_id)?.join("files"))
 }
 
-fn plugin_sqlite_path(plugin_id: &str) -> Result<PathBuf, String> {
-    Ok(plugin_data_dir(plugin_id)?.join("plugin.db"))
-}
-
-fn read_manifest_from_dir(dir: &Path) -> Result<InstalledPluginDto, String> {
+pub(crate) fn read_manifest_from_dir(dir: &Path) -> Result<InstalledPluginDto, String> {
     let manifest_path = dir.join("manifest.json");
     let raw = fs::read_to_string(&manifest_path)
         .map_err(|e| format!("Failed to read manifest.json: {e}"))?;
@@ -188,10 +217,29 @@ fn read_manifest_from_dir(dir: &Path) -> Result<InstalledPluginDto, String> {
             entry_path.display()
         ));
     }
+    let styles_path = match manifest
+        .styles
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(rel_styles) => {
+            let resolved = resolve_safe_relative(dir, rel_styles)?;
+            if !resolved.is_file() {
+                return Err(format!(
+                    "Plugin stylesheet '{}' not found",
+                    resolved.display()
+                ));
+            }
+            Some(resolved.to_string_lossy().to_string())
+        }
+        None => None,
+    };
     Ok(InstalledPluginDto {
         manifest,
         plugin_dir: dir.to_string_lossy().to_string(),
         entry_path: entry_path.to_string_lossy().to_string(),
+        styles_path,
     })
 }
 
@@ -288,7 +336,14 @@ fn extract_zip_plugin(archive_path: &Path, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn require_plugin_permission(plugin_id: &str, permission: &str) -> Result<(), String> {
+pub(crate) fn require_plugin_permission(plugin_id: &str, permission: &str) -> Result<(), String> {
+    require_any_plugin_permission(plugin_id, &[permission])
+}
+
+pub(crate) fn require_any_plugin_permission(
+    plugin_id: &str,
+    permissions: &[&str],
+) -> Result<(), String> {
     if !is_valid_plugin_id(plugin_id) {
         return Err("Invalid plugin id".to_string());
     }
@@ -297,11 +352,15 @@ fn require_plugin_permission(plugin_id: &str, permission: &str) -> Result<(), St
         return Err(format!("Plugin '{plugin_id}' is not installed"));
     }
     let dto = read_manifest_from_dir(&dir)?;
-    if dto.manifest.permissions.iter().any(|p| p == permission) {
+    if permissions
+        .iter()
+        .any(|perm| dto.manifest.permissions.iter().any(|p| p == perm))
+    {
         Ok(())
     } else {
         Err(format!(
-            "Plugin '{plugin_id}' lacks required permission '{permission}'"
+            "Plugin '{plugin_id}' lacks required permission ({})",
+            permissions.join(" or ")
         ))
     }
 }
@@ -348,6 +407,83 @@ pub fn inspect_plugin_package(source_path: String) -> Result<PluginManifest, Str
     Err("Selected path must be a plugin folder or .aterves-plugin / .zip file".to_string())
 }
 
+/// Atomically replace `<plugins_root>/<plugin_id>` from a prepared staging directory,
+/// rolling back the previous version if replacement fails. Never touches `plugin_data/`.
+fn swap_staged_plugin_dir(root: &Path, plugin_id: &str, staged_dir: &Path) -> Result<InstalledPluginDto, String> {
+    let dest = root.join(plugin_id);
+    let backup = root.join(format!(".backup-{plugin_id}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&backup);
+
+    let had_existing = dest.exists();
+    if had_existing {
+        fs::rename(&dest, &backup)
+            .map_err(|e| format!("Failed to prepare existing plugin for update: {e}"))?;
+    }
+
+    if let Err(e) = fs::rename(staged_dir, &dest) {
+        let _ = fs::remove_dir_all(staged_dir);
+        if had_existing {
+            let _ = fs::rename(&backup, &dest);
+        }
+        return Err(format!("Failed to activate updated plugin '{plugin_id}': {e}"));
+    }
+
+    if had_existing {
+        let _ = fs::remove_dir_all(&backup);
+    }
+
+    read_manifest_from_dir(&dest)
+}
+
+/// Extract, validate, and atomically install a `.aterves-plugin` / `.zip` archive into `.aterves/plugins/<id>`.
+pub(crate) fn install_archive_atomic(
+    archive_path: &Path,
+    expected_id: Option<&str>,
+    expected_version: Option<&str>,
+) -> Result<InstalledPluginDto, String> {
+    let root = plugins_root_dir()?;
+    fs::create_dir_all(&root).map_err(|e| format!("Failed to create plugins dir: {e}"))?;
+
+    let file = fs::File::open(archive_path)
+        .map_err(|e| format!("Failed to open plugin archive: {e}"))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| format!("Invalid plugin zip archive: {e}"))?;
+    let (_prefix, manifest) = detect_zip_prefix(&mut archive)?;
+    drop(archive);
+
+    if let Some(exp_id) = expected_id {
+        if manifest.id != exp_id {
+            return Err(format!(
+                "Archive manifest id '{}' does not match expected plugin '{}'",
+                manifest.id, exp_id
+            ));
+        }
+    }
+    if let Some(exp_ver) = expected_version {
+        if manifest.version != exp_ver {
+            return Err(format!(
+                "Archive manifest version '{}' does not match expected '{}'",
+                manifest.version, exp_ver
+            ));
+        }
+    }
+
+    let nonce = Utc::now().timestamp_nanos_opt().unwrap_or(0);
+    let staging = root.join(format!(".staging-{}-{nonce}", manifest.id));
+    let _ = fs::remove_dir_all(&staging);
+
+    if let Err(e) = extract_zip_plugin(archive_path, &staging) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(e);
+    }
+    if let Err(e) = read_manifest_from_dir(&staging) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(e);
+    }
+
+    swap_staged_plugin_dir(&root, &manifest.id, &staging)
+}
+
 #[tauri::command]
 pub fn install_plugin_package(source_dir: String) -> Result<InstalledPluginDto, String> {
     let src = PathBuf::from(source_dir.trim());
@@ -356,24 +492,18 @@ pub fn install_plugin_package(source_dir: String) -> Result<InstalledPluginDto, 
 
     if src.is_dir() {
         let validated = read_manifest_from_dir(&src)?;
-        let dest = root.join(&validated.manifest.id);
-        if dest.exists() {
-            fs::remove_dir_all(&dest)
-                .map_err(|e| format!("Failed to replace existing plugin: {e}"))?;
+        let nonce = Utc::now().timestamp_nanos_opt().unwrap_or(0);
+        let staging = root.join(format!(".staging-{}-{nonce}", validated.manifest.id));
+        let _ = fs::remove_dir_all(&staging);
+        if let Err(e) = copy_path_recursive(&src, &staging) {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(e);
         }
-        copy_path_recursive(&src, &dest)?;
-        return read_manifest_from_dir(&dest);
+        return swap_staged_plugin_dir(&root, &validated.manifest.id, &staging);
     }
 
     if is_archive_path(&src) {
-        let manifest = inspect_plugin_package(source_dir)?;
-        let dest = root.join(&manifest.id);
-        if dest.exists() {
-            fs::remove_dir_all(&dest)
-                .map_err(|e| format!("Failed to replace existing plugin: {e}"))?;
-        }
-        extract_zip_plugin(&src, &dest)?;
-        return read_manifest_from_dir(&dest);
+        return install_archive_atomic(&src, None, None);
     }
 
     Err("Selected path must be a plugin folder or .aterves-plugin / .zip file".to_string())
@@ -802,7 +932,7 @@ fn strip_sql_comments_and_literals(sql: &str) -> String {
     out
 }
 
-fn validate_plugin_sql(sql: &str) -> Result<&str, String> {
+pub(crate) fn validate_plugin_sql(sql: &str) -> Result<&str, String> {
     let trimmed = sql.trim();
     if trimmed.is_empty() {
         return Err("SQL statement cannot be empty".to_string());
@@ -839,6 +969,14 @@ fn validate_plugin_sql(sql: &str) -> Result<&str, String> {
     Ok(trimmed)
 }
 
+fn init_plugin_db_defensive(conn: &Connection) -> Result<(), String> {
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)
+        .map_err(|e| format!("Failed to enable defensive SQLite mode: {e}"))?;
+    conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0);
+    Ok(())
+}
+
+#[cfg(test)]
 fn open_plugin_sqlite(db_path: &Path) -> Result<Connection, String> {
     if let Some(parent) = db_path.parent() {
         fs::create_dir_all(parent)
@@ -846,17 +984,8 @@ fn open_plugin_sqlite(db_path: &Path) -> Result<Connection, String> {
     }
     let conn = Connection::open(db_path)
         .map_err(|e| format!("Failed to open plugin SQLite database: {e}"))?;
-    conn.execute_batch(
-        "PRAGMA journal_mode = WAL;
-         PRAGMA synchronous = NORMAL;
-         PRAGMA busy_timeout = 5000;
-         PRAGMA temp_store = MEMORY;
-         PRAGMA foreign_keys = ON;",
-    )
-    .map_err(|e| format!("Failed to initialize plugin SQLite pragmas: {e}"))?;
-    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)
-        .map_err(|e| format!("Failed to enable defensive SQLite mode: {e}"))?;
-    conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0);
+    crate::core::module_db::apply_base_pragmas(&conn)?;
+    init_plugin_db_defensive(&conn)?;
     Ok(conn)
 }
 
@@ -983,37 +1112,161 @@ fn run_plugin_db_transaction(
 
 #[tauri::command]
 pub fn plugin_db_execute(
+    state: State<'_, AppState>,
     plugin_id: String,
     sql: String,
     params: Option<Vec<serde_json::Value>>,
 ) -> Result<PluginDbExecResult, String> {
     require_plugin_permission(&plugin_id, "storage:sqlite")?;
-    let db_path = plugin_sqlite_path(&plugin_id)?;
-    let conn = open_plugin_sqlite(&db_path)?;
-    execute_plugin_db_statement(&conn, &sql, params.as_deref().unwrap_or(&[]))
+    state.module_dbs.with_db(&state, &plugin_id, init_plugin_db_defensive, |conn| {
+        execute_plugin_db_statement(conn, &sql, params.as_deref().unwrap_or(&[]))
+    })
 }
 
 #[tauri::command]
 pub fn plugin_db_query(
+    state: State<'_, AppState>,
     plugin_id: String,
     sql: String,
     params: Option<Vec<serde_json::Value>>,
 ) -> Result<Vec<serde_json::Map<String, serde_json::Value>>, String> {
     require_plugin_permission(&plugin_id, "storage:sqlite")?;
-    let db_path = plugin_sqlite_path(&plugin_id)?;
-    let conn = open_plugin_sqlite(&db_path)?;
-    query_plugin_db_rows(&conn, &sql, params.as_deref().unwrap_or(&[]))
+    state.module_dbs.with_db(&state, &plugin_id, init_plugin_db_defensive, |conn| {
+        query_plugin_db_rows(conn, &sql, params.as_deref().unwrap_or(&[]))
+    })
 }
 
 #[tauri::command]
 pub fn plugin_db_transaction(
+    state: State<'_, AppState>,
     plugin_id: String,
     statements: Vec<PluginDbStatement>,
 ) -> Result<Vec<PluginDbExecResult>, String> {
     require_plugin_permission(&plugin_id, "storage:sqlite")?;
-    let db_path = plugin_sqlite_path(&plugin_id)?;
-    let conn = open_plugin_sqlite(&db_path)?;
-    run_plugin_db_transaction(&conn, &statements)
+    state.module_dbs.with_db(&state, &plugin_id, init_plugin_db_defensive, |conn| {
+        run_plugin_db_transaction(conn, &statements)
+    })
+}
+
+// ============================================================================
+// User-Consented Native File Picker Text I/O (dialogs:file-io)
+// ============================================================================
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginDialogFilter {
+    pub name: String,
+    pub extensions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginDialogReadResult {
+    pub path: String,
+    pub name: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginDialogSaveResult {
+    pub path: String,
+    pub size_bytes: usize,
+}
+
+#[tauri::command]
+pub async fn plugin_dialog_open_text(
+    app: AppHandle,
+    plugin_id: String,
+    title: Option<String>,
+    filters: Option<Vec<PluginDialogFilter>>,
+) -> Result<Option<PluginDialogReadResult>, String> {
+    require_plugin_permission(&plugin_id, "dialogs:file-io")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut builder = app.dialog().file();
+        if let Some(t) = title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            builder = builder.set_title(t);
+        }
+        if let Some(ref flist) = filters {
+            for f in flist {
+                let exts: Vec<&str> = f.extensions.iter().map(String::as_str).collect();
+                builder = builder.add_filter(&f.name, &exts);
+            }
+        }
+        let Some(picked) = builder.blocking_pick_file() else {
+            return Ok(None);
+        };
+        let path = picked
+            .into_path()
+            .map_err(|e| format!("Selected file path is not accessible: {e}"))?;
+        let meta = fs::metadata(&path).map_err(|e| format!("Failed to stat selected file: {e}"))?;
+        if meta.len() > MAX_FS_WRITE_BYTES as u64 {
+            return Err("Selected text file exceeds 8 MiB limit".to_string());
+        }
+        let content =
+            fs::read_to_string(&path).map_err(|e| format!("Failed to read selected file: {e}"))?;
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
+        Ok(Some(PluginDialogReadResult {
+            path: path.to_string_lossy().to_string(),
+            name,
+            content,
+        }))
+    })
+    .await
+    .map_err(|e| format!("Dialog task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn plugin_dialog_save_text(
+    app: AppHandle,
+    plugin_id: String,
+    title: Option<String>,
+    default_name: Option<String>,
+    filters: Option<Vec<PluginDialogFilter>>,
+    content: String,
+) -> Result<Option<PluginDialogSaveResult>, String> {
+    require_plugin_permission(&plugin_id, "dialogs:file-io")?;
+    if content.len() > MAX_FS_WRITE_BYTES {
+        return Err("Export content exceeds 8 MiB limit".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut builder = app.dialog().file();
+        if let Some(t) = title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            builder = builder.set_title(t);
+        }
+        if let Some(name) = default_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            builder = builder.set_file_name(name);
+        }
+        if let Some(ref flist) = filters {
+            for f in flist {
+                let exts: Vec<&str> = f.extensions.iter().map(String::as_str).collect();
+                builder = builder.add_filter(&f.name, &exts);
+            }
+        }
+        let Some(picked) = builder.blocking_save_file() else {
+            return Ok(None);
+        };
+        let path = picked
+            .into_path()
+            .map_err(|e| format!("Target save path is not accessible: {e}"))?;
+        let size_bytes = content.len();
+        fs::write(&path, content.as_bytes())
+            .map_err(|e| format!("Failed to write file: {e}"))?;
+        Ok(Some(PluginDialogSaveResult {
+            path: path.to_string_lossy().to_string(),
+            size_bytes,
+        }))
+    })
+    .await
+    .map_err(|e| format!("Dialog task failed: {e}"))?
 }
 
 #[cfg(test)]

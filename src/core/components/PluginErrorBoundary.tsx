@@ -4,6 +4,7 @@ import { AlertTriangle, RotateCcw, ShieldOff } from "lucide-react";
 interface PluginErrorBoundaryProps {
   pluginId: string;
   pluginName?: string;
+  inline?: boolean;
   canDisable?: boolean;
   onDisable?: (pluginId: string) => void;
   children: ReactNode;
@@ -48,6 +49,21 @@ export class PluginErrorBoundary extends Component<
     }
 
     const label = this.props.pluginName || this.props.pluginId;
+
+    if (this.props.inline) {
+      return (
+        <button
+          type="button"
+          onClick={this.handleReset}
+          title={`${label} crashed: ${this.state.message} (click to retry)`}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] font-mono-tech text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer"
+          style={{ color: "var(--danger, #e5484d)" }}
+        >
+          <AlertTriangle className="w-3 h-3 shrink-0" />
+          <span className="truncate max-w-[120px]">{label} error</span>
+        </button>
+      );
+    }
 
     return (
       <div

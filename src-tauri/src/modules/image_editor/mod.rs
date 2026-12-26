@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::core::binaries::resolve_binary;
 use crate::core::db::{now_unix, AppState};
 use crate::modules::explorer::format_size;
-use crate::modules::media::JobProgressEvent;
+use crate::core::media_core::JobProgressEvent;
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;

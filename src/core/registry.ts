@@ -1,10 +1,17 @@
+import { clearPluginExplorerDecorations } from "./explorerDecorations";
 import type {
   AtervesModule,
   ContextAction,
   FileCategory,
   ModuleRuntimeContext,
+  ModuleStatusBarDrawer,
   ModuleStatusBarItem,
   ModuleTitleBarAction,
+  PluginAiToolDefinition,
+  PluginHomeWidget,
+  PluginPaletteCommand,
+  PluginSettingsSection,
+  PluginShortcutDoc,
   QuickAction,
   WorkspaceItem,
 } from "./types";
@@ -74,6 +81,7 @@ export function setModuleEnabled(
       console.error(`[plugin:${mod.id}] onActivate failed:`, err);
     });
   } else {
+    clearPluginExplorerDecorations(id);
     void Promise.resolve(mod.onDeactivate?.()).catch((err) => {
       console.error(`[plugin:${mod.id}] onDeactivate failed:`, err);
     });
@@ -97,6 +105,7 @@ export function unregisterModule(id: string): void {
   const idx = registeredModules.findIndex((m) => m.id === id);
   if (idx < 0) return;
   const [removed] = registeredModules.splice(idx, 1);
+  clearPluginExplorerDecorations(id);
   if (removed?.enabled) {
     void Promise.resolve(removed.onDeactivate?.()).catch((err) => {
       console.error(`[plugin:${removed.id}] onDeactivate failed:`, err);
@@ -155,11 +164,19 @@ function filterTree(
   category?: FileCategory,
   ext?: string,
   selectedCount = 1,
-  fileName?: string
+  fileName?: string,
+  ctx?: ModuleRuntimeContext
 ): ContextAction[] {
   const extLower = ext?.toLowerCase();
   const result: ContextAction[] = [];
   for (const node of nodes) {
+    if (node.when && ctx) {
+      try {
+        if (!node.when(ctx)) continue;
+      } catch {
+        continue;
+      }
+    }
     const nodeTarget = node.target ?? "both";
     if (nodeTarget !== "both" && nodeTarget !== target) continue;
     if (target === "item") {
@@ -189,7 +206,8 @@ function filterTree(
         category,
         extLower,
         selectedCount,
-        fileName
+        fileName,
+        ctx
       );
       if (filteredChildren.length === 0) continue;
       result.push({ ...node, children: filteredChildren });
@@ -205,10 +223,11 @@ export function getContextActionsFor(
   category?: FileCategory,
   ext?: string,
   selectedCount = 1,
-  fileName?: string
+  fileName?: string,
+  ctx?: ModuleRuntimeContext
 ): ContextAction[] {
   const all = getEnabledModules().flatMap((m) => m.contextActions ?? []);
-  const filtered = filterTree(all, target, category, ext, selectedCount, fileName);
+  const filtered = filterTree(all, target, category, ext, selectedCount, fileName, ctx);
   return filtered
     .map((action, index) => ({ action, index }))
     .sort((a, b) => {
@@ -311,4 +330,77 @@ export function getStatusBarItems(
         .map((item) => ({ module, item }))
     )
     .sort((a, b) => (a.item.order ?? 100) - (b.item.order ?? 100));
+}
+
+export function getPluginPaletteCommands(
+  ctx: ModuleRuntimeContext
+): Array<{ module: AtervesModule; command: PluginPaletteCommand }> {
+  const out: Array<{ module: AtervesModule; command: PluginPaletteCommand }> = [];
+  for (const mod of getEnabledModules()) {
+    if (!mod.paletteCommands) continue;
+    try {
+      for (const command of mod.paletteCommands(ctx) ?? []) {
+        out.push({ module: mod, command });
+      }
+    } catch (err) {
+      console.error(`[plugin:${mod.id}] paletteCommands failed:`, err);
+    }
+  }
+  return out;
+}
+
+export function getPluginShortcutDocs(): Array<{
+  module: AtervesModule;
+  doc: PluginShortcutDoc;
+}> {
+  return getEnabledModules().flatMap((module) =>
+    (module.shortcutDocs ?? []).map((doc) => ({ module, doc }))
+  );
+}
+
+export function getPluginAiTools(): Array<{
+  module: AtervesModule;
+  tool: PluginAiToolDefinition;
+}> {
+  return getEnabledModules().flatMap((module) =>
+    (module.aiTools ?? []).map((tool) => ({ module, tool }))
+  );
+}
+
+export function getPluginHomeWidgets(): Array<{
+  module: AtervesModule;
+  widget: PluginHomeWidget;
+}> {
+  return getEnabledModules()
+    .flatMap((module) =>
+      (module.homeWidgets ?? []).map((widget) => ({ module, widget }))
+    )
+    .sort((a, b) => (a.widget.order ?? 100) - (b.widget.order ?? 100));
+}
+
+export function getPluginSearchProviders(): AtervesModule[] {
+  return getEnabledModules().filter((m) => typeof m.searchProvider === "function");
+}
+
+export function getStatusBarDrawers(): Array<{
+  module: AtervesModule;
+  drawer: ModuleStatusBarDrawer;
+}> {
+  return getEnabledModules()
+    .flatMap((module) =>
+      (module.statusBarDrawers ?? []).map((drawer) => ({ module, drawer }))
+    )
+    .sort((a, b) => (a.drawer.order ?? 100) - (b.drawer.order ?? 100));
+}
+
+export function getPluginSettingsSections(
+  page: "tools"
+): Array<{ module: AtervesModule; section: PluginSettingsSection }> {
+  return getEnabledModules()
+    .flatMap((module) =>
+      (module.settingsSections ?? [])
+        .filter((section) => section.page === page)
+        .map((section) => ({ module, section }))
+    )
+    .sort((a, b) => (a.section.order ?? 100) - (b.section.order ?? 100));
 }

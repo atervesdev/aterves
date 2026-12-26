@@ -1,4 +1,6 @@
 import { isTauriRuntime } from "../../core/ipc";
+import { notifyInfo } from "../../core/notifications";
+import { isModuleEnabled } from "../../core/registry";
 import type { AtervesModule, ModuleRuntimeContext } from "../../core/types";
 import { openWithDefault } from "../explorer/api";
 import {
@@ -8,7 +10,6 @@ import {
   type SplitImageRequest,
 } from "./api";
 import { ImageEditorPane } from "./ImageEditorPane";
-import { WAIFU2X_MODAL_ID } from "../waifu2x";
 
 async function executeImageEdit(req: ImageEditRequest, ctx: ModuleRuntimeContext) {
   if (!isTauriRuntime()) return;
@@ -94,9 +95,19 @@ export const imageEditorModule: AtervesModule = {
         onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}
         onExport={(req) => void executeImageEdit(req, ctx)}
         onSplit={(req) => void executeSplitImage(req, ctx)}
-        onOpenWaifu2x={() => ctx.openModal(WAIFU2X_MODAL_ID, [item])}
+        onOpenWaifu2x={() => {
+          if (isModuleEnabled("aterves.waifu2x")) {
+            ctx.events.emit("waifu2x:open", [item]);
+          } else {
+            notifyInfo("Waifu2x plugin not installed", {
+              category: "module",
+              source: "Image Editor",
+              message: "Install Waifu2x Enlarge from Settings → Plugins → Catalog.",
+            });
+          }
+        }}
         workspaceId={ctx.activeWorkspaceId}
-        onOpenSwatches={ctx.openSwatches}
+        onOpenSwatches={() => ctx.openPluginTab("aterves.swatches")}
       />
     );
   },

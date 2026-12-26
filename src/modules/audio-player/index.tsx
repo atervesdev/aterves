@@ -1,13 +1,18 @@
+import { notifyInfo } from "../../core/notifications";
+import { isModuleEnabled } from "../../core/registry";
 import type { AtervesModule } from "../../core/types";
 import { openWithDefault } from "../explorer/api";
-import {
-  executeFfmpegJob,
-  MEDIA_STUDIO_MODAL_ID,
-  type MediaStudioPayload,
-} from "../media";
 import { AudioPlayerPane } from "./AudioPlayerPane";
 
 export { MiniAudioDeck } from "./MiniAudioDeck";
+
+function warnMediaPluginMissing() {
+  notifyInfo("FFmpeg Media plugin not installed", {
+    category: "module",
+    source: "Audio Player",
+    message: "Install FFmpeg Media from Settings → Plugins → Catalog.",
+  });
+}
 
 export const audioPlayerModule: AtervesModule = {
   id: "audio-player",
@@ -63,21 +68,26 @@ export const audioPlayerModule: AtervesModule = {
         onClose={onClose}
         isActive={isActive}
         onOpenExternal={(p) => void openWithDefault(p).catch(console.error)}
-        onOpenMediaStudio={(it) =>
-          ctx.openModal(MEDIA_STUDIO_MODAL_ID, { item: it } satisfies MediaStudioPayload)
-        }
+        onOpenMediaStudio={(it) => {
+          if (isModuleEnabled("aterves.media")) {
+            ctx.events.emit("media:open-studio", { item: it });
+          } else {
+            warnMediaPluginMissing();
+          }
+        }}
         onTrimSegment={(it, startSec, endSec) => {
+          if (!isModuleEnabled("aterves.media")) {
+            warnMediaPluginMissing();
+            return;
+          }
           const stem = it.name.replace(/\.[^.]+$/, "");
           const ext = (it.ext || "mp3").toLowerCase();
-          void executeFfmpegJob(
-            {
-              inputPath: it.path,
-              outputFilename: `${stem}_clip.${ext}`,
-              mode: "raw",
-              rawArgs: `-ss ${startSec.toFixed(2)} -to ${endSec.toFixed(2)} -c copy`,
-            },
-            ctx
-          );
+          ctx.events.emit("media:run-ffmpeg", {
+            inputPath: it.path,
+            outputFilename: `${stem}_clip.${ext}`,
+            mode: "raw",
+            rawArgs: `-ss ${startSec.toFixed(2)} -to ${endSec.toFixed(2)} -c copy`,
+          });
         }}
       />
     );

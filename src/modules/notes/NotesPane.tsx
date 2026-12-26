@@ -54,7 +54,7 @@ import {
   setLastNoteColor,
 } from "./colors";
 import { deleteNoteHistory, listNoteHistory, restoreNoteHistory, type NoteHistoryItem } from "./api";
-import { computeLineDiff } from "../compare/diff";
+import { computeLineDiff } from "../../core/diff";
 
 function createRevisionDiffExtension(otherText: string, side: "old" | "new"): Extension {
   return ViewPlugin.fromClass(class {

@@ -1,12 +1,10 @@
 import type { ReactNode } from "react";
 import {
   AlertCircle,
+  ArrowDownToLine,
   ArrowUp,
   Bell,
   Blocks,
-  Bookmark,
-  Calculator,
-  CheckSquare,
   ClipboardList,
   Command,
   FileCode2,
@@ -16,10 +14,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
-  GitBranch,
-  GitCompare,
   Globe,
-  HardDrive,
   Home,
   Image as ImageIcon,
   Inbox,
@@ -32,6 +27,7 @@ import {
   Palette,
   PanelRight,
   RefreshCw,
+  RotateCw,
   Search,
   Settings,
   Shield,
@@ -39,12 +35,9 @@ import {
   Sparkles,
   StickyNote,
   SunMoon,
-  Timer,
   Trash2,
   Type,
-  Wallet,
   Wrench,
-  Youtube,
 } from "lucide-react";
 import { dictionaries, type Dictionary, type Locale } from "../i18n";
 import {
@@ -52,6 +45,7 @@ import {
   getContextActionsFor,
   getEnabledModules,
   getModuleById,
+  getPluginPaletteCommands,
   isModuleEnabled,
 } from "../registry";
 import { resolvePluginIcon } from "../pluginIcons";
@@ -66,11 +60,14 @@ import type {
   WorkspaceItem,
 } from "../types";
 import { QUICK_NOTE_MODAL_ID } from "../../modules/notes";
-import { openFloatingCalculator } from "../../modules/calculator";
-import { openFloatingFocus } from "../../modules/focus";
 import { GLOBAL_SEARCH_MODAL_ID } from "../../modules/global-search";
 import { CLIPBOARD_HISTORY_MODAL_ID } from "../../modules/smart-clipboard";
 import { clearNotificationLog, openNotificationCenter } from "../notifications";
+import {
+  checkForUpdates,
+  getUpdaterState,
+  requestRestartToUpdate,
+} from "../updater";
 import {
   flattenContextActions,
   flattenFolderTree,
@@ -117,8 +114,6 @@ export interface BuildPaletteParams {
   homeOpen: boolean;
   ashtrayOpen: boolean;
   ashtrayCount: number;
-  youtubeOpen: boolean;
-  youtubeCount: number;
   notesOpen: boolean;
   notesCount: number;
   aiOpen: boolean;
@@ -132,9 +127,6 @@ export interface BuildPaletteParams {
   onSweepOsIntake?: () => void;
   osIntakePendingCount?: number;
   libraryCounts?: LibraryCounts;
-  calculatorOpen: boolean;
-  focusOpen: boolean;
-  expensesOpen: boolean;
   editingItemId: string | null;
   moduleCtx: ModuleRuntimeContext;
   // Actions
@@ -145,26 +137,9 @@ export interface BuildPaletteParams {
   onOpenHome: () => void;
   onOpenExplorer: () => void;
   onOpenAshtray: () => void;
-  onOpenYoutube: () => void;
   onOpenNotes: () => void;
   onOpenAi: () => void;
   onOpenLibraryBucket?: (bucket: LibraryBucket) => void;
-  onOpenCalculator: () => void;
-  onOpenFocus: () => void;
-  onOpenExpenses: () => void;
-  onOpenTasks: () => void;
-  onOpenBookmarks: () => void;
-  onOpenSwatches: () => void;
-  onOpenCompare: () => void;
-  onOpenStorage: () => void;
-  gitEnabled?: boolean;
-  gitIsRepo?: boolean;
-  onOpenGit: () => void;
-  onCloneGitWorkspace?: () => void;
-  onCheckGitRemote?: () => void;
-  onPushGit?: () => void;
-  onOpenGitIgnore?: () => void;
-  onOpenDevTools: () => void;
   vpnConnected?: boolean;
   onOpenVpn: () => void;
   onDisconnectVpn?: () => void;
@@ -195,9 +170,8 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
     inWorkspace &&
     !p.homeOpen &&
     !p.ashtrayOpen &&
-    !p.youtubeOpen &&
     !p.notesOpen &&
-    !p.calculatorOpen &&
+    !p.moduleCtx.activePluginId &&
     !p.editingItemId;
 
   // 1. Selected Item Contextual Actions (auto-pulled from Module Registry)
@@ -332,28 +306,6 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       run: () => clearNotificationLog(),
     });
 
-    if (isModuleEnabled("calculator")) {
-      result.push({
-        id: "cmd:quick-calculator",
-        section: "commands",
-        filterKind: "command",
-        label: p.t.calcQuickTitle,
-        subLabel: p.t.calcQuickDesc,
-        keywords: [
-          otherDict.calcQuickTitle,
-          "calc",
-          "calculator",
-          "math",
-          "float",
-          "電卓",
-          "計算",
-        ],
-        shortcut: "alt+c",
-        icon: <Calculator className={ICON_CLS} />,
-        run: () => openFloatingCalculator(),
-      });
-    }
-
     result.push({
       id: "cmd:global-search",
       section: "commands",
@@ -367,187 +319,20 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       run: () => p.moduleCtx.openModal(GLOBAL_SEARCH_MODAL_ID),
     });
 
-    if (isModuleEnabled("focus")) {
+    // Dynamic declarative palette commands from installed plugins (SDK v2 `paletteCommands`)
+    for (const { module: mod, command } of getPluginPaletteCommands(p.moduleCtx)) {
+      const CmdIcon = resolvePluginIcon(command.icon ?? mod.tab?.icon ?? mod.sidebar?.icon);
       result.push({
-        id: "cmd:quick-focus",
-        section: "commands",
-        filterKind: "command",
-        label: p.t.focusQuickTitle,
-        subLabel: p.t.focusQuickDesc,
-        keywords: [otherDict.focusQuickTitle, "focus", "pomodoro", "timer", "stopwatch", "集中", "タイマー"],
-        shortcut: "alt+p",
-        icon: <Timer className={ICON_CLS} />,
-        run: () => openFloatingFocus(),
-      });
-
-      result.push({
-        id: "nav:focus",
-        section: "navigation",
-        filterKind: "place",
-        label: p.t.focusTitle,
-        subLabel: p.bilingual ? otherDict.focusTitle : undefined,
-        keywords: [otherDict.focusTitle, "focus", "pomodoro", "session", "timer", "集中"],
-        shortcut: "alt+shift+p",
-        icon: <Timer className={ICON_CLS} />,
-        run: () => p.onOpenFocus(),
-      });
-    }
-
-    if (isModuleEnabled("expenses")) {
-      result.push({
-        id: "nav:expenses",
-        section: "navigation",
-        filterKind: "place",
-        label: p.t.expensesTitle,
-        subLabel: p.bilingual ? otherDict.expensesTitle : undefined,
-        keywords: [otherDict.expensesTitle, "expense", "budget", "ledger", "money", "finance", "receipt", "出納帳", "家計簿"],
-        shortcut: "alt+e",
-        icon: <Wallet className={ICON_CLS} />,
-        run: () => p.onOpenExpenses(),
-      });
-    }
-
-    if (isModuleEnabled("tasks")) {
-      result.push({
-        id: "nav:tasks",
-        section: "navigation",
-        filterKind: "place",
-        label: "Tasks / Kanban",
-        subLabel: p.bilingual ? "課題" : undefined,
-        keywords: ["tasks", "kanban", "todo", "board", "checklist", "課題"],
-        icon: <CheckSquare className={ICON_CLS} />,
-        run: () => p.onOpenTasks(),
-      });
-    }
-
-    if (isModuleEnabled("bookmarks")) {
-      result.push({
-        id: "nav:bookmarks",
-        section: "navigation",
-        filterKind: "place",
-        label: "Reference Bookmarks",
-        subLabel: p.bilingual ? "栞" : undefined,
-        keywords: ["bookmarks", "clippings", "links", "web", "references", "栞"],
-        icon: <Bookmark className={ICON_CLS} />,
-        run: () => p.onOpenBookmarks(),
-      });
-    }
-
-    if (isModuleEnabled("swatches")) {
-      result.push({
-        id: "nav:swatches",
-        section: "navigation",
-        filterKind: "place",
-        label: "Color Swatch Vault",
-        subLabel: p.bilingual ? "色彩" : undefined,
-        keywords: ["swatches", "color", "palette", "oklch", "wcag", "tailwind", "css", "色彩"],
-        icon: <Palette className={ICON_CLS} />,
-        run: () => p.onOpenSwatches(),
-      });
-    }
-
-    if (isModuleEnabled("compare")) {
-      result.push({
-        id: "nav:compare",
-        section: "navigation",
-        filterKind: "place",
-        label: "Compare / Diff",
-        subLabel: p.bilingual ? "差分比較" : undefined,
-        keywords: ["compare", "diff", "before", "after", "slider", "patch", "差分"],
-        icon: <GitCompare className={ICON_CLS} />,
-        run: () => p.onOpenCompare(),
-      });
-    }
-
-    if (isModuleEnabled("storage")) {
-      result.push({
-        id: "nav:storage",
-        section: "navigation",
-        filterKind: "place",
-        label: "Storage & Duplicates",
-        subLabel: p.bilingual ? "容量解析" : undefined,
-        keywords: ["storage", "disk", "size", "duplicates", "sha256", "cleanup", "容量"],
-        icon: <HardDrive className={ICON_CLS} />,
-        run: () => p.onOpenStorage(),
-      });
-    }
-
-    if (p.gitEnabled) {
-      result.push({
-        id: "git:clone",
-        section: "commands",
-        filterKind: "command",
-        label: "Git: Clone Repository from URL…",
-        keywords: ["git", "clone", "repo", "url", "workspace"],
-        icon: <GitBranch className={ICON_CLS} />,
-        run: () => p.onCloneGitWorkspace?.(),
-      });
-
-      result.push({
-        id: "git:config",
-        section: "commands",
-        filterKind: "command",
-        label: "Git: Global Config",
-        keywords: ["git", "config", "user.name", "user.email", "branch", "settings"],
-        icon: <GitBranch className={ICON_CLS} />,
-        run: () => p.onOpenSettings("tools"),
-      });
-
-      if (p.gitIsRepo) {
-        result.push({
-          id: "nav:git",
-          section: "navigation",
-          filterKind: "place",
-          label: "Git: Commit History",
-          subLabel: p.bilingual ? "版管理" : undefined,
-          keywords: ["git", "branch", "diff", "stash", "commit", "history", "log", "版管理"],
-          icon: <GitBranch className={ICON_CLS} />,
-          run: () => p.onOpenGit(),
-        });
-
-        result.push({
-          id: "git:check-remote",
-          section: "commands",
-          filterKind: "command",
-          label: "Git: Check Remote (fetch)",
-          keywords: ["git", "fetch", "remote", "ahead", "behind", "sync", "check"],
-          icon: <RefreshCw className={ICON_CLS} />,
-          run: () => p.onCheckGitRemote?.(),
-        });
-
-        result.push({
-          id: "git:push",
-          section: "commands",
-          filterKind: "command",
-          label: "Git: Push",
-          keywords: ["git", "push", "remote", "upload"],
-          icon: <GitBranch className={ICON_CLS} />,
-          run: () => p.onPushGit?.(),
-        });
-
-        result.push({
-          id: "git:gitignore",
-          section: "commands",
-          filterKind: "command",
-          label: "Git: .gitignore Templates…",
-          keywords: ["git", "gitignore", "ignore", "template", "omit"],
-          icon: <GitBranch className={ICON_CLS} />,
-          run: () => p.onOpenGitIgnore?.(),
-        });
-      }
-    }
-
-    if (isModuleEnabled("devtools")) {
-      result.push({
-        id: "nav:devtools",
-        section: "navigation",
-        filterKind: "place",
-        label: "Dev Utility Belt",
-        subLabel: p.bilingual ? "工具" : undefined,
-        keywords: ["devtools", "json", "yaml", "regex", "base64", "jwt", "uuid", "hash", "timestamp", "工具"],
-        shortcut: "alt+u",
-        icon: <Wrench className={ICON_CLS} />,
-        run: () => p.onOpenDevTools(),
+        id: `plg:${mod.id}:${command.id}`,
+        section: command.section ?? "commands",
+        filterKind: command.section === "navigation" ? "place" : "command",
+        label: command.label,
+        subLabel: command.subLabel,
+        keywords: [...(command.keywords ?? []), mod.name, mod.jpName, mod.id],
+        badge: command.badge,
+        shortcut: command.shortcut,
+        icon: <CmdIcon className={ICON_CLS} />,
+        run: () => void command.run(),
       });
     }
 
@@ -698,12 +483,9 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
     p.screen === "settings" ||
     p.homeOpen ||
     p.ashtrayOpen ||
-    p.youtubeOpen ||
     p.notesOpen ||
     p.aiOpen ||
-    p.calculatorOpen ||
-    p.focusOpen ||
-    p.expensesOpen ||
+    Boolean(p.moduleCtx.activePluginId) ||
     p.editingItemId
   ) {
     result.push({
@@ -848,42 +630,6 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       icon: <Flame className={ICON_CLS} />,
       run: () => p.onOpenAshtray(),
     });
-
-    result.push({
-      id: "nav:youtube",
-      section: "navigation",
-      filterKind: "place",
-      label: p.t.youtubeTitle,
-      subLabel: p.bilingual ? otherDict.youtubeTitle : undefined,
-      keywords: [otherDict.youtubeTitle, "youtube", "video", "embed", "yt"],
-      badge: p.youtubeCount > 0 ? String(p.youtubeCount) : undefined,
-      icon: <Youtube className={ICON_CLS} />,
-      run: () => p.onOpenYoutube(),
-    });
-
-    result.push({
-      id: "nav:calculator",
-      section: "navigation",
-      filterKind: "place",
-      label: p.t.calcTitle,
-      subLabel: p.bilingual ? otherDict.calcTitle : undefined,
-      keywords: [
-        otherDict.calcTitle,
-        "calculator",
-        "calc",
-        "math",
-        "scratchpad",
-        "scientific",
-        "graph",
-        "converter",
-        "hex",
-        "電卓",
-        "計算",
-      ],
-      shortcut: "Alt+Shift+C",
-      icon: <Calculator className={ICON_CLS} />,
-      run: () => p.onOpenCalculator(),
-    });
   }
 
   const settingsPages: {
@@ -922,6 +668,34 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       ],
       icon: <PageIcon className={ICON_CLS} />,
       run: () => p.onOpenSettings(page.id),
+    });
+  }
+
+  // Software Updates commands
+  {
+    const upd = getUpdaterState().status;
+    if (upd.phase === "ready" && upd.release) {
+      result.push({
+        id: "cmd:updater:restart",
+        section: "commands",
+        filterKind: "command",
+        label: `Restart & Update to v${upd.release.version}`,
+        subLabel: "Install verified Aterves update seamlessly",
+        keywords: ["update", "upgrade", "restart", "install", "アップデート", "更新", "再起動"],
+        badge: "READY",
+        icon: <RotateCw className={ICON_CLS} />,
+        run: () => requestRestartToUpdate(),
+      });
+    }
+    result.push({
+      id: "cmd:updater:check",
+      section: "commands",
+      filterKind: "command",
+      label: "Check for Updates",
+      subLabel: `Current: v${upd.currentVersion}`,
+      keywords: ["update", "upgrade", "version", "release", "check", "アップデート", "更新確認"],
+      icon: <ArrowDownToLine className={ICON_CLS} />,
+      run: () => void checkForUpdates({ silent: false }),
     });
   }
 

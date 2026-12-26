@@ -39,7 +39,8 @@ import {
   extractPaletteFromImage,
   type PaletteSwatch,
 } from "./palette";
-import { createColorPalette } from "../swatches";
+import { getHostEventBus } from "../../core/pluginSdk";
+import { isModuleEnabled } from "../../core/registry";
 import { detectAutoTrim } from "./autoTrim";
 
 type ToolTab = "export" | "crop" | "split" | "color" | "exif";
@@ -1841,27 +1842,28 @@ export function ImageEditorPane({
                   </span>
                   {palette.length > 0 && (
                     <div className="flex items-center gap-2.5">
-                      <button
-                        onClick={() => {
-                          void createColorPalette({
-                            workspaceId,
-                            name: stemOf(item.name),
-                            sourceFile: item.relPath || item.name,
-                            swatches: palette.map((p, idx) => ({
-                              hex: p.hex,
-                              name: `swatch-${idx + 1}`,
-                            })),
-                          }).then(() => {
+                      {isModuleEnabled("aterves.swatches") && (
+                        <button
+                          onClick={() => {
+                            getHostEventBus().emit("swatches:save-palette", {
+                              workspaceId,
+                              name: stemOf(item.name),
+                              sourceFile: item.relPath || item.name,
+                              swatches: palette.map((p, idx) => ({
+                                hex: p.hex,
+                                name: `swatch-${idx + 1}`,
+                              })),
+                            });
                             setSavedToVault(true);
                             window.setTimeout(() => setSavedToVault(false), 1800);
                             onOpenSwatches?.();
-                          });
-                        }}
-                        className="text-[10.5px] hover:underline cursor-pointer"
-                        style={{ color: "var(--ink-secondary)" }}
-                      >
-                        {savedToVault ? "Saved!" : "Save to Vault"}
-                      </button>
+                          }}
+                          className="text-[10.5px] hover:underline cursor-pointer"
+                          style={{ color: "var(--ink-secondary)" }}
+                        >
+                          {savedToVault ? "Saved!" : "Save to Vault"}
+                        </button>
+                      )}
                       <button
                         onClick={() =>
                           copyHex(palette.map((p) => p.hex).join(", "))

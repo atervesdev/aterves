@@ -1,4 +1,4 @@
-import { extractYoutubeVideoId } from "../youtube/api";
+import { extractYoutubeVideoId } from "../../core/youtubeUtils";
 
 export type SmartClipboardPayload =
   | {
