@@ -26,8 +26,6 @@ Tokens are defined in `src/styles/index.css` and mapped into Tailwind v4 via `@t
 | `alabaster-paper` | Classic Blanc (`定番・白`) | Light | `#fafafa` | `#f4f4f3` | `#111112` | `ember` (`#d93829`) |
 | `system` | System Sync (`自動・宵`) | Auto | Follows OS (`vesper-pearl` / `vesper-basalt`) | — | — | `celadon` |
 
-Legacy theme strings (`"dark"`, `"light"`) are normalized via `parseThemeMode()` to `"obsidian-smoke"` and `"alabaster-paper"`.
-
 ### Accent Presets (`data-accent`)
 | Preset | Light | Dark | Character |
 | :--- | :--- | :--- | :--- |

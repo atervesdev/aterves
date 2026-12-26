@@ -89,8 +89,7 @@ fn normalize_organization_mode(raw: &str) -> String {
 }
 
 /// Only workspaces living strictly inside `<Root>\Workspaces\<name>` are considered managed.
-/// Legacy rows (e.g. migrated from %LOCALAPPDATA% pointing at the root itself or outside it)
-/// are kept in SQLite untouched but hidden from the app.
+/// Rows pointing at the root itself or outside it are kept in SQLite untouched but hidden from the app.
 pub fn is_managed_workspace_path(resolved: &Path) -> bool {
     let Some(root) = crate::core::db::get_active_root_dir() else {
         return false;

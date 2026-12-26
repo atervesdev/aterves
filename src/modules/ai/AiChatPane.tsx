@@ -832,9 +832,8 @@ export function AiChatPane({
     void listAiMessages(activeChat.id)
       .then((rows) => {
         if (!cancelled) {
-          // Normalize the complete IPC payload before it reaches message renderers.
-          // Older database rows or partially migrated data may omit fields that the
-          // UI assumes are strings/numbers.
+          // Normalize the complete IPC payload before it reaches message renderers
+          // so missing or malformed fields never crash the UI.
           const asString = (value: unknown) => typeof value === "string" ? value : "";
           const safeRows: AiMessageDto[] = Array.isArray(rows)
             ? rows.flatMap((row, index) => {

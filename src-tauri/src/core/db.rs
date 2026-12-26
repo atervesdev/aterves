@@ -46,7 +46,7 @@ pub fn require_active_root_dir() -> Result<PathBuf, String> {
 }
 
 /// Resolves a path stored in SQLite (which may be root-relative like `Workspaces/foo` or `.aterves/...`,
-/// or a legacy absolute path) into a concrete filesystem path.
+/// or an absolute path) into a concrete filesystem path.
 pub fn resolve_stored_path(stored: &str) -> PathBuf {
     let trimmed = stored.trim();
     if trimmed.is_empty() {

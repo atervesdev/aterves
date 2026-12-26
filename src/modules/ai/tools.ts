@@ -501,7 +501,7 @@ export async function executeAiToolCall(
       };
     }
 
-    // Dispatch declarative plugin-contributed AI tools (SDK v2 `aiTools`)
+    // Dispatch declarative plugin-contributed AI tools (API v1 `aiTools`)
     {
       const pluginMatch = getPluginAiTools().find(({ tool }) => tool.name === call.name);
       if (pluginMatch) {

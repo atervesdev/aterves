@@ -1280,7 +1280,7 @@ export function HomePane({
                       </div>
                     )}
 
-                    {/* Dynamic Plugin Home Widgets (SDK v2 `homeWidgets`) */}
+                    {/* Dynamic Plugin Home Widgets (API v1 `homeWidgets`) */}
                     {pluginHomeWidgets.map(({ module, widget }) => (
                       <div
                         key={`${module.id}:${widget.id}`}

@@ -75,20 +75,6 @@ export function hydrateNoteColorFromPreferences(
   const fromDb = prefs[LAST_COLOR_PREF_KEY];
   if (fromDb && NOTE_COLORS.some((c) => c.id === fromDb)) {
     cachedLastColor = fromDb;
-    return;
-  }
-  if (typeof window === "undefined") return;
-  try {
-    const legacy = window.localStorage.getItem(LAST_COLOR_STORAGE_KEY);
-    if (legacy && NOTE_COLORS.some((c) => c.id === legacy)) {
-      cachedLastColor = legacy;
-      if (isTauriRuntime()) {
-        void savePreference(LAST_COLOR_PREF_KEY, legacy);
-        window.localStorage.removeItem(LAST_COLOR_STORAGE_KEY);
-      }
-    }
-  } catch {
-    // ignore storage errors
   }
 }
 

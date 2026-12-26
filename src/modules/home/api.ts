@@ -109,20 +109,6 @@ export function hydrateHomeFromPreferences(
       cachedTempUnitMem = dbUnit;
       changed = true;
     }
-  } else if (typeof window !== "undefined") {
-    try {
-      const legacyUnit = window.localStorage.getItem(UNIT_PREF_KEY);
-      if (legacyUnit === "C" || legacyUnit === "F") {
-        cachedTempUnitMem = legacyUnit;
-        changed = true;
-        if (isTauriRuntime()) {
-          void savePreference(PREF_TEMP_UNIT, legacyUnit);
-          window.localStorage.removeItem(UNIT_PREF_KEY);
-        }
-      }
-    } catch {
-      // ignore
-    }
   }
 
   // Weather cache
@@ -133,21 +119,6 @@ export function hydrateHomeFromPreferences(
       cachedWeatherMem = parsed;
       changed = true;
     }
-  } else if (typeof window !== "undefined") {
-    try {
-      const legacyWeather = window.localStorage.getItem(WEATHER_CACHE_KEY);
-      const parsed = legacyWeather ? parseWeatherJson(legacyWeather) : null;
-      if (parsed) {
-        cachedWeatherMem = parsed;
-        changed = true;
-        if (isTauriRuntime()) {
-          void savePreference(PREF_WEATHER_CACHE, JSON.stringify(parsed));
-          window.localStorage.removeItem(WEATHER_CACHE_KEY);
-        }
-      }
-    } catch {
-      // ignore
-    }
   }
 
   // Currency cache
@@ -157,21 +128,6 @@ export function hydrateHomeFromPreferences(
     if (parsed) {
       cachedCurrencyMem = parsed;
       changed = true;
-    }
-  } else if (typeof window !== "undefined") {
-    try {
-      const legacyCurrency = window.localStorage.getItem(CURRENCY_CACHE_KEY);
-      const parsed = legacyCurrency ? parseCurrencyJson(legacyCurrency) : null;
-      if (parsed) {
-        cachedCurrencyMem = parsed;
-        changed = true;
-        if (isTauriRuntime()) {
-          void savePreference(PREF_CURRENCY_CACHE, JSON.stringify(parsed));
-          window.localStorage.removeItem(CURRENCY_CACHE_KEY);
-        }
-      }
-    } catch {
-      // ignore
     }
   }
 

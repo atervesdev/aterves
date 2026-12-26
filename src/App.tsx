@@ -2295,7 +2295,7 @@ export function App() {
         />
       )}
 
-      {/* Module-owned non-blocking floating overlays (SDK v2 `renderOverlay`) */}
+      {/* Module-owned non-blocking floating overlays (API v1 `renderOverlay`) */}
       {getEnabledModules().map((mod) =>
         mod.renderOverlay ? (
           <PluginErrorBoundary key={`overlay:${mod.id}`} pluginId={mod.id} pluginName={mod.name}>

@@ -10,10 +10,8 @@ import {
   subscribeStickyNotes,
   updateStickyNoteBounds,
   type StickyNoteInstance,
-  type StickyNotePayload,
 } from "./stickyStore";
 
-export const QUICK_NOTE_MODAL_ID = "notes:quick-note";
 export { spawnStickyNote };
 
 function StickyNotesLayer({ ctx }: { ctx: ModuleRuntimeContext }) {
@@ -22,15 +20,6 @@ function StickyNotesLayer({ ctx }: { ctx: ModuleRuntimeContext }) {
   useEffect(() => {
     return subscribeStickyNotes(setNotes);
   }, []);
-
-  // Forward legacy openModal(QUICK_NOTE_MODAL_ID, payload) calls into multi-sticky store
-  useEffect(() => {
-    if (ctx.activeModal?.id === QUICK_NOTE_MODAL_ID) {
-      const payload = (ctx.activeModal.payload ?? {}) as StickyNotePayload;
-      ctx.closeModal();
-      spawnStickyNote(payload);
-    }
-  }, [ctx.activeModal, ctx.closeModal]);
 
   if (notes.length === 0) return null;
 

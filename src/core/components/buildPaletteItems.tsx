@@ -59,7 +59,7 @@ import type {
   WorkspaceEntry,
   WorkspaceItem,
 } from "../types";
-import { QUICK_NOTE_MODAL_ID } from "../../modules/notes";
+import { spawnStickyNote } from "../../modules/notes";
 import { GLOBAL_SEARCH_MODAL_ID } from "../../modules/global-search";
 import { CLIPBOARD_HISTORY_MODAL_ID } from "../../modules/smart-clipboard";
 import { clearNotificationLog, openNotificationCenter } from "../notifications";
@@ -269,7 +269,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       shortcut: "alt+n",
       accent: true,
       icon: <StickyNote className={ICON_CLS} />,
-      run: () => p.moduleCtx.openModal(QUICK_NOTE_MODAL_ID),
+      run: () => spawnStickyNote(),
     });
 
     result.push({
@@ -319,7 +319,7 @@ export function buildPaletteItems(p: BuildPaletteParams): PaletteItem[] {
       run: () => p.moduleCtx.openModal(GLOBAL_SEARCH_MODAL_ID),
     });
 
-    // Dynamic declarative palette commands from installed plugins (SDK v2 `paletteCommands`)
+    // Dynamic declarative palette commands from installed plugins (API v1 `paletteCommands`)
     for (const { module: mod, command } of getPluginPaletteCommands(p.moduleCtx)) {
       const CmdIcon = resolvePluginIcon(command.icon ?? mod.tab?.icon ?? mod.sidebar?.icon);
       result.push({

@@ -128,10 +128,6 @@ export function parseThemeMode(raw?: string | null): ThemeMode | null {
     case "alabaster-paper":
     case "system":
       return raw;
-    case "dark":
-      return "obsidian-smoke";
-    case "light":
-      return "alabaster-paper";
     default:
       return null;
   }
