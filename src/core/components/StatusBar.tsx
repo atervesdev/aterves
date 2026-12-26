@@ -17,7 +17,6 @@ import { PluginErrorBoundary } from "./PluginErrorBoundary";
 import { NotificationToasts } from "./NotificationToasts";
 
 interface StatusBarProps {
-  sidebarCollapsed?: boolean;
   moduleCtx: ModuleRuntimeContext;
   pluginLeftItems?: ReactNode;
   pluginRightItems?: ReactNode;
@@ -41,9 +40,8 @@ function readInitialPanelHeight(): number {
   return DEFAULT_PANEL_HEIGHT;
 }
 
-/** VS Code-style docked bottom status bar aligned to the right of the sidebar, with generic resizable plugin drawers. */
+/** VS Code-style docked bottom status bar spanning the app shell, with generic resizable plugin drawers. */
 export function StatusBar({
-  sidebarCollapsed = false,
   moduleCtx,
   pluginLeftItems,
   pluginRightItems,
@@ -159,11 +157,10 @@ export function StatusBar({
         <NotificationToasts />
       </div>
 
-      {/* Docked bottom bar + resizable drawer aligned to the right of the sidebar */}
+      {/* Docked bottom bar + resizable drawer spanning the full app shell */}
       <footer
-        className="fixed bottom-0 right-0 z-40 border-t flex flex-col select-none backdrop-blur-xl font-mono-tech text-[10px] transition-[left] duration-200 ease-out"
+        className="relative w-full shrink-0 z-40 border-t flex flex-col select-none backdrop-blur-xl font-mono-tech text-[10px]"
         style={{
-          left: sidebarCollapsed ? 46 : 196,
           backgroundColor: "var(--bg-glass)",
           borderColor: resizing ? "var(--accent)" : "var(--rule)",
           color: "var(--ink-secondary)",

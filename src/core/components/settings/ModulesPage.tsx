@@ -98,6 +98,30 @@ function formatBytesShort(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+const PERMISSION_DESCRIPTIONS: Record<string, string> = {
+  "fs:workspace-read": "Read files and folders inside your active workspace",
+  "fs:workspace-write": "Create and modify files inside your active workspace",
+  "fs:workspace-scan": "Scan workspace directories to analyze sizes and duplicates",
+  "storage:kv": "Store plugin settings and key-value data locally",
+  "storage:sqlite": "Store structured data in an isolated local SQLite database",
+  "storage:files": "Read and write files inside this plugin's private data folder",
+  "dialogs:file-io": "Open native file dialogs to import or export files you pick",
+  "net:fetch": "Fetch public web pages and APIs over HTTP/HTTPS",
+  "shell:open-external": "Open http/https links in your default browser",
+  "shell:terminal": "Open an OS terminal window to run allowed commands",
+  "workspace:manage": "Register new workspace folders inside your Aterves root",
+  "jobs:progress": "Report background task progress in the status bar",
+  "process:pkg-managers": "Detect and run Bun, pnpm, Yarn, or npm commands",
+  "process:git": "Run Git commands in your workspace folders",
+  "process:ffmpeg": "Run FFmpeg and ffprobe to inspect or convert media",
+  "process:waifu2x": "Run waifu2x-ncnn-vulkan to upscale and denoise images",
+  "process:yt-dlp": "Run yt-dlp to download media you request",
+};
+
+function describePermission(perm: string): string {
+  return PERMISSION_DESCRIPTIONS[perm] ?? "Access this plugin capability";
+}
+
 function getModuleCapabilities(mod: AtervesModule): string[] {
   const capabilities: string[] = [];
   if (mod.sidebar) capabilities.push("Sidebar");
@@ -137,10 +161,11 @@ export function ModulesPage({
   const [installError, setInstallError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
-  const [pendingInstall, setPendingInstall] = useState<{
-    sourcePath: string;
-    manifest: PluginManifestDto;
-  } | null>(null);
+  const [pendingInstall, setPendingInstall] = useState<
+    | { kind: "local"; sourcePath: string; manifest: PluginManifestDto }
+    | { kind: "catalog"; item: CatalogPluginItemDto; manifest: PluginManifestDto }
+    | null
+  >(null);
 
   const [dataUsage, setDataUsage] = useState<PluginDataUsageDto[]>([]);
   const [pendingUninstall, setPendingUninstall] = useState<{
@@ -192,6 +217,31 @@ export function ModulesPage({
       void refreshCatalog(false);
     }
   }, [refreshCatalog]);
+
+  const requestInstallCatalogPlugin = (item: CatalogPluginItemDto) => {
+    setInstallError(null);
+    setStatusNotice(null);
+    setPendingInstall({
+      kind: "catalog",
+      item,
+      manifest: {
+        id: item.id,
+        name: item.name,
+        jpName: item.jpName,
+        version: item.version,
+        apiVersion: item.apiVersion,
+        minAppVersion: item.minAppVersion,
+        author: item.author,
+        license: item.license,
+        homepage: item.homepage,
+        description: item.description,
+        entry: "index.js",
+        icon: item.icon,
+        category: item.category,
+        permissions: item.permissions,
+      },
+    });
+  };
 
   const handleInstallCatalogPlugin = async (item: CatalogPluginItemDto) => {
     setInstallError(null);
@@ -330,7 +380,7 @@ export function ModulesPage({
             });
       if (!selected || typeof selected !== "string") return;
       const manifest = await inspectPluginPackage(selected);
-      setPendingInstall({ sourcePath: selected, manifest });
+      setPendingInstall({ kind: "local", sourcePath: selected, manifest });
     } catch (err) {
       setInstallError(err instanceof Error ? err.message : String(err));
     }
@@ -342,10 +392,15 @@ export function ModulesPage({
     setStatusNotice(null);
     setInstalling(true);
     try {
-      await installPluginFromDir(pendingInstall.sourcePath);
-      setPendingInstall(null);
-      setSubTab("external");
-      await refreshDataUsage();
+      if (pendingInstall.kind === "catalog") {
+        await handleInstallCatalogPlugin(pendingInstall.item);
+        setPendingInstall(null);
+      } else {
+        await installPluginFromDir(pendingInstall.sourcePath);
+        setPendingInstall(null);
+        setSubTab("external");
+        await refreshDataUsage();
+      }
     } catch (err) {
       setInstallError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -639,10 +694,10 @@ export function ModulesPage({
           opacity: activeStyle ? 1 : 0.72,
         }}
       >
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
             <span
-              className="w-6 h-6 border flex items-center justify-center shrink-0"
+              className="w-6 h-6 mt-0.5 border flex items-center justify-center shrink-0"
               style={{
                 borderRadius: "var(--ui-radius, 2px)",
                 borderColor: "var(--rule)",
@@ -655,29 +710,31 @@ export function ModulesPage({
               <Icon className="w-3.5 h-3.5 stroke-[1.4]" />
             </span>
 
-            <div className="flex items-baseline gap-1.5 min-w-0 flex-1">
-              <span
-                className="text-[12.5px] font-normal truncate"
+            <div className="min-w-0 flex-1">
+              <div
+                className="text-[12.5px] font-normal leading-snug break-words"
                 style={{ color: "var(--ink-primary)" }}
               >
                 {mod.name}
-              </span>
-              {bilingual && mod.jpName && (
-                <span
-                  className="font-jp-display text-[9.5px] font-extralight truncate shrink-0"
-                  style={{ color: "var(--ink-faint)" }}
-                >
-                  {mod.jpName}
-                </span>
-              )}
-              {mod.version && (
-                <span
-                  className="font-mono-tech text-[9.5px] shrink-0"
-                  style={{ color: "var(--ink-faint)" }}
-                >
-                  v{mod.version}
-                </span>
-              )}
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                {bilingual && mod.jpName && (
+                  <span
+                    className="font-jp-display text-[9.5px] font-extralight"
+                    style={{ color: "var(--ink-faint)" }}
+                  >
+                    {mod.jpName}
+                  </span>
+                )}
+                {mod.version && (
+                  <span
+                    className="font-mono-tech text-[9.5px]"
+                    style={{ color: "var(--ink-faint)" }}
+                  >
+                    v{mod.version}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -995,10 +1052,31 @@ export function ModulesPage({
                     {filtered.map((item) => {
                       const Icon = resolvePluginIcon(item.icon ?? undefined);
                       const busy = Boolean(catalogBusyIds[item.id]) || catalogUpdatingAll;
+                      const installedMod = moduleById.get(item.id) ?? null;
+                      const isManageable =
+                        Boolean(installedMod) &&
+                        (item.status === "installed" || item.status === "update_available");
                       return (
                         <div
                           key={item.id}
-                          className="p-3 border flex flex-col justify-between gap-2.5"
+                          role={isManageable ? "button" : undefined}
+                          tabIndex={isManageable ? 0 : undefined}
+                          onClick={isManageable ? () => setSelectedId(item.id) : undefined}
+                          onKeyDown={
+                            isManageable
+                              ? (e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    setSelectedId(item.id);
+                                  }
+                                }
+                              : undefined
+                          }
+                          className={`p-3 border flex flex-col justify-between gap-2 transition-colors ${
+                            isManageable
+                              ? "cursor-pointer hover:bg-[var(--bg-hover)] hover:border-[var(--rule-strong)]"
+                              : ""
+                          }`}
                           style={{
                             borderRadius: "var(--ui-card-radius, 2px)",
                             borderColor:
@@ -1008,61 +1086,81 @@ export function ModulesPage({
                             backgroundColor: "var(--bg-surface)",
                           }}
                         >
-                          <div className="space-y-1.5">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span
-                                  className="w-6 h-6 border flex items-center justify-center shrink-0"
-                                  style={{
-                                    borderRadius: "var(--ui-radius, 2px)",
-                                    borderColor: "var(--rule)",
-                                    backgroundColor: "var(--bg-canvas)",
-                                    color: "var(--accent)",
-                                  }}
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              <span
+                                className="w-6 h-6 mt-0.5 border flex items-center justify-center shrink-0"
+                                style={{
+                                  borderRadius: "var(--ui-radius, 2px)",
+                                  borderColor: "var(--rule)",
+                                  backgroundColor: "var(--bg-canvas)",
+                                  color: "var(--accent)",
+                                }}
+                              >
+                                <Icon className="w-3.5 h-3.5 stroke-[1.4]" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className="text-[12.5px] font-normal leading-snug break-words"
+                                  style={{ color: "var(--ink-primary)" }}
                                 >
-                                  <Icon className="w-3.5 h-3.5 stroke-[1.4]" />
-                                </span>
-                                <div className="min-w-0">
-                                  <div className="flex items-baseline gap-1.5">
-                                    <span
-                                      className="text-[12.5px] font-normal truncate"
-                                      style={{ color: "var(--ink-primary)" }}
-                                    >
-                                      {item.name}
+                                  {item.name}
+                                </div>
+                                <div
+                                  className="font-mono-tech text-[9.5px] mt-0.5 flex items-center gap-1.5 flex-wrap"
+                                  style={{ color: "var(--ink-faint)" }}
+                                >
+                                  {bilingual && item.jpName && (
+                                    <span className="font-jp-display font-extralight">
+                                      {item.jpName}
                                     </span>
-                                    {bilingual && item.jpName && (
-                                      <span
-                                        className="font-jp-display text-[9.5px] font-extralight shrink-0"
-                                        style={{ color: "var(--ink-faint)" }}
-                                      >
-                                        {item.jpName}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div
-                                    className="font-mono-tech text-[9.5px] truncate"
-                                    style={{ color: "var(--ink-faint)" }}
-                                  >
-                                    {item.id} · v{item.version} · {formatBytesShort(item.size)}
-                                  </div>
+                                  )}
+                                  <span>v{item.version}</span>
+                                  <span>·</span>
+                                  <span>{formatBytesShort(item.size)}</span>
                                 </div>
                               </div>
+                            </div>
 
+                            <div
+                              className="flex items-center gap-1 shrink-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               {item.status === "installed" ? (
-                                <span
-                                  className="h-6 px-2 border inline-flex items-center gap-1 font-mono-tech text-[9.5px] uppercase shrink-0"
-                                  style={{
-                                    borderRadius: "var(--ui-radius, 2px)",
-                                    borderColor: "var(--rule)",
-                                    color: "var(--ink-muted)",
-                                  }}
-                                >
-                                  <Check className="w-3 h-3 stroke-[1.6]" style={{ color: "var(--accent)" }} />
-                                  <span>Installed</span>
-                                </span>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedId(item.id)}
+                                    className="h-6 px-2 border inline-flex items-center gap-1 font-mono-tech text-[9.5px] uppercase hover:bg-[var(--bg-hover)] cursor-pointer"
+                                    style={{
+                                      borderRadius: "var(--ui-radius, 2px)",
+                                      borderColor: "var(--rule)",
+                                      color: "var(--ink-muted)",
+                                    }}
+                                    title="Manage plugin"
+                                  >
+                                    <Check className="w-3 h-3 stroke-[1.6]" style={{ color: "var(--accent)" }} />
+                                    <span>Installed</span>
+                                  </button>
+                                  {installedMod?.isExternal && (
+                                    <button
+                                      type="button"
+                                      title="Uninstall plugin"
+                                      onClick={() => openUninstallModal(installedMod)}
+                                      className="h-6 w-6 border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                                      style={{
+                                        borderRadius: "var(--ui-radius, 2px)",
+                                        borderColor: "var(--rule)",
+                                        color: "var(--ink-faint)",
+                                      }}
+                                    >
+                                      <Trash2 className="w-3 h-3 stroke-[1.4]" />
+                                    </button>
+                                  )}
+                                </>
                               ) : item.status === "incompatible" ? (
                                 <span
-                                  className="h-6 px-2 border inline-flex items-center font-mono-tech text-[9px] uppercase shrink-0"
+                                  className="h-6 px-2 border inline-flex items-center font-mono-tech text-[9px] uppercase"
                                   style={{
                                     borderRadius: "var(--ui-radius, 2px)",
                                     borderColor: "var(--rule)",
@@ -1076,8 +1174,8 @@ export function ModulesPage({
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  onClick={() => void handleInstallCatalogPlugin(item)}
-                                  className="h-6 px-2.5 border inline-flex items-center gap-1 font-mono-tech text-[9.5px] uppercase tracking-[0.06em] shrink-0 transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50"
+                                  onClick={() => requestInstallCatalogPlugin(item)}
+                                  className="h-6 px-2.5 border inline-flex items-center gap-1 font-mono-tech text-[9.5px] uppercase tracking-[0.06em] transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50"
                                   style={
                                     item.status === "update_available"
                                       ? {
@@ -1093,6 +1191,11 @@ export function ModulesPage({
                                           color: "var(--ink-primary)",
                                         }
                                   }
+                                  title={
+                                    item.status === "update_available"
+                                      ? `Update from v${item.installedVersion} to v${item.version}`
+                                      : `Install ${item.name} v${item.version}`
+                                  }
                                 >
                                   {busy ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -1102,40 +1205,19 @@ export function ModulesPage({
                                     <ArrowDownToLine className="w-3 h-3 stroke-[1.5]" />
                                   )}
                                   <span>
-                                    {item.status === "update_available"
-                                      ? `Update (${item.installedVersion} → ${item.version})`
-                                      : "Install"}
+                                    {item.status === "update_available" ? "Update" : "Install"}
                                   </span>
                                 </button>
                               )}
                             </div>
-
-                            <p
-                              className="text-[11.5px] font-light leading-relaxed line-clamp-2"
-                              style={{ color: "var(--ink-muted)" }}
-                            >
-                              {item.description}
-                            </p>
                           </div>
 
-                          {item.permissions.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1">
-                              {item.permissions.map((perm) => (
-                                <span
-                                  key={perm}
-                                  className="font-mono-tech text-[9px] px-1.5 py-[1px] border"
-                                  style={{
-                                    borderRadius: "var(--ui-radius, 2px)",
-                                    borderColor: "var(--rule)",
-                                    backgroundColor: "var(--bg-canvas)",
-                                    color: "var(--ink-faint)",
-                                  }}
-                                >
-                                  {perm}
-                                </span>
-                              ))}
-                            </div>
-                          )}
+                          <p
+                            className="text-[11.5px] font-light leading-relaxed line-clamp-2 pl-[34px]"
+                            style={{ color: "var(--ink-muted)" }}
+                          >
+                            {item.description}
+                          </p>
                         </div>
                       );
                     })}
@@ -2292,27 +2374,35 @@ export function ModulesPage({
       {/* Install Inspection Modal */}
       {pendingInstall && (
         <Modal
-          title="Install Plugin"
+          title={
+            pendingInstall.kind === "catalog" &&
+            pendingInstall.item.status === "update_available"
+              ? "Update Plugin"
+              : "Install Plugin"
+          }
           size="sm"
           onClose={() => !installing && setPendingInstall(null)}
         >
           <div className="p-5 space-y-4">
             <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-start justify-between gap-2">
                 <span
-                  className="text-[14px] font-medium"
+                  className="text-[14px] font-medium leading-snug"
                   style={{ color: "var(--ink-primary)" }}
                 >
                   {pendingInstall.manifest.name}
                 </span>
                 <span
-                  className="font-mono-tech text-[10px] px-1.5 py-[1px] border rounded-[2px]"
+                  className="font-mono-tech text-[10px] px-1.5 py-[1px] border rounded-[2px] shrink-0"
                   style={{
                     borderColor: "var(--rule)",
                     color: "var(--ink-muted)",
                   }}
                 >
-                  v{pendingInstall.manifest.version}
+                  {pendingInstall.kind === "catalog" &&
+                  pendingInstall.item.status === "update_available"
+                    ? `v${pendingInstall.item.installedVersion} → v${pendingInstall.manifest.version}`
+                    : `v${pendingInstall.manifest.version}`}
                 </span>
               </div>
               <div
@@ -2323,10 +2413,13 @@ export function ModulesPage({
                 {pendingInstall.manifest.author
                   ? ` · by ${pendingInstall.manifest.author}`
                   : ""}
+                {pendingInstall.kind === "catalog"
+                  ? ` · ${formatBytesShort(pendingInstall.item.size)}`
+                  : ""}
               </div>
               {pendingInstall.manifest.description && (
                 <p
-                  className="text-[12px] font-light pt-1"
+                  className="text-[12px] font-light pt-1 leading-relaxed"
                   style={{ color: "var(--ink-secondary)" }}
                 >
                   {pendingInstall.manifest.description}
@@ -2335,17 +2428,24 @@ export function ModulesPage({
             </div>
 
             <div
-              className="p-3 border rounded-[2px] space-y-2"
+              className="p-3 border rounded-[2px] space-y-2.5"
               style={{
                 borderColor: "var(--rule)",
                 backgroundColor: "var(--bg-elevated)",
               }}
             >
               <div className="flex items-center gap-1.5">
-                <ShieldAlert
-                  className="w-3.5 h-3.5"
-                  style={{ color: "var(--accent)" }}
-                />
+                {pendingInstall.kind === "catalog" ? (
+                  <ShieldCheck
+                    className="w-3.5 h-3.5"
+                    style={{ color: "var(--accent)" }}
+                  />
+                ) : (
+                  <ShieldAlert
+                    className="w-3.5 h-3.5"
+                    style={{ color: "var(--accent)" }}
+                  />
+                )}
                 <span
                   className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em]"
                   style={{ color: "var(--ink-muted)" }}
@@ -2358,17 +2458,24 @@ export function ModulesPage({
                   className="text-[11.5px] font-light"
                   style={{ color: "var(--ink-faint)" }}
                 >
-                  No special filesystem or storage permissions requested.
+                  No special filesystem, process, or network permissions requested.
                 </p>
               ) : (
-                <ul className="space-y-1">
+                <ul className="space-y-2">
                   {pendingInstall.manifest.permissions.map((perm) => (
-                    <li
-                      key={perm}
-                      className="font-mono-tech text-[11px]"
-                      style={{ color: "var(--ink-secondary)" }}
-                    >
-                      • {perm}
+                    <li key={perm} className="space-y-0.5">
+                      <div
+                        className="text-[11.5px] font-light leading-snug"
+                        style={{ color: "var(--ink-primary)" }}
+                      >
+                        {describePermission(perm)}
+                      </div>
+                      <div
+                        className="font-mono-tech text-[9.5px]"
+                        style={{ color: "var(--ink-faint)" }}
+                      >
+                        {perm}
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -2380,8 +2487,9 @@ export function ModulesPage({
                   color: "var(--ink-muted)",
                 }}
               >
-                External plugins run as trusted local code inside Aterves. Only
-                install plugins from authors you trust.
+                {pendingInstall.kind === "catalog"
+                  ? "Official plugin signed with Ed25519 and verified against the Aterves registry key. Hot-installs with zero restart."
+                  : "External plugins run as trusted local code inside Aterves. Only install plugins from authors you trust."}
               </p>
             </div>
 
@@ -2398,7 +2506,12 @@ export function ModulesPage({
                 disabled={installing}
                 onClick={() => void confirmInstallPlugin()}
               >
-                {installing ? "Installing..." : "Approve & Install"}
+                {installing
+                  ? "Installing..."
+                  : pendingInstall.kind === "catalog" &&
+                    pendingInstall.item.status === "update_available"
+                  ? "Update Plugin"
+                  : "Install Plugin"}
               </Button>
             </div>
           </div>

@@ -25,6 +25,7 @@ import {
   hydrateDisabledModules,
   resolveEditorModule,
   setModuleEnabled,
+  setModuleRuntimeContextGetter,
   subscribeModules,
 } from "./core/registry";
 import { getHostEventBus } from "./core/pluginSdk";
@@ -1255,6 +1256,14 @@ export function App() {
     pasteFileClipboard: ws.pasteFileClipboard,
   };
 
+  const moduleCtxRef = useRef<ModuleRuntimeContext>(moduleCtx);
+  moduleCtxRef.current = moduleCtx;
+
+  useEffect(() => {
+    setModuleRuntimeContextGetter(() => moduleCtxRef.current);
+    return () => setModuleRuntimeContextGetter(null);
+  }, []);
+
   // Global Smart Clipboard paste & copy-history listener
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -2140,23 +2149,24 @@ export function App() {
         onOpenTrack={(track) => openInEditor(track)}
       />
 
-      <StatusBar
-        sidebarCollapsed={prefs.sidebarCollapsed}
-        moduleCtx={moduleCtx}
-        pluginLeftItems={getStatusBarItems("left").map(({ module, item }) => (
-          <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
-            {item.render(moduleCtx)}
-          </PluginErrorBoundary>
-        ))}
-        pluginRightItems={getStatusBarItems("right").map(({ module, item }) => (
-          <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
-            {item.render(moduleCtx)}
-          </PluginErrorBoundary>
-        ))}
-        bottomOffset={Boolean(
-          audioDeck.track && editingItem?.path !== audioDeck.track.path
-        )}
-      />
+      {ws.hydrated && (screen === "settings" || (screen !== "onboarding" && ws.rootStatus.configured && ws.activeWorkspace)) && (
+        <StatusBar
+          moduleCtx={moduleCtx}
+          pluginLeftItems={getStatusBarItems("left").map(({ module, item }) => (
+            <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
+              {item.render(moduleCtx)}
+            </PluginErrorBoundary>
+          ))}
+          pluginRightItems={getStatusBarItems("right").map(({ module, item }) => (
+            <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
+              {item.render(moduleCtx)}
+            </PluginErrorBoundary>
+          ))}
+          bottomOffset={Boolean(
+            audioDeck.track && editingItem?.path !== audioDeck.track.path
+          )}
+        />
+      )}
 
       <NotificationCenter
         t={t}

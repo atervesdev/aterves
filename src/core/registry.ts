@@ -20,6 +20,13 @@ const registeredModules: AtervesModule[] = [];
 const disabledModuleIds = new Set<string>();
 const listeners = new Set<() => void>();
 let snapshot: readonly AtervesModule[] = [];
+let runtimeContextGetter: (() => ModuleRuntimeContext) | null = null;
+
+export function setModuleRuntimeContextGetter(
+  getter: (() => ModuleRuntimeContext) | null
+): void {
+  runtimeContextGetter = getter;
+}
 
 function notifyListeners(): void {
   snapshot = [...registeredModules].sort(
@@ -77,7 +84,8 @@ export function setModuleEnabled(
   if (mod.enabled === enabled) return;
   mod.enabled = enabled;
   if (enabled) {
-    void Promise.resolve(mod.onActivate?.(ctx)).catch((err) => {
+    const activeCtx = ctx ?? runtimeContextGetter?.();
+    void Promise.resolve(mod.onActivate?.(activeCtx)).catch((err) => {
       console.error(`[plugin:${mod.id}] onActivate failed:`, err);
     });
   } else {
@@ -99,6 +107,12 @@ export function registerModule(mod: AtervesModule): void {
     registeredModules.push(normalized);
   }
   notifyListeners();
+  if (normalized.enabled && runtimeContextGetter) {
+    const activeCtx = runtimeContextGetter();
+    void Promise.resolve(normalized.onActivate?.(activeCtx)).catch((err) => {
+      console.error(`[plugin:${normalized.id}] onActivate failed:`, err);
+    });
+  }
 }
 
 export function unregisterModule(id: string): void {
