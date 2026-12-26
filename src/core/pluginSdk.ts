@@ -150,7 +150,7 @@ export interface PluginBinariesInfo {
 }
 
 export interface AtervesHostSdk {
-  apiVersion: 3;
+  apiVersion: 1;
   React: typeof React;
   ReactDOM: typeof ReactDOM;
   jsxRuntime: typeof jsxRuntime;
@@ -422,7 +422,7 @@ export function initAtervesHostSdk(): AtervesHostSdk {
   }
 
   const sdk: AtervesHostSdk = Object.freeze({
-    apiVersion: 3,
+    apiVersion: 1,
     React,
     ReactDOM,
     jsxRuntime,

@@ -29,7 +29,6 @@ export async function getAtervesRootStatus(): Promise<AtervesRootStatus> {
       rootDir: "D:\\Aterves",
       configuredHint: "D:\\Aterves",
       missingOnDisk: false,
-      hasLegacyAppdata: false,
       roots: ["D:\\Aterves"],
     };
   }
@@ -46,8 +45,7 @@ export async function inspectAtervesRootCandidate(
 }
 
 export async function configureAtervesRoot(
-  rootPath: string,
-  migrateLegacy = true
+  rootPath: string
 ): Promise<AtervesRootStatus> {
   if (!isTauriRuntime()) {
     return {
@@ -55,13 +53,11 @@ export async function configureAtervesRoot(
       rootDir: rootPath,
       configuredHint: rootPath,
       missingOnDisk: false,
-      hasLegacyAppdata: false,
       roots: [rootPath],
     };
   }
   return tauriInvoke<AtervesRootStatus>("configure_aterves_root", {
     rootPath,
-    migrateLegacy,
   });
 }
 

@@ -74,7 +74,6 @@ export interface AtervesRootStatus {
   rootDir: string | null;
   configuredHint: string | null;
   missingOnDisk: boolean;
-  hasLegacyAppdata: boolean;
   roots: string[];
 }
 

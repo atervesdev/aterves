@@ -18,7 +18,6 @@ pub struct AtervesRootStatusDto {
     pub root_dir: Option<String>,
     pub configured_hint: Option<String>,
     pub missing_on_disk: bool,
-    pub has_legacy_appdata: bool,
     pub roots: Vec<String>,
 }
 
@@ -140,7 +139,6 @@ pub fn get_aterves_root_status(state: State<'_, AppState>) -> Result<AtervesRoot
         root_dir: active.as_ref().map(|p| p.to_string_lossy().to_string()),
         configured_hint: hint,
         missing_on_disk,
-        has_legacy_appdata: state.has_legacy_appdata(),
         roots: read_bootstrap_config(&state.bootstrap_dir).map(|c| c.roots).unwrap_or_else(|| active.clone().map(|p| vec![p.to_string_lossy().to_string()]).unwrap_or_default()),
     })
 }
@@ -177,17 +175,15 @@ pub fn inspect_aterves_root_candidate(path: String) -> Result<RootCandidateInfoD
 pub async fn configure_aterves_root(
     app: AppHandle,
     root_path: String,
-    migrate_legacy: Option<bool>,
 ) -> Result<AtervesRootStatusDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let root = state.configure_root(&root_path, migrate_legacy.unwrap_or(false))?;
+        let root = state.configure_root(&root_path)?;
         Ok(AtervesRootStatusDto {
             configured: true,
             root_dir: Some(root.to_string_lossy().to_string()),
             configured_hint: Some(root.to_string_lossy().to_string()),
             missing_on_disk: false,
-            has_legacy_appdata: state.has_legacy_appdata(),
             roots: read_bootstrap_config(&state.bootstrap_dir).map(|c| c.roots).unwrap_or_default(),
         })
     })
@@ -220,9 +216,9 @@ pub async fn activate_aterves_root(app: AppHandle, path: String) -> Result<Aterv
         let root = canonicalize_dir(Path::new(trimmed));
         let roots = read_bootstrap_config(&state.bootstrap_dir).map(|c| c.roots).unwrap_or_default();
         if !roots.iter().any(|p| p.eq_ignore_ascii_case(&root.to_string_lossy())) { return Err("Aterves root is not registered".into()); }
-        let active = state.configure_root(&root.to_string_lossy(), false)?;
+        let active = state.configure_root(&root.to_string_lossy())?;
         let config = read_bootstrap_config(&state.bootstrap_dir);
-        Ok(AtervesRootStatusDto { configured: true, root_dir: Some(active.to_string_lossy().to_string()), configured_hint: Some(active.to_string_lossy().to_string()), missing_on_disk: false, has_legacy_appdata: state.has_legacy_appdata(), roots: config.map(|c| c.roots).unwrap_or_default() })
+        Ok(AtervesRootStatusDto { configured: true, root_dir: Some(active.to_string_lossy().to_string()), configured_hint: Some(active.to_string_lossy().to_string()), missing_on_disk: false, roots: config.map(|c| c.roots).unwrap_or_default() })
     }).await.map_err(|e| format!("activate root task failed: {e}"))?
 }
 

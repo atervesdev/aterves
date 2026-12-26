@@ -12,7 +12,7 @@ import {
 import type { Dictionary, Locale } from "../i18n";
 import type { AtervesRootStatus } from "../types";
 import { THEME_CATALOG, type ThemeMode } from "../theme";
-import { Checkbox, Dropdown, Input } from "../ui";
+import { Dropdown, Input } from "../ui";
 import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../regional";
 import {
   inspectAtervesRootCandidate,
@@ -29,7 +29,7 @@ interface OnboardingViewProps {
   rootStatus: AtervesRootStatus;
   initialStep?: "root" | "workspace";
   hasWorkspaces: boolean;
-  onConfigureRoot: (rootPath: string, migrateLegacy: boolean) => Promise<AtervesRootStatus>;
+  onConfigureRoot: (rootPath: string) => Promise<AtervesRootStatus>;
   onCreateWorkspace: (name: string) => Promise<void>;
   onEnterWorkspace: () => void;
   onFinishSetup: (options: {
@@ -127,7 +127,6 @@ export function OnboardingView({
     rootStatus.rootDir || rootStatus.configuredHint || ""
   );
   const [candidateInfo, setCandidateInfo] = useState<RootCandidateInfo | null>(null);
-  const [migrateLegacy, setMigrateLegacy] = useState<boolean>(true);
   const [wsName, setWsName] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -212,9 +211,7 @@ export function OnboardingView({
     setBusy(true);
     setError(null);
     try {
-      const shouldMigrate =
-        rootStatus.hasLegacyAppdata && !candidateInfo?.hasExistingDb && migrateLegacy;
-      await onConfigureRoot(trimmed, shouldMigrate);
+      await onConfigureRoot(trimmed);
       setStep("workspace");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -509,7 +506,7 @@ export function OnboardingView({
               <div className="pl-3">└── Workspaces\</div>
             </div>
 
-            {/* Existing DB detection or Legacy AppData migration */}
+            {/* Existing DB detection */}
             {candidateInfo?.hasExistingDb ? (
               <div
                 className="mb-5 px-3.5 py-2.5 border rounded-[2px] flex items-center gap-2.5 text-[11.5px]"
@@ -525,24 +522,6 @@ export function OnboardingView({
                   workspaces will be re-linked intact.
                 </span>
               </div>
-            ) : rootStatus.hasLegacyAppdata ? (
-              <label
-                className="mb-5 px-3.5 py-2.5 border rounded-[2px] flex items-center gap-2.5 text-[11.5px] cursor-pointer select-none"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  backgroundColor: "var(--bg-surface)",
-                  color: "var(--ink-secondary)",
-                }}
-              >
-                <Checkbox
-                  checked={migrateLegacy}
-                  onChange={(e) => setMigrateLegacy(e.target.checked)}
-                />
-                <span>
-                  Migrate existing data from %LOCALAPPDATA% (Notes, Moodboards, Ashtray,
-                  Preferences) into this root
-                </span>
-              </label>
             ) : null}
 
             {error && (

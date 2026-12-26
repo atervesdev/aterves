@@ -36,7 +36,6 @@ pub const UPDATER_STATE_EVENT: &str = "aterves://updater-state";
 const GITHUB_RELEASES_API: &str =
     "https://api.github.com/repos/atervesdev/aterves/releases?per_page=15";
 const MANIFEST_ASSET_NAME: &str = "aterves-update.json";
-const LEGACY_INSTALLER_ASSET_NAME: &str = "aterves-setup.exe";
 const STAGED_RECORD_FILE: &str = "staged-update.json";
 const LAST_RESULT_FILE: &str = "last-update-result.json";
 const MAX_INSTALLER_BYTES: u64 = 256 * 1024 * 1024; // 256 MiB hard ceiling
@@ -365,12 +364,9 @@ pub fn canonical_manifest_message(manifest: &ReleaseManifest) -> String {
     )
 }
 
-/// Accepts `aterves-setup-<version>.exe` (preferred) or legacy `aterves-setup.exe`.
+/// Accepts only versioned `aterves-setup-<version>.exe` installer filenames.
 fn is_valid_installer_filename(name: &str) -> bool {
     let trimmed = name.trim();
-    if trimmed.eq_ignore_ascii_case(LEGACY_INSTALLER_ASSET_NAME) {
-        return true;
-    }
     let lower = trimmed.to_ascii_lowercase();
     let Some(ver) = lower
         .strip_prefix("aterves-setup-")
@@ -1401,22 +1397,22 @@ mod tests {
     #[test]
     fn nodejs_release_manifest_signature_verifies_in_rust() {
         // Vector produced by `scripts/release-keygen.mjs` + `scripts/release-manifest.mjs`
-        let pubkey_b64 = "DgHgoad/UySPr/jOfryrZP0yBBWpAzBcUWlR3ewm1Rc=";
+        let pubkey_b64 = "6qSkIw4cAUkD2aoi1L1a1ZOZWtdHwj7Vfy51NvU+25Y=";
         let verifying_key = parse_public_key_b64(pubkey_b64).expect("valid Node.js SPKI key");
 
         let manifest_json = r#"{
             "schemaVersion": 1,
-            "version": "0.1.0-alpha.2",
-            "tag": "v0.1.0-alpha.2",
+            "version": "0.1.0-alpha.1",
+            "tag": "v0.1.0-alpha.1",
             "channel": "prerelease",
             "publishedAt": "2026-12-26T01:40:26.939Z",
             "notes": "Test release",
             "installer": {
-                "filename": "aterves-setup.exe",
+                "filename": "aterves-setup-0.1.0-alpha.1.exe",
                 "size": 33,
                 "sha256": "c09cef3ae2a48fb93b5a7aa70f177800439377fadffff747c38f62b8226b4a4b"
             },
-            "signature": "Tx2bttT44xqg7NlQaKu+TS9ChAr6dUazJeBVpI0r29G1pthr6AsGwxzGLsuwP5SZbn9HptkF3AR0rTi2KQ/kBQ=="
+            "signature": "EPlaPVHodmRqTbzxfZ2OvdIP1NV2YilrZB/9snDkIeV8mof4GmjtLs7KOmgT5uigZGU5czvPlobrw4FSibF5Cg=="
         }"#;
 
         let manifest: ReleaseManifest =
@@ -1453,9 +1449,9 @@ mod tests {
     }
 
     #[test]
-    fn installer_filename_accepts_versioned_and_legacy_only() {
-        assert!(is_valid_installer_filename("aterves-setup.exe"));
-        assert!(is_valid_installer_filename("aterves-setup-0.1.0-alpha.2.exe"));
+    fn installer_filename_accepts_versioned_only() {
+        assert!(!is_valid_installer_filename("aterves-setup.exe"));
+        assert!(is_valid_installer_filename("aterves-setup-0.1.0-alpha.1.exe"));
         assert!(is_valid_installer_filename("aterves-setup-1.2.3.exe"));
         assert!(!is_valid_installer_filename("aterves-setup-.exe"));
         assert!(!is_valid_installer_filename("../aterves-setup-1.0.0.exe"));

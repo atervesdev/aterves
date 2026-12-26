@@ -118,23 +118,6 @@ export function hydrateSidebarFromPreferences(
       cachedSidebarCats = parsed;
       sidebarCatListeners.forEach((fn) => fn(parsed));
     }
-    return;
-  }
-  if (typeof window === "undefined") return;
-  try {
-    const legacy = window.localStorage.getItem(SIDEBAR_CATS_STORAGE_KEY);
-    if (!legacy) return;
-    const parsed = parseSidebarCats(legacy);
-    if (parsed) {
-      cachedSidebarCats = parsed;
-      sidebarCatListeners.forEach((fn) => fn(parsed));
-      if (isTauriRuntime()) {
-        void savePreference(SIDEBAR_CATS_PREF_KEY, JSON.stringify(parsed));
-        window.localStorage.removeItem(SIDEBAR_CATS_STORAGE_KEY);
-      }
-    }
-  } catch {
-    // Ignore storage read errors
   }
 }
 

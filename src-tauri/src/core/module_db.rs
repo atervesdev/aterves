@@ -850,7 +850,7 @@ mod tests {
 
         let state = AppState::init(bootstrap).unwrap();
         state
-            .configure_root(&root_a.to_string_lossy(), false)
+            .configure_root(&root_a.to_string_lossy())
             .unwrap();
 
         let init_tasks = |conn: &Connection| -> Result<(), String> {
@@ -918,7 +918,7 @@ mod tests {
 
         // Root switch must drop Root A handles and see clean Root B
         state
-            .configure_root(&root_b.to_string_lossy(), false)
+            .configure_root(&root_b.to_string_lossy())
             .unwrap();
         assert!(state
             .module_dbs
@@ -942,7 +942,7 @@ mod tests {
         fs::create_dir_all(&bootstrap).unwrap();
 
         let state = AppState::init(bootstrap).unwrap();
-        state.configure_root(&root.to_string_lossy(), false).unwrap();
+        state.configure_root(&root.to_string_lossy()).unwrap();
 
         let init_tasks = |conn: &Connection| -> Result<(), String> {
             conn.execute_batch(

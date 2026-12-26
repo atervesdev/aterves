@@ -4632,7 +4632,7 @@ mod tests {
 
         let state = AppState::init(bootstrap).unwrap();
         state
-            .configure_root(&root_a.to_string_lossy(), false)
+            .configure_root(&root_a.to_string_lossy())
             .unwrap();
 
         // Before Vault is initialized, vault.db should not exist on disk
@@ -4663,7 +4663,7 @@ mod tests {
 
         // Switching to Root B must release Root A's vault_db handle and see an uninitialized Vault
         state
-            .configure_root(&root_b.to_string_lossy(), false)
+            .configure_root(&root_b.to_string_lossy())
             .unwrap();
         assert!(!vault_storage_exists(&state).unwrap());
         assert!(!root_b

@@ -410,10 +410,10 @@ export function inferCategoryFromModule(moduleId: string, targetFile?: string): 
   const m = moduleId.toLowerCase();
   const tf = (targetFile ?? "").toLowerCase();
   if (m.includes("youtube") || tf.includes("yt-dlp")) {
-    return { category: "downloads", source: "PLG.12 YouTube" };
+    return { category: "downloads", source: "YouTube" };
   }
   if (m.includes("media") || m.includes("ffmpeg")) {
-    return { category: "media", source: "PLG.09 Media" };
+    return { category: "media", source: "Media Studio" };
   }
   if (m.includes("image-editor")) {
     return { category: "media", source: "PLG.08 Image Editor" };
@@ -437,7 +437,7 @@ export function inferCategoryFromModule(moduleId: string, targetFile?: string): 
     return { category: "vpn", source: "PLG.33 VPN" };
   }
   if (m.includes("focus")) {
-    return { category: "focus", source: "PLG.19 Focus" };
+    return { category: "focus", source: "Focus Timer" };
   }
   if (m.includes("backup")) {
     return { category: "backup", source: "Backup" };
@@ -452,7 +452,7 @@ export function defaultSourceForCategory(category: NotificationCategory): string
     case "auto-tag":
       return "Auto-Tag";
     case "media":
-      return "PLG.09 Media";
+      return "Media";
     case "files":
       return "Files";
     case "vault":
@@ -462,7 +462,7 @@ export function defaultSourceForCategory(category: NotificationCategory): string
     case "downloads":
       return "Downloads";
     case "focus":
-      return "PLG.19 Focus";
+      return "Focus";
     case "vpn":
       return "PLG.33 VPN";
     case "backup":

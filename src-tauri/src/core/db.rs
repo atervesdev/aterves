@@ -5,12 +5,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Instant;
 
-use rusqlite::{params, Connection};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use super::fs_ops::copy_path_recursive;
 use super::module_db::ModuleDbRegistry;
 use super::plugin_registry::PluginRegistryRuntimeState;
 use super::updater::UpdaterRuntimeState;
@@ -304,19 +303,11 @@ impl AppState {
         self.root_dir.lock().ok().and_then(|g| g.clone())
     }
 
-    pub fn has_legacy_appdata(&self) -> bool {
-        self.bootstrap_dir.join("aterves.db").is_file()
-    }
-
     pub fn configured_root_hint(&self) -> Option<String> {
         read_bootstrap_config(&self.bootstrap_dir).map(|c| c.root_dir)
     }
 
-    pub fn configure_root(
-        &self,
-        raw_root: &str,
-        migrate_legacy: bool,
-    ) -> Result<PathBuf, String> {
+    pub fn configure_root(&self, raw_root: &str) -> Result<PathBuf, String> {
         let trimmed = raw_root.trim();
         if trimmed.is_empty() {
             return Err("Aterves root path cannot be empty".into());
@@ -329,46 +320,12 @@ impl AppState {
 
         let app_data_dir = root.join(".aterves");
         let target_db = app_data_dir.join("aterves.db");
-        let legacy_db = self.bootstrap_dir.join("aterves.db");
-        let mut did_migrate_legacy = false;
-
-        if migrate_legacy && !target_db.exists() && legacy_db.is_file() {
-            // Checkpoint legacy WAL before copying so all committed transactions are inside aterves.db
-            if let Ok(legacy_conn) = Connection::open(&legacy_db) {
-                let _ = legacy_conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-            }
-            fs::copy(&legacy_db, &target_db)
-                .map_err(|e| format!("failed to copy legacy aterves.db: {e}"))?;
-
-            for sub in [
-                "moodboards",
-                "ashtray",
-                "clipboard_cache",
-                "thumbs",
-                "vault",
-                "vault_files",
-                "plugins",
-                "plugin_data",
-            ] {
-                let src_sub = self.bootstrap_dir.join(sub);
-                let dst_sub = app_data_dir.join(sub);
-                if src_sub.is_dir() && !dst_sub.exists() {
-                    let _ = copy_path_recursive(&src_sub, &dst_sub);
-                }
-            }
-            did_migrate_legacy = true;
-        }
 
         let new_conn = Connection::open(&target_db)
             .map_err(|e| format!("failed to open SQLite database in Aterves root: {e}"))?;
         init_connection(&new_conn)?;
 
-        // Update active root early so relative path conversion works during migration
         set_active_root_dir(Some(root.clone()));
-
-        if did_migrate_legacy {
-            rewrite_migrated_legacy_paths(&new_conn, &self.bootstrap_dir);
-        }
 
         // Lock & wipe any in-memory vault key and release isolated plugin DB handles when switching roots
         if let Ok(mut v) = self.vault.lock() {
@@ -407,79 +364,6 @@ impl AppState {
     }
 }
 
-fn rewrite_migrated_legacy_paths(conn: &Connection, legacy_dir: &Path) {
-    let legacy_norm = normalize_win_path(legacy_dir);
-    let legacy_lower = legacy_norm.to_lowercase();
-
-    let rewrite_str = |raw: &str| -> Option<String> {
-        let norm = raw.strip_prefix(r"\\?\").unwrap_or(raw);
-        let lower = norm.to_lowercase();
-        if lower.starts_with(&legacy_lower) {
-            let rest = norm[legacy_norm.len()..]
-                .trim_start_matches(['\\', '/'])
-                .replace('\\', "/");
-            if !rest.is_empty() {
-                return Some(format!(".aterves/{rest}"));
-            }
-        }
-        None
-    };
-
-    if let Ok(mut stmt) = conn.prepare("SELECT id, asset_path FROM moodboard_items WHERE asset_path != ''") {
-        let rows: Vec<(String, String)> = stmt
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .ok()
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .collect();
-        for (id, ap) in rows {
-            if let Some(rel) = rewrite_str(&ap) {
-                let _ = conn.execute(
-                    "UPDATE moodboard_items SET asset_path = ?1 WHERE id = ?2",
-                    params![rel, id],
-                );
-            }
-        }
-    }
-
-    if let Ok(mut stmt) = conn.prepare("SELECT id, trash_path FROM ashtray WHERE trash_path != ''") {
-        let rows: Vec<(String, String)> = stmt
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .ok()
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .collect();
-        for (id, tp) in rows {
-            if let Some(rel) = rewrite_str(&tp) {
-                let _ = conn.execute(
-                    "UPDATE ashtray SET trash_path = ?1 WHERE id = ?2",
-                    params![rel, id],
-                );
-            }
-        }
-    }
-
-    if let Ok(mut stmt) = conn.prepare("SELECT id, image_path FROM clipboard_history WHERE image_path != ''") {
-        let rows: Vec<(String, String)> = stmt
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .ok()
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .collect();
-        for (id, ip) in rows {
-            if let Some(rel) = rewrite_str(&ip) {
-                let _ = conn.execute(
-                    "UPDATE clipboard_history SET image_path = ?1 WHERE id = ?2",
-                    params![rel, id],
-                );
-            }
-        }
-    }
-}
-
 fn init_connection(conn: &Connection) -> Result<(), String> {
 
         conn.execute_batch(
@@ -502,6 +386,9 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
                 jp_label TEXT NOT NULL DEFAULT '',
                 path TEXT NOT NULL UNIQUE,
                 memo TEXT NOT NULL DEFAULT '',
+                auto_tag_enabled INTEGER NOT NULL DEFAULT -1,
+                organization_mode TEXT NOT NULL DEFAULT 'folder',
+                auto_sort_enabled INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL
             );
 
@@ -512,12 +399,22 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
                 tags_json TEXT NOT NULL DEFAULT '[]',
                 note TEXT NOT NULL DEFAULT '',
                 media_json TEXT,
+                ai_tag_status TEXT NOT NULL DEFAULT 'none',
+                ai_tag_error TEXT NOT NULL DEFAULT '',
+                ai_tag_attempts INTEGER NOT NULL DEFAULT 0,
+                ai_tag_updated_at INTEGER NOT NULL DEFAULT 0,
+                virtual_folder TEXT NOT NULL DEFAULT '',
+                fs_id TEXT NOT NULL DEFAULT '',
+                size_bytes INTEGER NOT NULL DEFAULT -1,
+                quick_hash TEXT NOT NULL DEFAULT '',
+                missing_since INTEGER NOT NULL DEFAULT 0,
                 updated_at INTEGER NOT NULL,
                 UNIQUE(workspace_id, rel_path),
                 FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
             );
 
             CREATE INDEX IF NOT EXISTS idx_files_workspace ON files(workspace_id);
+            CREATE INDEX IF NOT EXISTS idx_files_fs_id ON files(workspace_id, fs_id);
 
             CREATE TABLE IF NOT EXISTS ashtray (
                 id TEXT PRIMARY KEY,
@@ -533,7 +430,12 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
                 tags_json TEXT NOT NULL DEFAULT '[]',
                 note TEXT NOT NULL DEFAULT '',
                 media_json TEXT,
-                deleted_at INTEGER NOT NULL
+                deleted_at INTEGER NOT NULL,
+                source_kind TEXT NOT NULL DEFAULT 'workspace',
+                moodboard_id TEXT NOT NULL DEFAULT '',
+                moodboard_name TEXT NOT NULL DEFAULT '',
+                moodboard_item_json TEXT,
+                library_bucket TEXT NOT NULL DEFAULT ''
             );
 
             CREATE INDEX IF NOT EXISTS idx_ashtray_workspace ON ashtray(workspace_id);
@@ -633,6 +535,9 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
                 attachments_json TEXT NOT NULL DEFAULT '[]',
                 model TEXT NOT NULL DEFAULT '',
                 usage_json TEXT NOT NULL DEFAULT '{}',
+                tool_calls_json TEXT NOT NULL DEFAULT '[]',
+                tool_call_id TEXT NOT NULL DEFAULT '',
+                tool_name TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL,
                 FOREIGN KEY(chat_id) REFERENCES ai_chats(id) ON DELETE CASCADE
             );
@@ -704,137 +609,7 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
             );
             ",
         )
-        .map_err(|e| format!("failed to migrate SQLite schema: {e}"))?;
-
-        ensure_column(
-            &conn,
-            "ashtray",
-            "source_kind",
-            "TEXT NOT NULL DEFAULT 'workspace'",
-        )?;
-        ensure_column(
-            &conn,
-            "ashtray",
-            "moodboard_id",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(
-            &conn,
-            "ashtray",
-            "moodboard_name",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(&conn, "ashtray", "moodboard_item_json", "TEXT")?;
-        ensure_column(
-            &conn,
-            "ai_messages",
-            "tool_calls_json",
-            "TEXT NOT NULL DEFAULT '[]'",
-        )?;
-        ensure_column(
-            &conn,
-            "ai_messages",
-            "tool_call_id",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(
-            &conn,
-            "ai_messages",
-            "tool_name",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(
-            &conn,
-            "notes",
-            "color",
-            "TEXT NOT NULL DEFAULT 'paper'",
-        )?;
-        ensure_column(
-            &conn,
-            "files",
-            "ai_tag_status",
-            "TEXT NOT NULL DEFAULT 'none'",
-        )?;
-        ensure_column(
-            &conn,
-            "files",
-            "ai_tag_error",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(
-            &conn,
-            "files",
-            "ai_tag_attempts",
-            "INTEGER NOT NULL DEFAULT 0",
-        )?;
-        ensure_column(
-            &conn,
-            "files",
-            "ai_tag_updated_at",
-            "INTEGER NOT NULL DEFAULT 0",
-        )?;
-        ensure_column(
-            &conn,
-            "workspaces",
-            "auto_tag_enabled",
-            "INTEGER NOT NULL DEFAULT -1",
-        )?;
-        ensure_column(
-            &conn,
-            "workspaces",
-            "organization_mode",
-            "TEXT NOT NULL DEFAULT 'folder'",
-        )?;
-        ensure_column(
-            &conn,
-            "workspaces",
-            "auto_sort_enabled",
-            "INTEGER NOT NULL DEFAULT 0",
-        )?;
-        ensure_column(
-            &conn,
-            "ashtray",
-            "library_bucket",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(
-            &conn,
-            "files",
-            "virtual_folder",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(
-            &conn,
-            "files",
-            "fs_id",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(
-            &conn,
-            "files",
-            "size_bytes",
-            "INTEGER NOT NULL DEFAULT -1",
-        )?;
-        ensure_column(
-            &conn,
-            "files",
-            "quick_hash",
-            "TEXT NOT NULL DEFAULT ''",
-        )?;
-        ensure_column(
-            &conn,
-            "files",
-            "missing_since",
-            "INTEGER NOT NULL DEFAULT 0",
-        )?;
-        let _ = conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_files_fs_id ON files(workspace_id, fs_id)",
-            [],
-        );
-
-        // Migrate shared user-level tables (ashtray, embedded_youtube, moodboards, moodboard_items, notes)
-        // to drop workspace_id ON DELETE CASCADE so unwatching a workspace never wipes shared user data.
-        migrate_shared_tables(&conn)?;
+        .map_err(|e| format!("failed to initialize SQLite schema: {e}"))?;
 
         // Crash / abrupt-close recovery: reset any in-flight AI auto-tag items back to 'none'
         let _ = conn.execute(
@@ -842,196 +617,7 @@ fn init_connection(conn: &Connection) -> Result<(), String> {
             [],
         );
 
-        // Repair previously persisted mojibake folder size labels in ashtray
-        let _ = conn.execute(
-            "UPDATE ashtray SET size_label = ?1 WHERE size_label = ?2",
-            rusqlite::params!["—", "\u{00e2}\u{20ac}\u{201d}"],
-        );
-
         Ok(())
-}
-
-fn table_references_workspaces(conn: &Connection, table: &str) -> bool {
-    conn.query_row(
-        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
-        [table],
-        |row| row.get::<_, String>(0),
-    )
-    .map(|sql| sql.contains("REFERENCES workspaces"))
-    .unwrap_or(false)
-}
-
-fn migrate_shared_tables(conn: &Connection) -> Result<(), String> {
-    let needs_ashtray = table_references_workspaces(conn, "ashtray");
-    let needs_moodboards = table_references_workspaces(conn, "moodboards");
-    let needs_moodboard_items = table_references_workspaces(conn, "moodboard_items");
-    let needs_notes = table_references_workspaces(conn, "notes");
-
-    if !needs_ashtray && !needs_moodboards && !needs_moodboard_items && !needs_notes {
-        return Ok(());
-    }
-
-    conn.execute_batch("PRAGMA foreign_keys = OFF;")
-        .map_err(|e| format!("failed to disable foreign_keys for migration: {e}"))?;
-
-    let migration_res: Result<(), String> = (|| {
-        if needs_ashtray {
-            conn.execute_batch(
-                "
-                CREATE TABLE ashtray_new (
-                    id TEXT PRIMARY KEY,
-                    file_id TEXT NOT NULL,
-                    workspace_id TEXT NOT NULL DEFAULT '',
-                    original_rel_path TEXT NOT NULL,
-                    name TEXT NOT NULL,
-                    ext TEXT NOT NULL,
-                    category TEXT NOT NULL,
-                    size_bytes INTEGER NOT NULL,
-                    size_label TEXT NOT NULL,
-                    trash_path TEXT NOT NULL,
-                    tags_json TEXT NOT NULL DEFAULT '[]',
-                    note TEXT NOT NULL DEFAULT '',
-                    media_json TEXT,
-                    deleted_at INTEGER NOT NULL,
-                    source_kind TEXT NOT NULL DEFAULT 'workspace',
-                    moodboard_id TEXT NOT NULL DEFAULT '',
-                    moodboard_name TEXT NOT NULL DEFAULT '',
-                    moodboard_item_json TEXT
-                );
-                INSERT INTO ashtray_new (
-                    id, file_id, workspace_id, original_rel_path, name, ext, category,
-                    size_bytes, size_label, trash_path, tags_json, note, media_json, deleted_at,
-                    source_kind, moodboard_id, moodboard_name, moodboard_item_json
-                )
-                SELECT
-                    id, file_id, workspace_id, original_rel_path, name, ext, category,
-                    size_bytes, size_label, trash_path, tags_json, note, media_json, deleted_at,
-                    source_kind, moodboard_id, moodboard_name, moodboard_item_json
-                FROM ashtray;
-                DROP TABLE ashtray;
-                ALTER TABLE ashtray_new RENAME TO ashtray;
-                CREATE INDEX IF NOT EXISTS idx_ashtray_workspace ON ashtray(workspace_id);
-                ",
-            )
-            .map_err(|e| format!("failed to migrate ashtray table: {e}"))?;
-        }
-
-        if needs_moodboards {
-            conn.execute_batch(
-                "
-                CREATE TABLE moodboards_new (
-                    id TEXT PRIMARY KEY,
-                    workspace_id TEXT NOT NULL DEFAULT '',
-                    name TEXT NOT NULL,
-                    pan_x REAL NOT NULL DEFAULT 0.0,
-                    pan_y REAL NOT NULL DEFAULT 0.0,
-                    zoom REAL NOT NULL DEFAULT 1.0,
-                    created_at INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL
-                );
-                INSERT INTO moodboards_new (id, workspace_id, name, pan_x, pan_y, zoom, created_at, updated_at)
-                SELECT id, workspace_id, name, pan_x, pan_y, zoom, created_at, updated_at FROM moodboards;
-                DROP TABLE moodboards;
-                ALTER TABLE moodboards_new RENAME TO moodboards;
-                CREATE INDEX IF NOT EXISTS idx_moodboards_workspace ON moodboards(workspace_id);
-                ",
-            )
-            .map_err(|e| format!("failed to migrate moodboards table: {e}"))?;
-        }
-
-        if needs_moodboard_items {
-            conn.execute_batch(
-                "
-                CREATE TABLE moodboard_items_new (
-                    id TEXT PRIMARY KEY,
-                    board_id TEXT NOT NULL,
-                    workspace_id TEXT NOT NULL DEFAULT '',
-                    kind TEXT NOT NULL,
-                    title TEXT NOT NULL DEFAULT '',
-                    content TEXT NOT NULL DEFAULT '',
-                    asset_path TEXT NOT NULL DEFAULT '',
-                    ext TEXT NOT NULL DEFAULT '',
-                    size_bytes INTEGER NOT NULL DEFAULT 0,
-                    x REAL NOT NULL DEFAULT 0.0,
-                    y REAL NOT NULL DEFAULT 0.0,
-                    width REAL NOT NULL DEFAULT 260.0,
-                    height REAL NOT NULL DEFAULT 180.0,
-                    z_index INTEGER NOT NULL DEFAULT 1,
-                    meta_json TEXT NOT NULL DEFAULT '{}',
-                    created_at INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL,
-                    FOREIGN KEY(board_id) REFERENCES moodboards(id) ON DELETE CASCADE
-                );
-                INSERT INTO moodboard_items_new (
-                    id, board_id, workspace_id, kind, title, content, asset_path, ext,
-                    size_bytes, x, y, width, height, z_index, meta_json, created_at, updated_at
-                )
-                SELECT
-                    id, board_id, workspace_id, kind, title, content, asset_path, ext,
-                    size_bytes, x, y, width, height, z_index, meta_json, created_at, updated_at
-                FROM moodboard_items;
-                DROP TABLE moodboard_items;
-                ALTER TABLE moodboard_items_new RENAME TO moodboard_items;
-                CREATE INDEX IF NOT EXISTS idx_moodboard_items_board ON moodboard_items(board_id);
-                CREATE INDEX IF NOT EXISTS idx_moodboard_items_workspace ON moodboard_items(workspace_id);
-                ",
-            )
-            .map_err(|e| format!("failed to migrate moodboard_items table: {e}"))?;
-        }
-
-        if needs_notes {
-            conn.execute_batch(
-                "
-                CREATE TABLE notes_new (
-                    id TEXT PRIMARY KEY,
-                    workspace_id TEXT NOT NULL DEFAULT '',
-                    title TEXT NOT NULL DEFAULT '',
-                    content TEXT NOT NULL DEFAULT '',
-                    pinned INTEGER NOT NULL DEFAULT 0,
-                    created_at INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL
-                );
-                INSERT INTO notes_new (id, workspace_id, title, content, pinned, created_at, updated_at)
-                SELECT id, workspace_id, title, content, pinned, created_at, updated_at FROM notes;
-                DROP TABLE notes;
-                ALTER TABLE notes_new RENAME TO notes;
-                CREATE INDEX IF NOT EXISTS idx_notes_workspace ON notes(workspace_id);
-                ",
-            )
-            .map_err(|e| format!("failed to migrate notes table: {e}"))?;
-        }
-
-        Ok(())
-    })();
-
-    let _ = conn.execute_batch("PRAGMA foreign_keys = ON;");
-    migration_res
-}
-
-fn ensure_column(
-    conn: &Connection,
-    table: &str,
-    column: &str,
-    col_def: &str,
-) -> Result<(), String> {
-    let mut stmt = conn
-        .prepare(&format!("PRAGMA table_info({table})"))
-        .map_err(|e| format!("failed to inspect table {table}: {e}"))?;
-    let existing: Vec<String> = stmt
-        .query_map([], |row| row.get::<_, String>(1))
-        .map_err(|e| format!("failed to read columns of {table}: {e}"))?
-        .filter_map(Result::ok)
-        .collect();
-    drop(stmt);
-
-    if !existing.iter().any(|c| c == column) {
-        conn.execute(
-            &format!("ALTER TABLE {table} ADD COLUMN {column} {col_def}"),
-            [],
-        )
-        .map_err(|e| format!("failed to add column {table}.{column}: {e}"))?;
-    }
-    Ok(())
 }
 
 pub fn new_id() -> String {

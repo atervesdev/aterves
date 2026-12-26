@@ -84,7 +84,7 @@ pub struct InstalledPluginDto {
     pub styles_path: Option<String>,
 }
 
-pub(crate) const SUPPORTED_MAX_PLUGIN_API_VERSION: u32 = 3;
+pub(crate) const SUPPORTED_PLUGIN_API_VERSION: u32 = 1;
 
 pub(crate) fn is_valid_plugin_id(id: &str) -> bool {
     !id.is_empty()
@@ -104,9 +104,9 @@ pub(crate) fn validate_manifest(manifest: &PluginManifest) -> Result<(), String>
     if manifest.name.trim().is_empty() {
         return Err("Plugin manifest 'name' cannot be empty".to_string());
     }
-    if manifest.api_version < 1 || manifest.api_version > SUPPORTED_MAX_PLUGIN_API_VERSION {
+    if manifest.api_version != SUPPORTED_PLUGIN_API_VERSION {
         return Err(format!(
-            "Unsupported plugin apiVersion {} (supported: 1..={SUPPORTED_MAX_PLUGIN_API_VERSION})",
+            "Unsupported plugin apiVersion {} (expected: {SUPPORTED_PLUGIN_API_VERSION})",
             manifest.api_version
         ));
     }

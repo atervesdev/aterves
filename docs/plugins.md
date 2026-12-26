@@ -22,8 +22,8 @@ com.example.hello-studio/
   "name": "Hello Studio",
   "jpName": "ハロー",
   "version": "1.0.0",
-  "apiVersion": 3,
-  "minAppVersion": "0.1.0",
+  "apiVersion": 1,
+  "minAppVersion": "0.1.0-alpha.1",
   "author": "Your Name",
   "license": "Apache-2.0",
   "homepage": "https://github.com/atervesdev/plugins",
@@ -64,9 +64,9 @@ com.example.hello-studio/
 
 ---
 
-## 2. Host SDK v3 (`window.__ATERVES_SDK__` / `@aterves/plugin-sdk`)
+## 2. Host SDK v1 (`window.__ATERVES_SDK__` / `@aterves/plugin-sdk`)
 
-Aterves supports `apiVersion: 1`, `2`, and `3` concurrently. External plugins externalize `react`, `react-dom`, and `react/jsx-runtime` to Aterves's single shared React 19 instance via `window.__ATERVES_SDK__` and use Aterves CSS variables (`--bg-canvas`, `--bg-surface`, `--ink-primary`, `--accent`, `--rule`):
+Aterves supports `apiVersion: 1`. External plugins externalize `react`, `react-dom`, and `react/jsx-runtime` to Aterves's single shared React 19 instance via `window.__ATERVES_SDK__` and use Aterves CSS variables (`--bg-canvas`, `--bg-surface`, `--ink-primary`, `--accent`, `--rule`):
 
 - **`React`, `ReactDOM`, `jsxRuntime`**: Shared React 19 runtime.
 - **`ui`**: Host UI primitives (`Button`, `Modal`, `Input`, `Textarea`, `Dropdown`, `Checkbox`, `Slider`, `Badge`, `Kbd`, `SegmentedButton`, `SectionLabel`, `cn`).
@@ -85,7 +85,7 @@ Aterves supports `apiVersion: 1`, `2`, and `3` concurrently. External plugins ex
 - **`notifications` / `dialogs` / `clipboard` / `formatting` / `regional` / `currency` / `workspace` / `utils`**: Shared notifications, OS file dialogs, clipboard, date/timezone formatting, currency/city definitions, FX rate fetching, Moodboard/Ashtray/Workspace registration helpers, and unified/split line diff utilities.
 - **`events`**: Unified pub/sub event bus (`on`, `emit`). Core emits `"workspace:active-changed"`, `"workspace:dir-changed"`, `"workspace:file-moved"`, `"aterves:currency-changed"`, and accepts `"workspace:registered"`, `"workspace:open-file-path"`, and `"statusbar:refresh"`.
 
-### Declarative UI & Integration Slots (`apiVersion: 3`)
+### Declarative UI & Integration Slots (`apiVersion: 1`)
 Plugins never need to edit core files (`App.tsx`, `TitleBar.tsx`, `StatusBar.tsx`, `Sidebar.tsx`, `ExplorerPane.tsx`, `ToolsPage.tsx`, `HomePane.tsx`, `GlobalSearchModal.tsx`, `ShortcutsPage.tsx`, or `ai/tools.ts`):
 - `sidebar` & `tab` + `renderPane`: Registers a Sidebar entry, Tab view, and automatic Command Palette entry.
 - `titleBarActions` & `statusBarItems`: Renders TitleBar buttons and StatusBar pills while enabled.
@@ -106,8 +106,8 @@ Plugins never need to edit core files (`App.tsx`, `TitleBar.tsx`, `StatusBar.tsx
 ## 3. Official Plugin Monorepo (`atervesdev/plugins`)
 
 All **14 official optional plugins** (7 Tier 1 + 7 Tier 2) live in the sibling `plugins/` repository:
-- **Tier 1 (`apiVersion: 2`)**: `aterves.calculator`, `aterves.compare`, `aterves.devtools`, `aterves.expenses`, `aterves.focus`, `aterves.swatches`, `aterves.tasks`
-- **Tier 2 (`apiVersion: 3`)**: `aterves.bookmarks`, `aterves.git`, `aterves.media`, `aterves.package-runner`, `aterves.storage`, `aterves.waifu2x`, `aterves.youtube`
+- **Tier 1 (`apiVersion: 1`)**: `aterves.calculator`, `aterves.compare`, `aterves.devtools`, `aterves.expenses`, `aterves.focus`, `aterves.swatches`, `aterves.tasks`
+- **Tier 2 (`apiVersion: 1`)**: `aterves.bookmarks`, `aterves.git`, `aterves.media`, `aterves.package-runner`, `aterves.storage`, `aterves.waifu2x`, `aterves.youtube`
 
 Only security-critical Tier 3 native plugins (`vault` and `vpn`) remain built into Aterves core.
 

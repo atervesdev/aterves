@@ -119,7 +119,6 @@ export function useWorkspace({
     rootDir: null,
     configuredHint: null,
     missingOnDisk: false,
-    hasLegacyAppdata: false,
     roots: [],
   });
   const [libraryCounts, setLibraryCounts] = useState<LibraryCounts>({
@@ -387,7 +386,6 @@ export function useWorkspace({
           rootDir: "D:\\Aterves",
           configuredHint: "D:\\Aterves",
           missingOnDisk: false,
-          hasLegacyAppdata: false,
           roots: ["D:\\Aterves"],
         });
         setWorkspaces(MOCK_WORKSPACES);
@@ -1023,8 +1021,8 @@ export function useWorkspace({
   }, [activeRelDir]);
 
   const configureRoot = useCallback(
-    async (rootPath: string, migrateLegacy = true): Promise<AtervesRootStatus> => {
-      const status = await configureAtervesRoot(rootPath, migrateLegacy);
+    async (rootPath: string): Promise<AtervesRootStatus> => {
+      const status = await configureAtervesRoot(rootPath);
       setRootStatus(status);
       setActiveRelDir("");
       setSelectedId(null);

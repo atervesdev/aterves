@@ -139,7 +139,7 @@ pub fn run() {
             modules::library::set_os_intake_mode,
             modules::library::sync_os_intake_watcher,
             modules::library::run_os_intake_sweep,
-            // This PC / Local Drives browser module (MOD.32)
+            // This PC / Local Drives browser module (PLG.32)
             modules::this_pc::list_pc_overview,
             modules::this_pc::list_pc_directory,
             modules::this_pc::create_pc_folder,
@@ -252,19 +252,19 @@ pub fn run() {
             modules::home::fetch_home_currency,
             // Global Search module
             modules::global_search::global_search,
-            // PDF Reader & Tools module (MOD.21)
+            // PDF Reader & Tools module (PLG.21)
             modules::pdf::read_pdf_base64,
             modules::pdf::extract_pdf_text,
             modules::pdf::extract_pdf_pages,
             modules::pdf::merge_pdf_files,
-            // DOCX Viewer module (MOD.34)
+            // DOCX Viewer module (PLG.34)
             modules::docx::read_docx_base64,
             modules::docx::extract_docx_info,
-            // Archive Inspector & Zipper module (MOD.23)
+            // Archive Inspector & Zipper module (PLG.23)
             modules::archive::inspect_archive,
             modules::archive::extract_archive,
             modules::archive::compress_to_zip,
-            // Clipboard History module (MOD.04 extension)
+            // Clipboard History module (PLG.04 extension)
             modules::clipboard_history::list_clipboard_history,
             modules::clipboard_history::record_clipboard_entry,
             modules::clipboard_history::toggle_pin_clipboard_entry,
@@ -273,7 +273,7 @@ pub fn run() {
             // Workspace Metadata Export / Backup
             modules::backup::export_workspace_backup,
             modules::backup::import_workspace_backup,
-            // E2EE Vault module (MOD.30)
+            // E2EE Vault module (PLG.31)
             modules::vault::vault_get_status,
             modules::vault::vault_setup,
             modules::vault::vault_unlock,
@@ -306,7 +306,7 @@ pub fn run() {
             modules::vault::vault_export_data,
             modules::vault::vault_preview_import,
             modules::vault::vault_import_passwords,
-            // WireGuard VPN module (MOD.33)
+            // WireGuard VPN module (PLG.33)
             modules::vpn::vpn_get_runtime_status,
             modules::vpn::vpn_import_config,
             modules::vpn::vpn_read_config,

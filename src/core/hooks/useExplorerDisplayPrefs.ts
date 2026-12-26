@@ -262,23 +262,6 @@ export function hydrateExplorerDisplayPrefs(
       cachedStore = parsed;
       notifyListeners();
     }
-    return;
-  }
-  if (typeof window === "undefined") return;
-  try {
-    const legacy = window.localStorage.getItem(STORAGE_KEY);
-    if (!legacy) return;
-    const parsed = parseStore(legacy);
-    if (parsed) {
-      cachedStore = parsed;
-      notifyListeners();
-      if (isTauriRuntime()) {
-        void savePreference(PREF_KEY, JSON.stringify(parsed));
-        window.localStorage.removeItem(STORAGE_KEY);
-      }
-    }
-  } catch {
-    // Ignore storage errors
   }
 }
 

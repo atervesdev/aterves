@@ -26,7 +26,7 @@ use tauri::State;
 use super::db::AppState;
 use super::plugin_host::{
     install_archive_atomic, is_valid_plugin_id, list_installed_plugins, InstalledPluginDto,
-    SUPPORTED_MAX_PLUGIN_API_VERSION,
+    SUPPORTED_PLUGIN_API_VERSION,
 };
 use super::updater::{
     compare_semver, current_app_version, hex_encode_lower, parse_public_key_b64,
@@ -291,9 +291,9 @@ pub fn verify_registry_document(
 }
 
 pub fn check_compatibility(entry: &RegistryPluginEntry, app_version: &str) -> Option<String> {
-    if entry.api_version < 1 || entry.api_version > SUPPORTED_MAX_PLUGIN_API_VERSION {
+    if entry.api_version != SUPPORTED_PLUGIN_API_VERSION {
         return Some(format!(
-            "Requires Plugin API v{} (this build supports up to v{SUPPORTED_MAX_PLUGIN_API_VERSION})",
+            "Requires Plugin API v{} (this build supports v{SUPPORTED_PLUGIN_API_VERSION})",
             entry.api_version
         ));
     }
@@ -622,8 +622,8 @@ mod tests {
             name: "Calculator".to_string(),
             jp_name: "電卓".to_string(),
             version: "1.0.0".to_string(),
-            api_version: 2,
-            min_app_version: "0.1.0".to_string(),
+            api_version: 1,
+            min_app_version: "0.1.0-alpha.1".to_string(),
             category: "studio".to_string(),
             icon: Some("calculator".to_string()),
             author: "Aterves".to_string(),
@@ -672,15 +672,15 @@ mod tests {
     fn compatibility_checks_min_app_version_and_api_version() {
         let (_vk, mut doc) = make_signed_registry([11u8; 32]);
         let entry = &mut doc.plugins[0];
-        assert!(check_compatibility(entry, "0.1.0").is_none());
-        assert!(check_compatibility(entry, "0.2.0").is_none());
-        assert!(check_compatibility(entry, "0.1.0-alpha.1").is_some());
-
-        entry.min_app_version = "0.1.0-alpha.1".to_string();
         assert!(check_compatibility(entry, "0.1.0-alpha.1").is_none());
         assert!(check_compatibility(entry, "0.1.0").is_none());
+        assert!(check_compatibility(entry, "0.2.0").is_none());
 
-        entry.api_version = 99;
+        entry.min_app_version = "0.1.0".to_string();
+        assert!(check_compatibility(entry, "0.1.0-alpha.1").is_some());
+        assert!(check_compatibility(entry, "0.1.0").is_none());
+
+        entry.api_version = 2;
         assert!(check_compatibility(entry, "1.0.0").is_some());
     }
 
