@@ -36,7 +36,7 @@ pub const UPDATER_STATE_EVENT: &str = "aterves://updater-state";
 const GITHUB_RELEASES_API: &str =
     "https://api.github.com/repos/atervesdev/aterves/releases?per_page=15";
 const MANIFEST_ASSET_NAME: &str = "aterves-update.json";
-const INSTALLER_ASSET_NAME: &str = "aterves-setup.exe";
+const LEGACY_INSTALLER_ASSET_NAME: &str = "aterves-setup.exe";
 const STAGED_RECORD_FILE: &str = "staged-update.json";
 const LAST_RESULT_FILE: &str = "last-update-result.json";
 const MAX_INSTALLER_BYTES: u64 = 256 * 1024 * 1024; // 256 MiB hard ceiling
@@ -365,6 +365,26 @@ pub fn canonical_manifest_message(manifest: &ReleaseManifest) -> String {
     )
 }
 
+/// Accepts `aterves-setup-<version>.exe` (preferred) or legacy `aterves-setup.exe`.
+fn is_valid_installer_filename(name: &str) -> bool {
+    let trimmed = name.trim();
+    if trimmed.eq_ignore_ascii_case(LEGACY_INSTALLER_ASSET_NAME) {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let Some(ver) = lower
+        .strip_prefix("aterves-setup-")
+        .and_then(|s| s.strip_suffix(".exe"))
+    else {
+        return false;
+    };
+    !ver.is_empty()
+        && ver.len() <= 64
+        && ver
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+'))
+}
+
 /// Validate manifest structure and strictly verify its Ed25519 signature.
 pub fn verify_manifest_signature(
     manifest: &ReleaseManifest,
@@ -379,7 +399,7 @@ pub fn verify_manifest_signature(
     if manifest.version.trim().is_empty() {
         return Err("Update manifest is missing version".into());
     }
-    if manifest.installer.filename.trim() != INSTALLER_ASSET_NAME {
+    if !is_valid_installer_filename(&manifest.installer.filename) {
         return Err(format!(
             "Unexpected installer filename in manifest: {}",
             manifest.installer.filename
@@ -661,6 +681,8 @@ fn select_best_github_release<'a>(
         if channel == UpdateChannel::Stable && rel.prerelease {
             continue;
         }
+        let tag_ver = rel.tag_name.trim().trim_start_matches(['v', 'V']);
+        let expected_versioned = format!("aterves-setup-{tag_ver}.exe");
         let manifest_asset = rel
             .assets
             .iter()
@@ -668,13 +690,17 @@ fn select_best_github_release<'a>(
         let installer_asset = rel
             .assets
             .iter()
-            .find(|a| a.name.eq_ignore_ascii_case(INSTALLER_ASSET_NAME));
+            .find(|a| a.name.eq_ignore_ascii_case(&expected_versioned))
+            .or_else(|| {
+                rel.assets
+                    .iter()
+                    .find(|a| is_valid_installer_filename(&a.name))
+            });
 
         let (Some(m_asset), Some(i_asset)) = (manifest_asset, installer_asset) else {
             continue;
         };
 
-        let tag_ver = rel.tag_name.trim().trim_start_matches(['v', 'V']);
         if compare_semver(tag_ver, current_version) != Ordering::Greater {
             continue;
         }
@@ -964,6 +990,22 @@ pub async fn updater_check_now(
             // Strictly verify Ed25519 signature BEFORE accepting candidate.
             verify_manifest_signature(&manifest, &pubkey)?;
 
+            // Ensure the signed manifest filename matches the GitHub Release asset we'll download.
+            let download_asset = rel
+                .assets
+                .iter()
+                .find(|a| a.name.eq_ignore_ascii_case(&manifest.installer.filename))
+                .unwrap_or(installer_asset);
+            if !download_asset
+                .name
+                .eq_ignore_ascii_case(&manifest.installer.filename)
+            {
+                return Err(format!(
+                    "Release asset '{}' does not match signed manifest filename '{}'",
+                    download_asset.name, manifest.installer.filename
+                ));
+            }
+
             // Enforce strict SemVer upgrade against manifest's signed version.
             if compare_semver(&manifest.version, &current) != Ordering::Greater {
                 return Ok((None, next_etag, Some(releases_body)));
@@ -983,7 +1025,7 @@ pub async fn updater_check_now(
             Ok((
                 Some(CandidateUpdate {
                     manifest,
-                    download_url: installer_asset.browser_download_url.clone(),
+                    download_url: download_asset.browser_download_url.clone(),
                     release_url: rel.html_url.clone(),
                 }),
                 next_etag,
@@ -1305,7 +1347,7 @@ mod tests {
             published_at: "2026-12-26T00:00:00Z".to_string(),
             notes: "Bug fixes".to_string(),
             installer: InstallerArtifact {
-                filename: INSTALLER_ASSET_NAME.to_string(),
+                filename: format!("aterves-setup-{version}.exe"),
                 size,
                 sha256: sha256.to_string(),
             },
@@ -1411,28 +1453,43 @@ mod tests {
     }
 
     #[test]
+    fn installer_filename_accepts_versioned_and_legacy_only() {
+        assert!(is_valid_installer_filename("aterves-setup.exe"));
+        assert!(is_valid_installer_filename("aterves-setup-0.1.0-alpha.2.exe"));
+        assert!(is_valid_installer_filename("aterves-setup-1.2.3.exe"));
+        assert!(!is_valid_installer_filename("aterves-setup-.exe"));
+        assert!(!is_valid_installer_filename("../aterves-setup-1.0.0.exe"));
+        assert!(!is_valid_installer_filename("aterves-setup-1.0.0/evil.exe"));
+        assert!(!is_valid_installer_filename("malware.exe"));
+    }
+
+    #[test]
     fn release_selection_respects_channel_and_draft_flags() {
-        let make_rel = |tag: &str, prerelease: bool, draft: bool| GitHubRelease {
-            tag_name: tag.to_string(),
-            html_url: format!("https://github.com/atervesdev/aterves/releases/tag/{tag}"),
-            draft,
-            prerelease,
-            published_at: Some("2026-12-26T00:00:00Z".to_string()),
-            body: Some("Notes".to_string()),
-            assets: vec![
-                GitHubAsset {
-                    name: MANIFEST_ASSET_NAME.to_string(),
-                    browser_download_url: format!(
-                        "https://github.com/atervesdev/aterves/releases/download/{tag}/{MANIFEST_ASSET_NAME}"
-                    ),
-                },
-                GitHubAsset {
-                    name: INSTALLER_ASSET_NAME.to_string(),
-                    browser_download_url: format!(
-                        "https://github.com/atervesdev/aterves/releases/download/{tag}/{INSTALLER_ASSET_NAME}"
-                    ),
-                },
-            ],
+        let make_rel = |tag: &str, prerelease: bool, draft: bool| {
+            let ver = tag.trim_start_matches(['v', 'V']);
+            let installer_name = format!("aterves-setup-{ver}.exe");
+            GitHubRelease {
+                tag_name: tag.to_string(),
+                html_url: format!("https://github.com/atervesdev/aterves/releases/tag/{tag}"),
+                draft,
+                prerelease,
+                published_at: Some("2026-12-26T00:00:00Z".to_string()),
+                body: Some("Notes".to_string()),
+                assets: vec![
+                    GitHubAsset {
+                        name: MANIFEST_ASSET_NAME.to_string(),
+                        browser_download_url: format!(
+                            "https://github.com/atervesdev/aterves/releases/download/{tag}/{MANIFEST_ASSET_NAME}"
+                        ),
+                    },
+                    GitHubAsset {
+                        name: installer_name.clone(),
+                        browser_download_url: format!(
+                            "https://github.com/atervesdev/aterves/releases/download/{tag}/{installer_name}"
+                        ),
+                    },
+                ],
+            }
         };
 
         let releases = vec![

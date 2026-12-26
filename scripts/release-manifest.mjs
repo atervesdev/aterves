@@ -141,9 +141,32 @@ if (channel !== "stable" && channel !== "prerelease") {
   process.exit(1);
 }
 
-const installerPath =
-  getFlagValue("--installer") ||
-  path.join(repoRoot, "installer", "target", "release", "aterves-setup.exe");
+const versionedInstallerPath = path.join(
+  repoRoot,
+  "installer",
+  "target",
+  "release",
+  `aterves-setup-${version}.exe`
+);
+const defaultRawInstallerPath = path.join(
+  repoRoot,
+  "installer",
+  "target",
+  "release",
+  "aterves-setup.exe"
+);
+
+let installerPath = getFlagValue("--installer");
+if (!installerPath) {
+  if (fs.existsSync(versionedInstallerPath)) {
+    installerPath = versionedInstallerPath;
+  } else if (fs.existsSync(defaultRawInstallerPath)) {
+    fs.copyFileSync(defaultRawInstallerPath, versionedInstallerPath);
+    installerPath = versionedInstallerPath;
+  } else {
+    installerPath = versionedInstallerPath;
+  }
+}
 if (!fs.existsSync(installerPath)) {
   console.error(
     `Installer binary not found at:\n  ${installerPath}\n\nBuild it first with: bun run build:installer`
