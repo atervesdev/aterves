@@ -161,7 +161,20 @@ pub fn list_library_folders() -> Result<Vec<String>, String> {
 #[tauri::command]
 pub fn create_library_root_folder(name: String) -> Result<String, String> {
     let (_, clean) = bucket_dir_name(&name)?;
-    let path = require_active_root_dir()?.join("Library").join(&clean);
+    let lib_root = require_active_root_dir()?.join("Library");
+    if lib_root.exists() {
+        let entries =
+            fs::read_dir(&lib_root).map_err(|e| format!("failed to read Library: {e}"))?;
+        for entry in entries.flatten() {
+            let existing = entry.file_name().to_string_lossy().to_string();
+            if existing.eq_ignore_ascii_case(&clean) {
+                return Err(format!(
+                    "A Library folder named \"{existing}\" already exists."
+                ));
+            }
+        }
+    }
+    let path = lib_root.join(&clean);
     fs::create_dir_all(&path).map_err(|e| format!("failed to create Library/{clean}: {e}"))?;
     Ok(clean)
 }

@@ -37,3 +37,21 @@ export function formatDateTime(
   if (!withTime) return dateText;
   return `${dateText} ${part("hour")}:${part("minute")}${part("dayPeriod") ? ` ${part("dayPeriod")}` : ""}`;
 }
+
+/**
+ * Focuses an input and selects the filename stem (excluding the final extension).
+ * Folders and dotfiles (e.g. `.env`) select the entire name.
+ */
+export function selectFileNameStem(
+  el: HTMLInputElement,
+  name: string,
+  isDir = false
+): void {
+  el.focus();
+  if (isDir) {
+    el.setSelectionRange(0, name.length);
+    return;
+  }
+  const dot = name.lastIndexOf(".");
+  el.setSelectionRange(0, dot > 0 ? dot : name.length);
+}

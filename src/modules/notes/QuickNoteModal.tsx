@@ -67,22 +67,28 @@ export function QuickNoteModal({
   onUpdateNote,
   onOpenInNotes,
 }: QuickNoteModalProps) {
+  const initialColor = instance.initialColorId ?? getLastNoteColor();
   const [title, setTitle] = useState(instance.initialTitle);
   const [content, setContent] = useState(instance.initialContent);
-  const [colorId, setColorId] = useState(() => getLastNoteColor());
+  const [colorId, setColorId] = useState(initialColor);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
 
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const noteIdRef = useRef<string | null>(null);
+  const noteIdRef = useRef<string | null>(instance.noteId ?? null);
+  const pinnedRef = useRef<boolean>(Boolean(instance.initialPinned));
   const creatingPromiseRef = useRef<Promise<NoteItem | null> | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const latestRef = useRef({
     title: instance.initialTitle,
     content: instance.initialContent,
-    colorId: getLastNoteColor(),
+    colorId: initialColor,
   });
-  const lastSavedSnapRef = useRef("");
+  const lastSavedSnapRef = useRef(
+    instance.noteId
+      ? `${instance.initialTitle}\u0000${instance.initialContent}\u0000${initialColor}`
+      : ""
+  );
 
   const dragRef = useRef<{
     startX: number;
@@ -141,7 +147,7 @@ export function QuickNoteModal({
         noteIdRef.current,
         curTitle.trim(),
         curContent,
-        false,
+        pinnedRef.current,
         curColor
       );
       lastSavedSnapRef.current = snap;
@@ -173,7 +179,7 @@ export function QuickNoteModal({
     const len = bodyRef.current?.value.length ?? 0;
     bodyRef.current?.setSelectionRange(len, len);
 
-    if (instance.initialTitle.trim() || instance.initialContent.trim()) {
+    if (!instance.noteId && (instance.initialTitle.trim() || instance.initialContent.trim())) {
       void flushSaveRef.current();
     }
 

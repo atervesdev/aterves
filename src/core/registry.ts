@@ -3,6 +3,7 @@ import type {
   AtervesModule,
   ContextAction,
   FileCategory,
+  ModuleInspectorAction,
   ModuleRuntimeContext,
   ModuleStatusBarDrawer,
   ModuleStatusBarItem,
@@ -417,4 +418,32 @@ export function getPluginSettingsSections(
         .map((section) => ({ module, section }))
     )
     .sort((a, b) => (a.section.order ?? 100) - (b.section.order ?? 100));
+}
+
+export function getInspectorActionsFor(
+  item: WorkspaceItem,
+  ctx: ModuleRuntimeContext
+): Array<{ module: AtervesModule; action: ModuleInspectorAction }> {
+  const extLower = item.ext?.toLowerCase();
+  const out: Array<{ module: AtervesModule; action: ModuleInspectorAction }> = [];
+  for (const module of getEnabledModules()) {
+    for (const action of module.inspectorActions ?? []) {
+      if (action.categories && !action.categories.includes(item.category)) {
+        continue;
+      }
+      if (action.extensions && (!extLower || !action.extensions.includes(extLower))) {
+        continue;
+      }
+      if (action.isVisible) {
+        try {
+          if (!action.isVisible(item, ctx)) continue;
+        } catch (err) {
+          console.error(`[plugin:${module.id}] inspectorActions.isVisible failed:`, err);
+          continue;
+        }
+      }
+      out.push({ module, action });
+    }
+  }
+  return out.sort((a, b) => (a.action.order ?? 100) - (b.action.order ?? 100));
 }

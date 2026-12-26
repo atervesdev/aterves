@@ -76,6 +76,8 @@ interface SettingsViewProps {
   onDateFormatChange: (format: "system" | "mdy" | "dmy" | "ymd") => void;
   bilingual: boolean;
   onBilingualChange: (bilingual: boolean) => void;
+  backgroundTexture: boolean;
+  onBackgroundTextureChange: (enabled: boolean) => void;
   theme: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
   accent: AccentMode;
@@ -226,6 +228,17 @@ const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     pathEn: "Appearance · Display & Input",
     pathJa: "外観・言語 · 表示と入力",
     keywords: "cursor pointer mouse software windows win11 aterves カーソル マウス",
+  },
+  {
+    id: "background-texture",
+    pageId: "appearance",
+    subTab: "display",
+    labelEn: "Background Texture & Grain",
+    labelJa: "背景テクスチャ・粒子オーバーレイ",
+    pathEn: "Appearance · Display & Input",
+    pathJa: "外観・言語 · 表示と入力",
+    keywords:
+      "texture grain noise rice pattern overlay paper film background テクスチャ 粒子 背景 模様 ノイズ",
   },
   {
     id: "language-bilingual",
@@ -403,6 +416,8 @@ export function SettingsView({
   onDateFormatChange,
   bilingual,
   onBilingualChange,
+  backgroundTexture,
+  onBackgroundTextureChange,
   theme,
   onThemeChange,
   accent,
@@ -513,7 +528,7 @@ export function SettingsView({
     >
       {/* Left Settings Navigation Rail */}
       <aside
-        className="w-[228px] shrink-0 border-r flex flex-col overflow-hidden select-none"
+        className="w-[196px] max-md:w-[164px] shrink-0 border-r flex flex-col overflow-hidden select-none transition-[width] duration-150"
         style={{
           backgroundColor: "var(--bg-surface)",
           borderColor: "var(--rule)",
@@ -793,7 +808,7 @@ export function SettingsView({
         {/* Scrollable Page Body */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto px-6 sm:px-10 py-5 pb-10"
+          className="flex-1 overflow-y-auto px-4 sm:px-6 md:px-10 py-4 sm:py-5 pb-10"
         >
           <div className="max-w-[840px] mx-auto w-full">
             {activePage === "appearance" && (
@@ -818,6 +833,8 @@ export function SettingsView({
                 onDateFormatChange={onDateFormatChange}
                 bilingual={bilingual}
                 onBilingualChange={onBilingualChange}
+                backgroundTexture={backgroundTexture}
+                onBackgroundTextureChange={onBackgroundTextureChange}
                 theme={theme}
                 onThemeChange={onThemeChange}
                 accent={accent}

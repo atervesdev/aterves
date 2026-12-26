@@ -14,7 +14,9 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use zip::ZipArchive;
 
-use super::db::{canonicalize_dir, require_active_root_dir, resolve_stored_path, AppState};
+use super::db::{
+    canonicalize_dir, normalize_win_path, require_active_root_dir, resolve_stored_path, AppState,
+};
 use super::fs_ops::copy_path_recursive;
 use super::updater::{compare_semver, current_app_version};
 
@@ -146,9 +148,11 @@ pub(crate) fn resolve_safe_relative(base: &Path, rel: &str) -> Result<PathBuf, S
 pub(crate) fn ensure_within_workspace_read(ws_root: &Path, rel: &str) -> Result<PathBuf, String> {
     let canonical_root = canonicalize_dir(ws_root);
     let candidate = resolve_safe_relative(&canonical_root, rel)?;
-    let canonical_target = candidate
-        .canonicalize()
-        .map_err(|e| format!("Failed to resolve file: {e}"))?;
+    let canonical_target = PathBuf::from(normalize_win_path(
+        &candidate
+            .canonicalize()
+            .map_err(|e| format!("Failed to resolve file: {e}"))?,
+    ));
     if !canonical_target.starts_with(&canonical_root) {
         return Err("Resolved path escapes workspace root".to_string());
     }
@@ -159,9 +163,11 @@ fn ensure_within_workspace_write(ws_root: &Path, rel: &str) -> Result<PathBuf, S
     let canonical_root = canonicalize_dir(ws_root);
     let candidate = resolve_safe_relative(&canonical_root, rel)?;
     if candidate.exists() {
-        let canonical_target = candidate
-            .canonicalize()
-            .map_err(|e| format!("Failed to resolve target file: {e}"))?;
+        let canonical_target = PathBuf::from(normalize_win_path(
+            &candidate
+                .canonicalize()
+                .map_err(|e| format!("Failed to resolve target file: {e}"))?,
+        ));
         if !canonical_target.starts_with(&canonical_root) {
             return Err("Resolved path escapes workspace root".to_string());
         }

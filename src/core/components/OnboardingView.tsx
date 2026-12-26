@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import type { Dictionary, Locale } from "../i18n";
 import type { AtervesRootStatus } from "../types";
-import { THEME_CATALOG, type ThemeMode } from "../theme";
+import { THEME_CATALOG, type JpStyleMode, type ThemeMode } from "../theme";
+import { JP_STYLE_META } from "../jpStyleMeta";
 import { Dropdown, Input } from "../ui";
 import { normalizeCurrencyWatchlist, REGIONAL_CITIES, REGIONAL_CURRENCIES, type CityPreference, type CurrencyPreference } from "../regional";
 import {
@@ -53,6 +54,8 @@ interface OnboardingViewProps {
   onDateFormatChange: (format: "system" | "mdy" | "dmy" | "ymd") => void;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
+  jpStyle: JpStyleMode;
+  onJpStyleChange: (style: JpStyleMode) => void;
 }
 
 type OnboardingStep = "root" | "workspace" | "choice" | "appearance" | "language" | "city" | "currency" | "date-time" | "plugins" | "library" | "finish";
@@ -99,6 +102,8 @@ export function OnboardingView({
   onDateFormatChange,
   theme,
   onThemeChange,
+  jpStyle,
+  onJpStyleChange,
 }: OnboardingViewProps) {
   const orderedHomeCurrencies = normalizeCurrencyWatchlist([currency, ...homeCurrencies.filter((code) => code !== currency)]);
   const selectHomeCurrency = (slot: number, nextCurrency: CurrencyPreference) => {
@@ -831,6 +836,125 @@ export function OnboardingView({
                     </button>
                   );
                 })}
+
+                <div className="pt-4 mt-2 border-t" style={{ borderColor: "var(--rule)" }}>
+                  <div className="flex items-baseline justify-between gap-2 mb-2.5">
+                    <div
+                      className="font-mono-tech text-[9.5px] uppercase tracking-[0.16em]"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      {locale === "ja" ? "UIスタイル・書体" : "UI Style & Typography"}
+                    </div>
+                    <div
+                      className="text-[10.5px] font-light"
+                      style={{ color: "var(--ink-faint)" }}
+                    >
+                      {locale === "ja"
+                        ? "見出し・枠線・ボタンの雰囲気を選択"
+                        : "Fonts, border motifs & button feel"}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {JP_STYLE_META.map((opt) => {
+                      const active = jpStyle === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onJpStyleChange(opt.id)}
+                          className="p-2.5 border text-left transition-colors cursor-pointer space-y-1.5 hover:bg-[var(--bg-hover)]"
+                          style={{
+                            borderRadius: "var(--ui-card-radius, 2px)",
+                            backgroundColor: active
+                              ? "var(--accent-soft)"
+                              : "var(--bg-surface)",
+                            borderColor: active ? "var(--accent)" : "var(--rule-strong)",
+                          }}
+                        >
+                          <div
+                            className="h-10 px-2.5 border flex items-center justify-between gap-2 overflow-hidden"
+                            style={{
+                              backgroundColor: "var(--bg-canvas)",
+                              borderColor: "var(--rule)",
+                              borderRadius: opt.btnRadius,
+                            }}
+                          >
+                            <div className="min-w-0">
+                              <div
+                                className="text-[13px] leading-tight truncate"
+                                style={{
+                                  fontFamily: opt.displayFont,
+                                  fontWeight: opt.id === "shibuya-street" ? 700 : 500,
+                                  fontStyle:
+                                    opt.id === "kyoto-mincho" ? "italic" : "normal",
+                                  letterSpacing:
+                                    opt.id === "cyber-brutal" ? "0.08em" : "0.04em",
+                                  color: "var(--ink-primary)",
+                                }}
+                              >
+                                {opt.titleSample}
+                              </div>
+                              <div
+                                className="text-[9.5px] tracking-[0.12em] mt-0.5 truncate"
+                                style={{
+                                  fontFamily: opt.jpFont,
+                                  color: "var(--ink-muted)",
+                                }}
+                              >
+                                {opt.jpSample}
+                              </div>
+                            </div>
+                            <span
+                              className="px-1.5 py-0.5 text-[9.5px] shrink-0"
+                              style={{
+                                fontFamily: opt.displayFont,
+                                backgroundColor: active
+                                  ? "var(--accent)"
+                                  : "var(--bg-elevated)",
+                                color: active
+                                  ? "var(--accent-ink)"
+                                  : "var(--ink-primary)",
+                                borderRadius: opt.btnRadius,
+                                border: opt.btnBorder,
+                                boxShadow: opt.btnShadow,
+                              }}
+                            >
+                              {opt.kanji}
+                            </span>
+                          </div>
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className="text-[12px] truncate"
+                                style={{
+                                  fontFamily: opt.displayFont,
+                                  color: active
+                                    ? "var(--ink-primary)"
+                                    : "var(--ink-secondary)",
+                                  fontWeight: active ? 600 : 400,
+                                }}
+                              >
+                                {locale === "ja" ? opt.labelJa : opt.labelEn}
+                              </span>
+                              {active && (
+                                <Check
+                                  className="w-3.5 h-3.5 stroke-[2] shrink-0"
+                                  style={{ color: "var(--accent)" }}
+                                />
+                              )}
+                            </div>
+                            <div
+                              className="text-[10px] font-light mt-0.5 truncate"
+                              style={{ color: "var(--ink-muted)" }}
+                            >
+                              {locale === "ja" ? opt.descJa : opt.descEn}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
             {step === "language" && (

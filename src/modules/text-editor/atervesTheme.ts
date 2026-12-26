@@ -147,6 +147,15 @@ export function createAtervesTheme(isMarkdownLive: boolean): Extension {
       alignItems: "center",
       gap: "4px",
     },
+    ".cm-searchMatch": {
+      backgroundColor: "var(--accent-soft)",
+      borderRadius: "2px",
+    },
+    ".cm-searchMatch.cm-searchMatch-selected": {
+      backgroundColor: "var(--accent)",
+      color: "var(--accent-ink)",
+      borderRadius: "2px",
+    },
   });
 
   return [baseTheme, syntaxHighlighting(atervesHighlightStyle)];

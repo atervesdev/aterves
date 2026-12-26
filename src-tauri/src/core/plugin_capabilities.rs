@@ -16,7 +16,9 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::binaries::{check_tools, resolve_binary, resolve_executable_dir, MediaToolsStatusDto};
-use super::db::{canonicalize_dir, require_active_root_dir, resolve_stored_path, AppState};
+use super::db::{
+    canonicalize_dir, normalize_win_path, require_active_root_dir, resolve_stored_path, AppState,
+};
 use super::fs_ops::unique_path_in_dir;
 use super::media_core::JobProgressEvent;
 use super::plugin_host::{
@@ -536,9 +538,11 @@ pub fn plugin_fs_stat_path(
             size_bytes: 0,
         });
     }
-    let canonical_target = candidate
-        .canonicalize()
-        .map_err(|e| format!("Failed to resolve path: {e}"))?;
+    let canonical_target = PathBuf::from(normalize_win_path(
+        &candidate
+            .canonicalize()
+            .map_err(|e| format!("Failed to resolve path: {e}"))?,
+    ));
     if !canonical_target.starts_with(&canonical_root) {
         return Err("Resolved path escapes workspace root".to_string());
     }

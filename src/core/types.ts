@@ -527,6 +527,20 @@ export interface ModuleStatusBarDrawer {
   render: (ctx: ModuleRuntimeContext, onClose: () => void) => ReactNode;
 }
 
+export interface ModuleInspectorAction {
+  id: string;
+  label: string;
+  labelKey?: keyof Dictionary;
+  badge?: string;
+  icon?: PluginIconName;
+  categories?: FileCategory[];
+  extensions?: string[];
+  accent?: boolean;
+  order?: number;
+  isVisible?: (item: WorkspaceItem, ctx: ModuleRuntimeContext) => boolean;
+  onClick: (item: WorkspaceItem, ctx: ModuleRuntimeContext) => void | Promise<void>;
+}
+
 export interface PluginSettingsSection {
   id: string;
   page: "tools";
@@ -673,6 +687,8 @@ export interface AtervesModule {
   ) => Promise<PluginSearchHit[]>;
   /** Optional bottom StatusBar resizable drawer tabs */
   statusBarDrawers?: ModuleStatusBarDrawer[];
+  /** Optional Inspector / Dossier action buttons contributed by this plugin */
+  inspectorActions?: ModuleInspectorAction[];
   /** Optional Settings sub-tab sections contributed by this plugin */
   settingsSections?: PluginSettingsSection[];
   /** Handle global keyboard shortcuts owned by this module; return true if handled */

@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Dictionary } from "../../core/i18n";
+import { selectFileNameStem } from "../../core/formatting";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { extractArchive, isArchiveFileName } from "../archive/api";
 import type {
@@ -288,6 +289,19 @@ export function LibraryPane({
   );
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const lastRenameSelectedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!renamingPath) lastRenameSelectedRef.current = null;
+  }, [renamingPath]);
+  const attachRenameRef = useCallback(
+    (item: LibraryItem) => (el: HTMLInputElement | null) => {
+      if (el && lastRenameSelectedRef.current !== item.relPath) {
+        lastRenameSelectedRef.current = item.relPath;
+        selectFileNameStem(el, item.name, item.isDir);
+      }
+    },
+    []
+  );
   const [conflictPrompt, setConflictPrompt] = useState<PendingConflictPrompt | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -374,12 +388,14 @@ export function LibraryPane({
     () => items.filter((it) => selection.selectedSet.has(it.relPath)),
     [items, selection.selectedSet]
   );
+  const onDossierSelectionChangeRef = useRef(onDossierSelectionChange);
+  onDossierSelectionChangeRef.current = onDossierSelectionChange;
   useEffect(() => {
     if (!isActive) return;
-    onDossierSelectionChange?.(
+    onDossierSelectionChangeRef.current?.(
       selectedItems.length > 0 ? toPseudoWorkspaceItem(selectedItems[selectedItems.length - 1]) : null
     );
-  }, [selectedItems, onDossierSelectionChange, isActive]);
+  }, [selectedItems, isActive]);
 
   const cutPathSet = useMemo(() => {
     if (fileClipboard?.mode !== "cut") return new Set<string>();
@@ -1853,8 +1869,8 @@ export function LibraryPane({
                       <CategoryIcon category={item.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
                       {isRenaming ? (
                         <input
+                          ref={attachRenameRef(item)}
                           type="text"
-                          autoFocus
                           value={renameValue}
                           onChange={(e) => setRenameValue(e.target.value)}
                           onClick={(e) => e.stopPropagation()}
@@ -2035,8 +2051,8 @@ export function LibraryPane({
                     <CategoryIcon category={item.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
                     {isRenaming ? (
                       <input
+                        ref={attachRenameRef(item)}
                         type="text"
-                        autoFocus
                         value={renameValue}
                         onChange={(e) => setRenameValue(e.target.value)}
                         onClick={(e) => e.stopPropagation()}
@@ -2158,8 +2174,8 @@ export function LibraryPane({
                   <CategoryIcon category={item.category} className="w-3.5 h-3.5 stroke-[1.3] shrink-0" />
                   {isRenaming ? (
                     <input
+                      ref={attachRenameRef(item)}
                       type="text"
-                      autoFocus
                       value={renameValue}
                       onChange={(e) => setRenameValue(e.target.value)}
                       onClick={(e) => e.stopPropagation()}
@@ -2286,8 +2302,8 @@ export function LibraryPane({
                   <div className={viewMode === "medium" ? "px-2 py-1.5" : "px-2.5 py-2"}>
                     {isRenaming ? (
                       <input
+                        ref={attachRenameRef(item)}
                         type="text"
-                        autoFocus
                         value={renameValue}
                         onChange={(e) => setRenameValue(e.target.value)}
                         onClick={(e) => e.stopPropagation()}

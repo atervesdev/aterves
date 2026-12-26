@@ -406,6 +406,7 @@ export const explorerModule: AtervesModule = {
       <RenameModal
         t={ctx.t}
         currentName={target.name}
+        isDir={target.category === "folder"}
         onClose={ctx.closeModal}
         onRename={(newName) => void handleRenameConfirm(newName)}
       />

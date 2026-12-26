@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { selectFileNameStem } from "../../core/formatting";
 import { extractArchive, isArchiveFileName } from "../archive/api";
 import {
   ArrowLeft,
@@ -298,6 +299,19 @@ export function ThisPcPane({
   const [batchRenameEntries, setBatchRenameEntries] = useState<PcEntry[] | null>(null);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const lastRenameSelectedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!renamingPath) lastRenameSelectedRef.current = null;
+  }, [renamingPath]);
+  const attachRenameRef = useCallback(
+    (entry: PcEntry) => (el: HTMLInputElement | null) => {
+      if (el && lastRenameSelectedRef.current !== entry.path) {
+        lastRenameSelectedRef.current = entry.path;
+        selectFileNameStem(el, entry.name, entry.isDir);
+      }
+    },
+    []
+  );
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [libMenuOpen, setLibMenuOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState<{
@@ -453,12 +467,14 @@ export function ThisPcPane({
     () => items.filter((it) => selection.selectedSet.has(it.path)),
     [items, selection.selectedSet]
   );
+  const onDossierSelectionChangeRef = useRef(onDossierSelectionChange);
+  onDossierSelectionChangeRef.current = onDossierSelectionChange;
   useEffect(() => {
     if (!isActive) return;
-    onDossierSelectionChange?.(
+    onDossierSelectionChangeRef.current?.(
       selectedItems.length > 0 ? toPseudoWorkspaceItem(selectedItems[selectedItems.length - 1]) : null
     );
-  }, [selectedItems, onDossierSelectionChange, isActive]);
+  }, [selectedItems, isActive]);
 
   // Prune stale selections when directory reloads
   useEffect(() => {
@@ -2368,6 +2384,7 @@ export function ThisPcPane({
                           onClick={(e) => e.stopPropagation()}
                         >
                           <input
+                            ref={attachRenameRef(entry)}
                             type="text"
                             value={renameDraft}
                             onChange={(e) => setRenameDraft(e.target.value)}
@@ -2383,7 +2400,6 @@ export function ThisPcPane({
                               borderColor: "var(--accent)",
                               color: "var(--ink-primary)",
                             }}
-                            autoFocus
                           />
                         </form>
                       ) : (
@@ -2482,6 +2498,7 @@ export function ThisPcPane({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <input
+                        ref={attachRenameRef(entry)}
                         type="text"
                         value={renameDraft}
                         onChange={(e) => setRenameDraft(e.target.value)}
@@ -2497,7 +2514,6 @@ export function ThisPcPane({
                           borderColor: "var(--accent)",
                           color: "var(--ink-primary)",
                         }}
-                        autoFocus
                       />
                     </form>
                   ) : (
@@ -2577,6 +2593,7 @@ export function ThisPcPane({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <input
+                        ref={attachRenameRef(entry)}
                         type="text"
                         value={renameDraft}
                         onChange={(e) => setRenameDraft(e.target.value)}
@@ -2592,7 +2609,6 @@ export function ThisPcPane({
                           borderColor: "var(--accent)",
                           color: "var(--ink-primary)",
                         }}
-                        autoFocus
                       />
                     </form>
                   ) : (
@@ -2698,6 +2714,7 @@ export function ThisPcPane({
                         onClick={(e) => e.stopPropagation()}
                       >
                         <input
+                          ref={attachRenameRef(entry)}
                           type="text"
                           value={renameDraft}
                           onChange={(e) => setRenameDraft(e.target.value)}
@@ -2713,7 +2730,6 @@ export function ThisPcPane({
                             borderColor: "var(--accent)",
                             color: "var(--ink-primary)",
                           }}
-                          autoFocus
                         />
                       </form>
                     ) : (

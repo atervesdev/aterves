@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { Dictionary } from "../../core/i18n";
+import { selectFileNameStem } from "../../core/formatting";
 import { Button, Input, Modal } from "../../core/ui";
 
 interface RenameModalProps {
   t: Dictionary;
   currentName: string;
+  isDir?: boolean;
   onClose: () => void;
   onRename: (newName: string) => void;
 }
@@ -12,6 +14,7 @@ interface RenameModalProps {
 export function RenameModal({
   t,
   currentName,
+  isDir = false,
   onClose,
   onRename,
 }: RenameModalProps) {
@@ -21,11 +24,9 @@ export function RenameModal({
   useEffect(() => {
     const el = inputRef.current;
     if (el) {
-      el.focus();
-      const dot = currentName.lastIndexOf(".");
-      el.setSelectionRange(0, dot > 0 ? dot : currentName.length);
+      selectFileNameStem(el, currentName, isDir);
     }
-  }, [currentName]);
+  }, [currentName, isDir]);
 
   const trimmed = name.trim();
   const canSubmit = Boolean(trimmed && trimmed !== currentName);

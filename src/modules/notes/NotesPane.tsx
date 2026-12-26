@@ -7,6 +7,7 @@ import {
   Eye,
   FolderOpen,
   Palette,
+  PictureInPicture2,
   Pin,
   Plus,
   Search,
@@ -35,7 +36,7 @@ import {
 } from "@codemirror/commands";
 import { bracketMatching, indentOnInput } from "@codemirror/language";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import type { Dictionary, Locale } from "../../core/i18n";
 import { getSubLabel } from "../../core/i18n";
 import type { NoteItem, WorkspaceItem } from "../../core/types";
@@ -46,6 +47,7 @@ import {
   createAtervesTheme,
   getLanguageExtension,
 } from "../text-editor/atervesTheme";
+import { EditorFindBar } from "../text-editor/EditorFindBar";
 import { markdownLivePreview } from "../text-editor/markdownLivePreview";
 import {
   NOTE_COLORS,
@@ -54,6 +56,7 @@ import {
   setLastNoteColor,
 } from "./colors";
 import { deleteNoteHistory, listNoteHistory, restoreNoteHistory, type NoteHistoryItem } from "./api";
+import { spawnStickyNote } from "./stickyStore";
 import { computeLineDiff } from "../../core/diff";
 
 function createRevisionDiffExtension(otherText: string, side: "old" | "new"): Extension {
@@ -161,6 +164,9 @@ export function NotesPane({
   const [selectedHistory, setSelectedHistory] = useState<NoteHistoryItem | null>(null);
   const [confirmRestoreId, setConfirmRestoreId] = useState<string | null>(null);
   const [confirmDeleteHistoryId, setConfirmDeleteHistoryId] = useState<string | null>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findReplaceInitial, setFindReplaceInitial] = useState(false);
+  const [findFocusNonce, setFindFocusNonce] = useState(0);
   const selection = useMultiSelect<string>();
 
   const subTitle = getSubLabel("notesTitle", locale, bilingual);
@@ -312,6 +318,7 @@ export function NotesPane({
       indentOnInput(),
       bracketMatching(),
       closeBrackets(),
+      search(),
       highlightSelectionMatches(),
       keymap.of([
         {
@@ -321,11 +328,29 @@ export function NotesPane({
             return true;
           },
         },
+        {
+          key: "Mod-f",
+          run: () => {
+            setFindReplaceInitial(false);
+            setFindOpen(true);
+            setFindFocusNonce((n) => n + 1);
+            return true;
+          },
+        },
+        {
+          key: "Mod-h",
+          run: () => {
+            setFindReplaceInitial(true);
+            setFindOpen(true);
+            setFindFocusNonce((n) => n + 1);
+            return true;
+          },
+        },
         indentWithTab,
         ...closeBracketsKeymap,
         ...defaultKeymap,
         ...historyKeymap,
-        ...searchKeymap,
+        ...searchKeymap.filter((b) => b.key !== "Mod-f" && b.key !== "Mod-h"),
       ]),
       createAtervesTheme(liveMd),
       placeholder(t.notesBodyPlaceholder),
@@ -895,6 +920,35 @@ export function NotesPane({
                   </button>
 
                   <button
+                    type="button"
+                    onClick={() => {
+                      const snapshot = {
+                        noteId: activeNote.id,
+                        title: titleDraftRef.current || activeNote.title,
+                        content: currentContentRef.current,
+                        colorId: activeNote.color,
+                        pinned: activeNote.pinned,
+                      };
+                      void flushSave().finally(() => {
+                        spawnStickyNote(snapshot);
+                      });
+                    }}
+                    className="h-7 px-2 rounded-[2px] border flex items-center gap-1 text-[10.5px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    style={{
+                      borderColor: "var(--rule)",
+                      color: "var(--ink-muted)",
+                    }}
+                    title={
+                      locale === "ja"
+                        ? "フローティング付箋として開く（元のノートは保持）"
+                        : "Detach to floating window (keeps note here)"
+                    }
+                    aria-label="Detach note to floating window"
+                  >
+                    <PictureInPicture2 className="w-3 h-3 stroke-[1.35]" />
+                  </button>
+
+                  <button
                     onClick={() =>
                       setMdMode((m) => (m === "live" ? "source" : "live"))
                     }
@@ -1035,7 +1089,14 @@ export function NotesPane({
 
               {/* Current note, optional revision comparison, and history sidebar */}
               <div className="flex-1 min-h-0 flex overflow-hidden">
-                <div className="flex-1 min-w-0 min-h-0 overflow-hidden" style={!activeColor.isDefault ? ({ ["--bg-canvas" as string]: activeColor.bodyBg } as React.CSSProperties) : undefined}>
+                <div className="flex-1 min-w-0 min-h-0 relative overflow-hidden" style={!activeColor.isDefault ? ({ ["--bg-canvas" as string]: activeColor.bodyBg } as React.CSSProperties) : undefined}>
+                  <EditorFindBar
+                    viewRef={viewRef}
+                    open={findOpen}
+                    showReplaceInitial={findReplaceInitial}
+                    focusNonce={findFocusNonce}
+                    onClose={() => setFindOpen(false)}
+                  />
                   <div ref={containerRef} className="w-full h-full overflow-hidden" />
                 </div>
                 {selectedHistory && <section className="flex-1 min-w-0 min-h-0 border-l overflow-hidden" style={{borderColor:"var(--rule)",backgroundColor:activeColor.bodyBg}}>

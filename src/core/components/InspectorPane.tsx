@@ -4,8 +4,6 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { probeMedia, type VideoSubtitleStream } from "../mediaApi";
 import {
   X,
-  Scissors,
-  Sliders,
   Film,
   Music,
   Image as ImageIcon,
@@ -49,17 +47,21 @@ import type { Dictionary, Locale } from "../i18n";
 import { getSubLabel } from "../i18n";
 import { isTauriRuntime } from "../ipc";
 import type {
+  AtervesModule,
   MediaSpecs,
+  ModuleInspectorAction,
   NoteItem,
   QuickAction,
   WorkspaceEntry,
   WorkspaceItem,
 } from "../types";
+import { resolvePluginIcon } from "../pluginIcons";
 import { useVideoThumbnail } from "../../modules/video-player/thumbnails";
 import { ZineKanjiStamp } from "./ZineArt";
 
 interface InspectorPaneProps {
   open?: boolean;
+  width?: number;
   readOnly?: boolean;
   t: Dictionary;
   locale: Locale;
@@ -77,9 +79,8 @@ interface InspectorPaneProps {
   onClose: () => void;
   onOpenInEditor: (item: WorkspaceItem) => void;
   onOpenInBrowser: (path: string) => void;
-  onOpenMediaStudio: (item: WorkspaceItem) => void;
-  onOpenImageStudio: (item: WorkspaceItem) => void;
-  onOpenWaifu2x?: (item: WorkspaceItem) => void;
+  inspectorActions?: Array<{ module: AtervesModule; action: ModuleInspectorAction }>;
+  onRunInspectorAction?: (action: ModuleInspectorAction, item: WorkspaceItem) => void;
   onUpdateMedia: (id: string, patch: Partial<MediaSpecs>) => void;
   onUpdateNote: (id: string, note: string) => void;
   onAddTag: (id: string, tag: string) => void;
@@ -87,7 +88,6 @@ interface InspectorPaneProps {
   onAiAutoTag?: (item: WorkspaceItem) => Promise<void>;
   aiAutoTaggingId?: string | null;
   aiSupportsVision?: boolean;
-  onTriggerMediaJob: (item: WorkspaceItem, actionLabel: string) => void;
   isHome?: boolean;
   libraryActions?: LibrarySidebarActions | null;
 }
@@ -163,6 +163,7 @@ const QUICK_ACTION_JP: Record<string, string> = {
 
 export function InspectorPane({
   open = true,
+  width = 296,
   readOnly = false,
   t,
   locale,
@@ -178,9 +179,8 @@ export function InspectorPane({
   onClose,
   onOpenInEditor,
   onOpenInBrowser,
-  onOpenMediaStudio,
-  onOpenImageStudio,
-  onOpenWaifu2x,
+  inspectorActions = [],
+  onRunInspectorAction,
   onUpdateMedia,
   onUpdateNote,
   onAddTag,
@@ -188,7 +188,6 @@ export function InspectorPane({
   onAiAutoTag,
   aiAutoTaggingId,
   aiSupportsVision = false,
-  onTriggerMediaJob,
   libraryActions = null,
 }: InspectorPaneProps) {
   const [editingMeta, setEditingMeta] = useState(false);
@@ -196,10 +195,13 @@ export function InspectorPane({
   const [copiedPath, setCopiedPath] = useState(false);
   const [probedSubs, setProbedSubs] = useState<VideoSubtitleStream[]>([]);
 
+  const hasMediaSubtitleTracks = Boolean(
+    item?.media?.subtitleTracks && item.media.subtitleTracks.length > 0
+  );
   useEffect(() => {
     setProbedSubs([]);
     if (!item || item.category !== "video") return;
-    if (item.media?.subtitleTracks && item.media.subtitleTracks.length > 0) return;
+    if (hasMediaSubtitleTracks) return;
     let cancelled = false;
     void probeMedia(item.id, item.path)
       .then((res) => {
@@ -211,7 +213,7 @@ export function InspectorPane({
     return () => {
       cancelled = true;
     };
-  }, [item?.id, item?.path, item?.category, item?.media?.subtitleTracks]);
+  }, [item?.id, item?.path, item?.category, hasMediaSubtitleTracks]);
   const [thumbFailed, setThumbFailed] = useState(false);
   const videoThumbUrl = useVideoThumbnail(
     item,
@@ -246,7 +248,7 @@ export function InspectorPane({
   return (
     <RightSidebarShell
       open={open}
-      width={296}
+      width={width}
       innerClassName="flex flex-col overflow-y-auto"
     >
       {/* Header with Edit Metadata + Collapse Button */}
@@ -1121,110 +1123,96 @@ export function InspectorPane({
               </div>
             )}
 
-          {/* Media Actions */}
-          {!editingMeta &&
-            (item.category === "video" || item.category === "audio") && (
-              <div className="space-y-2">
-                {item.category === "video" && (
-                  <button
-                    onClick={() => onOpenInEditor(item)}
-                    className="aterves-btn aterves-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
-                    style={{
-                      backgroundColor: "var(--ink-primary)",
-                      color: "var(--bg-canvas)",
-                    }}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Play className="w-3.5 h-3.5 stroke-[1.4]" />
-                      {t.ctxPlayInAterves}
-                    </span>
-                    <span className="font-mono-tech text-[9.5px] opacity-70">
-                      ENTER
-                    </span>
-                  </button>
-                )}
-
-                <button
-                  onClick={() => onOpenMediaStudio(item)}
-                  className="aterves-btn aterves-btn-accent w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--accent)",
-                    color: "var(--accent-ink)",
-                  }}
-                >
-                  <span className="flex items-center gap-2">
-                    <Sliders className="w-3.5 h-3.5 stroke-[1.4]" />
-                    {t.ctxOpenFfmpegStudio}
-                  </span>
-                  <span className="font-mono-tech text-[9.5px] opacity-80">
-                    FFMPEG
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => onTriggerMediaJob(item, "AUTO-COMPRESS → 8MB")}
-                  className="aterves-btn aterves-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                  style={{
-                    borderColor: "var(--rule-strong)",
-                    color: "var(--ink-primary)",
-                  }}
-                >
-                  <span className="flex items-center gap-2">
-                    <Scissors className="w-3.5 h-3.5 stroke-[1.3]" />
-                    {t.ctxCompressTarget8mb}
-                  </span>
-                </button>
-              </div>
-            )}
-
-          {!editingMeta && item.category === "image" && (
+          {/* Item Primary & Plugin-Contributed Actions */}
+          {!editingMeta && (
+            item.category === "video" ||
+            item.category === "image" ||
+            inspectorActions.length > 0
+          ) && (
             <div className="space-y-2">
-              <button
-                onClick={() => onOpenInEditor(item)}
-                className="aterves-btn aterves-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
-                style={{
-                  backgroundColor: "var(--ink-primary)",
-                  color: "var(--bg-canvas)",
-                }}
-              >
-                <span className="flex items-center gap-2">
-                  <FilePenLine className="w-3.5 h-3.5 stroke-[1.4]" />
-                  {t.ctxEditInAterves}
-                </span>
-                <span className="font-mono-tech text-[9.5px] opacity-70">
-                  ENTER
-                </span>
-              </button>
-
-              <button
-                onClick={() => onOpenImageStudio(item)}
-                className="aterves-btn aterves-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-                style={{
-                  borderColor: "var(--rule-strong)",
-                  color: "var(--ink-primary)",
-                }}
-              >
-                <span className="flex items-center gap-2">
-                  <Sliders className="w-3.5 h-3.5 stroke-[1.3]" />
-                  {t.ctxOpenImageStudio}
-                </span>
-              </button>
-
-              {onOpenWaifu2x && (
+              {item.category === "video" && (
                 <button
-                  onClick={() => onOpenWaifu2x(item)}
-                  className="aterves-btn aterves-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                  onClick={() => onOpenInEditor(item)}
+                  className="aterves-btn aterves-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
                   style={{
-                    borderColor: "var(--rule-strong)",
-                    color: "var(--ink-primary)",
+                    backgroundColor: "var(--ink-primary)",
+                    color: "var(--bg-canvas)",
                   }}
                 >
                   <span className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 stroke-[1.3]" style={{ color: "var(--accent)" }} />
-                    {t.ctxOpenWaifu2x}
+                    <Play className="w-3.5 h-3.5 stroke-[1.4]" />
+                    {t.ctxPlayInAterves}
+                  </span>
+                  <span className="font-mono-tech text-[9.5px] opacity-70">
+                    ENTER
                   </span>
                 </button>
               )}
+
+              {item.category === "image" && (
+                <button
+                  onClick={() => onOpenInEditor(item)}
+                  className="aterves-btn aterves-btn-primary w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--ink-primary)",
+                    color: "var(--bg-canvas)",
+                  }}
+                >
+                  <span className="flex items-center gap-2">
+                    <FilePenLine className="w-3.5 h-3.5 stroke-[1.4]" />
+                    {t.ctxEditInAterves}
+                  </span>
+                  <span className="font-mono-tech text-[9.5px] opacity-70">
+                    ENTER
+                  </span>
+                </button>
+              )}
+
+              {inspectorActions.map(({ module, action }) => {
+                const Icon = resolvePluginIcon(action.icon);
+                const label =
+                  (action.labelKey && typeof t[action.labelKey] === "string"
+                    ? (t[action.labelKey] as string)
+                    : undefined) || action.label;
+                return (
+                  <button
+                    key={`${module.id}:${action.id}`}
+                    type="button"
+                    onClick={() => onRunInspectorAction?.(action, item)}
+                    className={
+                      action.accent
+                        ? "aterves-btn aterves-btn-accent w-full h-8 px-3 flex items-center justify-between text-[11.5px] font-normal cursor-pointer"
+                        : "aterves-btn aterves-btn-outline w-full h-8 px-3 border flex items-center justify-between text-[11.5px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
+                    }
+                    style={
+                      action.accent
+                        ? {
+                            backgroundColor: "var(--accent)",
+                            color: "var(--accent-ink)",
+                          }
+                        : {
+                            borderColor: "var(--rule-strong)",
+                            color: "var(--ink-primary)",
+                          }
+                    }
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Icon
+                        className="w-3.5 h-3.5 stroke-[1.35] shrink-0"
+                        style={
+                          action.accent ? undefined : { color: "var(--accent)" }
+                        }
+                      />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    {action.badge && (
+                      <span className="font-mono-tech text-[9.5px] opacity-80 shrink-0">
+                        {action.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
 

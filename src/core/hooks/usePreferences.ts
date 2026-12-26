@@ -35,6 +35,7 @@ export function usePreferences() {
   const [currency, setCurrency] = useState<CurrencyPreference>("IDR");
   const [dateFormat, setDateFormat] = useState<"system" | "mdy" | "dmy" | "ymd">("system");
   const [bilingual, setBilingual] = useState<boolean>(true);
+  const [backgroundTexture, setBackgroundTexture] = useState<boolean>(true);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [ffmpegPath, setFfmpegPath] = useState<string>("");
@@ -100,6 +101,9 @@ export function usePreferences() {
     if (prefs.dateFormat === "system" || prefs.dateFormat === "mdy" || prefs.dateFormat === "dmy" || prefs.dateFormat === "ymd") setDateFormat(prefs.dateFormat);
     if (prefs.bilingual === "true" || prefs.bilingual === "false") {
       setBilingual(prefs.bilingual === "true");
+    }
+    if (prefs.backgroundTexture === "true" || prefs.backgroundTexture === "false") {
+      setBackgroundTexture(prefs.backgroundTexture === "true");
     }
     if (prefs.inspectorOpen === "true" || prefs.inspectorOpen === "false") {
       setInspectorOpen(prefs.inspectorOpen === "true");
@@ -181,6 +185,11 @@ export function usePreferences() {
   const setBilingualPersisted = useCallback((next: boolean) => {
     setBilingual(next);
     void savePreference("bilingual", String(next));
+  }, []);
+
+  const setBackgroundTexturePersisted = useCallback((next: boolean) => {
+    setBackgroundTexture(next);
+    void savePreference("backgroundTexture", String(next));
   }, []);
 
   const openInspector = useCallback(() => {
@@ -271,6 +280,7 @@ export function usePreferences() {
     currency,
     dateFormat,
     bilingual,
+    backgroundTexture,
     inspectorOpen,
     sidebarCollapsed,
     toggleSidebarCollapsed,
@@ -298,6 +308,7 @@ export function usePreferences() {
     setCurrencyPersisted,
     setDateFormatPersisted,
     setBilingualPersisted,
+    setBackgroundTexturePersisted,
     openInspector,
     toggleInspector,
   };

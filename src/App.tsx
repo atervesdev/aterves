@@ -16,6 +16,7 @@ import {
   getContextActionsFor,
   getDisabledModuleIds,
   getEnabledModules,
+  getInspectorActionsFor,
   getModuleById,
   getModulesSnapshot,
   getOptionalModuleIds,
@@ -153,21 +154,51 @@ export function App() {
   const updaterState = useSyncExternalStore(subscribeUpdater, getUpdaterState);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [recentCommandIds, setRecentCommandIds] = useState<string[]>([]);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1440
+  );
+  const [compactSidebarExpanded, setCompactSidebarExpanded] = useState(false);
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const isCompactViewport = viewportWidth < 960;
+  useEffect(() => {
+    if (!isCompactViewport) setCompactSidebarExpanded(false);
+  }, [isCompactViewport]);
+  const inspectorWidth = viewportWidth < 1100 ? 248 : 296;
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
     item: WorkspaceItem | null;
   } | null>(null);
   const [externalDossier, setExternalDossier] = useState<{ ownerTabId: string; item: WorkspaceItem | null } | null>(null);
+  const probedExternalIdsRef = useRef<Set<string>>(new Set());
   const handleExternalDossierSelection = useCallback((ownerTabId: string, item: WorkspaceItem | null) => {
-    setExternalDossier({ ownerTabId, item });
-    if (item?.category !== "video") return;
+    setExternalDossier((current) => {
+      if (
+        current?.ownerTabId === ownerTabId &&
+        current.item?.id === item?.id &&
+        current.item?.path === item?.path
+      ) {
+        return current;
+      }
+      return { ownerTabId, item };
+    });
+    if (!item || item.category !== "video" || item.media?.codec) return;
+    const probeKey = `${item.id}|${item.path}`;
+    if (probedExternalIdsRef.current.has(probeKey)) return;
+    probedExternalIdsRef.current.add(probeKey);
     void probeMedia(item.id, item.path).then((result) => {
       if (!result) return;
       setExternalDossier((current) => current?.ownerTabId === ownerTabId && current.item?.id === item.id
         ? { ...current, item: { ...current.item, media: result.media } }
         : current);
-    }).catch((err) => console.info("[inspector] video metadata probe failed:", err));
+    }).catch((err) => {
+      probedExternalIdsRef.current.delete(probeKey);
+      console.info("[inspector] video metadata probe failed:", err);
+    });
   }, []);
   const [activeModal, setActiveModal] = useState<ActiveModal | null>(null);
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
@@ -1613,40 +1644,30 @@ export function App() {
             onWorkspaceMutated={ws.refreshCurrent}
             onThisPcMutated={bumpThisPc}
             onOpenInAterves={openItem}
-            onOpenImageStudio={(items) => {
-              if (mediaPluginEnabled) {
-                pluginEvents.emit("media:open-image-studio", { item: items[0], items });
-              } else {
-                notifyInfo("FFmpeg Media plugin not installed", {
-                  category: "module",
-                  source: "Library",
-                  message: "Install FFmpeg Media from Settings → Plugins → Catalog.",
-                });
-              }
-            }}
-            onOpenMediaStudio={(items) => {
-              if (mediaPluginEnabled) {
-                pluginEvents.emit("media:open-studio", { item: items[0], items });
-              } else {
-                notifyInfo("FFmpeg Media plugin not installed", {
-                  category: "module",
-                  source: "Library",
-                  message: "Install FFmpeg Media from Settings → Plugins → Catalog.",
-                });
-              }
-            }}
-            onOpenWaifu2x={(items) => {
-              if (waifu2xPluginEnabled) {
-                pluginEvents.emit("waifu2x:open", items);
-              } else {
-                notifyInfo("Waifu2x plugin not installed", {
-                  category: "module",
-                  source: "Library",
-                  message: "Install Waifu2x Enlarge from Settings → Plugins → Catalog.",
-                });
-              }
-            }}
-            onDossierSelectionChange={(item) => setExternalDossier({ ownerTabId: tab.id, item })}
+            onOpenImageStudio={
+              mediaPluginEnabled
+                ? (items) =>
+                    pluginEvents.emit("media:open-image-studio", {
+                      item: items[0],
+                      items,
+                    })
+                : undefined
+            }
+            onOpenMediaStudio={
+              mediaPluginEnabled
+                ? (items) =>
+                    pluginEvents.emit("media:open-studio", {
+                      item: items[0],
+                      items,
+                    })
+                : undefined
+            }
+            onOpenWaifu2x={
+              waifu2xPluginEnabled
+                ? (items) => pluginEvents.emit("waifu2x:open", items)
+                : undefined
+            }
+            onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)}
             inspectorOpen={prefs.inspectorOpen}
             onToggleInspector={prefs.toggleInspector}
             osIntake={ws.osIntake}
@@ -1660,7 +1681,7 @@ export function App() {
       }
       case "library-custom": {
         const bucket = tab.libraryFolder ?? "";
-        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAterves={openItem} onOpenImageStudio={(items) => { if (mediaPluginEnabled) pluginEvents.emit("media:open-image-studio", { item: items[0], items }); else notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Library", message: "Install FFmpeg Media from Settings → Plugins → Catalog." }); }} onOpenMediaStudio={(items) => { if (mediaPluginEnabled) pluginEvents.emit("media:open-studio", { item: items[0], items }); else notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Library", message: "Install FFmpeg Media from Settings → Plugins → Catalog." }); }} onOpenWaifu2x={(items) => { if (waifu2xPluginEnabled) pluginEvents.emit("waifu2x:open", items); else notifyInfo("Waifu2x plugin not installed", { category: "module", source: "Library", message: "Install Waifu2x Enlarge from Settings → Plugins → Catalog." }); }} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
+        return <LibraryPane t={t} bilingual={prefs.bilingual} bucket={bucket} revision={ws.libraryRevision} activeWorkspaceId={ws.activeWorkspace.id} activeWorkspaceName={ws.activeWorkspace.name} activeRelDir={ws.activeRelDir} fileClipboard={ws.fileClipboard} onCopyItemsToClipboard={ws.copyItemsToClipboard} onClearFileClipboard={ws.clearFileClipboard} dragState={dragState} onStartDrag={startDrag} onMoveToVault={(items, copyMode) => void moveItemsToVault(items, copyMode).then(() => { if (!copyMode) ws.bumpLibrary(); })} onLibraryMutated={ws.bumpLibrary} onRemoveCustomLibrary={() => removeLibraryFolder(bucket)} onWorkspaceMutated={ws.refreshCurrent} onThisPcMutated={bumpThisPc} onOpenInAterves={openItem} onOpenImageStudio={mediaPluginEnabled ? (items) => pluginEvents.emit("media:open-image-studio", { item: items[0], items }) : undefined} onOpenMediaStudio={mediaPluginEnabled ? (items) => pluginEvents.emit("media:open-studio", { item: items[0], items }) : undefined} onOpenWaifu2x={waifu2xPluginEnabled ? (items) => pluginEvents.emit("waifu2x:open", items) : undefined} onDossierSelectionChange={(item) => handleExternalDossierSelection(tab.id, item)} inspectorOpen={prefs.inspectorOpen} onToggleInspector={prefs.toggleInspector} onRegisterSidebarActions={setLibrarySidebarActions} isActive={isActive} />;
       }
       case "ashtray":
         return (
@@ -1824,8 +1845,10 @@ export function App() {
         cursor: dragState ? (dragState.copyMode ? "copy" : "grabbing") : undefined,
       }}
     >
-      {/* Ultra-subtle analog matte grain */}
-      <div className="aterves-grain" aria-hidden="true" />
+      {/* Ultra-subtle analog matte grain (optional via Appearance settings) */}
+      {prefs.backgroundTexture && (
+        <div className="aterves-grain" aria-hidden="true" />
+      )}
 
       <TitleBar
         t={t}
@@ -1889,6 +1912,8 @@ export function App() {
           onDateFormatChange={prefs.setDateFormatPersisted}
           bilingual={prefs.bilingual}
           onBilingualChange={prefs.setBilingualPersisted}
+          backgroundTexture={prefs.backgroundTexture}
+          onBackgroundTextureChange={prefs.setBackgroundTexturePersisted}
           theme={prefs.theme}
           onThemeChange={prefs.setThemePersisted}
           accent={prefs.accent}
@@ -1971,6 +1996,8 @@ export function App() {
           onDateFormatChange={prefs.setDateFormatPersisted}
           theme={prefs.theme}
           onThemeChange={prefs.setThemePersisted}
+          jpStyle={prefs.jpStyle}
+          onJpStyleChange={prefs.setJpStylePersisted}
           onFinishSetup={async (options) => {
             for (const id of getOptionalModuleIds()) {
               setModuleEnabled(id, options.enabledPluginIds.includes(id));
@@ -2028,8 +2055,18 @@ export function App() {
             ashtrayCount={ws.ashtrayItems.length}
             onOpenAshtray={openAshtray}
             onOpenExplorer={openExplorer}
-            collapsed={prefs.sidebarCollapsed}
-            onToggleCollapse={prefs.toggleSidebarCollapsed}
+            collapsed={
+              isCompactViewport
+                ? !compactSidebarExpanded
+                : prefs.sidebarCollapsed
+            }
+            onToggleCollapse={() => {
+              if (isCompactViewport) {
+                setCompactSidebarExpanded((v) => !v);
+              } else {
+                prefs.toggleSidebarCollapsed();
+              }
+            }}
             dragState={dragState}
             activePluginId={activePluginId}
             onOpenPlugin={(pluginId) => {
@@ -2084,6 +2121,7 @@ export function App() {
 
               <InspectorPane
                 open={showInspector}
+                width={inspectorWidth}
                 t={t}
                 locale={prefs.locale}
                 bilingual={prefs.bilingual}
@@ -2103,17 +2141,20 @@ export function App() {
                 onClose={prefs.toggleInspector}
                 onOpenInEditor={openInEditor}
                 onOpenInBrowser={(p) => void openInBrowser(p).catch(console.error)}
-                onOpenMediaStudio={(it) => {
-                  if (mediaPluginEnabled) pluginEvents.emit("media:open-studio", { item: it });
-                  else notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Inspector", message: "Install FFmpeg Media from Settings → Plugins → Catalog." });
-                }}
-                onOpenImageStudio={(it) => {
-                  if (mediaPluginEnabled) pluginEvents.emit("media:open-image-studio", { item: it, items: [it] });
-                  else notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Inspector", message: "Install FFmpeg Media from Settings → Plugins → Catalog." });
-                }}
-                onOpenWaifu2x={(it) => {
-                  if (waifu2xPluginEnabled) pluginEvents.emit("waifu2x:open", [it]);
-                  else notifyInfo("Waifu2x plugin not installed", { category: "module", source: "Inspector", message: "Install Waifu2x Enlarge from Settings → Plugins → Catalog." });
+                inspectorActions={
+                  inspectedItem
+                    ? getInspectorActionsFor(inspectedItem, moduleCtx)
+                    : []
+                }
+                onRunInspectorAction={(action, it) => {
+                  void Promise.resolve(action.onClick(it, moduleCtx)).catch(
+                    (err) => {
+                      console.error(
+                        `[inspector:${action.id}] failed:`,
+                        err
+                      );
+                    }
+                  );
                 }}
                 onUpdateMedia={ws.updateMedia}
                 onUpdateNote={ws.updateNote}
@@ -2122,24 +2163,25 @@ export function App() {
                 onAiAutoTag={(it) => aiAutoTagItems([it])}
                 aiAutoTaggingId={aiAutoTaggingId}
                 aiSupportsVision={aiSupportsVision}
-                onTriggerMediaJob={(it) => {
-                  if (!mediaPluginEnabled) {
-                    notifyInfo("FFmpeg Media plugin not installed", { category: "module", source: "Inspector", message: "Install FFmpeg Media from Settings → Plugins → Catalog." });
-                    return;
-                  }
-                  const dot = it.name.lastIndexOf(".");
-                  const stem = dot > 0 ? it.name.slice(0, dot) : it.name;
-                  pluginEvents.emit("media:run-ffmpeg", {
-                    inputPath: it.path,
-                    outputFilename: `${stem}_8mb.mp4`,
-                    mode: "ui",
-                    format: "mp4_h264",
-                    targetMb: 8,
-                    audioBitrateKbps: 128,
-                  });
-                }}
               />
             </div>
+
+            <StatusBar
+              moduleCtx={moduleCtx}
+              pluginLeftItems={getStatusBarItems("left").map(({ module, item }) => (
+                <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
+                  {item.render(moduleCtx)}
+                </PluginErrorBoundary>
+              ))}
+              pluginRightItems={getStatusBarItems("right").map(({ module, item }) => (
+                <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
+                  {item.render(moduleCtx)}
+                </PluginErrorBoundary>
+              ))}
+              bottomOffset={Boolean(
+                audioDeck.track && editingItem?.path !== audioDeck.track.path
+              )}
+            />
           </div>
         </div>
       )}
@@ -2148,25 +2190,6 @@ export function App() {
         activeEditingPath={editingItem?.path ?? null}
         onOpenTrack={(track) => openInEditor(track)}
       />
-
-      {ws.hydrated && (screen === "settings" || (screen !== "onboarding" && ws.rootStatus.configured && ws.activeWorkspace)) && (
-        <StatusBar
-          moduleCtx={moduleCtx}
-          pluginLeftItems={getStatusBarItems("left").map(({ module, item }) => (
-            <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
-              {item.render(moduleCtx)}
-            </PluginErrorBoundary>
-          ))}
-          pluginRightItems={getStatusBarItems("right").map(({ module, item }) => (
-            <PluginErrorBoundary key={`${module.id}:${item.id}`} pluginId={module.id} pluginName={module.name}>
-              {item.render(moduleCtx)}
-            </PluginErrorBoundary>
-          ))}
-          bottomOffset={Boolean(
-            audioDeck.track && editingItem?.path !== audioDeck.track.path
-          )}
-        />
-      )}
 
       <NotificationCenter
         t={t}

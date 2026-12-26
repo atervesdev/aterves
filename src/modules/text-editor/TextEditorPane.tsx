@@ -18,7 +18,7 @@ import {
 } from "@codemirror/commands";
 import { bracketMatching, indentOnInput } from "@codemirror/language";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
+import { search, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
 import { readTextFile, writeTextFile } from "./api";
@@ -27,6 +27,7 @@ import {
   getLanguageExtension,
   getLanguageLabel,
 } from "./atervesTheme";
+import { EditorFindBar } from "./EditorFindBar";
 import { createMarkdownLivePreview } from "./markdownLivePreview";
 
 interface TextEditorPaneProps {
@@ -65,6 +66,9 @@ export function TextEditorPane({
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [cursor, setCursor] = useState({ ln: 1, col: 1 });
+  const [findOpen, setFindOpen] = useState(false);
+  const [findReplaceInitial, setFindReplaceInitial] = useState(false);
+  const [findFocusNonce, setFindFocusNonce] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -134,6 +138,7 @@ export function TextEditorPane({
       indentOnInput(),
       bracketMatching(),
       closeBrackets(),
+      search(),
       highlightSelectionMatches(),
       keymap.of([
         {
@@ -143,11 +148,29 @@ export function TextEditorPane({
             return true;
           },
         },
+        {
+          key: "Mod-f",
+          run: () => {
+            setFindReplaceInitial(false);
+            setFindOpen(true);
+            setFindFocusNonce((n) => n + 1);
+            return true;
+          },
+        },
+        {
+          key: "Mod-h",
+          run: () => {
+            setFindReplaceInitial(true);
+            setFindOpen(true);
+            setFindFocusNonce((n) => n + 1);
+            return true;
+          },
+        },
         indentWithTab,
         ...closeBracketsKeymap,
         ...defaultKeymap,
         ...historyKeymap,
-        ...searchKeymap,
+        ...searchKeymap.filter((b) => b.key !== "Mod-f" && b.key !== "Mod-h"),
       ]),
       createAtervesTheme(liveMd),
       placeholder(isMarkdown ? "Start writing in Markdown…" : "Start typing…"),
@@ -381,11 +404,20 @@ export function TextEditorPane({
         </div>
       ) : (
         <>
-          <div
-            ref={containerRef}
-            className="flex-1 min-h-0 overflow-hidden"
-            onContextMenu={(e) => e.stopPropagation()}
-          />
+          <div className="flex-1 min-h-0 relative overflow-hidden">
+            <EditorFindBar
+              viewRef={viewRef}
+              open={findOpen}
+              showReplaceInitial={findReplaceInitial}
+              focusNonce={findFocusNonce}
+              onClose={() => setFindOpen(false)}
+            />
+            <div
+              ref={containerRef}
+              className="w-full h-full overflow-hidden"
+              onContextMenu={(e) => e.stopPropagation()}
+            />
+          </div>
 
           {/* Whisper-quiet Editor Meta Strip */}
           <div

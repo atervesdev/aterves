@@ -293,9 +293,22 @@ export function Sidebar({
   const [creatingLibrary, setCreatingLibrary] = useState(false);
   const [libraryCreateError, setLibraryCreateError] = useState<string | null>(null);
 
+  const trimmedLibraryName = newLibraryName.trim();
+  const duplicateLibraryMatch = trimmedLibraryName
+    ? ["Documents", "Pictures", "Audio", "Videos", ...libraryFolders].find(
+        (folder) => folder.toLowerCase() === trimmedLibraryName.toLowerCase()
+      ) ?? null
+    : null;
+
   const createLibraryFolder = async () => {
-    const name = newLibraryName.trim();
+    const name = trimmedLibraryName;
     if (!name || creatingLibrary) return;
+    if (duplicateLibraryMatch) {
+      setLibraryCreateError(
+        `A Library folder named "${duplicateLibraryMatch}" already exists.`
+      );
+      return;
+    }
     setCreatingLibrary(true);
     setLibraryCreateError(null);
     try {
@@ -1425,11 +1438,39 @@ export function Sidebar({
       {newLibraryOpen && (
         <Modal title="New Library folder" size="sm" onClose={() => !creatingLibrary && setNewLibraryOpen(false)}>
           <form className="p-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void createLibraryFolder(); }}>
-            <Input autoFocus value={newLibraryName} onChange={(event) => setNewLibraryName(event.target.value)} placeholder="Folder name" aria-label="Library folder name" />
-            {libraryCreateError && <p className="text-xs" style={{ color: "var(--accent)" }}>{libraryCreateError}</p>}
+            <Input
+              autoFocus
+              value={newLibraryName}
+              onChange={(event) => {
+                setNewLibraryName(event.target.value);
+                if (libraryCreateError) setLibraryCreateError(null);
+              }}
+              placeholder="Folder name"
+              aria-label="Library folder name"
+            />
+            {(duplicateLibraryMatch || libraryCreateError) && (
+              <p
+                className="text-xs px-2.5 py-1.5 border rounded-[2px]"
+                style={{
+                  color: "var(--accent)",
+                  borderColor: "var(--accent)",
+                  backgroundColor: "var(--accent-soft)",
+                }}
+              >
+                {duplicateLibraryMatch
+                  ? `A Library folder named "${duplicateLibraryMatch}" already exists.`
+                  : libraryCreateError}
+              </p>
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" type="button" onClick={() => setNewLibraryOpen(false)}>{t.newFileCancel}</Button>
-              <Button variant="primary" type="submit" disabled={!newLibraryName.trim() || creatingLibrary}>{creatingLibrary ? "Creating…" : "Create folder"}</Button>
+              <Button
+                variant="primary"
+                type="submit"
+                disabled={!trimmedLibraryName || Boolean(duplicateLibraryMatch) || creatingLibrary}
+              >
+                {creatingLibrary ? "Creating…" : "Create folder"}
+              </Button>
             </div>
           </form>
         </Modal>

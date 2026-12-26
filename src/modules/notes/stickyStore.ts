@@ -1,12 +1,18 @@
 export interface StickyNotePayload {
+  noteId?: string;
   title?: string;
   content?: string;
+  colorId?: string;
+  pinned?: boolean;
 }
 
 export interface StickyNoteInstance {
   instanceId: string;
+  noteId?: string;
   initialTitle: string;
   initialContent: string;
+  initialColorId?: string;
+  initialPinned?: boolean;
   x: number;
   y: number;
   w: number;
@@ -69,6 +75,15 @@ function computeNextSpawnPosition(w: number, h: number): { x: number; y: number 
 }
 
 export function spawnStickyNote(payload?: StickyNotePayload): string {
+  // If this note is already detached in a floating window, focus it instead of duplicating.
+  if (payload?.noteId) {
+    const existing = instances.find((n) => n.noteId === payload.noteId);
+    if (existing) {
+      bringStickyNoteToFront(existing.instanceId);
+      return existing.instanceId;
+    }
+  }
+
   seq += 1;
   nextZ += 1;
   const id = `sticky-${Date.now().toString(36)}-${seq}`;
@@ -78,8 +93,11 @@ export function spawnStickyNote(payload?: StickyNotePayload): string {
     ...instances,
     {
       instanceId: id,
+      noteId: payload?.noteId,
       initialTitle: payload?.title ?? "",
       initialContent: payload?.content ?? "",
+      initialColorId: payload?.colorId,
+      initialPinned: payload?.pinned,
       x: pos.x,
       y: pos.y,
       w: DEFAULT_W,
