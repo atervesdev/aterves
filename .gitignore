@@ -26,8 +26,11 @@ installer/target/
 !.env.example
 *.local
 
-# Release signing private keys (never commit)
+# Release signing private keys & local package artifacts (never commit)
 *.pem
+*-private.key
+*.aterves-plugin
+aterves-update.json
 .aterves-release/
 
 # Logs

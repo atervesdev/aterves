@@ -1,6 +1,6 @@
 [package]
 name = "aterves-setup"
-version = "0.1.0"
+version = "0.1.0-alpha.2"
 edition = "2021"
 description = "Aterves custom Windows installer & setup launcher"
 license = "Apache-2.0"
