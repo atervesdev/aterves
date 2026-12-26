@@ -19,7 +19,6 @@ import {
   pickAtervesRootDialog,
   type RootCandidateInfo,
 } from "../../modules/workspaces/api";
-import { fetchPluginRegistry, type CatalogPluginItemDto } from "../pluginLoader";
 import { ZineKanjiStamp } from "./ZineArt";
 
 interface OnboardingViewProps {
@@ -59,10 +58,8 @@ interface OnboardingViewProps {
 type OnboardingStep = "root" | "workspace" | "choice" | "appearance" | "language" | "city" | "currency" | "date-time" | "plugins" | "library" | "finish";
 
 const BUILTIN_ONBOARDING_PLUGINS = [
-  { id: "vault", name: "Vault", tag: "E2EE", desc: "Passwords, TOTP 2FA & encrypted files" },
-  { id: "git", name: "Git", tag: "Status Bar", desc: "Branches, commits & diff history" },
-  { id: "vpn", name: "VPN", tag: "WireGuard", desc: "Local WireGuard tunnels & exit IP monitor" },
-  { id: "media", name: "Media Studio", tag: "FFmpeg", desc: "Video/audio transcoding & compression" },
+  { id: "vault", name: "Vault", tag: "Built-in · E2EE", desc: "Passwords, TOTP 2FA & encrypted files" },
+  { id: "vpn", name: "VPN", tag: "Built-in · WireGuard", desc: "Local WireGuard tunnels & exit IP monitor" },
 ] as const;
 
 function OnboardingChoice({ label, detail, selected, onClick }: { label: string; detail?: string; selected: boolean; onClick: () => void }) {
@@ -241,30 +238,6 @@ export function OnboardingView({
     /[\\/]+$/,
     ""
   );
-  const [catalogStarters, setCatalogStarters] = useState<CatalogPluginItemDto[]>([]);
-  const [selectedCatalogPlugins, setSelectedCatalogPlugins] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (step !== "plugins") return;
-    let active = true;
-    void fetchPluginRegistry(false)
-      .then((res) => {
-        if (!active || !res.signingConfigured) return;
-        setCatalogStarters(res.plugins.filter((p) => p.starter && p.status === "not_installed"));
-      })
-      .catch(() => {
-        // Offline — gracefully skip remote starter catalog
-      });
-    return () => {
-      active = false;
-    };
-  }, [step]);
-
-  const toggleCatalogPlugin = (id: string) => {
-    setSelectedCatalogPlugins((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
 
   const hasVault = selectedPlugins.includes("vault");
   const setupSteps: OnboardingStep[] = [
@@ -284,7 +257,7 @@ export function OnboardingView({
     city: { eyebrow: "03 / CITY & TIME", title: "Choose your Home cities.", description: "Set the main and secondary clocks side by side." },
     currency: { eyebrow: "04 / CURRENCY", title: "Choose your Home currencies.", description: "Your primary currency is used across Home FX and compatible plugins." },
     "date-time": { eyebrow: "05 / DATE & TIME", title: "Choose how dates appear.", description: "The regional default follows your selected city. Timestamps use its time zone." },
-    plugins: { eyebrow: "06 / PLUGINS · OPTIONAL", title: "Pick optional plugins.", description: "Start with a clean core, enable built-in tools, or install official plugins from the catalog anytime in Settings → Plugins." },
+    plugins: { eyebrow: "06 / BUILT-IN PLUGINS · OPTIONAL", title: "Enable built-in plugins?", description: "Both are optional and stay disabled unless you turn them on." },
     library: { eyebrow: "LIBRARY · OPTIONAL", title: "Create a Library folder?", description: "Documents, Pictures, Audio, and Videos are already included." },
     finish: { eyebrow: "FINISH", title: "You’re all set.", description: "Start in your workspace, or jump straight into one of these." },
   };
@@ -292,7 +265,6 @@ export function OnboardingView({
     setBusy(true);
     void onFinishSetup({
       enabledPluginIds: selectedPlugins,
-      installCatalogPluginIds: selectedCatalogPlugins,
       openPluginsSettings: afterFinish === "plugins",
       libraryFolder: libraryFolder.trim(),
       openVault: hasVault && afterFinish === "vault",
@@ -308,7 +280,7 @@ export function OnboardingView({
     if (nextIndex < setupSteps.length) setStep(setupSteps[nextIndex]);
   };
   const isStepEmptyOptional =
-    (step === "plugins" && selectedPlugins.length === 0 && selectedCatalogPlugins.length === 0) ||
+    (step === "plugins" && selectedPlugins.length === 0) ||
     (step === "library" && !libraryFolder.trim());
   const primaryActionLabel =
     step === "finish" ? "Finish" : isStepEmptyOptional ? "Skip" : "Continue";
@@ -1169,52 +1141,17 @@ export function OnboardingView({
                       </button>
                     );
                   })}
-                  {catalogStarters.map((plugin) => {
-                    const selected = selectedCatalogPlugins.includes(plugin.id);
-                    return (
-                      <button
-                        key={plugin.id}
-                        type="button"
-                        onClick={() => toggleCatalogPlugin(plugin.id)}
-                        className="group w-full p-3.5 border rounded-[2px] text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
-                        style={{
-                          borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
-                          backgroundColor: selected ? "var(--accent-soft)" : "var(--bg-surface)",
-                        }}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[13.5px] font-light truncate" style={{ color: "var(--ink-primary)" }}>
-                              {plugin.name}
-                            </span>
-                            <span
-                              className="font-mono-tech text-[9px] uppercase px-1.5 py-[1px] rounded-[2px] shrink-0"
-                              style={{
-                                backgroundColor: "var(--bg-base)",
-                                color: selected ? "var(--accent)" : "var(--ink-faint)",
-                              }}
-                            >
-                              Catalog · v{plugin.version}
-                            </span>
-                          </div>
-                          <span
-                            className="w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0"
-                            style={{
-                              borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
-                              backgroundColor: selected ? "var(--accent)" : "transparent",
-                              color: "var(--accent-ink, #fff)",
-                            }}
-                          >
-                            {selected && <Check className="w-2.5 h-2.5 stroke-[2.2]" />}
-                          </span>
-                        </div>
-                        <div className="mt-1.5 text-[11px] font-light leading-snug line-clamp-2" style={{ color: "var(--ink-muted)" }}>
-                          {plugin.description}
-                        </div>
-                      </button>
-                    );
-                  })}
                 </div>
+                <p
+                  className="text-[11px] font-light"
+                  style={{ color: "var(--ink-faint)" }}
+                >
+                  More plugins are available anytime in{" "}
+                  <span className="font-mono-tech text-[10px]" style={{ color: "var(--ink-muted)" }}>
+                    Settings → Plugins → Catalog
+                  </span>
+                  .
+                </p>
               </div>
             )}
             {step === "library" && (
