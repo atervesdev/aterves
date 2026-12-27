@@ -9,7 +9,7 @@
  *   node scripts/release-manifest.mjs [options]
  *     --installer <path>        Path to aterves-setup.exe (default: installer/target/release/aterves-setup.exe)
  *     --out <path>              Output manifest path (default: installer/target/release/aterves-update.json)
- *     --key <path>              Private key PEM path (default: $ATERVES_SIGNING_KEY or ~/.aterves-release/updater-private.pem)
+ *     --key <path>              Private key PEM path (default: $ATERVES_SIGNING_KEY or ~/.release-keys/updater-private.pem)
  *     --pub-key <path>          Public key file to cross-verify against (default: src-tauri/updater-public.key)
  *     --version <semver>        Override version (default: read from src-tauri/tauri.conf.json)
  *     --channel <stable|prerelease>  Override channel (default: prerelease if version has `-`, else stable)
@@ -95,7 +95,7 @@ function loadPrivateKey() {
   }
   const keyPath =
     getFlagValue("--key") ||
-    path.join(os.homedir(), ".aterves-release", "updater-private.pem");
+    path.join(os.homedir(), ".release-keys", "updater-private.pem");
   if (!fs.existsSync(keyPath)) {
     console.error(
       `Ed25519 private signing key not found at:\n  ${keyPath}\n\n` +

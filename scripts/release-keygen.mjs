@@ -3,7 +3,7 @@
  * Generate an Ed25519 keypair for signing Aterves auto-update manifests.
  *
  * - Public key (raw 32 bytes, Base64) -> `src-tauri/updater-public.key` (committed to Git)
- * - Private key (PKCS#8 PEM)          -> `~/.aterves-release/updater-private.pem` (NEVER commit)
+ * - Private key (PKCS#8 PEM)          -> `~/.release-keys/updater-private.pem` (NEVER commit)
  *
  * Usage:
  *   node scripts/release-keygen.mjs [--force] [--key-path <path>] [--pub-path <path>]
@@ -31,7 +31,7 @@ function getFlagValue(flag) {
 
 const privateKeyPath =
   getFlagValue("--key-path") ||
-  path.join(os.homedir(), ".aterves-release", "updater-private.pem");
+  path.join(os.homedir(), ".release-keys", "updater-private.pem");
 const publicKeyPath =
   getFlagValue("--pub-path") ||
   path.join(repoRoot, "src-tauri", "updater-public.key");
