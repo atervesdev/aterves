@@ -8,6 +8,9 @@
   "scripts": {
     "dev": "tauri dev",
     "dev:web": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "audit:loc": "node scripts/check-file-sizes.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
