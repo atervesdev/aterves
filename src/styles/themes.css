@@ -1,0 +1,229 @@
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-glass: var(--bg-glass);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+
+  --color-ink-primary: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+}
+
+:root,
+:root[data-palette="vesper-basalt"] {
+  color-scheme: dark;
+  /* Default Brand Dark — Vesper Basalt (Dark Basalt Gray-Brown & Pearly Ivory) */
+  --bg-canvas: #161412;
+  --bg-surface: #1e1b18;
+  --bg-elevated: #26221e;
+  --bg-glass: rgba(24, 21, 18, 0.88);
+  --bg-hover: rgba(244, 239, 230, 0.045);
+  --bg-active: rgba(244, 239, 230, 0.085);
+
+  --ink-primary: #f4efe6;
+  --ink-secondary: #bab0a2;
+  --ink-muted: #877e72;
+  --ink-faint: #544d45;
+
+  --rule: rgba(244, 239, 230, 0.085);
+  --rule-strong: rgba(244, 239, 230, 0.16);
+
+  /* Default Brand Accent — Pale Celadon Green */
+  --accent: #a8c5ad;
+  --accent-soft: rgba(168, 197, 173, 0.15);
+  --accent-ink: #161412;
+
+  /* Software-Rendered Custom Cursor Tokens (Vesper Basalt) */
+  --cursor-fill: #f4efe6;
+  --cursor-stroke: #161412;
+  --cursor-shadow: rgba(0, 0, 0, 0.6);
+
+  /* Restrained Editorial Syntax Tokens (Dark Basalt) */
+  --syn-keyword: var(--accent);
+  --syn-string: #96be9d;
+  --syn-func: #8eb2cf;
+  --syn-number: #d8ad78;
+  --syn-type: #be9cc2;
+  --syn-comment: #6e665c;
+
+  --font-sans: "Inter", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --font-display: "Space Grotesk", "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --font-jp-display: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --font-jp-serif: "Shippori Mincho", "Yu Mincho", serif;
+  --font-ui-control: "Space Grotesk", "Zen Kaku Gothic New", "Inter", sans-serif;
+  --ui-radius: 2px;
+  --ui-card-radius: 2px;
+  --ui-border-style: solid;
+  --ui-border-width: 1px;
+  --ui-btn-shadow: none;
+  --ui-btn-shadow-accent: none;
+  --ui-card-shadow: none;
+  --ui-title-weight: 500;
+  --ui-title-tracking: 0.14em;
+  --ui-title-transform: uppercase;
+  --ui-btn-tracking: 0.08em;
+  --ui-btn-transform: none;
+  --font-scale: 1.12;
+}
+
+:root[data-palette="vesper-pearl"] {
+  color-scheme: light;
+  /* Brand Light — Vesper Pearl (Pearly Ivory-White & Dark Basalt Gray-Brown) */
+  --bg-canvas: #f5f1ea;
+  --bg-surface: #ece6dc;
+  --bg-elevated: #fbf9f5;
+  --bg-glass: rgba(245, 241, 234, 0.88);
+  --bg-hover: rgba(38, 33, 28, 0.045);
+  --bg-active: rgba(38, 33, 28, 0.08);
+
+  --ink-primary: #26211c;
+  --ink-secondary: #5d544b;
+  --ink-muted: #867c71;
+  --ink-faint: #bfb5a9;
+
+  --rule: rgba(38, 33, 28, 0.09);
+  --rule-strong: rgba(38, 33, 28, 0.17);
+
+  --accent: #52785b;
+  --accent-soft: rgba(148, 184, 154, 0.24);
+  --accent-ink: #fbf9f5;
+
+  /* Software-Rendered Custom Cursor Tokens (Vesper Pearl) */
+  --cursor-fill: #26211c;
+  --cursor-stroke: #fbf9f5;
+  --cursor-shadow: rgba(38, 33, 28, 0.28);
+
+  /* Restrained Editorial Syntax Tokens (Light Pearl) */
+  --syn-keyword: var(--accent);
+  --syn-string: #3f6a4b;
+  --syn-func: #335877;
+  --syn-number: #8d6331;
+  --syn-type: #714d75;
+  --syn-comment: #9c9287;
+}
+
+:root[data-palette="alabaster-paper"] {
+  color-scheme: light;
+  /* Classic Light — Classic Blanc & Cool Ash */
+  --bg-canvas: #fafafa;
+  --bg-surface: #f4f4f3;
+  --bg-elevated: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.86);
+  --bg-hover: rgba(15, 15, 16, 0.04);
+  --bg-active: rgba(15, 15, 16, 0.07);
+
+  --ink-primary: #111112;
+  --ink-secondary: #525256;
+  --ink-muted: #8a8a90;
+  --ink-faint: #b8b8be;
+
+  --rule: rgba(15, 15, 16, 0.07);
+  --rule-strong: rgba(15, 15, 16, 0.14);
+
+  --accent: #d93829;
+  --accent-soft: rgba(217, 56, 41, 0.09);
+  --accent-ink: #ffffff;
+
+  /* Software-Rendered Custom Cursor Tokens (Light) */
+  --cursor-fill: #111112;
+  --cursor-stroke: #ffffff;
+  --cursor-shadow: rgba(0, 0, 0, 0.28);
+
+  /* Restrained Editorial Syntax Tokens (Light) */
+  --syn-keyword: var(--accent);
+  --syn-string: #3d6b4d;
+  --syn-func: #2f5778;
+  --syn-number: #8c6230;
+  --syn-type: #6e4a73;
+  --syn-comment: #9d9da5;
+}
+
+:root[data-palette="obsidian-smoke"] {
+  color-scheme: dark;
+  /* Classic Dark — Classic Noir & Quiet Bar */
+  --bg-canvas: #0b0b0c;
+  --bg-surface: #101012;
+  --bg-elevated: #161618;
+  --bg-glass: rgba(20, 20, 22, 0.86);
+  --bg-hover: rgba(255, 255, 255, 0.04);
+  --bg-active: rgba(255, 255, 255, 0.075);
+
+  --ink-primary: #f2f2f3;
+  --ink-secondary: #a1a1a8;
+  --ink-muted: #66666d;
+  --ink-faint: #3f3f45;
+
+  --rule: rgba(255, 255, 255, 0.07);
+  --rule-strong: rgba(255, 255, 255, 0.14);
+
+  --accent: #ef4b3c;
+  --accent-soft: rgba(239, 75, 60, 0.13);
+  --accent-ink: #0b0b0c;
+
+  /* Software-Rendered Custom Cursor Tokens (Dark) */
+  --cursor-fill: #f5f5f7;
+  --cursor-stroke: #09090b;
+  --cursor-shadow: rgba(0, 0, 0, 0.58);
+
+  /* Restrained Editorial Syntax Tokens (Dark) */
+  --syn-keyword: var(--accent);
+  --syn-string: #89b595;
+  --syn-func: #84aacb;
+  --syn-number: #cfa26c;
+  --syn-type: #b592ba;
+  --syn-comment: #585860;
+}
+
+/* Accent: Pale Celadon Green */
+:root[data-accent="celadon"] {
+  --accent: #52785b;
+  --accent-soft: rgba(148, 184, 154, 0.24);
+  --accent-ink: #fbf9f5;
+}
+:root[data-theme="dark"][data-accent="celadon"] {
+  --accent: #a8c5ad;
+  --accent-soft: rgba(168, 197, 173, 0.15);
+  --accent-ink: #161412;
+}
+
+/* Accent: Surgical Ember / Vermilion */
+:root[data-accent="ember"] {
+  --accent: #d93829;
+  --accent-soft: rgba(217, 56, 41, 0.09);
+  --accent-ink: #ffffff;
+}
+:root[data-theme="dark"][data-accent="ember"] {
+  --accent: #ef4b3c;
+  --accent-soft: rgba(239, 75, 60, 0.13);
+  --accent-ink: #0b0b0c;
+}
+
+/* Accent: Warm Honey Amber */
+:root[data-accent="amber"] {
+  --accent: #a8620c;
+  --accent-soft: rgba(168, 98, 12, 0.11);
+  --accent-ink: var(--bg-elevated);
+}
+:root[data-theme="dark"][data-accent="amber"] {
+  --accent: #e5a93c;
+  --accent-soft: rgba(229, 169, 60, 0.14);
+  --accent-ink: var(--bg-canvas);
+}
+
+/* Accent: Pure Monochrome (adapts automatically to Vesper Ivory/Basalt & Classics) */
+:root[data-accent="mono"] {
+  --accent: var(--ink-primary);
+  --accent-soft: var(--bg-active);
+  --accent-ink: var(--bg-canvas);
+}

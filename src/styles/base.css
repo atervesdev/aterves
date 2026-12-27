@@ -1,0 +1,365 @@
+* {
+  box-sizing: border-box;
+  border-color: var(--rule);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-weight: 300;
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+  overflow: hidden;
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-jp-display {
+  font-family: var(--font-jp-display);
+}
+
+.font-jp-serif {
+  font-family: var(--font-jp-serif);
+}
+
+.jp-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+/* Whisper-thin modern scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 2px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--rule-strong);
+}
+
+/* Ultra-subtle analog matte print / film grain */
+.aterves-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] .aterves-grain {
+  opacity: 0.04;
+}
+
+/* ============================================================================
+   Smooth Collapsible Sidebar Transitions (Left Rail & Right Inspector/Drawers)
+   ============================================================================ */
+
+:root {
+  --sidebar-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sidebar-duration: 260ms;
+}
+
+.aterves-sidebar-shell {
+  transition: width var(--sidebar-duration) var(--sidebar-ease);
+}
+
+.aterves-sidebar-layer {
+  transition:
+    opacity 160ms ease,
+    transform var(--sidebar-duration) var(--sidebar-ease);
+}
+
+.aterves-sidebar-layer-enter {
+  transition:
+    opacity 200ms ease,
+    transform var(--sidebar-duration) var(--sidebar-ease);
+}
+
+.aterves-right-panel {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-left-style: solid;
+  border-left-width: 1px;
+  transition:
+    width 240ms var(--sidebar-ease),
+    border-left-color 200ms ease;
+}
+
+.aterves-right-panel[data-open="false"] {
+  border-left-color: transparent !important;
+}
+
+.aterves-right-panel-inner {
+  height: 100%;
+  contain: layout style paint;
+  transition: opacity 180ms var(--sidebar-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aterves-sidebar-shell,
+  .aterves-sidebar-layer,
+  .aterves-sidebar-layer-enter,
+  .aterves-right-panel,
+  .aterves-right-panel-inner {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+/* ============================================================================
+   Ashtray — Stylized Center Flame Animation (Burn All)
+   ============================================================================ */
+
+@keyframes ashtray-char-fade {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  35% {
+    opacity: 0.45;
+    transform: scale(0.985);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes ashtray-flame-center {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) translateY(14px);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.06) translateY(0);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(0.98) translateY(-3px);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(1.08) translateY(-5px);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1) translateY(-2px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.72) translateY(-16px);
+  }
+}
+
+@keyframes ashtray-flame-core {
+  0%, 100% {
+    transform: scaleY(0.92) scaleX(0.96);
+  }
+  50% {
+    transform: scaleY(1.08) scaleX(1.04);
+  }
+}
+
+@keyframes ashtray-ring-expand {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  25% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+@keyframes ashtray-spark-dot {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--spark-x, 0px), var(--spark-y, -48px), 0) scale(0.2);
+  }
+}
+
+.ashtray-incinerate {
+  animation: ashtray-char-fade 1.55s cubic-bezier(0.32, 0.04, 0.28, 1) forwards;
+  pointer-events: none;
+}
+
+.ashtray-flame-center {
+  animation: ashtray-flame-center 2.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center bottom;
+}
+
+.ashtray-flame-core {
+  animation: ashtray-flame-core 0.7s ease-in-out infinite;
+  transform-origin: center 78%;
+}
+
+.ashtray-ring-expand {
+  animation: ashtray-ring-expand 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ashtray-spark-dot {
+  animation: ashtray-spark-dot 1.45s cubic-bezier(0.18, 0.7, 0.3, 1) var(--spark-delay, 0.15s) forwards;
+}
+
+/* ============================================================================
+   Aterves Custom Software Cursor (Immune to Windows 11 Hardware Cursor Bug)
+   ============================================================================ */
+
+:root[data-custom-cursor="on"],
+:root[data-custom-cursor="on"] *,
+:root[data-custom-cursor="on"] *::before,
+:root[data-custom-cursor="on"] *::after {
+  cursor: none !important;
+}
+
+:root[data-custom-cursor="on"] iframe,
+:root[data-custom-cursor="on"] webview {
+  cursor: auto !important;
+}
+
+[data-hide-cursor="true"],
+[data-hide-cursor="true"] * {
+  cursor: none !important;
+}
+
+.aterves-cursor-root {
+  position: fixed;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  z-index: 2147483647;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(-100px, -100px, 0);
+  will-change: transform;
+}
+
+.aterves-cursor-glyph {
+  transform-origin: 0 0;
+  transition: transform 75ms cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 1px 2px var(--cursor-shadow));
+}
+
+@keyframes aterves-cursor-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.aterves-cursor-spin {
+  transform-origin: 16.5px 16.5px;
+  animation: aterves-cursor-spin 0.85s linear infinite;
+}
+
+/* ============================================================================
+   PLG.34 DOCX Viewer — Scoped Document Stage & Live Find Highlights
+   ============================================================================ */
+
+.aterves-docx-stage {
+  user-select: text;
+  -webkit-user-select: text;
+  min-height: 100%;
+  width: 100%;
+}
+
+.aterves-docx-stage > div > div[class$="-wrapper"] {
+  background: transparent !important;
+  padding: 24px 20px 48px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.aterves-docx-stage section[class*="aterves-docx"] {
+  background: #ffffff !important;
+  color: #111112;
+  border: 1px solid var(--rule-strong);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08) !important;
+  margin-bottom: 0 !important;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+}
+
+:root[data-theme="dark"] .aterves-docx-stage section[class*="aterves-docx"] {
+  box-shadow: 0 4px 22px rgba(0, 0, 0, 0.45) !important;
+}
+
+.aterves-docx-stage.is-flow section[class*="aterves-docx"] {
+  width: min(860px, calc(100% - 24px)) !important;
+  min-height: auto !important;
+  padding: 36px 44px !important;
+}
+
+.aterves-docx-stage section[class*="aterves-docx"] img {
+  max-width: 100%;
+  height: auto;
+}
+
+.aterves-docx-stage section[class*="aterves-docx"] a {
+  color: #1d4ed8;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.aterves-docx-stage mark.aterves-docx-find-hit {
+  background-color: rgba(250, 204, 21, 0.45);
+  color: #111112;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.aterves-docx-stage mark.aterves-docx-find-hit.is-current {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  outline: 2px solid var(--accent);
+}
+
+/* Minimal responsive adjustments for half-screen / narrow desktop windows */
+@media (max-width: 1024px) {
+  .aterves-masthead-title {
+    font-size: clamp(22px, 3.2vw, 34px) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .aterves-modal {
+    max-width: calc(100vw - 24px) !important;
+  }
+}

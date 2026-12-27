@@ -1,0 +1,394 @@
+/* ============================================================================
+   Japanese UI Style Variants — Real Typography, Controls, Borders & Rhythm
+   ============================================================================ */
+
+/* 01. Tokyo Editorial — Architectural Zine & Crisp Geometric Studio */
+:root[data-jp-style="tokyo-editorial"] {
+  --font-sans: "Inter", "Zen Kaku Gothic New", "Noto Sans JP", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --font-jp-display: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --font-ui-control: "Space Grotesk", "Zen Kaku Gothic New", sans-serif;
+  --ui-radius: 2px;
+  --ui-card-radius: 2px;
+  --ui-border-style: solid;
+  --ui-border-width: 1px;
+  --ui-btn-shadow: none;
+  --ui-btn-shadow-accent: none;
+  --ui-card-shadow: none;
+  --ui-title-weight: 500;
+  --ui-title-tracking: 0.16em;
+  --ui-title-transform: uppercase;
+  --ui-btn-tracking: 0.08em;
+  --ui-btn-transform: none;
+  --jp-stamp-border: 1px solid var(--accent);
+  --jp-stamp-bg: transparent;
+  --jp-stamp-transform: none;
+  --jp-slash-transform: none;
+}
+
+/* 02. Shibuya Street — Bold Poster Display, Sharp 0px Cuts & Hard Ink Shadows */
+:root[data-jp-style="shibuya-street"] {
+  --font-sans: "Space Grotesk", "Zen Kaku Gothic New", "Noto Sans JP", system-ui, sans-serif;
+  --font-display: "Syne", "Dela Gothic One", "Zen Kaku Gothic New", sans-serif;
+  --font-jp-display: "Dela Gothic One", "Zen Kaku Gothic New", sans-serif;
+  --font-ui-control: "Space Grotesk", "Zen Kaku Gothic New", sans-serif;
+  --ui-radius: 0px;
+  --ui-card-radius: 0px;
+  --ui-border-style: solid;
+  --ui-border-width: 1.5px;
+  --ui-btn-shadow: 2px 2px 0 var(--ink-primary);
+  --ui-btn-shadow-accent: 2.5px 2.5px 0 var(--ink-primary);
+  --ui-card-shadow: 2px 2px 0 var(--rule-strong);
+  --ui-title-weight: 700;
+  --ui-title-tracking: 0.06em;
+  --ui-title-transform: uppercase;
+  --ui-btn-tracking: 0.1em;
+  --ui-btn-transform: uppercase;
+  --jp-stamp-border: 1.5px solid var(--accent);
+  --jp-stamp-bg: var(--accent-soft);
+  --jp-stamp-transform: skewX(-10deg);
+  --jp-slash-transform: skewX(-28deg);
+}
+
+/* 03. Kyoto Mincho — Literary Print Monograph, Serif Display & Double Keisen */
+:root[data-jp-style="kyoto-mincho"] {
+  --font-sans: "Inter", "Shippori Mincho", "Noto Sans JP", system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", "Shippori Mincho", "Yu Mincho", serif;
+  --font-jp-display: "Shippori Mincho", "Yu Mincho", serif;
+  --font-ui-control: "Shippori Mincho", "Cormorant Garamond", Georgia, serif;
+  --ui-radius: 1px;
+  --ui-card-radius: 1px;
+  --ui-border-style: double;
+  --ui-border-width: 3px;
+  --ui-btn-shadow: none;
+  --ui-btn-shadow-accent: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  --ui-card-shadow: none;
+  --ui-title-weight: 600;
+  --ui-title-tracking: 0.12em;
+  --ui-title-transform: none;
+  --ui-btn-tracking: 0.1em;
+  --ui-btn-transform: none;
+  --jp-stamp-border: 2px double var(--accent);
+  --jp-stamp-bg: transparent;
+  --jp-stamp-transform: none;
+  --jp-slash-transform: none;
+}
+
+/* 04. Neo Blueprint (Cyber-Brutal) — DotGothic16 Pixel-Gothic & Technical Hardware */
+:root[data-jp-style="cyber-brutal"] {
+  --font-sans: "JetBrains Mono", "Noto Sans JP", monospace;
+  --font-display: "DotGothic16", "JetBrains Mono", monospace;
+  --font-jp-display: "DotGothic16", "JetBrains Mono", monospace;
+  --font-ui-control: "JetBrains Mono", "DotGothic16", monospace;
+  --ui-radius: 0px;
+  --ui-card-radius: 0px;
+  --ui-border-style: dashed;
+  --ui-border-width: 1px;
+  --ui-btn-shadow: none;
+  --ui-btn-shadow-accent: 0 0 0 1px var(--accent);
+  --ui-card-shadow: none;
+  --ui-title-weight: 400;
+  --ui-title-tracking: 0.12em;
+  --ui-title-transform: uppercase;
+  --ui-btn-tracking: 0.1em;
+  --ui-btn-transform: uppercase;
+  --jp-stamp-border: 1px dashed var(--accent);
+  --jp-stamp-bg: transparent;
+  --jp-stamp-transform: none;
+  --jp-slash-transform: none;
+}
+
+/* Font Size Presets (small = original 1x, normal = default 1.12x, large = 1.25x) */
+:root[data-font-size="small"] {
+  --font-scale: 1;
+}
+:root[data-font-size="normal"] {
+  --font-scale: 1.12;
+}
+:root[data-font-size="large"] {
+  --font-scale: 1.25;
+}
+
+/* Scale arbitrary pixel text utilities with --font-scale */
+.text-\[9px\] { font-size: calc(9px * var(--font-scale)); }
+.text-\[9\.5px\] { font-size: calc(9.5px * var(--font-scale)); }
+.text-\[10px\] { font-size: calc(10px * var(--font-scale)); }
+.text-\[10\.5px\] { font-size: calc(10.5px * var(--font-scale)); }
+.text-\[11px\] { font-size: calc(11px * var(--font-scale)); }
+.text-\[11\.5px\] { font-size: calc(11.5px * var(--font-scale)); }
+.text-\[12px\] { font-size: calc(12px * var(--font-scale)); }
+.text-\[12\.5px\] { font-size: calc(12.5px * var(--font-scale)); }
+.text-\[13px\] { font-size: calc(13px * var(--font-scale)); }
+.text-\[13\.5px\] { font-size: calc(13.5px * var(--font-scale)); }
+.text-\[14px\] { font-size: calc(14px * var(--font-scale)); }
+.text-\[15px\] { font-size: calc(15px * var(--font-scale)); }
+.text-\[16px\] { font-size: calc(16px * var(--font-scale)); }
+.text-\[36px\] { font-size: calc(36px * var(--font-scale)); }
+
+.jp-zine-stamp {
+  border: var(--jp-stamp-border, 1px solid var(--accent));
+  background-color: var(--jp-stamp-bg, transparent);
+  color: var(--accent);
+  opacity: 0.85;
+  transform: var(--jp-stamp-transform, none);
+}
+
+.jp-zine-slash {
+  transform: var(--jp-slash-transform, none);
+}
+
+/* ============================================================================
+   Semantic Variant-Aware UI Classes (Titles, Buttons, Cards, Controls)
+   ============================================================================ */
+
+.aterves-display {
+  font-family: var(--font-display);
+  font-weight: var(--ui-title-weight);
+  letter-spacing: var(--ui-title-tracking);
+  text-transform: var(--ui-title-transform);
+}
+
+.aterves-title {
+  font-family: var(--font-display);
+  font-weight: var(--ui-title-weight);
+  letter-spacing: var(--ui-title-tracking);
+  text-transform: var(--ui-title-transform);
+}
+
+.aterves-control {
+  font-family: var(--font-ui-control);
+  border-radius: var(--ui-radius);
+  letter-spacing: var(--ui-btn-tracking);
+}
+
+.aterves-btn {
+  font-family: var(--font-ui-control);
+  border-radius: var(--ui-radius);
+  letter-spacing: var(--ui-btn-tracking);
+  text-transform: var(--ui-btn-transform);
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.aterves-btn-accent {
+  box-shadow: var(--ui-btn-shadow-accent);
+}
+.aterves-btn-accent:hover:not(:disabled) {
+  opacity: 0.94;
+}
+:root[data-jp-style="shibuya-street"] .aterves-btn-accent:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3.5px 3.5px 0 var(--ink-primary);
+}
+:root[data-jp-style="shibuya-street"] .aterves-btn-accent:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink-primary);
+}
+
+.aterves-btn-primary {
+  box-shadow: var(--ui-btn-shadow);
+}
+:root[data-jp-style="shibuya-street"] .aterves-btn-primary {
+  box-shadow: 2.5px 2.5px 0 var(--accent);
+}
+:root[data-jp-style="shibuya-street"] .aterves-btn-primary:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3.5px 3.5px 0 var(--accent);
+}
+:root[data-jp-style="shibuya-street"] .aterves-btn-primary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--accent);
+}
+
+.aterves-btn-outline {
+  border-style: var(--ui-border-style);
+  border-width: 1px;
+}
+:root[data-jp-style="shibuya-street"] .aterves-btn-outline {
+  border-width: 1.5px;
+  border-color: var(--ink-primary);
+}
+:root[data-jp-style="kyoto-mincho"] .aterves-btn-outline {
+  border-style: double;
+  border-width: 3px;
+}
+:root[data-jp-style="cyber-brutal"] .aterves-btn-outline {
+  border-style: dashed;
+}
+
+.aterves-card {
+  border-radius: var(--ui-card-radius);
+  box-shadow: var(--ui-card-shadow);
+  transition: transform 110ms ease, box-shadow 110ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+:root[data-jp-style="shibuya-street"] .aterves-card {
+  border-width: 1.5px;
+}
+:root[data-jp-style="shibuya-street"] .aterves-card:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--accent);
+  border-color: var(--ink-primary) !important;
+}
+:root[data-jp-style="kyoto-mincho"] .aterves-card {
+  border-style: double;
+  border-width: 3px;
+}
+:root[data-jp-style="cyber-brutal"] .aterves-card {
+  border-style: dashed;
+}
+:root[data-jp-style="cyber-brutal"] .aterves-card:hover {
+  border-color: var(--accent) !important;
+}
+
+.aterves-input {
+  border-radius: var(--ui-radius);
+  border-style: var(--ui-border-style);
+}
+:root[data-jp-style="kyoto-mincho"] .aterves-input {
+  border-style: solid;
+}
+:root[data-jp-style="cyber-brutal"] .aterves-input {
+  font-family: var(--font-mono);
+  border-style: dashed;
+}
+:root[data-jp-style="shibuya-street"] .aterves-input {
+  border-width: 1.5px;
+}
+
+.aterves-input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 120ms ease;
+}
+.aterves-input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
+.aterves-checkbox {
+  border-radius: var(--ui-radius);
+}
+:root[data-jp-style="shibuya-street"] .aterves-checkbox {
+  border-width: 1.5px;
+}
+:root[data-jp-style="shibuya-street"] .aterves-checkbox[data-checked="true"] {
+  box-shadow: 1.5px 1.5px 0 var(--ink-primary);
+}
+:root[data-jp-style="cyber-brutal"] .aterves-checkbox {
+  border-style: dashed;
+}
+
+.aterves-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  outline: none;
+}
+.aterves-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: var(--ui-radius);
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--slider-pct, 0%),
+    var(--rule-strong) var(--slider-pct, 0%),
+    var(--rule-strong) 100%
+  );
+}
+.aterves-slider-md::-webkit-slider-runnable-track {
+  height: 4px;
+}
+.aterves-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: var(--ui-radius);
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  transition: transform 100ms ease, background-color 120ms ease;
+}
+.aterves-slider-md::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+}
+.aterves-slider:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.12);
+  background: var(--accent);
+}
+.aterves-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.aterves-slider::-moz-range-track {
+  height: 3px;
+  border-radius: var(--ui-radius);
+  background: var(--rule-strong);
+}
+.aterves-slider::-moz-range-progress {
+  height: 3px;
+  border-radius: var(--ui-radius);
+  background: var(--accent);
+}
+.aterves-slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--ui-radius);
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--accent);
+  transition: transform 100ms ease, background-color 120ms ease;
+}
+:root[data-jp-style="shibuya-street"] .aterves-slider::-webkit-slider-thumb {
+  box-shadow: 1.5px 1.5px 0 var(--ink-primary);
+}
+
+.aterves-modal {
+  border-radius: var(--ui-card-radius);
+}
+:root[data-jp-style="shibuya-street"] .aterves-modal {
+  border-width: 1.5px;
+  border-color: var(--ink-primary);
+  box-shadow: 5px 5px 0 var(--accent);
+}
+:root[data-jp-style="kyoto-mincho"] .aterves-modal {
+  border-style: double;
+  border-width: 3px;
+}
+:root[data-jp-style="cyber-brutal"] .aterves-modal {
+  border-style: dashed;
+}
+
+/* Variant-specific Cyber-Brutal bracket flourish on accent/primary buttons */
+:root[data-jp-style="cyber-brutal"] .aterves-btn-accent::before,
+:root[data-jp-style="cyber-brutal"] .aterves-btn-primary::before {
+  content: "[";
+  opacity: 0.7;
+  margin-right: 2px;
+}
+:root[data-jp-style="cyber-brutal"] .aterves-btn-accent::after,
+:root[data-jp-style="cyber-brutal"] .aterves-btn-primary::after {
+  content: "]";
+  opacity: 0.7;
+  margin-left: 2px;
+}
+
+/* Variant-specific Kyoto Mincho subtle italic flourish on display mastheads */
+:root[data-jp-style="kyoto-mincho"] .aterves-masthead-title {
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+:root[data-jp-style="shibuya-street"] .aterves-masthead-title {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+:root[data-jp-style="cyber-brutal"] .aterves-masthead-title {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:root[data-jp-style="tokyo-editorial"] .aterves-masthead-title {
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
