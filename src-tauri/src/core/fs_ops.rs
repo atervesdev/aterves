@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::core::db::{new_id, AppState};
+use crate::core::db::{new_id, now_unix, AppState};
 use crate::core::media_core::JobProgressEvent;
 
 const CHUNK_SIZE: usize = 512 * 1024; // 512 KB streaming buffer
@@ -437,4 +437,110 @@ pub fn unique_path_in_dir(dir: &Path, filename: &str, suffix_word: &str) -> (Str
     let fallback = format!("{stem}_{suffix_word}");
     let path = dir.join(&fallback);
     (fallback, path)
+}
+
+/// Validates and trims a single file or folder name, rejecting traversal segments
+/// and illegal Windows/POSIX filename characters or control characters.
+pub fn sanitize_filename(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        return Err("Invalid name".into());
+    }
+    if trimmed.chars().any(|c| {
+        matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control()
+    }) {
+        return Err("Name contains invalid filename characters".into());
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Generates a non-colliding numbered path in `dir` (e.g. `file (2).png`, `file (3).png`).
+pub fn unique_numbered_path_in_dir(dir: &Path, filename: &str) -> (String, PathBuf) {
+    let candidate = dir.join(filename);
+    if !candidate.exists() {
+        return (filename.to_string(), candidate);
+    }
+
+    let p = Path::new(filename);
+    let stem = p
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| filename.to_string());
+    let ext = p.extension().map(|e| e.to_string_lossy().to_string());
+
+    for n in 2..=999 {
+        let next_name = match &ext {
+            Some(e) => format!("{stem} ({n}).{e}"),
+            None => format!("{stem} ({n})"),
+        };
+        let next_path = dir.join(&next_name);
+        if !next_path.exists() {
+            return (next_name, next_path);
+        }
+    }
+
+    let fallback = format!("{stem}_{}", now_unix());
+    let path = dir.join(&fallback);
+    (fallback, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aterves_fs_ops_{tag}_{}", new_id()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn sanitize_filename_accepts_valid_and_rejects_unsafe() {
+        assert_eq!(sanitize_filename("  report_2026.pdf  ").unwrap(), "report_2026.pdf");
+        assert!(sanitize_filename("").is_err());
+        assert!(sanitize_filename("   ").is_err());
+        assert!(sanitize_filename(".").is_err());
+        assert!(sanitize_filename("..").is_err());
+        for bad in ["a/b", r"a\b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a\nb"] {
+            assert!(sanitize_filename(bad).is_err(), "expected error for {bad:?}");
+        }
+    }
+
+    #[test]
+    fn unique_path_in_dir_resolves_collisions() {
+        let dir = make_temp_dir("copy");
+        let (n0, p0) = unique_path_in_dir(&dir, "note.txt", "copy");
+        assert_eq!(n0, "note.txt");
+        fs::write(&p0, "a").unwrap();
+
+        let (n1, p1) = unique_path_in_dir(&dir, "note.txt", "copy");
+        assert_eq!(n1, "note (copy).txt");
+        fs::write(&p1, "b").unwrap();
+
+        let (n2, _) = unique_path_in_dir(&dir, "note.txt", "copy");
+        assert_eq!(n2, "note (copy 2).txt");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unique_numbered_path_resolves_collisions_with_and_without_ext() {
+        let dir = make_temp_dir("num");
+        let (n0, p0) = unique_numbered_path_in_dir(&dir, "shot.png");
+        assert_eq!(n0, "shot.png");
+        fs::write(&p0, "1").unwrap();
+
+        let (n1, p1) = unique_numbered_path_in_dir(&dir, "shot.png");
+        assert_eq!(n1, "shot (2).png");
+        fs::write(&p1, "2").unwrap();
+
+        let (n2, _) = unique_numbered_path_in_dir(&dir, "shot.png");
+        assert_eq!(n2, "shot (3).png");
+
+        fs::create_dir(dir.join("Album")).unwrap();
+        let (d1, _) = unique_numbered_path_in_dir(&dir, "Album");
+        assert_eq!(d1, "Album (2)");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
