@@ -42,7 +42,7 @@ import {
   type HomeWeatherDto,
   type WeatherIconKind,
 } from "./api";
-import { getPluginHomeWidgets, subscribeModules } from "../../core/registry";
+import { getModulesSnapshot, getPluginHomeWidgets, subscribeModules } from "../../core/registry";
 import { PluginErrorBoundary } from "../../core/components/PluginErrorBoundary";
 import { useSyncExternalStore } from "react";
 
@@ -326,7 +326,7 @@ export function HomePane({
   const secondCity = REGIONAL_CITIES.find((entry) => entry.id === comparisonCity && entry.id !== city) ?? REGIONAL_CITIES.find((entry) => entry.id !== city)!;
   const selectedCities = useMemo(() => [primaryCity, secondCity], [primaryCity, secondCity]);
   const selectedCurrencies = useMemo(() => [...new Set(homeCurrencies)].filter((code) => REGIONAL_CURRENCIES.some((item) => item.code === code)), [homeCurrencies]);
-  useSyncExternalStore(subscribeModules, () => getPluginHomeWidgets().length);
+  useSyncExternalStore(subscribeModules, getModulesSnapshot);
   const pluginHomeWidgets = getPluginHomeWidgets();
   const [now, setNow] = useState<Date>(() => new Date());
   const [tempUnit, setTempUnit] = useState<"C" | "F">(() => loadTempUnit());
@@ -1287,6 +1287,10 @@ export function HomePane({
                         className="group relative"
                         style={{ borderColor: "var(--rule)" }}
                       >
+                        <span
+                          className="absolute left-0 top-0 bottom-0 w-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-100 z-10 pointer-events-none"
+                          style={{ backgroundColor: "var(--accent)" }}
+                        />
                         <PluginErrorBoundary pluginId={module.id} pluginName={module.name}>
                           {widget.render({
                             activeWorkspaceId: workspaceId ?? "",
@@ -1536,7 +1540,7 @@ export function HomePane({
           ) : (
             <div className="flex items-center gap-3">
               <span className="font-mono-tech text-[9.5px] tracking-[0.14em]" style={{ color: "var(--ink-faint)" }}>
-                {currencyLoading ? `SYNCING ${currencies.join(" ? ")} RATES?` : "EXCHANGE RATES OFFLINE"}
+                {currencyLoading ? `SYNCING ${currencies.join(" · ")} RATES…` : "EXCHANGE RATES OFFLINE"}
               </span>
               {!currencyLoading && <button type="button" onClick={() => void refreshCurrency(true)} className="font-mono-tech text-[9.5px] tracking-[0.12em] underline cursor-pointer" style={{ color: "var(--accent)" }}>RETRY</button>}
             </div>
