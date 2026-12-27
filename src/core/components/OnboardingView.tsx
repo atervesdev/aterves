@@ -56,9 +56,11 @@ interface OnboardingViewProps {
   onThemeChange: (theme: ThemeMode) => void;
   jpStyle: JpStyleMode;
   onJpStyleChange: (style: JpStyleMode) => void;
+  backgroundTexture: boolean;
+  onBackgroundTextureChange: (enabled: boolean) => void;
 }
 
-type OnboardingStep = "root" | "workspace" | "choice" | "appearance" | "language" | "city" | "currency" | "date-time" | "plugins" | "library" | "finish";
+type OnboardingStep = "root" | "workspace" | "choice" | "theme" | "style" | "language" | "city" | "currency" | "date-time" | "plugins" | "library" | "finish";
 
 const BUILTIN_ONBOARDING_PLUGINS = [
   { id: "vault", name: "Vault", tag: "Built-in · E2EE", desc: "Passwords, TOTP 2FA & encrypted files" },
@@ -104,6 +106,8 @@ export function OnboardingView({
   onThemeChange,
   jpStyle,
   onJpStyleChange,
+  backgroundTexture,
+  onBackgroundTextureChange,
 }: OnboardingViewProps) {
   const orderedHomeCurrencies = normalizeCurrencyWatchlist([currency, ...homeCurrencies.filter((code) => code !== currency)]);
   const selectHomeCurrency = (slot: number, nextCurrency: CurrencyPreference) => {
@@ -246,7 +250,8 @@ export function OnboardingView({
 
   const hasVault = selectedPlugins.includes("vault");
   const setupSteps: OnboardingStep[] = [
-    "appearance",
+    "theme",
+    "style",
     "language",
     "city",
     "currency",
@@ -257,12 +262,13 @@ export function OnboardingView({
   ];
   const setupStepIndex = setupSteps.indexOf(step);
   const setupCopy: Partial<Record<OnboardingStep, { eyebrow: string; title: string; description: string }>> = {
-    appearance: { eyebrow: "01 / LOOK & FEEL", title: "How should Aterves look?", description: "Choose a starting appearance. You can refine colors and typography later." },
-    language: { eyebrow: "02 / DISPLAY LANGUAGE", title: "Choose your language.", description: "This controls Aterves’s interface language." },
-    city: { eyebrow: "03 / CITY & TIME", title: "Choose your Home cities.", description: "Set the main and secondary clocks side by side." },
-    currency: { eyebrow: "04 / CURRENCY", title: "Choose your Home currencies.", description: "Your primary currency is used across Home FX and compatible plugins." },
-    "date-time": { eyebrow: "05 / DATE & TIME", title: "Choose how dates appear.", description: "The regional default follows your selected city. Timestamps use its time zone." },
-    plugins: { eyebrow: "06 / BUILT-IN PLUGINS · OPTIONAL", title: "Enable built-in plugins?", description: "Both are optional and stay disabled unless you turn them on." },
+    theme: { eyebrow: "01 / THEME", title: "How should Aterves look?", description: "Choose a starting theme and surface texture. You can refine colors later." },
+    style: { eyebrow: "02 / UI STYLE & TYPOGRAPHY", title: "Choose your style & typography.", description: "Set the fonts, border motifs, and button feel across Aterves." },
+    language: { eyebrow: "03 / DISPLAY LANGUAGE", title: "Choose your language.", description: "This controls Aterves’s interface language." },
+    city: { eyebrow: "04 / CITY & TIME", title: "Choose your Home cities.", description: "Set the main and secondary clocks side by side." },
+    currency: { eyebrow: "05 / CURRENCY", title: "Choose your Home currencies.", description: "Your primary currency is used across Home FX and compatible plugins." },
+    "date-time": { eyebrow: "06 / DATE & TIME", title: "Choose how dates appear.", description: "The regional default follows your selected city. Timestamps use its time zone." },
+    plugins: { eyebrow: "07 / BUILT-IN PLUGINS · OPTIONAL", title: "Enable built-in plugins?", description: "Both are optional and stay disabled unless you turn them on." },
     library: { eyebrow: "LIBRARY · OPTIONAL", title: "Create a Library folder?", description: "Documents, Pictures, Audio, and Videos are already included." },
     finish: { eyebrow: "FINISH", title: "You’re all set.", description: "Start in your workspace, or jump straight into one of these." },
   };
@@ -692,7 +698,7 @@ export function OnboardingView({
                 type="button"
                 onClick={() => {
                   setError(null);
-                  setStep("appearance");
+                  setStep("theme");
                 }}
                 className="aterves-btn aterves-btn-primary h-10 px-6 flex items-center gap-2 text-[11.5px] font-normal transition-opacity hover:opacity-90 cursor-pointer"
                 style={{
@@ -727,7 +733,7 @@ export function OnboardingView({
             <h1 className="aterves-display aterves-masthead-title text-[34px] leading-[1.18] mb-3" style={{ color: "var(--ink-primary)" }}>{setupCopy[step]?.title}</h1>
             <p className="text-[13px] font-light leading-[1.7] mb-7" style={{ color: "var(--ink-secondary)" }}>{setupCopy[step]?.description}</p>
 
-            {step === "appearance" && (
+            {step === "theme" && (
               <div className="grid grid-cols-1 gap-2">
                 {THEME_CATALOG.map((opt) => {
                   const selected = theme === opt.id;
@@ -837,24 +843,62 @@ export function OnboardingView({
                   );
                 })}
 
-                <div className="pt-4 mt-2 border-t" style={{ borderColor: "var(--rule)" }}>
-                  <div className="flex items-baseline justify-between gap-2 mb-2.5">
+                <button
+                  type="button"
+                  onClick={() => onBackgroundTextureChange(!backgroundTexture)}
+                  className="w-full mt-2 p-3.5 border rounded-[2px] flex items-center justify-between gap-4 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{
+                    borderColor: backgroundTexture ? "var(--accent)" : "var(--rule-strong)",
+                    backgroundColor: backgroundTexture ? "var(--accent-soft)" : "var(--bg-surface)",
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="text-[13.5px] font-light"
+                        style={{ color: "var(--ink-primary)" }}
+                      >
+                        {locale === "ja"
+                          ? "背景テクスチャ・粒子オーバーレイ"
+                          : "Background Texture & Grain"}
+                      </span>
+                      <span
+                        className="font-mono-tech text-[9px] uppercase tracking-[0.1em] px-1.5 py-[1px] rounded-[2px]"
+                        style={{
+                          backgroundColor: "var(--bg-canvas)",
+                          color: backgroundTexture ? "var(--accent)" : "var(--ink-faint)",
+                        }}
+                      >
+                        {backgroundTexture ? "ON" : "OFF"}
+                      </span>
+                    </div>
                     <div
-                      className="font-mono-tech text-[9.5px] uppercase tracking-[0.16em]"
+                      className="mt-1 text-[11px] font-light"
                       style={{ color: "var(--ink-muted)" }}
                     >
-                      {locale === "ja" ? "UIスタイル・書体" : "UI Style & Typography"}
-                    </div>
-                    <div
-                      className="text-[10.5px] font-light"
-                      style={{ color: "var(--ink-faint)" }}
-                    >
                       {locale === "ja"
-                        ? "見出し・枠線・ボタンの雰囲気を選択"
-                        : "Fonts, border motifs & button feel"}
+                        ? "画面全体に微細なフィルム・紙質の粒子テクスチャを表示します。"
+                        : "Show subtle analog paper/film grain overlay across the workspace."}
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <span
+                    className="w-9 h-5 rounded-full p-0.5 flex items-center transition-colors shrink-0"
+                    style={{
+                      backgroundColor: backgroundTexture ? "var(--accent)" : "var(--rule-strong)",
+                      justifyContent: backgroundTexture ? "flex-end" : "flex-start",
+                    }}
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full"
+                      style={{ backgroundColor: "var(--bg-canvas)" }}
+                    />
+                  </span>
+                </button>
+              </div>
+            )}
+            {step === "style" && (
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {JP_STYLE_META.map((opt) => {
                       const active = jpStyle === opt.id;
                       return (
@@ -954,7 +998,6 @@ export function OnboardingView({
                       );
                     })}
                   </div>
-                </div>
               </div>
             )}
             {step === "language" && (

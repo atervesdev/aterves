@@ -1998,6 +1998,8 @@ export function App() {
           onThemeChange={prefs.setThemePersisted}
           jpStyle={prefs.jpStyle}
           onJpStyleChange={prefs.setJpStylePersisted}
+          backgroundTexture={prefs.backgroundTexture}
+          onBackgroundTextureChange={prefs.setBackgroundTexturePersisted}
           onFinishSetup={async (options) => {
             for (const id of getOptionalModuleIds()) {
               setModuleEnabled(id, options.enabledPluginIds.includes(id));
