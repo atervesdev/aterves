@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::core::db::require_active_root_dir;
-pub(crate) use crate::core::fs_ops::unique_numbered_path_in_dir;
 
 pub fn bucket_dir_name(bucket: &str) -> Result<(String, String), String> {
     match bucket.trim().to_lowercase().as_str() {

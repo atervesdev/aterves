@@ -42,12 +42,12 @@ export function QuickLaunchSection({
 
   return (
     <aside
-      className="w-full lg:w-[296px] xl:w-[324px] shrink-0 flex flex-col justify-between relative"
+      className="w-[296px] xl:w-[324px] shrink-0 flex flex-col justify-between relative"
       style={{ backgroundColor: "var(--bg-surface)" }}
     >
       {/* Upper Obi Art & Vertical Kanji Colophon */}
       <div
-        className="hidden lg:flex flex-1 flex-col justify-between p-6 border-b relative overflow-hidden min-h-[210px]"
+        className="flex flex-1 flex-col justify-between p-6 border-b relative overflow-hidden min-h-[210px]"
         style={{ borderColor: "var(--rule)" }}
       >
         <div className="flex items-center justify-between font-mono-tech text-[9.5px] tracking-[0.18em]">

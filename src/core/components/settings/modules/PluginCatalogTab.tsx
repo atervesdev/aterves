@@ -237,7 +237,7 @@ export function PluginCatalogTab({
               {filtered.length} plugin{filtered.length === 1 ? "" : "s"}
             </span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
             {filtered.map((item) => {
               const Icon = resolvePluginIcon(item.icon ?? undefined);
               const busy = Boolean(catalogBusyIds[item.id]) || catalogUpdatingAll;

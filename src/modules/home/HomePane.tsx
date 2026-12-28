@@ -314,9 +314,9 @@ export function HomePane({
         onRefreshAll={handleRefreshAll}
       />
 
-      <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+      <div className="flex-1 flex flex-row min-h-0">
         <div
-          className="flex-1 min-w-0 flex flex-col justify-between border-b lg:border-b-0 lg:border-r relative overflow-hidden"
+          className="flex-1 min-w-0 flex flex-col justify-between border-r relative overflow-hidden"
           style={{ borderColor: "var(--rule)" }}
         >
           <WorkspaceOverviewSection

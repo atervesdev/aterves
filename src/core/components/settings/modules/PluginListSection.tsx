@@ -242,7 +242,7 @@ export function PluginListSection({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5">
           {visibleModules.map((mod) => (
             <PluginCard
               key={mod.id}
