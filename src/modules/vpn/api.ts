@@ -111,28 +111,4 @@ export async function vpnExportConfig(id: string, destPath: string): Promise<voi
   return tauriInvoke<void>("vpn_export_config", { id, destPath });
 }
 
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let idx = 0;
-  let val = bytes;
-  while (val >= 1024 && idx < units.length - 1) {
-    val /= 1024;
-    idx += 1;
-  }
-  return `${val >= 100 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`;
-}
-
-export function formatRate(bytesPerSec: number): string {
-  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return "0 B/s";
-  return `${formatBytes(bytesPerSec)}/s`;
-}
-
-export function formatUptime(connectedSince: number | null, nowSec: number): string {
-  if (!connectedSince || connectedSince <= 0) return "00:00:00";
-  const diff = Math.max(0, Math.floor(nowSec - connectedSince));
-  const h = Math.floor(diff / 3600);
-  const m = Math.floor((diff % 3600) / 60);
-  const s = diff % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
+export { formatBytes, formatRate, formatUptime } from "./vpnHelpers";

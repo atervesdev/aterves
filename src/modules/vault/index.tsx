@@ -1,6 +1,6 @@
 import { Lock, LockOpen } from "lucide-react";
 import type { AtervesModule, WorkspaceItem } from "../../core/types";
-import { VaultMoveUnlockModal } from "./VaultModals";
+import { VaultMoveUnlockModal } from "./modals/VaultMoveUnlockModal";
 import { VaultPane } from "./VaultPane";
 
 export const VAULT_MOVE_MODAL_ID = "vault:move-unlock";

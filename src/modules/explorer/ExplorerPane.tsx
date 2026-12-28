@@ -1,16 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  Folder,
-  FolderOpen,
-  FileCode2,
-  Film,
-  Music,
-  Image as ImageIcon,
-  FileText,
-  AlertTriangle,
   Copy,
-  Download,
   Flame,
+  FolderOpen,
   MoreHorizontal,
   Scissors,
 } from "lucide-react";
@@ -23,7 +15,6 @@ import {
 import type { Dictionary } from "../../core/i18n";
 import type {
   DragState,
-  FileCategory,
   FileClipboardState,
   WorkspaceItem,
 } from "../../core/types";
@@ -33,22 +24,22 @@ import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
 import { useVirtualGrid } from "../../core/hooks/useVirtualGrid";
 import {
   compareExplorerItems,
-  EXPLORER_FILTER_OPTIONS,
-  ExplorerCommandStrip,
-  FloatingSelectionDock,
-  getIconGridConfig,
-  ImageThumbnailTile,
   isIconGridView,
-  VideoThumbnailTile,
 } from "../../core/components/ExplorerCommandStrip";
 import {
   ZineAmbientWatermark,
   ZineEmptyArt,
 } from "../../core/components/ZineArt";
 import {
-  ExplorerMasthead,
-  ExplorerShellHeader,
-} from "../../core/components/ExplorerShellHeader";
+  BatchDockButton,
+  buildPathSet,
+  FileBrowserBatchDock,
+  normalizePathKey,
+  searchHitToWorkspaceItem,
+} from "../../core/file-browser";
+import { ExplorerToolbar } from "./ExplorerToolbar";
+import { ExplorerListView } from "./ExplorerListView";
+import { ExplorerGridView } from "./ExplorerGridView";
 
 interface ExplorerPaneProps {
   t: Dictionary;
@@ -81,29 +72,6 @@ interface ExplorerPaneProps {
   unlinkedCount?: number;
   onOpenUnlinkedModal?: () => void;
   workspaceId: string;
-}
-
-function CategoryIcon({
-  category,
-  className = "w-3.5 h-3.5 stroke-[1.25] shrink-0",
-}: {
-  category: FileCategory;
-  className?: string;
-}) {
-  switch (category) {
-    case "folder":
-      return <Folder className={className} />;
-    case "code":
-      return <FileCode2 className={className} />;
-    case "video":
-      return <Film className={className} />;
-    case "audio":
-      return <Music className={className} />;
-    case "image":
-      return <ImageIcon className={className} />;
-    default:
-      return <FileText className={className} />;
-  }
 }
 
 export function ExplorerPane({
@@ -148,22 +116,45 @@ export function ExplorerPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [workspaceId, decorationRev]
   );
+
   const [query, setQuery] = useState("");
   const [deepResults, setDeepResults] = useState<WorkspaceSearchHit[] | null>(null);
   const [searching, setSearching] = useState(false);
+
   useEffect(() => {
     const q = query.trim();
-    if (!q) { setDeepResults(null); setSearching(false); return; }
+    if (!q) {
+      setDeepResults(null);
+      setSearching(false);
+      return;
+    }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setSearching(true);
-      void searchWorkspaceFiles({ workspaceId, rootPath: activeRelDir, query: q, includeContent: true, limit: 60 })
-        .then((hits) => { if (!cancelled) setDeepResults(hits); })
-        .catch((err) => { console.error("Workspace search failed:", err); if (!cancelled) setDeepResults([]); })
-        .finally(() => { if (!cancelled) setSearching(false); });
+      void searchWorkspaceFiles({
+        workspaceId,
+        rootPath: activeRelDir,
+        query: q,
+        includeContent: true,
+        limit: 60,
+      })
+        .then((hits) => {
+          if (!cancelled) setDeepResults(hits);
+        })
+        .catch((err) => {
+          console.error("Workspace search failed:", err);
+          if (!cancelled) setDeepResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
     }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); };
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [query, workspaceId, activeRelDir]);
+
   const {
     categoryFilter,
     setCategoryFilter,
@@ -184,14 +175,12 @@ export function ExplorerPane({
     () => new Set(dragState?.items.map((it) => it.id) ?? []),
     [dragState]
   );
-  const cutPathSet = useMemo(() => {
-    if (fileClipboard?.mode !== "cut") return new Set<string>();
-    return new Set(
-      fileClipboard.items.map((it) => it.path.replace(/\//g, "\\").toLowerCase())
-    );
-  }, [fileClipboard]);
+  const cutPathSet = useMemo(
+    () => (fileClipboard?.mode === "cut" ? buildPathSet(fileClipboard.items) : new Set<string>()),
+    [fileClipboard]
+  );
   const isItemCut = (item: WorkspaceItem) =>
-    cutPathSet.has(item.path.replace(/\//g, "\\").toLowerCase());
+    cutPathSet.has(normalizePathKey(item.path));
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -297,53 +286,35 @@ export function ExplorerPane({
   };
 
   const isIconGrid = isIconGridView(viewMode);
-  const gridConfig = getIconGridConfig(viewMode);
+  const singleSelected =
+    selectedIds.length === 1
+      ? items.find((it) => it.id === selectedIds[0]) ?? null
+      : null;
 
   return (
     <section
       className="flex-1 flex flex-col min-w-0 relative"
       style={{ backgroundColor: "var(--bg-canvas)" }}
     >
-      <ExplorerShellHeader
-        canNavigateUp={activeRelDir !== ""}
-        onNavigateUp={onNavigateUp}
-        onCopyPath={handleCopyCurrentPath}
-        copiedPath={copiedPath}
-        copyPathTitle={currentFullPath}
-        copyPathLabel={t.copyPath}
-        copiedLabel={t.copied}
+      <ExplorerToolbar
+        t={t}
+        bilingual={bilingual}
+        workspaceName={workspaceName}
+        workspaceJpLabel={workspaceJpLabel}
+        currentFullPath={currentFullPath}
+        activeRelDir={activeRelDir}
         selectedCount={selectedIds.length}
-        selectedCountLabel={t.selectedCount}
         query={query}
         onQueryChange={setQuery}
-        searchPlaceholder={t.searchPlaceholder}
+        copiedPath={copiedPath}
+        onCopyPath={handleCopyCurrentPath}
+        onNavigateUp={onNavigateUp}
         inspectorOpen={inspectorOpen}
         onToggleInspector={onToggleInspector}
-        inspectorTitle={t.inspectorTitle}
-        rightExtra={
-          unlinkedCount > 0 && onOpenUnlinkedModal ? (
-            <button
-              onClick={onOpenUnlinkedModal}
-              className="h-[26px] px-2 flex items-center gap-1.5 rounded-[2px] border font-mono-tech text-[10.5px] tracking-[0.04em] transition-colors cursor-pointer shrink-0 hover:opacity-90"
-              style={{
-                backgroundColor: "rgba(217, 119, 6, 0.10)",
-                borderColor: "rgba(217, 119, 6, 0.35)",
-                color: "#d97706",
-              }}
-              title="Some saved file records (tags/notes) lost their files on disk. Click to review and relink."
-            >
-              <AlertTriangle className="w-3 h-3 stroke-[1.6] shrink-0" />
-              <span>{unlinkedCount} unlinked</span>
-            </button>
-          ) : null
-        }
-      />
-
-      {/* File Explorer Command Strip: Filter Dropdown | Sort Dropdown + Dir | View Dropdown */}
-      <ExplorerCommandStrip
-        filterValue={categoryFilter}
-        onFilterChange={setCategoryFilter}
-        filterOptions={EXPLORER_FILTER_OPTIONS}
+        unlinkedCount={unlinkedCount}
+        onOpenUnlinkedModal={onOpenUnlinkedModal}
+        categoryFilter={categoryFilter}
+        onCategoryFilterChange={setCategoryFilter}
         sortBy={sortBy}
         onSortByChange={setSortBy}
         sortDir={sortDir}
@@ -352,94 +323,10 @@ export function ExplorerPane({
         onViewModeChange={setViewMode}
         filteredCount={filtered.length}
         totalCount={items.length}
-        isFiltered={categoryFilter !== "all" || query.trim() !== ""}
         onRefresh={onRefresh}
+        pluginBanners={pluginBanners}
       />
 
-      {/* Editorial Workspace / Folder Masthead */}
-      <ExplorerMasthead
-        title={
-          activeRelDir
-            ? activeRelDir.split(/[\\/]/).filter(Boolean).pop() ?? workspaceName.replace(/_/g, " ")
-            : workspaceName.replace(/_/g, " ")
-        }
-        bilingual={bilingual}
-        kanji="探"
-        kanjiLabel={activeRelDir ? `/${activeRelDir}` : workspaceJpLabel || "アテルヴェス"}
-        subtitle={
-          activeRelDir
-            ? `${workspaceName.toUpperCase()} // ${activeRelDir}`
-            : "WORKSPACE ROOT"
-        }
-        itemCount={filtered.length}
-        itemsCountLabel={t.itemsCount}
-      />
-
-      {pluginBanners.map((banner) => {
-        const isWarn = banner.tone === "warning";
-        const accentColor = isWarn ? "#d97706" : "var(--accent)";
-        return (
-          <div
-            key={`${banner.pluginId}:${banner.id}`}
-            className="mx-4 mt-2 px-3 py-1.5 rounded-[3px] border flex items-center justify-between gap-3 shrink-0"
-            style={{
-              backgroundColor: isWarn
-                ? "rgba(217, 119, 6, 0.08)"
-                : "var(--accent-soft)",
-              borderColor: isWarn
-                ? "rgba(217, 119, 6, 0.32)"
-                : "var(--rule-strong)",
-            }}
-          >
-            <div className="flex items-center gap-2 min-w-0 font-mono-tech text-[10.5px]">
-              <AlertTriangle
-                className="w-3.5 h-3.5 shrink-0"
-                style={{ color: accentColor }}
-              />
-              <span className="truncate" style={{ color: "var(--ink-primary)" }}>
-                {banner.title}
-              </span>
-              {banner.badge && (
-                <span
-                  className="text-[9.5px] uppercase px-1.5 py-[1px] rounded-[2px] border shrink-0"
-                  style={{
-                    borderColor: isWarn ? "rgba(217, 119, 6, 0.3)" : "var(--rule-strong)",
-                    color: accentColor,
-                  }}
-                >
-                  {banner.badge}
-                </span>
-              )}
-              {banner.subtitle && (
-                <span
-                  className="text-[9.5px] truncate hidden sm:inline"
-                  style={{ color: "var(--ink-muted)" }}
-                >
-                  {banner.subtitle}
-                </span>
-              )}
-            </div>
-            {banner.actionLabel && banner.onAction && (
-              <button
-                type="button"
-                onClick={banner.onAction}
-                className="h-6 px-2.5 rounded-[2px] border flex items-center gap-1.5 font-mono-tech text-[10px] shrink-0 cursor-pointer hover:opacity-90"
-                style={{
-                  borderColor: accentColor,
-                  backgroundColor: accentColor,
-                  color: "#fff",
-                }}
-                title={banner.actionTitle || banner.actionLabel}
-              >
-                <Download className="w-3 h-3 stroke-[1.8]" />
-                <span>{banner.actionLabel}</span>
-              </button>
-            )}
-          </div>
-        );
-      })}
-
-      {/* Main Explorer Content */}
       <div
         ref={containerRef}
         className="flex-1 overflow-y-auto select-none relative"
@@ -458,39 +345,44 @@ export function ExplorerPane({
             bilingual={bilingual}
           />
         )}
+
         {query.trim() ? (
           <div className="p-4 space-y-1">
-            {searching && <div className="px-2 py-3 text-xs opacity-60">Searching folders…</div>}
+            {searching && (
+              <div className="px-2 py-3 text-xs opacity-60">Searching folders…</div>
+            )}
             {(deepResults ?? []).map((hit) => {
-              const hitItem: WorkspaceItem = {
-                id: hit.id,
-                index: "SEARCH",
-                name: hit.name,
-                ext: hit.ext,
-                category: hit.category,
-                path: hit.path,
-                relPath: hit.relPath,
-                sizeBytes: hit.sizeBytes,
-                sizeLabel: hit.sizeLabel,
-                modified: hit.modified,
-                tags: hit.tags,
-                note: hit.note,
-              };
+              const hitItem = searchHitToWorkspaceItem(hit);
               return (
                 <div
                   key={hit.path}
                   className="flex items-center gap-2 rounded px-2 py-2 hover:bg-[var(--bg-hover)]"
                   onContextMenu={(e) => handleItemContextMenu(e, hitItem)}
                 >
-                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenItem(hitItem)}>
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 text-left"
+                    onClick={() => onOpenItem(hitItem)}
+                  >
                     <span className="block truncate text-xs">{hit.name}</span>
-                    <span className="block truncate text-[10px] opacity-60">{hit.relPath}{hit.snippet ? ` · ${hit.snippet}` : ""}</span>
+                    <span className="block truncate text-[10px] opacity-60">
+                      {hit.relPath}
+                      {hit.snippet ? ` · ${hit.snippet}` : ""}
+                    </span>
                   </button>
-                  <button type="button" className="shrink-0 text-[10px] opacity-70 hover:opacity-100" onClick={() => onOpenFileLocation(hitItem)}>Open file location</button>
+                  <button
+                    type="button"
+                    className="shrink-0 text-[10px] opacity-70 hover:opacity-100"
+                    onClick={() => onOpenFileLocation(hitItem)}
+                  >
+                    Open file location
+                  </button>
                 </div>
               );
             })}
-            {!searching && deepResults?.length === 0 && <div className="px-2 py-4 text-xs opacity-60">No matches found.</div>}
+            {!searching && deepResults?.length === 0 && (
+              <div className="px-2 py-4 text-xs opacity-60">No matches found.</div>
+            )}
           </div>
         ) : filtered.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center p-10 gap-4">
@@ -513,468 +405,46 @@ export function ExplorerPane({
               </button>
             )}
           </div>
-        ) : viewMode === "details" ? (
-          /* DETAILS VIEW */
-          <div className="min-w-0">
-            <div
-              className="sticky top-0 z-10 grid grid-cols-[minmax(180px,1fr)_70px_minmax(80px,160px)_74px_118px] items-center gap-3 px-4 h-[28px] border-b font-mono-tech text-[9.5px] tracking-[0.08em]"
-              style={{
-                backgroundColor: "var(--bg-canvas)",
-                borderColor: "var(--rule)",
-                color: "var(--ink-faint)",
-              }}
-            >
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleColumnSort("name");
-                }}
-                className="text-left hover:text-[var(--ink-primary)] cursor-pointer truncate"
-              >
-                {t.colName} {sortBy === "name" ? (sortDir === "asc" ? "↑" : "↓") : ""}
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleColumnSort("type");
-                }}
-                className="text-left hover:text-[var(--ink-primary)] cursor-pointer truncate"
-              >
-                {t.colKind} {sortBy === "type" ? (sortDir === "asc" ? "↑" : "↓") : ""}
-              </button>
-              <span className="hidden md:inline truncate">{t.colTags}</span>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleColumnSort("size");
-                }}
-                className="text-right hover:text-[var(--ink-primary)] cursor-pointer truncate"
-              >
-                {t.colSize} {sortBy === "size" ? (sortDir === "asc" ? "↑" : "↓") : ""}
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleColumnSort("modified");
-                }}
-                className="text-right hidden sm:inline hover:text-[var(--ink-primary)] cursor-pointer truncate"
-              >
-                {t.colModified} {sortBy === "modified" ? (sortDir === "asc" ? "↑" : "↓") : ""}
-              </button>
-            </div>
-
-            <div
-              className="px-2 space-y-[1px]"
-              style={{
-                paddingTop: 6 + vGrid.topSpacerPx,
-                paddingBottom: 6 + vGrid.bottomSpacerPx,
-              }}
-            >
-              {visibleItems.map((item) => {
-                const selected = selectedSet.has(item.id);
-                const isDraggingThis = draggedIdSet.has(item.id);
-                const isCut = isItemCut(item);
-                const isFolderDrop =
-                  item.category === "folder" &&
-                  dragState?.dropKind === "folder" &&
-                  dragState.dropRelDir === item.relPath;
-                return (
-                  <div
-                    key={item.id}
-                    data-explorer-item-id={item.id}
-                    data-drop-kind={item.category === "folder" ? "folder" : undefined}
-                    data-drop-rel={item.category === "folder" ? item.relPath : undefined}
-                    onPointerDown={(e) => handleItemPointerDown(e, item)}
-                    onClick={(e) => handleItemClick(e, item)}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      onOpenItem(item);
-                    }}
-                    onContextMenu={(e) => handleItemContextMenu(e, item)}
-                    className="grid grid-cols-[minmax(180px,1fr)_70px_minmax(80px,160px)_74px_118px] items-center gap-3 px-2 h-[34px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
-                    style={{
-                      backgroundColor: isFolderDrop
-                        ? "var(--accent-soft)"
-                        : selected
-                        ? "var(--bg-active)"
-                        : "transparent",
-                      outline: isFolderDrop ? "1px solid var(--accent)" : "none",
-                      opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : 1,
-                    }}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        style={{
-                          color:
-                            item.category === "folder"
-                              ? "var(--accent)"
-                              : selected
-                              ? "var(--ink-primary)"
-                              : "var(--ink-muted)",
-                        }}
-                      >
-                        <CategoryIcon category={item.category} />
-                      </span>
-                      <span
-                        className="text-[12.5px] truncate"
-                        style={{
-                          color: "var(--ink-primary)",
-                          fontWeight: selected ? 400 : 300,
-                        }}
-                      >
-                        {item.name}
-                      </span>
-                      {pluginBadges[item.relPath]?.map((b) => (
-                        <span
-                          key={`${b.pluginId}:${b.label}`}
-                          className="font-mono-tech text-[9px] px-1 py-[0.5px] rounded-[2px] shrink-0"
-                          style={{
-                            backgroundColor:
-                              b.tone === "warning"
-                                ? "rgba(217, 119, 6, 0.14)"
-                                : b.tone === "muted"
-                                ? "var(--bg-active)"
-                                : "var(--accent-soft)",
-                            color:
-                              b.tone === "warning"
-                                ? "#d97706"
-                                : b.tone === "muted"
-                                ? "var(--ink-muted)"
-                                : "var(--accent)",
-                          }}
-                          title={b.title || b.label}
-                        >
-                          {b.label}
-                        </span>
-                      ))}
-                    </div>
-
-                    <span
-                      className="font-mono-tech text-[10px] uppercase truncate"
-                      style={{ color: "var(--ink-faint)" }}
-                    >
-                      {item.ext}
-                    </span>
-
-                    <div className="hidden md:flex items-center gap-1 overflow-hidden">
-                      {item.tags.slice(0, 2).map((tag) => (
-                        <span
-                          key={tag}
-                          className="text-[9.5px] px-1.5 py-[1px] rounded-[2px] tracking-[0.04em] font-light truncate"
-                          style={{
-                            backgroundColor:
-                              tag === "NEEDS-CMP"
-                                ? "var(--accent-soft)"
-                                : "var(--bg-surface)",
-                            color:
-                              tag === "NEEDS-CMP"
-                                ? "var(--accent)"
-                                : "var(--ink-secondary)",
-                          }}
-                        >
-                          {tag.toLowerCase()}
-                        </span>
-                      ))}
-                    </div>
-
-                    <span
-                      className="font-mono-tech text-[10.5px] font-light text-right truncate"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      {item.sizeLabel}
-                    </span>
-
-                    <span
-                      className="font-mono-tech text-[10px] font-light text-right hidden sm:inline truncate"
-                      style={{ color: "var(--ink-faint)" }}
-                    >
-                      {item.modified}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : viewMode === "list" ? (
-          /* LIST VIEW (compact dense rows, icon + name) */
-          <div
-            className="px-3 space-y-[1px]"
-            style={{
-              paddingTop: 10 + vGrid.topSpacerPx,
-              paddingBottom: 10 + vGrid.bottomSpacerPx,
-            }}
-          >
-            {visibleItems.map((item) => {
-              const selected = selectedSet.has(item.id);
-              const isDraggingThis = draggedIdSet.has(item.id);
-              const isCut = isItemCut(item);
-              const isFolderDrop =
-                item.category === "folder" &&
-                dragState?.dropKind === "folder" &&
-                dragState.dropRelDir === item.relPath;
-              return (
-                <div
-                  key={item.id}
-                  data-explorer-item-id={item.id}
-                  data-drop-kind={item.category === "folder" ? "folder" : undefined}
-                  data-drop-rel={item.category === "folder" ? item.relPath : undefined}
-                  onPointerDown={(e) => handleItemPointerDown(e, item)}
-                  onClick={(e) => handleItemClick(e, item)}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    onOpenItem(item);
-                  }}
-                  onContextMenu={(e) => handleItemContextMenu(e, item)}
-                  className="flex items-center gap-2.5 px-2.5 h-[28px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
-                  style={{
-                    backgroundColor: isFolderDrop
-                      ? "var(--accent-soft)"
-                      : selected
-                      ? "var(--bg-active)"
-                      : "transparent",
-                    outline: isFolderDrop ? "1px solid var(--accent)" : "none",
-                    opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : 1,
-                  }}
-                >
-                  <span
-                    style={{
-                      color:
-                        item.category === "folder"
-                          ? "var(--accent)"
-                          : selected
-                          ? "var(--ink-primary)"
-                          : "var(--ink-muted)",
-                    }}
-                  >
-                    <CategoryIcon category={item.category} />
-                  </span>
-                  <span
-                    className="text-[12.5px] truncate"
-                    style={{
-                      color: "var(--ink-primary)",
-                      fontWeight: selected ? 400 : 300,
-                    }}
-                  >
-                    {item.name}
-                  </span>
-                  {pluginBadges[item.relPath]?.map((b) => (
-                    <span
-                      key={`${b.pluginId}:${b.label}`}
-                      className="font-mono-tech text-[9px] px-1 rounded-[2px] shrink-0"
-                      style={{
-                        backgroundColor:
-                          b.tone === "warning"
-                            ? "rgba(217, 119, 6, 0.14)"
-                            : b.tone === "muted"
-                            ? "var(--bg-active)"
-                            : "var(--accent-soft)",
-                        color:
-                          b.tone === "warning"
-                            ? "#d97706"
-                            : b.tone === "muted"
-                            ? "var(--ink-muted)"
-                            : "var(--accent)",
-                      }}
-                      title={b.title || b.label}
-                    >
-                      {b.label}
-                    </span>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        ) : viewMode === "small" ? (
-          /* SMALL ICONS VIEW */
-          <div
-            className="px-3.5 grid gap-1.5"
-            style={{
-              gridTemplateColumns: vGrid.gridTemplateColumns,
-              paddingTop: 14 + vGrid.topSpacerPx,
-              paddingBottom: 14 + vGrid.bottomSpacerPx,
-            }}
-          >
-            {visibleItems.map((item) => {
-              const selected = selectedSet.has(item.id);
-              const isDraggingThis = draggedIdSet.has(item.id);
-              const isCut = isItemCut(item);
-              const isFolderDrop =
-                item.category === "folder" &&
-                dragState?.dropKind === "folder" &&
-                dragState.dropRelDir === item.relPath;
-              return (
-                <div
-                  key={item.id}
-                  data-explorer-item-id={item.id}
-                  data-drop-kind={item.category === "folder" ? "folder" : undefined}
-                  data-drop-rel={item.category === "folder" ? item.relPath : undefined}
-                  onPointerDown={(e) => handleItemPointerDown(e, item)}
-                  onClick={(e) => handleItemClick(e, item)}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    onOpenItem(item);
-                  }}
-                  onContextMenu={(e) => handleItemContextMenu(e, item)}
-                  className="flex items-center gap-2 px-2.5 h-[32px] rounded-[2px] border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
-                  style={{
-                    borderColor: isFolderDrop || selected ? "var(--accent)" : "transparent",
-                    backgroundColor: isFolderDrop
-                      ? "var(--accent-soft)"
-                      : selected
-                      ? "var(--bg-active)"
-                      : "transparent",
-                    opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : 1,
-                  }}
-                >
-                  <span
-                    style={{
-                      color:
-                        item.category === "folder"
-                          ? "var(--accent)"
-                          : selected
-                          ? "var(--ink-primary)"
-                          : "var(--ink-muted)",
-                    }}
-                  >
-                    <CategoryIcon category={item.category} />
-                  </span>
-                  <span
-                    className="text-[12px] truncate"
-                    style={{
-                      color: "var(--ink-primary)",
-                      fontWeight: selected ? 400 : 300,
-                    }}
-                  >
-                    {item.name}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        ) : isIconGrid ? (
-          /* MEDIUM / LARGE / EXTRA LARGE ICONS VIEW */
-          <div
-            className="px-4 grid gap-3"
-            style={{
-              gridTemplateColumns: vGrid.gridTemplateColumns,
-              paddingTop: 16 + vGrid.topSpacerPx,
-              paddingBottom: 16 + vGrid.bottomSpacerPx,
-            }}
-          >
-            {visibleItems.map((item) => {
-              const selected = selectedSet.has(item.id);
-              const isDraggingThis = draggedIdSet.has(item.id);
-              const isCut = isItemCut(item);
-              const isFolderDrop =
-                item.category === "folder" &&
-                dragState?.dropKind === "folder" &&
-                dragState.dropRelDir === item.relPath;
-
-              return (
-                <div
-                  key={item.id}
-                  data-explorer-item-id={item.id}
-                  data-drop-kind={item.category === "folder" ? "folder" : undefined}
-                  data-drop-rel={item.category === "folder" ? item.relPath : undefined}
-                  onPointerDown={(e) => handleItemPointerDown(e, item)}
-                  onClick={(e) => handleItemClick(e, item)}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    onOpenItem(item);
-                  }}
-                  onContextMenu={(e) => handleItemContextMenu(e, item)}
-                  className="rounded-[3px] border flex flex-col cursor-pointer transition-colors duration-100 hover:bg-[var(--bg-hover)] overflow-hidden"
-                  style={{
-                    borderColor:
-                      isFolderDrop || selected ? "var(--accent)" : "var(--rule)",
-                    backgroundColor: isFolderDrop
-                      ? "var(--accent-soft)"
-                      : selected
-                      ? "var(--bg-active)"
-                      : "var(--bg-elevated)",
-                    opacity: isDraggingThis ? 0.42 : isCut ? 0.48 : 1,
-                  }}
-                >
-                  <div
-                    className="relative flex items-center justify-center overflow-hidden"
-                    style={{
-                      height: gridConfig.previewH,
-                      backgroundColor: "var(--bg-surface)",
-                    }}
-                  >
-                    {item.category === "image" ? (
-                      <ImageThumbnailTile
-                        item={item}
-                        iconCls={gridConfig.iconCls}
-                      />
-                    ) : item.category === "video" ? (
-                      <VideoThumbnailTile
-                        item={item}
-                        iconCls={gridConfig.iconCls}
-                      />
-                    ) : (
-                      <>
-                        <span
-                          className="absolute top-1.5 left-2 font-mono-tech text-[9px] uppercase"
-                          style={{ color: "var(--ink-faint)" }}
-                        >
-                          {item.ext}
-                        </span>
-                        <div
-                          style={{
-                            color:
-                              item.category === "folder"
-                                ? "var(--accent)"
-                                : "var(--ink-muted)",
-                          }}
-                        >
-                          <CategoryIcon
-                            category={item.category}
-                            className={gridConfig.iconCls}
-                          />
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  <div className={viewMode === "medium" ? "px-2 py-1.5" : "px-2.5 py-2"}>
-                    <div
-                      className={
-                        viewMode === "medium"
-                          ? "text-[11px] font-light truncate text-center"
-                          : "text-[12px] font-light truncate"
-                      }
-                      style={{ color: "var(--ink-primary)" }}
-                      title={item.name}
-                    >
-                      {item.name}
-                    </div>
-                    {viewMode !== "medium" && (
-                      <div className="flex items-center justify-between text-[10px] mt-0.5">
-                        <span
-                          className="font-mono-tech"
-                          style={{ color: "var(--ink-muted)" }}
-                        >
-                          {item.sizeLabel}
-                        </span>
-                        <span
-                          className="font-mono-tech uppercase truncate max-w-[60px]"
-                          style={{ color: "var(--ink-faint)" }}
-                        >
-                          {item.ext}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        ) : viewMode === "details" || viewMode === "list" ? (
+          <ExplorerListView
+            t={t}
+            viewMode={viewMode}
+            visibleItems={visibleItems}
+            selectedSet={selectedSet}
+            draggedIdSet={draggedIdSet}
+            dragState={dragState}
+            pluginBadges={pluginBadges}
+            sortBy={sortBy}
+            sortDir={sortDir}
+            onToggleColumnSort={toggleColumnSort}
+            isItemCut={isItemCut}
+            topSpacerPx={vGrid.topSpacerPx}
+            bottomSpacerPx={vGrid.bottomSpacerPx}
+            onItemPointerDown={handleItemPointerDown}
+            onItemClick={handleItemClick}
+            onOpenItem={onOpenItem}
+            onItemContextMenu={handleItemContextMenu}
+          />
+        ) : viewMode === "small" || isIconGrid ? (
+          <ExplorerGridView
+            viewMode={viewMode}
+            visibleItems={visibleItems}
+            selectedSet={selectedSet}
+            draggedIdSet={draggedIdSet}
+            dragState={dragState}
+            isItemCut={isItemCut}
+            gridTemplateColumns={vGrid.gridTemplateColumns}
+            topSpacerPx={vGrid.topSpacerPx}
+            bottomSpacerPx={vGrid.bottomSpacerPx}
+            onItemPointerDown={handleItemPointerDown}
+            onItemClick={handleItemClick}
+            onOpenItem={onOpenItem}
+            onItemContextMenu={handleItemContextMenu}
+          />
         ) : null}
       </div>
 
-      {/* Floating Multi-select Action Dock (zero layout shift) */}
-      <FloatingSelectionDock
+      <FileBrowserBatchDock
         count={selectedIds.length}
         totalCount={filtered.length}
         onSelectAll={() => {
@@ -983,102 +453,62 @@ export function ExplorerPane({
         }}
         onClear={() => onSelectIds([], null)}
       >
-        {selectedIds.length === 1 && (() => {
-          const single = items.find((it) => it.id === selectedIds[0]);
-          if (!single) return null;
-          return (
-            <button
-              type="button"
-              onClick={() => onOpenItem(single)}
-              className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-normal cursor-pointer"
-              style={{
-                borderColor: "var(--accent)",
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-ink)",
-              }}
-            >
-              <FolderOpen className="w-3 h-3 stroke-[1.4]" />
-              <span>Open</span>
-            </button>
-          );
-        })()}
+        {singleSelected && (
+          <BatchDockButton
+            variant="primary"
+            onClick={() => onOpenItem(singleSelected)}
+            icon={<FolderOpen className="w-3 h-3 stroke-[1.4]" />}
+            label="Open"
+          />
+        )}
 
         {onCopyItems && (
-          <button
-            type="button"
+          <BatchDockButton
+            variant="default"
             onClick={() => {
               const selected = items.filter((it) => selectedIds.includes(it.id));
               if (selected.length > 0) onCopyItems(selected);
             }}
-            className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{
-              borderColor: "var(--rule-strong)",
-              backgroundColor: "var(--bg-surface)",
-              color: "var(--ink-primary)",
-            }}
-          >
-            <Copy className="w-3 h-3 stroke-[1.35]" />
-            <span>Copy</span>
-          </button>
+            icon={<Copy className="w-3 h-3 stroke-[1.35]" />}
+            label="Copy"
+          />
         )}
 
         {onCutItems && (
-          <button
-            type="button"
+          <BatchDockButton
+            variant="default"
             onClick={() => {
               const selected = items.filter((it) => selectedIds.includes(it.id));
               if (selected.length > 0) onCutItems(selected);
             }}
-            className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{
-              borderColor: "var(--rule-strong)",
-              backgroundColor: "var(--bg-surface)",
-              color: "var(--ink-primary)",
-            }}
-          >
-            <Scissors className="w-3 h-3 stroke-[1.35]" />
-            <span>Cut</span>
-          </button>
+            icon={<Scissors className="w-3 h-3 stroke-[1.35]" />}
+            label="Cut"
+          />
         )}
 
         {onFlickItemsToAshtray && (
-          <button
-            type="button"
+          <BatchDockButton
+            variant="secondary"
             onClick={() => {
               const selected = items.filter((it) => selectedIds.includes(it.id));
               if (selected.length > 0) onFlickItemsToAshtray(selected);
             }}
-            className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{
-              borderColor: "var(--rule-strong)",
-              backgroundColor: "var(--bg-surface)",
-              color: "var(--ink-secondary)",
-            }}
-          >
-            <Flame className="w-3 h-3 stroke-[1.35]" />
-            <span>Ashtray</span>
-          </button>
+            icon={<Flame className="w-3 h-3 stroke-[1.35]" />}
+            label="Ashtray"
+          />
         )}
 
-        <button
-          type="button"
+        <BatchDockButton
+          variant="default"
           onClick={(e) => {
             const target = items.find((it) => it.id === selectedIds[0]) ?? null;
             onContextMenu(e, target);
           }}
-          className="h-7 px-2.5 rounded-[2px] border flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] cursor-pointer"
-          style={{
-            borderColor: "var(--rule-strong)",
-            backgroundColor: "var(--bg-surface)",
-            color: "var(--ink-primary)",
-          }}
-        >
-          <MoreHorizontal className="w-3 h-3 stroke-[1.4]" />
-          <span>More</span>
-        </button>
-      </FloatingSelectionDock>
+          icon={<MoreHorizontal className="w-3 h-3 stroke-[1.4]" />}
+          label="More"
+        />
+      </FileBrowserBatchDock>
 
-      {/* Marquee Selection Box */}
       {marqueeRect && (
         <div
           className="fixed pointer-events-none z-40 rounded-[2px]"
