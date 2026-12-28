@@ -57,9 +57,9 @@ export const vpnModule: AtervesModule = {
   ),
   docs: {
     summary:
-      "System-wide WireGuard VPN controller with .conf profile management, zero-UAC daily toggling, live Rx/Tx telemetry, IP check, and server script generator.",
+      "System-wide WireGuard VPN controller with .conf profile management, zero-UAC daily toggling, live Rx/Tx telemetry, IP check, and server script generator. Currently tested with Cloudflare WARP.",
     capabilities: [
-      "Import, paste, edit, and export standard WireGuard (.conf) profiles from Oracle Cloud, Proton VPN, Cloudflare WARP, Mullvad, or any VPS",
+      "Import, paste, edit, and export standard WireGuard (.conf) profiles from Cloudflare WARP, Proton VPN, Mullvad, Oracle Cloud, or any VPS (tested with Cloudflare WARP)",
       "One-time elevated Windows service ACL setup so daily Connect/Disconnect runs with zero UAC prompts while keeping Aterves unelevated",
       "Live Rx/Tx bandwidth sparkline via native Windows adapter stats, endpoint latency ping, and public IP/geolocation verification",
       "Built-in Ubuntu/Oracle Cloud WireGuard bash script generator and local Curve25519 keypair generator",

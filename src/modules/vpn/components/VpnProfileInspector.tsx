@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import {
-  Activity,
   Check,
+  ChevronDown,
   Copy,
   Download,
   Eye,
   EyeOff,
-  KeyRound,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import {
@@ -73,8 +73,10 @@ export function VpnProfileInspector({
   const [rawConfigDirty, setRawConfigDirty] = useState(false);
   const [revealSecrets, setRevealSecrets] = useState(false);
   const [copiedConf, setCopiedConf] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
+    setConfirmDeleteId(null);
     if (!selectedProfile) {
       setRawConfig("");
       setRawConfigDirty(false);
@@ -113,14 +115,14 @@ export function VpnProfileInspector({
 
   return (
     <div
-      className="border rounded-[2px] flex flex-col min-h-0 overflow-hidden"
+      className="border rounded-[2px] flex flex-col self-start overflow-hidden"
       style={{
         borderColor: "var(--rule)",
         backgroundColor: "var(--bg-surface)",
       }}
     >
       <div
-        className="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 shrink-0"
+        className="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2"
         style={{ borderColor: "var(--rule)" }}
       >
         <div className="flex items-center gap-1.5">
@@ -129,7 +131,7 @@ export function VpnProfileInspector({
             onClick={() => onDetailTabChange("overview")}
             disabled={!selectedProfile}
           >
-            Overview
+            Details
           </SegmentedButton>
           <SegmentedButton
             active={detailTab === "config"}
@@ -147,25 +149,39 @@ export function VpnProfileInspector({
         </div>
 
         {selectedProfile && detailTab !== "guide" && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <Button size="sm" variant="ghost" onClick={onExportConfig}>
               <Download className="w-3 h-3" />
               <span>Export</span>
             </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={busyAction !== null}
-              onClick={() => onDeleteProfile(selectedProfile)}
-            >
-              <Trash2 className="w-3 h-3" />
-              <span>Delete</span>
-            </Button>
+            {confirmDeleteId === selectedProfile.id ? (
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={busyAction !== null}
+                onClick={() => {
+                  setConfirmDeleteId(null);
+                  onDeleteProfile(selectedProfile);
+                }}
+              >
+                Confirm Delete
+              </Button>
+            ) : (
+              <Button
+                size="md"
+                variant="icon"
+                disabled={busyAction !== null}
+                onClick={() => setConfirmDeleteId(selectedProfile.id)}
+                title="Delete profile"
+              >
+                <Trash2 className="w-3.5 h-3.5 stroke-[1.4]" />
+              </Button>
+            )}
           </div>
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="p-5">
         {detailTab === "guide" || !selectedProfile ? (
           <VpnServerGuide
             status={status}
@@ -174,38 +190,31 @@ export function VpnProfileInspector({
             onRescan={onRescan}
           />
         ) : detailTab === "overview" ? (
-          <div className="space-y-4">
-            {/* Parsed WireGuard Specs Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="space-y-5">
+            {/* Friendly Summary Rows */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
-                ["Endpoint", selectedProfile.endpoint || "—"],
-                ["Tunnel Interface", `WireGuardTunnel$${selectedProfile.tunnelName}`],
-                ["Interface Address", selectedProfile.address || "—"],
-                ["DNS Servers", selectedProfile.dns || "Default"],
-                ["Allowed IPs", selectedProfile.allowedIps || "0.0.0.0/0"],
-                [
-                  "Security",
-                  selectedProfile.hasPresharedKey
-                    ? "Curve25519 + PresharedKey"
-                    : "Curve25519 (No PSK)",
-                ],
+                ["Server", selectedProfile.endpoint || "—"],
+                ["Tunnel IP", selectedProfile.address || "—"],
+                ["DNS", selectedProfile.dns || "Automatic"],
+                ["Routing", selectedProfile.allowedIps || "All traffic (0.0.0.0/0)"],
               ].map(([label, val]) => (
                 <div
                   key={label}
-                  className="p-3 border rounded-[2px]"
+                  className="px-3.5 py-2.5 border rounded-[2px]"
                   style={{
                     borderColor: "var(--rule)",
                     backgroundColor: "var(--bg-elevated)",
                   }}
                 >
                   <div
-                    className="font-mono-tech text-[9.5px] uppercase tracking-[0.08em]"
+                    className="text-[10.5px] font-light"
                     style={{ color: "var(--ink-faint)" }}
                   >
                     {label}
                   </div>
                   <div
-                    className="font-mono-tech text-[11.5px] mt-1 truncate select-text"
+                    className="font-mono-tech text-[12px] mt-0.5 truncate select-text"
                     style={{ color: "var(--ink-primary)" }}
                     title={val}
                   >
@@ -215,71 +224,48 @@ export function VpnProfileInspector({
               ))}
             </div>
 
-            {/* Peer Public Key */}
+            {/* One-time Windows permission card */}
             <div
-              className="p-3 border rounded-[2px] flex items-center justify-between gap-2"
+              className="px-4 py-3 border rounded-[2px] flex flex-wrap items-center justify-between gap-3"
               style={{
                 borderColor: "var(--rule)",
                 backgroundColor: "var(--bg-elevated)",
               }}
             >
-              <div className="min-w-0">
-                <div
-                  className="font-mono-tech text-[9.5px] uppercase tracking-[0.08em]"
-                  style={{ color: "var(--ink-faint)" }}
-                >
-                  Peer Public Key
-                </div>
-                <div
-                  className="font-mono-tech text-[11px] mt-0.5 truncate select-text"
-                  style={{ color: "var(--ink-secondary)" }}
-                >
-                  {selectedProfile.publicKey || "—"}
-                </div>
-              </div>
-              <KeyRound
-                className="w-3.5 h-3.5 shrink-0"
-                style={{ color: "var(--ink-faint)" }}
-              />
-            </div>
-
-            {/* Windows Service Control Card */}
-            <div
-              className="p-3.5 border rounded-[2px] flex flex-wrap items-center justify-between gap-3"
-              style={{
-                borderColor: "var(--rule)",
-                backgroundColor: "var(--bg-elevated)",
-              }}
-            >
-              <div className="space-y-0.5">
+              <div className="space-y-0.5 min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <Activity className="w-3.5 h-3.5" style={{ color: "var(--accent)" }} />
+                  <ShieldCheck
+                    className="w-3.5 h-3.5 shrink-0"
+                    style={{ color: selectedProfile.aclGranted ? "var(--accent)" : "var(--ink-faint)" }}
+                  />
                   <span
-                    className="font-mono-tech text-[11px] uppercase tracking-[0.06em]"
+                    className="text-[12.5px] font-medium"
                     style={{ color: "var(--ink-primary)" }}
                   >
-                    Windows Service: {selectedProfile.serviceState.replace("_", " ")}
+                    {selectedProfile.aclGranted
+                      ? "Ready for quick toggle"
+                      : "One-time Windows setup"}
                   </span>
                 </div>
-                <p className="text-[11px] font-light" style={{ color: "var(--ink-muted)" }}>
+                <p className="text-[11.5px] font-light" style={{ color: "var(--ink-muted)" }}>
                   {selectedProfile.aclGranted
-                    ? "Registered with non-admin start/stop permission. Daily Connect/Disconnect requires zero UAC prompts."
-                    : "Authorize once (1 UAC prompt) so Aterves can toggle this tunnel cleanly without running as Administrator."}
+                    ? "Connect and disconnect without any admin prompts."
+                    : "Approve once so you won’t see an admin prompt every time you connect."}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="ghost"
                   disabled={busyAction !== null || !status.wireguardFound}
                   onClick={() => onAuthorize(selectedProfile.id)}
                 >
                   {busyAction === `auth:${selectedProfile.id}`
-                    ? "Authorizing..."
+                    ? "Setting up…"
                     : selectedProfile.aclGranted
                     ? "Re-authorize"
-                    : "Authorize (1x UAC)"}
+                    : "Authorize"}
                 </Button>
                 {selectedProfile.serviceInstalled && (
                   <Button
@@ -288,44 +274,40 @@ export function VpnProfileInspector({
                     disabled={busyAction !== null}
                     onClick={() => onUninstallService(selectedProfile.id)}
                   >
-                    Uninstall Service
+                    Remove Service
                   </Button>
                 )}
               </div>
             </div>
 
-            {/* Editable Profile Metadata */}
-            <div
-              className="p-4 border rounded-[2px] space-y-3"
-              style={{
-                borderColor: "var(--rule)",
-                backgroundColor: "var(--bg-elevated)",
-              }}
-            >
+            {/* Profile Details Form */}
+            <div className="space-y-3 pt-1">
               <div className="flex items-center justify-between">
                 <span
-                  className="font-mono-tech text-[10.5px] uppercase tracking-[0.08em]"
+                  className="text-[12px] font-medium"
                   style={{ color: "var(--ink-secondary)" }}
                 >
-                  Profile Metadata
+                  Profile info
                 </span>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={!metaDirty || busyAction !== null}
-                  onClick={() => void handleSaveMetaClick()}
-                >
-                  Save Details
-                </Button>
+                {metaDirty && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleSaveMetaClick()}
+                  >
+                    Save Changes
+                  </Button>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
                   <label
-                    className="font-mono-tech text-[9.5px] uppercase"
+                    className="text-[10.5px]"
                     style={{ color: "var(--ink-faint)" }}
                   >
-                    Display Name
+                    Name
                   </label>
                   <Input
                     size="sm"
@@ -338,7 +320,7 @@ export function VpnProfileInspector({
                 </div>
                 <div className="space-y-1 min-w-0">
                   <label
-                    className="font-mono-tech text-[9.5px] uppercase"
+                    className="text-[10.5px]"
                     style={{ color: "var(--ink-faint)" }}
                   >
                     Provider
@@ -359,15 +341,15 @@ export function VpnProfileInspector({
                 </div>
                 <div className="space-y-1 min-w-0">
                   <label
-                    className="font-mono-tech text-[9.5px] uppercase"
+                    className="text-[10.5px]"
                     style={{ color: "var(--ink-faint)" }}
                   >
-                    Region Tag
+                    Label / Region
                   </label>
                   <Input
                     size="sm"
                     value={editRegion}
-                    placeholder="e.g. SGP / NRT / FRA"
+                    placeholder="e.g. Home / SG / Work"
                     onChange={(e) => {
                       setEditRegion(e.target.value);
                       setMetaDirty(true);
@@ -378,7 +360,7 @@ export function VpnProfileInspector({
 
               <div className="space-y-1">
                 <label
-                  className="font-mono-tech text-[9.5px] uppercase"
+                  className="text-[10.5px]"
                   style={{ color: "var(--ink-faint)" }}
                 >
                   Note
@@ -386,7 +368,7 @@ export function VpnProfileInspector({
                 <Textarea
                   rows={2}
                   value={editNote}
-                  placeholder="Server IP, renewal notes, split-tunnel purpose..."
+                  placeholder="Optional note for this profile…"
                   onChange={(e) => {
                     setEditNote(e.target.value);
                     setMetaDirty(true);
@@ -394,13 +376,59 @@ export function VpnProfileInspector({
                 />
               </div>
             </div>
+
+            {/* Collapsible Technical Details (tucked away for casual users) */}
+            <details
+              className="group border rounded-[2px]"
+              style={{ borderColor: "var(--rule)" }}
+            >
+              <summary
+                className="px-3.5 py-2.5 flex items-center justify-between cursor-pointer text-[11.5px] select-none"
+                style={{ color: "var(--ink-muted)" }}
+              >
+                <span>Technical details</span>
+                <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
+              </summary>
+              <div
+                className="px-3.5 pb-3 pt-1 border-t space-y-2 font-mono-tech text-[11px]"
+                style={{ borderColor: "var(--rule)", color: "var(--ink-secondary)" }}
+              >
+                <div className="flex justify-between gap-4">
+                  <span style={{ color: "var(--ink-faint)" }}>Service</span>
+                  <span className="truncate select-text">
+                    WireGuardTunnel${selectedProfile.tunnelName} ({selectedProfile.serviceState.replace("_", " ")})
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span style={{ color: "var(--ink-faint)" }}>Encryption</span>
+                  <span>
+                    {selectedProfile.hasPresharedKey
+                      ? "Curve25519 + PresharedKey"
+                      : "Curve25519"}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span style={{ color: "var(--ink-faint)" }}>Peer Public Key</span>
+                  <span className="truncate select-text max-w-[320px]" title={selectedProfile.publicKey}>
+                    {selectedProfile.publicKey || "—"}
+                  </span>
+                </div>
+              </div>
+            </details>
+
+            <p
+              className="text-[11px] font-light"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              Works with any standard WireGuard <code className="font-mono-tech">.conf</code> profile. Currently tested with Cloudflare WARP.
+            </p>
           </div>
         ) : (
           /* Raw .conf Editor */
-          <div className="h-full flex flex-col gap-3">
+          <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div
-                className="font-mono-tech text-[10.5px]"
+                className="font-mono-tech text-[11px]"
                 style={{ color: "var(--ink-muted)" }}
               >
                 {selectedProfile.tunnelName}.conf
@@ -451,7 +479,7 @@ export function VpnProfileInspector({
             </div>
 
             <Textarea
-              className="flex-1 min-h-[280px] font-mono-tech text-[11.5px] leading-relaxed"
+              className="min-h-[320px] font-mono-tech text-[11.5px] leading-relaxed"
               readOnly={!revealSecrets}
               value={revealSecrets ? rawConfig : maskWireguardSecrets(rawConfig)}
               onChange={(e) => {
@@ -461,11 +489,10 @@ export function VpnProfileInspector({
             />
             {!revealSecrets && (
               <p
-                className="font-mono-tech text-[10px]"
+                className="text-[11px] font-light"
                 style={{ color: "var(--ink-faint)" }}
               >
-                PrivateKey & PresharedKey are masked for screen safety. Click "Reveal Keys"
-                to edit directly.
+                Private keys are hidden for safety. Click “Reveal Keys” to edit.
               </p>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dictionary } from "../../core/i18n";
 import { notifyError, notifySuccess } from "../../core/notifications";
 import {
@@ -66,6 +66,14 @@ export function VpnPane({
   const [rxHistory, setRxHistory] = useState<number[]>(() => Array(24).fill(0));
   const [txHistory, setTxHistory] = useState<number[]>(() => Array(24).fill(0));
 
+  const onStatusChangeRef = useRef(onStatusChange);
+  useEffect(() => {
+    onStatusChangeRef.current = onStatusChange;
+  }, [onStatusChange]);
+
+  const ipInFlightRef = useRef(false);
+  const statusInFlightRef = useRef(false);
+
   const setErrorMsg = useCallback((msg: string | null) => {
     if (msg) {
       notifyError("VPN operation failed", msg, {
@@ -80,17 +88,23 @@ export function VpnPane({
   }, []);
 
   const refreshStatus = useCallback(async () => {
+    if (statusInFlightRef.current) return null;
+    statusInFlightRef.current = true;
     try {
       const next = await vpnGetRuntimeStatus();
-      onStatusChange(next);
+      onStatusChangeRef.current(next);
       return next;
     } catch (err) {
       setErrorMsg(String(err));
       return null;
+    } finally {
+      statusInFlightRef.current = false;
     }
-  }, [onStatusChange, setErrorMsg]);
+  }, [setErrorMsg]);
 
   const refreshIp = useCallback(async () => {
+    if (ipInFlightRef.current) return;
+    ipInFlightRef.current = true;
     setCheckingIp(true);
     try {
       const info = await vpnCheckIp();
@@ -98,6 +112,7 @@ export function VpnPane({
     } catch {
       // Keep previous IP info if offline
     } finally {
+      ipInFlightRef.current = false;
       setCheckingIp(false);
     }
   }, []);
@@ -108,11 +123,13 @@ export function VpnPane({
   }, [refreshStatus, refreshIp]);
 
   useEffect(() => {
+    if (status.connectionState !== "connected") return;
+    setNowSec(Math.floor(Date.now() / 1000));
     const id = window.setInterval(() => {
       setNowSec(Math.floor(Date.now() / 1000));
     }, 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [status.connectionState]);
 
   useEffect(() => {
     if (status.connectionState === "connected") {
@@ -288,65 +305,67 @@ export function VpnPane({
 
   return (
     <div
-      className="h-full flex flex-col overflow-hidden"
+      className="flex-1 min-w-0 w-full h-full overflow-y-auto"
       style={{ backgroundColor: "var(--bg-canvas)" }}
     >
-      <VpnConnectionHero
-        bilingual={bilingual}
-        status={status}
-        heroProfile={heroProfile}
-        detailTab={detailTab}
-        busyAction={busyAction}
-        ipInfo={ipInfo}
-        checkingIp={checkingIp}
-        nowSec={nowSec}
-        rxHistory={rxHistory}
-        txHistory={txHistory}
-        onImportFile={() => void handleImportFile()}
-        onOpenPasteModal={() => setPasteModalOpen(true)}
-        onOpenGuide={() => setDetailTab("guide")}
-        onConnect={handleConnect}
-        onDisconnect={handleDisconnect}
-        onRefreshIp={() => void refreshIp()}
-      />
-
-      <div className="flex-1 min-h-0 px-6 py-4 grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4 overflow-hidden">
-        <VpnProfileList
+      <div className="w-full px-6 py-5 space-y-4">
+        <VpnConnectionHero
           bilingual={bilingual}
-          profiles={status.profiles}
-          selectedId={selectedId}
-          wireguardFound={status.wireguardFound}
-          busyAction={busyAction}
-          pings={pings}
-          pingingId={pingingId}
-          onRefresh={() => void refreshStatus()}
-          onSelectProfile={(id) => {
-            setSelectedId(id);
-            if (detailTab === "guide") setDetailTab("overview");
-          }}
-          onImportFile={() => void handleImportFile()}
-          onOpenPasteModal={() => setPasteModalOpen(true)}
-          onPing={(p) => void handlePing(p)}
-          onConnect={handleConnect}
-          onDisconnect={handleDisconnect}
-        />
-
-        <VpnProfileInspector
           status={status}
-          selectedProfile={selectedProfile}
+          heroProfile={heroProfile}
           detailTab={detailTab}
           busyAction={busyAction}
-          wireguardPathPref={wireguardPathPref}
-          onWireguardPathChange={onWireguardPathChange}
-          onDetailTabChange={setDetailTab}
-          onRescan={() => void refreshStatus()}
-          onExportConfig={() => void handleExportConfig()}
-          onDeleteProfile={handleDeleteProfile}
-          onAuthorize={handleAuthorize}
-          onUninstallService={handleUninstallService}
-          onSaveMeta={handleSaveMeta}
-          onSaveRawConfig={handleSaveRawConfig}
+          ipInfo={ipInfo}
+          checkingIp={checkingIp}
+          nowSec={nowSec}
+          rxHistory={rxHistory}
+          txHistory={txHistory}
+          onImportFile={() => void handleImportFile()}
+          onOpenPasteModal={() => setPasteModalOpen(true)}
+          onOpenGuide={() => setDetailTab("guide")}
+          onConnect={handleConnect}
+          onDisconnect={handleDisconnect}
+          onRefreshIp={() => void refreshIp()}
         />
+
+        <div className="grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)] gap-4 items-start">
+          <VpnProfileList
+            bilingual={bilingual}
+            profiles={status.profiles}
+            selectedId={selectedId}
+            wireguardFound={status.wireguardFound}
+            busyAction={busyAction}
+            pings={pings}
+            pingingId={pingingId}
+            onRefresh={() => void refreshStatus()}
+            onSelectProfile={(id) => {
+              setSelectedId(id);
+              if (detailTab === "guide") setDetailTab("overview");
+            }}
+            onImportFile={() => void handleImportFile()}
+            onOpenPasteModal={() => setPasteModalOpen(true)}
+            onPing={(p) => void handlePing(p)}
+            onConnect={handleConnect}
+            onDisconnect={handleDisconnect}
+          />
+
+          <VpnProfileInspector
+            status={status}
+            selectedProfile={selectedProfile}
+            detailTab={detailTab}
+            busyAction={busyAction}
+            wireguardPathPref={wireguardPathPref}
+            onWireguardPathChange={onWireguardPathChange}
+            onDetailTabChange={setDetailTab}
+            onRescan={() => void refreshStatus()}
+            onExportConfig={() => void handleExportConfig()}
+            onDeleteProfile={handleDeleteProfile}
+            onAuthorize={handleAuthorize}
+            onUninstallService={handleUninstallService}
+            onSaveMeta={handleSaveMeta}
+            onSaveRawConfig={handleSaveRawConfig}
+          />
+        </div>
       </div>
 
       {pasteModalOpen && (

@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use rusqlite::params;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::{
     new_id, now_unix, resolve_stored_path, to_stored_relative_path, AppState,
@@ -33,8 +33,13 @@ use super::win_service::{
 };
 
 #[tauri::command]
-pub fn vpn_get_runtime_status(state: State<'_, AppState>) -> Result<VpnRuntimeStatusDto, String> {
-    build_runtime_status(&state)
+pub async fn vpn_get_runtime_status(app: AppHandle) -> Result<VpnRuntimeStatusDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        build_runtime_status(&state)
+    })
+    .await
+    .map_err(|e| format!("vpn status task failed: {e}"))?
 }
 
 #[tauri::command]
