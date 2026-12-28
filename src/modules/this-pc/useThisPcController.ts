@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { selectFileNameStem } from "../../core/formatting";
 import { resolveEditorModule } from "../../core/registry";
+import { useBrowserUiState } from "../../core/hooks/useBrowserUiState";
 import type {
   DragSourceKind,
   DragState,
@@ -37,7 +37,7 @@ import {
   type PcEntry,
   type PcOverview,
 } from "./api";
-import { toPseudoWorkspaceItem, type PendingConflictPrompt } from "./helpers";
+import { toPseudoWorkspaceItem } from "./helpers";
 
 export interface UseThisPcControllerOptions {
   revision: number;
@@ -89,8 +89,6 @@ export function useThisPcController({
 
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const [copiedPath, setCopiedPath] = useState(false);
 
   const [query, setQuery] = useState("");
   const display = useExplorerDisplayPrefs("this-pc");
@@ -98,52 +96,52 @@ export function useThisPcController({
 
   const [editingAddress, setEditingAddress] = useState(false);
   const [addressDraft, setAddressDraft] = useState("");
-  const [creatingFolder, setCreatingFolder] = useState(false);
-  const [newFolderName, setNewFolderName] = useState("");
-  const [newFileModalOpen, setNewFileModalOpen] = useState(false);
   const [batchRenameEntries, setBatchRenameEntries] = useState<PcEntry[] | null>(null);
-  const [renamingPath, setRenamingPath] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [libMenuOpen, setLibMenuOpen] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    entry: PcEntry | null;
-  } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [conflictPrompt, setConflictPrompt] = useState<PendingConflictPrompt | null>(null);
+
+  const ui = useBrowserUiState<PcEntry>({ noticeDurationMs: 3200 });
+  const {
+    statusNotice,
+    setStatusNotice,
+    copiedPath,
+    setCopiedPath,
+    creatingFolder,
+    setCreatingFolder,
+    newFolderName,
+    setNewFolderName,
+    newFileModalOpen,
+    setNewFileModalOpen,
+    renamingPath,
+    setRenamingPath,
+    renameDraft,
+    setRenameDraft,
+    conflictPrompt,
+    setConflictPrompt,
+    flashNotice,
+    askConflict: askConflictDecision,
+  } = ui;
+  const contextMenu = useMemo(
+    () => (ui.contextMenu ? { x: ui.contextMenu.x, y: ui.contextMenu.y, entry: ui.contextMenu.item } : null),
+    [ui.contextMenu]
+  );
+  const setContextMenu = useCallback(
+    (next: { x: number; y: number; entry: PcEntry | null } | null) => {
+      ui.setContextMenu(next ? { x: next.x, y: next.y, item: next.entry } : null);
+    },
+    [ui.setContextMenu]
+  );
 
   const containerRef = useRef<HTMLDivElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const libMenuRef = useRef<HTMLDivElement>(null);
-  const noticeTimerRef = useRef<number | null>(null);
-  const lastRenameSelectedRef = useRef<string | null>(null);
   const selection = useMultiSelect<string>();
 
-  useEffect(() => {
-    if (!renamingPath) lastRenameSelectedRef.current = null;
-  }, [renamingPath]);
-
   const attachRenameRef = useCallback(
-    (entry: PcEntry) => (el: HTMLInputElement | null) => {
-      if (el && lastRenameSelectedRef.current !== entry.path) {
-        lastRenameSelectedRef.current = entry.path;
-        selectFileNameStem(el, entry.name, entry.isDir);
-      }
-    },
-    []
+    (entry: PcEntry) => ui.attachRenameRef(entry.path, entry.name, entry.isDir),
+    [ui.attachRenameRef]
   );
-
-  const flashNotice = useCallback((msg: string) => {
-    setStatusNotice(msg);
-    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = window.setTimeout(() => setStatusNotice(null), 3200);
-  }, []);
-
-  useEffect(() => () => {
-    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
-  }, []);
 
   useEffect(() => {
     if (!libMenuOpen) return;
@@ -304,14 +302,6 @@ export function useThisPcController({
       else void openWithDefault(entry.path);
     },
     [navigateTo, onOpenInAterves]
-  );
-
-  const askConflictDecision = useCallback(
-    (existingName: string, suggestedName: string, remainingCount: number, destLabel?: string) =>
-      new Promise<{ choice: FileConflictChoice; applyToAll: boolean } | null>((resolve) => {
-        setConflictPrompt({ existingName, suggestedName, targetLabel: destLabel, remainingCount, resolve });
-      }),
-    []
   );
 
   const handleTransferToWorkspace = useCallback(

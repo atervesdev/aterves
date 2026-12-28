@@ -7,7 +7,7 @@ import type {
   LibraryItem,
   WorkspaceItem,
 } from "../../core/types";
-import { selectFileNameStem } from "../../core/formatting";
+import { useBrowserUiState } from "../../core/hooks/useBrowserUiState";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
 import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
 import { useVirtualGrid } from "../../core/hooks/useVirtualGrid";
@@ -33,7 +33,6 @@ import {
 import {
   getBucketMeta,
   libraryItemToWorkspaceItem,
-  type PendingConflictPrompt,
 } from "./helpers";
 
 export interface UseLibraryControllerOptions {
@@ -93,48 +92,39 @@ export function useLibraryController({
   const display = useExplorerDisplayPrefs(`library-${bucket}`);
   const [refreshing, setRefreshing] = useState(false);
   const [busyPaths, setBusyPaths] = useState<Set<string>>(new Set());
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const [copiedPath, setCopiedPath] = useState(false);
-  const [creatingFolder, setCreatingFolder] = useState(false);
-  const [newFolderName, setNewFolderName] = useState("");
-  const [newFileModalOpen, setNewFileModalOpen] = useState(false);
   const [batchRenameItemsList, setBatchRenameItemsList] = useState<LibraryItem[] | null>(null);
-  const [renamingPath, setRenamingPath] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [conflictPrompt, setConflictPrompt] = useState<PendingConflictPrompt | null>(null);
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    item: LibraryItem | null;
-  } | null>(null);
+
+  const ui = useBrowserUiState<LibraryItem>({ noticeDurationMs: 3000 });
+  const {
+    statusNotice,
+    copiedPath,
+    setCopiedPath,
+    creatingFolder,
+    setCreatingFolder,
+    newFolderName,
+    setNewFolderName,
+    newFileModalOpen,
+    setNewFileModalOpen,
+    renamingPath,
+    setRenamingPath,
+    renameDraft: renameValue,
+    setRenameDraft: setRenameValue,
+    conflictPrompt,
+    setConflictPrompt,
+    contextMenu,
+    setContextMenu,
+    flashNotice,
+    askConflict,
+  } = ui;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const selection = useMultiSelect<string>();
-  const noticeTimerRef = useRef<number | null>(null);
   const loadGenerationRef = useRef(0);
-  const lastRenameSelectedRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!renamingPath) lastRenameSelectedRef.current = null;
-  }, [renamingPath]);
 
   const attachRenameRef = useCallback(
-    (item: LibraryItem) => (el: HTMLInputElement | null) => {
-      if (el && lastRenameSelectedRef.current !== item.relPath) {
-        lastRenameSelectedRef.current = item.relPath;
-        selectFileNameStem(el, item.name, item.isDir);
-      }
-    },
-    []
+    (item: LibraryItem) => ui.attachRenameRef(item.relPath, item.name, item.isDir),
+    [ui.attachRenameRef]
   );
-
-  const flashNotice = useCallback((msg: string) => {
-    setStatusNotice(msg);
-    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = window.setTimeout(() => {
-      setStatusNotice((prev) => (prev === msg ? null : prev));
-    }, 3000);
-  }, []);
 
   const loadBucket = useCallback(async () => {
     const generation = ++loadGenerationRef.current;
@@ -294,25 +284,6 @@ export function useLibraryController({
   const currentLibraryLabel = relDir
     ? `Library/${meta.title}/${relDir}`
     : `Library/${meta.title}`;
-
-  const askConflict = useCallback(
-    (
-      existingName: string,
-      suggestedName: string,
-      remainingCount: number,
-      destLabel?: string
-    ) =>
-      new Promise<{ choice: FileConflictChoice; applyToAll: boolean } | null>((resolve) => {
-        setConflictPrompt({
-          existingName,
-          suggestedName,
-          targetLabel: destLabel,
-          remainingCount,
-          resolve,
-        });
-      }),
-    []
-  );
 
   const handleOpenItem = useCallback(
     (item: LibraryItem) => {
