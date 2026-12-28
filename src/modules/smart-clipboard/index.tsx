@@ -56,9 +56,12 @@ export async function handleSmartPasteEvent(
       (it) => it.kind === "file" && it.type.startsWith("image/")
     );
     const plainText = e.clipboardData?.getData("text/plain") ?? "";
+    const normalize = (s: string) => s.replace(/\r\n?/g, "\n").trim();
+    const normalizedPlain = normalize(plainText);
     const clipboardOverwritten =
       hasImageBinary ||
-      (plainText.trim().length > 0 && plainText !== ctx.fileClipboard.copiedPathsText);
+      (normalizedPlain.length > 0 &&
+        normalizedPlain !== normalize(ctx.fileClipboard.copiedPathsText));
 
     if (!clipboardOverwritten) {
       e.preventDefault();

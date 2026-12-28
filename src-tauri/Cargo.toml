@@ -1,6 +1,6 @@
 [package]
 name = "aterves"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 description = "Aterves — Plugin-Based Windows Workspace Manager"
 authors = ["Kur Zagin"]
 license = "Apache-2.0"
