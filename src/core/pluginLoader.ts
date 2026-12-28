@@ -35,6 +35,26 @@ export type CatalogInstallStatus =
   | "update_available"
   | "incompatible";
 
+export interface PluginChangelogEntryDto {
+  version: string;
+  date: string;
+  added: string[];
+  changed: string[];
+  fixed: string[];
+}
+
+export interface PluginRegistryUpdatedRefDto {
+  id: string;
+  from: string;
+  to: string;
+}
+
+export interface PluginRegistryChangesDto {
+  added: string[];
+  updated: PluginRegistryUpdatedRefDto[];
+  removed: string[];
+}
+
 export interface CatalogPluginItemDto {
   id: string;
   name: string;
@@ -55,13 +75,18 @@ export interface CatalogPluginItemDto {
   sha256: string;
   status: CatalogInstallStatus;
   incompatibleReason: string | null;
+  updatedAt: string;
+  isNew: boolean;
+  changelog: PluginChangelogEntryDto[];
 }
 
 export interface PluginCatalogResponseDto {
   signingConfigured: boolean;
   registryUrl: string;
+  generatedAt: string;
   fetchedAt: number;
   updateCount: number;
+  changes: PluginRegistryChangesDto | null;
   plugins: CatalogPluginItemDto[];
 }
 
@@ -172,8 +197,10 @@ export async function fetchPluginRegistry(
     return {
       signingConfigured: false,
       registryUrl: "",
+      generatedAt: "",
       fetchedAt: 0,
       updateCount: 0,
+      changes: null,
       plugins: [],
     };
   }

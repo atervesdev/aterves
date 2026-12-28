@@ -6,7 +6,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use reqwest::Url;
 
 use crate::core::plugin_host::{is_valid_plugin_id, SUPPORTED_PLUGIN_API_VERSION};
-use crate::core::updater::{compare_semver, parse_public_key_b64, validate_trusted_url};
+use crate::core::updater::{compare_semver, parse_public_key_b64, validate_trusted_updater_url};
 
 use super::types::{PluginRegistryDocument, RegistryPluginEntry, MAX_PLUGIN_ARCHIVE_BYTES};
 
@@ -106,7 +106,7 @@ pub fn verify_plugin_entry(
 
     let url = Url::parse(&entry.download_url)
         .map_err(|e| format!("Plugin '{}' has invalid download URL: {e}", entry.id))?;
-    validate_trusted_url(&url, allow_local)?;
+    validate_trusted_updater_url(&url, allow_local)?;
 
     let sig = decode_ed25519_sig(&entry.signature)?;
     let msg = canonical_plugin_package_message(entry);

@@ -1,6 +1,9 @@
+import { useState } from "react";
 import {
   ArrowDownToLine,
   Check,
+  ChevronDown,
+  ChevronRight,
   Loader2,
   RefreshCw,
   RotateCw,
@@ -51,6 +54,12 @@ export function PluginCatalogTab({
   onSelectPlugin,
   onUninstallPlugin,
 }: PluginCatalogTabProps) {
+  const [expandedChangelogIds, setExpandedChangelogIds] = useState<
+    Record<string, boolean>
+  >({});
+  const toggleChangelog = (id: string) => {
+    setExpandedChangelogIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
   const filtered = filterCatalogPlugins(catalog?.plugins ?? [], searchQuery);
 
   return (
@@ -293,10 +302,22 @@ export function PluginCatalogTab({
                       </span>
                       <div className="min-w-0 flex-1">
                         <div
-                          className="text-[12.5px] font-normal leading-snug break-words"
+                          className="text-[12.5px] font-normal leading-snug break-words flex items-center gap-1.5 flex-wrap"
                           style={{ color: "var(--ink-primary)" }}
                         >
-                          {item.name}
+                          <span>{item.name}</span>
+                          {item.isNew && item.status === "not_installed" && (
+                            <span
+                              className="px-1 py-[1px] border font-mono-tech text-[8.5px] uppercase tracking-[0.06em]"
+                              style={{
+                                borderRadius: "var(--ui-radius, 2px)",
+                                borderColor: "var(--accent)",
+                                color: "var(--accent)",
+                              }}
+                            >
+                              New
+                            </span>
+                          )}
                         </div>
                         <div
                           className="font-mono-tech text-[9.5px] mt-0.5 flex items-center gap-1.5 flex-wrap"
@@ -415,6 +436,66 @@ export function PluginCatalogTab({
                   >
                     {item.description}
                   </p>
+                  {item.changelog && item.changelog.length > 0 && (
+                    <div
+                      className="pl-[34px] space-y-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleChangelog(item.id)}
+                        className="inline-flex items-center gap-1 font-mono-tech text-[9.5px] hover:underline cursor-pointer"
+                        style={{ color: "var(--ink-secondary)" }}
+                      >
+                        {expandedChangelogIds[item.id] ? (
+                          <ChevronDown className="w-3 h-3" />
+                        ) : (
+                          <ChevronRight className="w-3 h-3" />
+                        )}
+                        <span>
+                          {item.status === "update_available"
+                            ? "What's changed"
+                            : "Changelog"}
+                        </span>
+                      </button>
+                      {expandedChangelogIds[item.id] && (
+                        <div
+                          className="p-2 border space-y-1.5 text-[10.5px] font-mono-tech"
+                          style={{
+                            borderRadius: "var(--ui-radius, 2px)",
+                            borderColor: "var(--rule)",
+                            backgroundColor: "var(--bg-canvas)",
+                            color: "var(--ink-secondary)",
+                          }}
+                        >
+                          {item.changelog.slice(0, 2).map((entry) => (
+                            <div key={entry.version} className="space-y-0.5">
+                              <div
+                                className="flex items-center justify-between text-[9.5px]"
+                                style={{ color: "var(--ink-primary)" }}
+                              >
+                                <span>v{entry.version}</span>
+                                {entry.date && (
+                                  <span style={{ color: "var(--ink-faint)" }}>
+                                    {entry.date}
+                                  </span>
+                                )}
+                              </div>
+                              {entry.added.map((line, idx) => (
+                                <div key={`a-${idx}`}>+ {line}</div>
+                              ))}
+                              {entry.changed.map((line, idx) => (
+                                <div key={`c-${idx}`}>~ {line}</div>
+                              ))}
+                              {entry.fixed.map((line, idx) => (
+                                <div key={`f-${idx}`}>- {line}</div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

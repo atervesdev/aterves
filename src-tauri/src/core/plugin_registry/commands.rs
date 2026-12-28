@@ -16,7 +16,7 @@ use crate::core::plugin_host::{
     install_archive_atomic, is_valid_plugin_id, list_installed_plugins, InstalledPluginDto,
 };
 use crate::core::updater::{
-    compare_semver, current_app_version, hex_encode_lower, validate_trusted_url,
+    compare_semver, current_app_version, hex_encode_lower, validate_trusted_updater_url,
 };
 
 use super::types::{
@@ -38,6 +38,12 @@ fn build_catalog_items(
         .iter()
         .map(|i| (i.manifest.id.as_str(), i.manifest.version.as_str()))
         .collect();
+
+    let added_ids: std::collections::HashSet<&str> = doc
+        .changes
+        .as_ref()
+        .map(|c| c.added.iter().map(|s| s.as_str()).collect())
+        .unwrap_or_default();
 
     let mut items = Vec::with_capacity(doc.plugins.len());
     for entry in &doc.plugins {
@@ -76,6 +82,9 @@ fn build_catalog_items(
             sha256: entry.sha256.clone(),
             status,
             incompatible_reason,
+            updated_at: entry.updated_at.clone(),
+            is_new: added_ids.contains(entry.id.as_str()),
+            changelog: entry.changelog.clone(),
         });
     }
     items
@@ -86,7 +95,7 @@ fn build_http_client(timeout_secs: u64, allow_local: bool) -> Result<Client, Str
         if attempt.previous().len() >= 5 {
             return attempt.error("Too many HTTP redirects");
         }
-        if let Err(reason) = validate_trusted_url(attempt.url(), allow_local) {
+        if let Err(reason) = validate_trusted_updater_url(attempt.url(), allow_local) {
             return attempt.error(reason);
         }
         attempt.follow()
@@ -132,7 +141,7 @@ async fn fetch_verified_registry_doc(
     let allow_local = allow_localhost_registry();
     let url_str = registry_url();
     let url = Url::parse(&url_str).map_err(|e| format!("Invalid plugin registry URL: {e}"))?;
-    validate_trusted_url(&url, allow_local)?;
+    validate_trusted_updater_url(&url, allow_local)?;
 
     let client = build_http_client(30, allow_local)?;
     let mut req = client
@@ -200,8 +209,10 @@ pub async fn plugin_registry_fetch(
         return Ok(PluginCatalogResponseDto {
             signing_configured: false,
             registry_url: reg_url,
+            generated_at: String::new(),
             fetched_at: 0,
             update_count: 0,
+            changes: None,
             plugins: Vec::new(),
         });
     }
@@ -219,8 +230,10 @@ pub async fn plugin_registry_fetch(
     Ok(PluginCatalogResponseDto {
         signing_configured: true,
         registry_url: reg_url,
+        generated_at: doc.generated_at,
         fetched_at,
         update_count,
+        changes: doc.changes,
         plugins,
     })
 }
@@ -256,7 +269,7 @@ pub async fn plugin_registry_install(
 
     let url = Url::parse(&entry.download_url)
         .map_err(|e| format!("Invalid plugin download URL: {e}"))?;
-    validate_trusted_url(&url, allow_local)?;
+    validate_trusted_updater_url(&url, allow_local)?;
 
     let downloads_dir = state.bootstrap_dir.join("plugin-downloads");
     fs::create_dir_all(&downloads_dir)

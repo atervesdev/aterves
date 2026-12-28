@@ -25,10 +25,12 @@ fn make_signed_registry(seed: [u8; 32]) -> (VerifyingKey, PluginRegistryDocument
         description: "Studio calculator".to_string(),
         permissions: vec!["storage:kv".to_string()],
         starter: true,
-        download_url: "https://github.com/atervesdev/plugins/releases/download/aterves.calculator-v1.0.0/aterves.calculator-1.0.0.aterves-plugin".to_string(),
+        download_url: "https://cdn.aterves.kurzagin.com/plugins/packages/aterves.calculator-1.0.0.aterves-plugin".to_string(),
         size: 12345,
         sha256: "a9e23eea3e60aa78f1cf1fe652527797225e01fc766222511defb52bd25d24b8".to_string(),
         signature: String::new(),
+        updated_at: "2026-12-28T00:00:00Z".to_string(),
+        changelog: vec![],
     };
     let pkg_msg = canonical_plugin_package_message(&entry);
     entry.signature = BASE64_STD.encode(sk.sign(pkg_msg.as_bytes()).to_bytes());
@@ -37,6 +39,11 @@ fn make_signed_registry(seed: [u8; 32]) -> (VerifyingKey, PluginRegistryDocument
         schema_version: 1,
         generated_at: "2026-12-26T00:00:00Z".to_string(),
         registry_signature: String::new(),
+        changes: Some(PluginRegistryChangesMap {
+            added: vec!["aterves.calculator".to_string()],
+            updated: vec![],
+            removed: vec![],
+        }),
         plugins: vec![entry],
     };
     let reg_msg = canonical_registry_message(&doc);
@@ -105,7 +112,7 @@ fn nodejs_signed_registry_verifies_in_rust() {
       "description": "Dual-mode studio calculator.",
       "permissions": ["storage:kv"],
       "starter": true,
-      "downloadUrl": "https://github.com/atervesdev/plugins/releases/latest/download/aterves.calculator-1.0.0.aterves-plugin",
+      "downloadUrl": "https://cdn.aterves.kurzagin.com/plugins/packages/aterves.calculator-1.0.0.aterves-plugin",
       "size": 29235,
       "sha256": "a5d68b45f41907383dc3ba5002c7ddb5fa7dc955a0ce547e9c869628d9ed2f09",
       "signature": "yBYR1QlCoEa5e8VDdWtFMBloGs0NxfdgKmQcMU8WNwrUi5G+fhx0iQsO/miagh0thofR1jp9h8qJkJI7SuHiAQ=="
@@ -125,7 +132,7 @@ fn nodejs_signed_registry_verifies_in_rust() {
       "description": "Side-by-side diff.",
       "permissions": ["fs:workspace-read"],
       "starter": false,
-      "downloadUrl": "https://github.com/atervesdev/plugins/releases/latest/download/aterves.compare-1.0.0.aterves-plugin",
+      "downloadUrl": "https://cdn.aterves.kurzagin.com/plugins/packages/aterves.compare-1.0.0.aterves-plugin",
       "size": 7685,
       "sha256": "96bed2039e668dc0ca61b1473366e361ed744241f3d2e5a9e798470a597517d0",
       "signature": "FBzNx8xDuDAOoziDJF1YpXCxnYk1DvxRh3WUNTTZPUBj4aW7b0mMNDC0JwGLDIaY4qangP6tK0ECIDmYxpinCQ=="
@@ -145,7 +152,7 @@ fn nodejs_signed_registry_verifies_in_rust() {
       "description": "Dev tools.",
       "permissions": ["storage:kv"],
       "starter": false,
-      "downloadUrl": "https://github.com/atervesdev/plugins/releases/latest/download/aterves.devtools-1.0.0.aterves-plugin",
+      "downloadUrl": "https://cdn.aterves.kurzagin.com/plugins/packages/aterves.devtools-1.0.0.aterves-plugin",
       "size": 23550,
       "sha256": "213212c75b11a07a553aa2e45dabc4b63de6ce40a47172625ed41fc3df6fe0fc",
       "signature": "sM9K827Fwf/3/xo98qw9J4VGsy2Vic8zTFl3MN9jV1YOge3nQ0eiXG1KSgXKVBYqAQ7mFxGO68AvkuAinmO6Cg=="
@@ -165,7 +172,7 @@ fn nodejs_signed_registry_verifies_in_rust() {
       "description": "Expense ledger.",
       "permissions": ["storage:sqlite", "storage:kv", "dialogs:file-io"],
       "starter": true,
-      "downloadUrl": "https://github.com/atervesdev/plugins/releases/latest/download/aterves.expenses-1.0.0.aterves-plugin",
+      "downloadUrl": "https://cdn.aterves.kurzagin.com/plugins/packages/aterves.expenses-1.0.0.aterves-plugin",
       "size": 25159,
       "sha256": "9ac86c43561f5cbbd8e14b2792de89c551b7f3b9eb4ddbe8e018b27888dcb540",
       "signature": "rCm7gLb4sai3/rnmoWHFiWOV6CmnThpB3Qz/e+KPqU2r1n2N53S4Oup8LvdyrMwuLbsTlZz2yAxa5iIWW6drDQ=="
@@ -185,7 +192,7 @@ fn nodejs_signed_registry_verifies_in_rust() {
       "description": "Focus timer.",
       "permissions": ["storage:sqlite", "storage:kv"],
       "starter": true,
-      "downloadUrl": "https://github.com/atervesdev/plugins/releases/latest/download/aterves.focus-1.0.0.aterves-plugin",
+      "downloadUrl": "https://cdn.aterves.kurzagin.com/plugins/packages/aterves.focus-1.0.0.aterves-plugin",
       "size": 13377,
       "sha256": "d4c4c7d1d38a23e7b51c09d54bb60ebb7c9abd7ce7ce6b172cffc5499384ae8c",
       "signature": "oSaOGa1MAkyj+3fpuQsufveGPtLGSFTEJT4C014ydfDbaxF+N8C0gePnABpZbSMTJ8EVaD2hVZiRNxckq9g2Dg=="
@@ -205,7 +212,7 @@ fn nodejs_signed_registry_verifies_in_rust() {
       "description": "Color palettes.",
       "permissions": ["storage:sqlite"],
       "starter": false,
-      "downloadUrl": "https://github.com/atervesdev/plugins/releases/latest/download/aterves.swatches-1.0.0.aterves-plugin",
+      "downloadUrl": "https://cdn.aterves.kurzagin.com/plugins/packages/aterves.swatches-1.0.0.aterves-plugin",
       "size": 9232,
       "sha256": "c440defe844fac25bc71033fbca3b10e7f886351ec8431e66ac7f9ced562b883",
       "signature": "dXZMRB1mRqtyl8mpV1h1uj7pYrx94u5itBZEoVdA6MGzWzrzbA+mNcVUlyhqcx1oBH64dhARHsd/s15Brp+yCA=="
@@ -225,7 +232,7 @@ fn nodejs_signed_registry_verifies_in_rust() {
       "description": "Tasks board.",
       "permissions": ["storage:sqlite", "fs:workspace-read", "fs:workspace-write"],
       "starter": true,
-      "downloadUrl": "https://github.com/atervesdev/plugins/releases/latest/download/aterves.tasks-1.0.0.aterves-plugin",
+      "downloadUrl": "https://cdn.aterves.kurzagin.com/plugins/packages/aterves.tasks-1.0.0.aterves-plugin",
       "size": 11229,
       "sha256": "d1012726772071bb8fd9e79e9277df28cfcd3e68a6defca3ef536346c3aeb97f",
       "signature": "7rx5UPsLVZ+2KKP7QjlYOG+NnUeDMou/BgiRtV7V1rowmMKrql3I1MaPCiZEO2/fx3kggnJ8w3RCzUlcMYk4BA=="
