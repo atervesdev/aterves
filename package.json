@@ -1,7 +1,7 @@
 {
   "name": "aterves",
   "private": true,
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.1",
   "license": "Apache-2.0",
   "author": "Kur Zagin (https://github.com/kurzagin)",
   "type": "module",
