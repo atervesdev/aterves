@@ -122,7 +122,34 @@ pub fn verify_manifest_signature(
         .map_err(|_| "Ed25519 signature verification failed for update manifest".to_string())
 }
 
+/// Validate that an updater manifest/download/redirect URL uses HTTPS and belongs to Aterves's R2 CDN.
+pub fn validate_trusted_updater_url(url: &Url, allow_local: bool) -> Result<(), String> {
+    let scheme = url.scheme();
+    let host = url
+        .host_str()
+        .ok_or_else(|| "URL is missing a host".to_string())?
+        .to_ascii_lowercase();
+
+    if allow_local
+        && (host == "127.0.0.1" || host == "localhost")
+        && (scheme == "http" || scheme == "https")
+    {
+        return Ok(());
+    }
+
+    if scheme != "https" {
+        return Err(format!("Refusing non-HTTPS update URL ({scheme})"));
+    }
+
+    if host != "cdn.aterves.kurzagin.com" {
+        return Err(format!("Refusing untrusted update host: {host}"));
+    }
+
+    Ok(())
+}
+
 /// Validate that a download or redirect URL uses HTTPS and belongs to a trusted GitHub origin.
+/// (Retained for `plugin_registry`, which still downloads signed plugin archives from GitHub Releases.)
 pub fn validate_trusted_url(url: &Url, allow_local: bool) -> Result<(), String> {
     let scheme = url.scheme();
     let host = url

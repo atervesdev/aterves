@@ -1,7 +1,7 @@
 {
   "name": "aterves",
   "private": true,
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.1",
   "license": "Apache-2.0",
   "author": "Kur Zagin (https://github.com/kurzagin)",
   "type": "module",
@@ -19,6 +19,7 @@
     "release:keygen": "node scripts/release-keygen.mjs",
     "release:version": "node scripts/bump-version.mjs",
     "release:manifest": "node scripts/release-manifest.mjs",
+    "release:publish": "node scripts/release-publish.mjs",
     "build:release": "bun run build:installer && bun run release:manifest"
   },
   "dependencies": {

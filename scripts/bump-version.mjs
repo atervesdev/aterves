@@ -79,4 +79,4 @@ updateJsonVersion("package.json");
 updateJsonVersion(path.join("src-tauri", "tauri.conf.json"));
 updateCargoVersion(path.join("src-tauri", "Cargo.toml"));
 updateCargoVersion(path.join("installer", "Cargo.toml"));
-console.log(`\nDone. Tag to publish on GitHub Releases: v${version}`);
+console.log(`\nDone. Commit and push tag v${version} to trigger the R2 release workflow.`);

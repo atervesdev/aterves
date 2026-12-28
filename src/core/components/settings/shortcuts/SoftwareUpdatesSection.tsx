@@ -41,7 +41,7 @@ export function SoftwareUpdatesSection() {
   return (
     <SettingSection
       title="Software Updates"
-      description="Ed25519-signed background updates via GitHub Releases — applies seamlessly without launching a setup wizard."
+      description="Ed25519-signed background updates via Aterves CDN — applies seamlessly without launching a setup wizard."
       action={
         <div className="flex items-center gap-2">
           {upd.phase === "ready" && upd.release ? (
@@ -139,7 +139,7 @@ export function SoftwareUpdatesSection() {
                 )})`}
               />
             ) : upd.phase === "checking" ? (
-              <StatusDot tone="muted" label="Checking GitHub Releases…" />
+              <StatusDot tone="muted" label="Checking for updates…" />
             ) : upd.phase === "applying" ? (
               <StatusDot
                 tone="accent"
@@ -228,7 +228,7 @@ export function SoftwareUpdatesSection() {
                 className="inline-flex items-center gap-1 font-mono-tech text-[10.5px] hover:underline cursor-pointer"
                 style={{ color: "var(--ink-muted)" }}
               >
-                <span>View on GitHub</span>
+                <span>View Release</span>
                 <ExternalLink className="w-3 h-3" />
               </button>
             )}
@@ -252,7 +252,7 @@ export function SoftwareUpdatesSection() {
 
       <SettingRow
         label="Automatic Update Checks"
-        description="Check GitHub Releases shortly after startup and every 4 hours while Aterves is running"
+        description="Check for updates shortly after startup and every 4 hours while Aterves is running"
         control={
           <SettingSwitch
             checked={updater.autoCheck}

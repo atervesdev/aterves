@@ -9,7 +9,7 @@ use crate::core::db::AppState;
 
 use super::downloader::download_and_stage_update;
 use super::installer::spawn_headless_installer;
-use super::releases::check_github_release;
+use super::releases::{check_cdn_release, save_manifest_cache};
 use super::types::{
     is_dev_build, now_unix_secs, PostUpdateNotice, UpdateChannel, UpdatePhase, UpdaterStatusDto,
 };
@@ -75,7 +75,7 @@ pub async fn updater_check_now(
     state: State<'_, AppState>,
     channel_override: Option<UpdateChannel>,
 ) -> Result<UpdaterStatusDto, String> {
-    let (channel, etag, cached_json, already_staged_version) = {
+    let (channel, cache, updates_dir, already_staged_version) = {
         let mut guard = state.updater.lock().map_err(|e| e.to_string())?;
         if matches!(
             guard.phase,
@@ -92,22 +92,22 @@ pub async fn updater_check_now(
         emit_state(&app, &dto);
         (
             guard.channel,
-            guard.last_etag.clone(),
-            guard.cached_releases_json.clone(),
+            guard.manifest_cache.clone(),
+            guard.updates_dir.clone(),
             guard.staged.as_ref().map(|s| s.manifest.version.clone()),
         )
     };
 
-    let check_result = check_github_release(channel, etag, cached_json).await;
+    let check_result = check_cdn_release(channel, cache).await;
 
     let dto = {
         let mut guard = state.updater.lock().map_err(|e| e.to_string())?;
         guard.last_checked_at = Some(now_unix_secs());
 
         match check_result {
-            Ok((Some(candidate), next_etag, next_cache)) => {
-                guard.last_etag = next_etag;
-                guard.cached_releases_json = next_cache;
+            Ok((Some(candidate), next_cache)) => {
+                save_manifest_cache(&updates_dir, &next_cache);
+                guard.manifest_cache = next_cache;
                 guard.error = None;
 
                 // Keep Ready state if this exact version is already downloaded & verified on disk.
@@ -128,9 +128,9 @@ pub async fn updater_check_now(
                     guard.phase = UpdatePhase::Available;
                 }
             }
-            Ok((None, next_etag, next_cache)) => {
-                guard.last_etag = next_etag;
-                guard.cached_releases_json = next_cache;
+            Ok((None, next_cache)) => {
+                save_manifest_cache(&updates_dir, &next_cache);
+                guard.manifest_cache = next_cache;
                 guard.error = None;
                 // Keep Ready state if user previously staged a newer build on another channel.
                 if guard.staged.is_some() {

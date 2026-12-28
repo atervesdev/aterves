@@ -1,32 +1,34 @@
 use std::cmp::Ordering;
+use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
+use ed25519_dalek::VerifyingKey;
 use reqwest::header::{ACCEPT, ETAG, IF_NONE_MATCH, USER_AGENT};
 use reqwest::{redirect, Client, StatusCode, Url};
 
 use super::types::{
-    current_app_version, CandidateUpdate, GitHubAsset, GitHubRelease, ReleaseManifest,
+    current_app_version, CandidateUpdate, ManifestCache, ManifestCacheEntry, ReleaseManifest,
     UpdateChannel,
 };
 use super::verify::{
-    compare_semver, configured_public_key, is_valid_installer_filename, validate_trusted_url,
+    compare_semver, configured_public_key, validate_trusted_updater_url,
     verify_manifest_signature,
 };
-use super::{MANIFEST_ASSET_NAME, MAX_MANIFEST_BYTES};
+use super::{MANIFEST_CACHE_FILE, MAX_MANIFEST_BYTES};
 
-const GITHUB_RELEASES_API: &str =
-    "https://api.github.com/repos/atervesdev/aterves/releases?per_page=15";
+pub(super) const UPDATE_CDN_BASE_URL: &str = "https://cdn.aterves.kurzagin.com/updates";
 
-pub(super) fn api_endpoint_url() -> String {
+pub(super) fn api_base_url() -> String {
     if cfg!(debug_assertions) {
         if let Ok(custom) = std::env::var("ATERVES_UPDATE_API_URL") {
-            let trimmed = custom.trim();
+            let trimmed = custom.trim().trim_end_matches('/');
             if !trimmed.is_empty() {
                 return trimmed.to_string();
             }
         }
     }
-    GITHUB_RELEASES_API.to_string()
+    UPDATE_CDN_BASE_URL.to_string()
 }
 
 pub(super) fn allow_localhost_urls() -> bool {
@@ -37,13 +39,32 @@ pub(super) fn allow_localhost_urls() -> bool {
             .unwrap_or(false)
 }
 
+pub(super) fn load_manifest_cache(updates_dir: &Path) -> ManifestCache {
+    let path = updates_dir.join(MANIFEST_CACHE_FILE);
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return ManifestCache::default();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+pub(super) fn save_manifest_cache(updates_dir: &Path, cache: &ManifestCache) {
+    let _ = fs::create_dir_all(updates_dir);
+    let path = updates_dir.join(MANIFEST_CACHE_FILE);
+    let tmp_path = updates_dir.join("manifest-cache.json.tmp");
+    if let Ok(json) = serde_json::to_string_pretty(cache) {
+        if fs::write(&tmp_path, json).is_ok() {
+            let _ = fs::rename(&tmp_path, &path);
+        }
+    }
+}
+
 pub(super) fn build_http_client(timeout_secs: u64) -> Result<Client, String> {
     let allow_local = allow_localhost_urls();
     let policy = redirect::Policy::custom(move |attempt| {
         if attempt.previous().len() >= 5 {
             return attempt.error("Too many HTTP redirects");
         }
-        if let Err(reason) = validate_trusted_url(attempt.url(), allow_local) {
+        if let Err(reason) = validate_trusted_updater_url(attempt.url(), allow_local) {
             return attempt.error(reason);
         }
         attempt.follow()
@@ -57,193 +78,173 @@ pub(super) fn build_http_client(timeout_secs: u64) -> Result<Client, String> {
         .map_err(|e| format!("Failed to build HTTP client: {e}"))
 }
 
-pub(super) fn select_best_github_release<'a>(
-    releases: &'a [GitHubRelease],
+fn channel_manifest_filename(channel: UpdateChannel) -> &'static str {
+    match channel {
+        UpdateChannel::Stable => "stable.json",
+        UpdateChannel::Prerelease => "prerelease.json",
+    }
+}
+
+pub(super) fn select_best_manifest(
+    candidates: Vec<CandidateUpdate>,
     channel: UpdateChannel,
     current_version: &str,
-) -> Option<(&'a GitHubRelease, &'a GitHubAsset, &'a GitHubAsset)> {
-    let mut best: Option<(String, &GitHubRelease, &GitHubAsset, &GitHubAsset)> = None;
+) -> Option<CandidateUpdate> {
+    let mut best: Option<CandidateUpdate> = None;
 
-    for rel in releases {
-        if rel.draft {
+    for candidate in candidates {
+        let is_prerelease = candidate.manifest.channel.eq_ignore_ascii_case("prerelease")
+            || candidate.manifest.version.contains('-');
+        if channel == UpdateChannel::Stable && is_prerelease {
             continue;
         }
-        if channel == UpdateChannel::Stable && rel.prerelease {
+        if compare_semver(&candidate.manifest.version, current_version) != Ordering::Greater {
             continue;
         }
-        let tag_ver = rel.tag_name.trim().trim_start_matches(['v', 'V']);
-        let expected_versioned = format!("aterves-setup-{tag_ver}.exe");
-        let manifest_asset = rel
-            .assets
-            .iter()
-            .find(|a| a.name.eq_ignore_ascii_case(MANIFEST_ASSET_NAME));
-        let installer_asset = rel
-            .assets
-            .iter()
-            .find(|a| a.name.eq_ignore_ascii_case(&expected_versioned))
-            .or_else(|| {
-                rel.assets
-                    .iter()
-                    .find(|a| is_valid_installer_filename(&a.name))
-            });
-
-        let (Some(m_asset), Some(i_asset)) = (manifest_asset, installer_asset) else {
-            continue;
-        };
-
-        if compare_semver(tag_ver, current_version) != Ordering::Greater {
-            continue;
-        }
-
         let is_newer = match &best {
             None => true,
-            Some((best_ver, _, _, _)) => compare_semver(tag_ver, best_ver) == Ordering::Greater,
+            Some(prev) => {
+                compare_semver(&candidate.manifest.version, &prev.manifest.version)
+                    == Ordering::Greater
+            }
         };
         if is_newer {
-            best = Some((tag_ver.to_string(), rel, m_asset, i_asset));
+            best = Some(candidate);
         }
     }
 
-    best.map(|(_, rel, m, i)| (rel, m, i))
+    best
 }
 
-pub(super) async fn check_github_release(
+async fn fetch_channel_manifest(
+    client: &Client,
+    pubkey: &VerifyingKey,
+    base_url: &str,
     channel: UpdateChannel,
-    etag: Option<String>,
-    cached_json: Option<String>,
-) -> Result<(Option<CandidateUpdate>, Option<String>, Option<String>), String> {
-    let pubkey = configured_public_key().ok_or_else(|| {
-        "Update verification key is not configured in this build (run `bun run release:keygen` before building a release).".to_string()
-    })?;
-
-    let client = build_http_client(30)?;
-    let api_url_str = api_endpoint_url();
-    let api_url = Url::parse(&api_url_str).map_err(|e| format!("Invalid update API URL: {e}"))?;
-    validate_trusted_url(&api_url, allow_localhost_urls())?;
+    cached: Option<&ManifestCacheEntry>,
+) -> Result<(Option<CandidateUpdate>, Option<ManifestCacheEntry>), String> {
+    let manifest_filename = channel_manifest_filename(channel);
+    let url_str = format!("{base_url}/{manifest_filename}");
+    let url = Url::parse(&url_str).map_err(|e| format!("Invalid update manifest URL: {e}"))?;
+    validate_trusted_updater_url(&url, allow_localhost_urls())?;
 
     let mut req = client
-        .get(api_url)
+        .get(url)
         .header(USER_AGENT, format!("Aterves/{}", current_app_version()))
-        .header(ACCEPT, "application/vnd.github+json");
-    if let Some(ref tag) = etag {
-        req = req.header(IF_NONE_MATCH, tag);
+        .header(ACCEPT, "application/json");
+    if let Some(etag) = cached.and_then(|c| c.etag.as_deref()) {
+        req = req.header(IF_NONE_MATCH, etag);
     }
 
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("Could not reach GitHub Releases: {e}"))?;
+        .map_err(|e| format!("Could not reach update server: {e}"))?;
 
-    let (releases_body, next_etag) = if resp.status() == StatusCode::NOT_MODIFIED {
-        let body = cached_json
-            .ok_or_else(|| "Received 304 Not Modified without cached release list".to_string())?;
-        (body, etag)
+    let (body, next_entry) = if resp.status() == StatusCode::NOT_MODIFIED {
+        let prev = cached
+            .ok_or_else(|| "Received 304 Not Modified without cached update manifest".to_string())?;
+        (prev.body.clone(), prev.clone())
+    } else if resp.status() == StatusCode::NOT_FOUND {
+        return Ok((None, None));
     } else if resp.status().is_success() {
         let new_etag = resp
             .headers()
             .get(ETAG)
             .and_then(|v| v.to_str().ok())
             .map(String::from);
-        let body = resp
-            .text()
+        let bytes = resp
+            .bytes()
             .await
-            .map_err(|e| format!("Failed reading GitHub Releases response: {e}"))?;
-        (body, new_etag)
-    } else if resp.status() == StatusCode::FORBIDDEN
-        || resp.status() == StatusCode::TOO_MANY_REQUESTS
-    {
-        return Err("GitHub API rate limit reached — automatic check will retry later.".into());
+            .map_err(|e| format!("Failed reading update manifest: {e}"))?;
+        if bytes.len() > MAX_MANIFEST_BYTES {
+            return Err("Update manifest exceeds maximum allowed size".into());
+        }
+        let body = String::from_utf8(bytes.to_vec())
+            .map_err(|e| format!("Update manifest is not valid UTF-8: {e}"))?;
+        let entry = ManifestCacheEntry {
+            etag: new_etag,
+            body: body.clone(),
+        };
+        (body, entry)
     } else {
         return Err(format!(
-            "GitHub Releases returned HTTP {}",
-            resp.status().as_u16()
+            "Update server returned HTTP {} for {}",
+            resp.status().as_u16(),
+            manifest_filename
         ));
     };
 
-    let releases: Vec<GitHubRelease> = serde_json::from_str(&releases_body)
-        .map_err(|e| format!("Failed to parse GitHub Releases response: {e}"))?;
-
-    let current = current_app_version();
-    let Some((rel, manifest_asset, installer_asset)) =
-        select_best_github_release(&releases, channel, &current)
-    else {
-        return Ok((None, next_etag, Some(releases_body)));
-    };
-
-    let manifest_url = Url::parse(&manifest_asset.browser_download_url)
-        .map_err(|e| format!("Invalid manifest asset URL: {e}"))?;
-    let installer_url = Url::parse(&installer_asset.browser_download_url)
-        .map_err(|e| format!("Invalid installer asset URL: {e}"))?;
-    validate_trusted_url(&manifest_url, allow_localhost_urls())?;
-    validate_trusted_url(&installer_url, allow_localhost_urls())?;
-
-    let manifest_resp = client
-        .get(manifest_url)
-        .header(USER_AGENT, format!("Aterves/{}", current_app_version()))
-        .send()
-        .await
-        .map_err(|e| format!("Failed to download update manifest: {e}"))?;
-
-    if !manifest_resp.status().is_success() {
-        return Err(format!(
-            "Update manifest download failed (HTTP {})",
-            manifest_resp.status().as_u16()
-        ));
-    }
-
-    let manifest_bytes = manifest_resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Failed reading update manifest: {e}"))?;
-    if manifest_bytes.len() > MAX_MANIFEST_BYTES {
-        return Err("Update manifest exceeds maximum allowed size".into());
-    }
-
-    let mut manifest: ReleaseManifest = serde_json::from_slice(&manifest_bytes)
-        .map_err(|e| format!("Invalid aterves-update.json format: {e}"))?;
+    let mut manifest: ReleaseManifest = serde_json::from_str(&body)
+        .map_err(|e| format!("Invalid {manifest_filename} format: {e}"))?;
 
     // Strictly verify Ed25519 signature BEFORE accepting candidate.
-    verify_manifest_signature(&manifest, &pubkey)?;
+    verify_manifest_signature(&manifest, pubkey)?;
 
-    // Ensure the signed manifest filename matches the GitHub Release asset we'll download.
-    let download_asset = rel
-        .assets
-        .iter()
-        .find(|a| a.name.eq_ignore_ascii_case(&manifest.installer.filename))
-        .unwrap_or(installer_asset);
-    if !download_asset
-        .name
-        .eq_ignore_ascii_case(&manifest.installer.filename)
-    {
-        return Err(format!(
-            "Release asset '{}' does not match signed manifest filename '{}'",
-            download_asset.name, manifest.installer.filename
-        ));
-    }
-
-    // Enforce strict SemVer upgrade against manifest's signed version.
-    if compare_semver(&manifest.version, &current) != Ordering::Greater {
-        return Ok((None, next_etag, Some(releases_body)));
-    }
-
-    // Fill non-security presentation fields from GitHub Release if omitted in manifest.
     if manifest.tag.trim().is_empty() {
-        manifest.tag = rel.tag_name.clone();
+        manifest.tag = format!("v{}", manifest.version);
     }
-    if manifest.published_at.trim().is_empty() {
-        manifest.published_at = rel.published_at.clone().unwrap_or_default();
-    }
-    if manifest.notes.trim().is_empty() {
-        manifest.notes = rel.body.clone().unwrap_or_default();
-    }
+
+    let download_url_str = format!("{base_url}/{}", manifest.installer.filename.trim());
+    let download_url = Url::parse(&download_url_str)
+        .map_err(|e| format!("Invalid installer download URL: {e}"))?;
+    validate_trusted_updater_url(&download_url, allow_localhost_urls())?;
 
     Ok((
         Some(CandidateUpdate {
             manifest,
-            download_url: download_asset.browser_download_url.clone(),
-            release_url: rel.html_url.clone(),
+            download_url: download_url.to_string(),
+            release_url: String::new(),
         }),
-        next_etag,
-        Some(releases_body),
+        Some(next_entry),
     ))
+}
+
+pub(super) async fn check_cdn_release(
+    channel: UpdateChannel,
+    mut cache: ManifestCache,
+) -> Result<(Option<CandidateUpdate>, ManifestCache), String> {
+    let pubkey = configured_public_key().ok_or_else(|| {
+        "Update verification key is not configured in this build (run `bun run release:keygen` before building a release).".to_string()
+    })?;
+
+    let client = build_http_client(30)?;
+    let base_url = api_base_url();
+
+    let channels_to_check: &[UpdateChannel] = match channel {
+        UpdateChannel::Stable => &[UpdateChannel::Stable],
+        UpdateChannel::Prerelease => &[UpdateChannel::Stable, UpdateChannel::Prerelease],
+    };
+
+    let mut candidates = Vec::new();
+    let mut first_error: Option<String> = None;
+    let mut any_channel_ok = false;
+
+    for &ch in channels_to_check {
+        let prev = cache.get(ch).cloned();
+        match fetch_channel_manifest(&client, &pubkey, &base_url, ch, prev.as_ref()).await {
+            Ok((candidate, next_entry)) => {
+                any_channel_ok = true;
+                cache.set(ch, next_entry);
+                if let Some(c) = candidate {
+                    candidates.push(c);
+                }
+            }
+            Err(err) => {
+                if first_error.is_none() {
+                    first_error = Some(err);
+                }
+            }
+        }
+    }
+
+    if !any_channel_ok {
+        if let Some(err) = first_error {
+            return Err(err);
+        }
+    }
+
+    let current = current_app_version();
+    let best = select_best_manifest(candidates, channel, &current);
+    Ok((best, cache))
 }

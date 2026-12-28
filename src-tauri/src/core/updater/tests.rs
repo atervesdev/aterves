@@ -7,8 +7,7 @@ use ed25519_dalek::{Signer, SigningKey};
 use reqwest::Url;
 use sha2::{Digest, Sha256};
 
-use super::releases::select_best_github_release;
-use super::types::{GitHubAsset, GitHubRelease};
+use super::releases::select_best_manifest;
 use super::verify::is_valid_installer_filename;
 use super::*;
 
@@ -108,6 +107,46 @@ fn nodejs_release_manifest_signature_verifies_in_rust() {
 }
 
 #[test]
+fn updater_url_validation_restricts_to_r2_cdn_https_origin() {
+    assert!(validate_trusted_updater_url(
+        &Url::parse("https://cdn.aterves.kurzagin.com/updates/stable.json").unwrap(),
+        false
+    )
+    .is_ok());
+    assert!(validate_trusted_updater_url(
+        &Url::parse("https://cdn.aterves.kurzagin.com/updates/aterves-setup-0.1.0-alpha.2.exe")
+            .unwrap(),
+        false
+    )
+    .is_ok());
+    assert!(validate_trusted_updater_url(
+        &Url::parse("https://github.com/atervesdev/aterves/releases/latest").unwrap(),
+        false
+    )
+    .is_err());
+    assert!(validate_trusted_updater_url(
+        &Url::parse("http://cdn.aterves.kurzagin.com/updates/stable.json").unwrap(),
+        false
+    )
+    .is_err());
+    assert!(validate_trusted_updater_url(
+        &Url::parse("https://evil.example.com/aterves-setup.exe").unwrap(),
+        false
+    )
+    .is_err());
+    assert!(validate_trusted_updater_url(
+        &Url::parse("http://127.0.0.1:9999/updates/stable.json").unwrap(),
+        false
+    )
+    .is_err());
+    assert!(validate_trusted_updater_url(
+        &Url::parse("http://127.0.0.1:9999/updates/stable.json").unwrap(),
+        true
+    )
+    .is_ok());
+}
+
+#[test]
 fn url_validation_restricts_to_github_https_origins() {
     assert!(validate_trusted_url(
         &Url::parse("https://github.com/atervesdev/aterves/releases/download/v0.1.0-alpha.2/aterves-setup.exe").unwrap(),
@@ -158,65 +197,48 @@ fn installer_filename_accepts_versioned_only() {
 }
 
 #[test]
-fn release_selection_respects_channel_and_draft_flags() {
-    let make_rel = |tag: &str, prerelease: bool, draft: bool| {
-        let ver = tag.trim_start_matches(['v', 'V']);
-        let installer_name = format!("aterves-setup-{ver}.exe");
-        GitHubRelease {
-            tag_name: tag.to_string(),
-            html_url: format!("https://github.com/atervesdev/aterves/releases/tag/{tag}"),
-            draft,
-            prerelease,
-            published_at: Some("2026-12-26T00:00:00Z".to_string()),
-            body: Some("Notes".to_string()),
-            assets: vec![
-                GitHubAsset {
-                    name: MANIFEST_ASSET_NAME.to_string(),
-                    browser_download_url: format!(
-                        "https://github.com/atervesdev/aterves/releases/download/{tag}/{MANIFEST_ASSET_NAME}"
-                    ),
-                },
-                GitHubAsset {
-                    name: installer_name.clone(),
-                    browser_download_url: format!(
-                        "https://github.com/atervesdev/aterves/releases/download/{tag}/{installer_name}"
-                    ),
-                },
-            ],
-        }
+fn manifest_selection_respects_channel_and_semver() {
+    let make_candidate = |version: &str, channel: &str| CandidateUpdate {
+        manifest: sample_manifest(
+            version,
+            channel,
+            "a9e23eea3e60aa78f1cf1fe652527797225e01fc766222511defb52bd25d24b8",
+            1024,
+        ),
+        download_url: format!(
+            "https://cdn.aterves.kurzagin.com/updates/aterves-setup-{version}.exe"
+        ),
+        release_url: String::new(),
     };
 
-    let releases = vec![
-        make_rel("v0.2.0-alpha.1", true, true),  // draft — ignored
-        make_rel("v0.1.0-alpha.3", true, false), // prerelease
-        make_rel("v0.1.0-alpha.2", true, false), // older prerelease
-        make_rel("v0.1.0", false, false),        // stable
+    let candidates = vec![
+        make_candidate("0.1.0-alpha.3", "prerelease"),
+        make_candidate("0.1.0-alpha.2", "prerelease"),
+        make_candidate("0.1.0", "stable"),
     ];
 
     // Stable channel from 0.1.0-alpha.1 picks 0.1.0
-    let stable_pick = select_best_github_release(&releases, UpdateChannel::Stable, "0.1.0-alpha.1");
-    assert_eq!(stable_pick.unwrap().0.tag_name, "v0.1.0");
+    let stable_pick = select_best_manifest(candidates.clone(), UpdateChannel::Stable, "0.1.0-alpha.1");
+    assert_eq!(stable_pick.unwrap().manifest.version, "0.1.0");
 
     // Prerelease channel from 0.1.0-alpha.1 also picks 0.1.0 since 0.1.0 > 0.1.0-alpha.3
     let pre_pick =
-        select_best_github_release(&releases, UpdateChannel::Prerelease, "0.1.0-alpha.1");
-    assert_eq!(pre_pick.unwrap().0.tag_name, "v0.1.0");
+        select_best_manifest(candidates, UpdateChannel::Prerelease, "0.1.0-alpha.1");
+    assert_eq!(pre_pick.unwrap().manifest.version, "0.1.0");
 
     // Prerelease channel without 0.1.0 picks 0.1.0-alpha.3 over 0.1.0-alpha.2
     let pre_only = vec![
-        make_rel("v0.1.0-alpha.2", true, false),
-        make_rel("v0.1.0-alpha.3", true, false),
+        make_candidate("0.1.0-alpha.2", "prerelease"),
+        make_candidate("0.1.0-alpha.3", "prerelease"),
     ];
     assert_eq!(
-        select_best_github_release(&pre_only, UpdateChannel::Prerelease, "0.1.0-alpha.1")
+        select_best_manifest(pre_only.clone(), UpdateChannel::Prerelease, "0.1.0-alpha.1")
             .unwrap()
-            .0
-            .tag_name,
-        "v0.1.0-alpha.3"
+            .manifest
+            .version,
+        "0.1.0-alpha.3"
     );
-    assert!(
-        select_best_github_release(&pre_only, UpdateChannel::Stable, "0.1.0-alpha.1").is_none()
-    );
+    assert!(select_best_manifest(pre_only, UpdateChannel::Stable, "0.1.0-alpha.1").is_none());
 }
 
 #[test]

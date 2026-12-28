@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use super::downloader::{cleanup_stale_files, load_valid_staged_record};
+use super::releases::load_manifest_cache;
 use super::verify::configured_public_key;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,24 +120,37 @@ pub(super) struct CandidateUpdate {
     pub(super) release_url: String,
 }
 
-#[derive(Debug, Deserialize)]
-pub(super) struct GitHubRelease {
-    pub(super) tag_name: String,
-    pub(super) html_url: String,
-    pub(super) draft: bool,
-    pub(super) prerelease: bool,
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ManifestCacheEntry {
     #[serde(default)]
-    pub(super) published_at: Option<String>,
-    #[serde(default)]
-    pub(super) body: Option<String>,
-    #[serde(default)]
-    pub(super) assets: Vec<GitHubAsset>,
+    pub(super) etag: Option<String>,
+    pub(super) body: String,
 }
 
-#[derive(Debug, Deserialize)]
-pub(super) struct GitHubAsset {
-    pub(super) name: String,
-    pub(super) browser_download_url: String,
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ManifestCache {
+    #[serde(default)]
+    pub(super) stable: Option<ManifestCacheEntry>,
+    #[serde(default)]
+    pub(super) prerelease: Option<ManifestCacheEntry>,
+}
+
+impl ManifestCache {
+    pub(super) fn get(&self, channel: UpdateChannel) -> Option<&ManifestCacheEntry> {
+        match channel {
+            UpdateChannel::Stable => self.stable.as_ref(),
+            UpdateChannel::Prerelease => self.prerelease.as_ref(),
+        }
+    }
+
+    pub(super) fn set(&mut self, channel: UpdateChannel, entry: Option<ManifestCacheEntry>) {
+        match channel {
+            UpdateChannel::Stable => self.stable = entry,
+            UpdateChannel::Prerelease => self.prerelease = entry,
+        }
+    }
 }
 
 pub struct UpdaterRuntimeState {
@@ -150,8 +164,7 @@ pub struct UpdaterRuntimeState {
     pub total_bytes: u64,
     pub last_checked_at: Option<u64>,
     pub error: Option<String>,
-    pub(super) last_etag: Option<String>,
-    pub(super) cached_releases_json: Option<String>,
+    pub(super) manifest_cache: ManifestCache,
     pub(super) download_cancel: Option<Arc<AtomicBool>>,
     pub(super) handoff_spawned: bool,
 }
@@ -163,6 +176,7 @@ impl UpdaterRuntimeState {
 
         let current = current_app_version();
         let default_channel = UpdateChannel::default_for_version(&current);
+        let manifest_cache = load_manifest_cache(&updates_dir);
 
         let mut state = Self {
             updates_dir: updates_dir.clone(),
@@ -175,8 +189,7 @@ impl UpdaterRuntimeState {
             total_bytes: 0,
             last_checked_at: None,
             error: None,
-            last_etag: None,
-            cached_releases_json: None,
+            manifest_cache,
             download_cancel: None,
             handoff_spawned: false,
         };

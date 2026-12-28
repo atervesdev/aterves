@@ -17,7 +17,7 @@ use crate::core::db::AppState;
 use super::releases::{allow_localhost_urls, build_http_client};
 use super::types::{current_app_version, now_unix_secs, CandidateUpdate, StagedUpdateRecord};
 use super::verify::{
-    compare_semver, configured_public_key, hex_encode_lower, validate_trusted_url,
+    compare_semver, configured_public_key, hex_encode_lower, validate_trusted_updater_url,
     verify_file_sha256_and_size, verify_manifest_signature,
 };
 use super::{emit_state, MAX_INSTALLER_BYTES, STAGED_RECORD_FILE};
@@ -118,7 +118,7 @@ pub(super) async fn download_and_stage_update(
 
     let url = Url::parse(&candidate.download_url)
         .map_err(|e| (false, format!("Invalid download URL: {e}")))?;
-    validate_trusted_url(&url, allow_localhost_urls()).map_err(|e| (false, e))?;
+    validate_trusted_updater_url(&url, allow_localhost_urls()).map_err(|e| (false, e))?;
 
     fs::create_dir_all(updates_dir)
         .map_err(|e| (false, format!("Failed to create updates folder: {e}")))?;
