@@ -13,7 +13,7 @@
     "audit:loc": "node scripts/check-file-sizes.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri dev",
+    "tauri": "tauri",
     "build:installer": "bun run tauri build --no-bundle && cargo build --release --manifest-path installer/Cargo.toml && node -e \"const fs=require('fs'),p=require('path'),v=require('./package.json').version,src=p.resolve('installer/target/release/aterves-setup.exe'),dst=p.resolve('installer/target/release/aterves-setup-'+v+'.exe');fs.copyFileSync(src,dst);console.log('\\nInstaller built at: '+dst)\"",
     "dev:installer": "cargo run --manifest-path installer/Cargo.toml -- --dry-run",
     "release:keygen": "node scripts/release-keygen.mjs",
