@@ -226,3 +226,27 @@ pub fn download_url_to_file(
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     build_item_dto(&conn, &workspace_id, &rel_dir, &file_path, 0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_filename_rejects_traversal_and_empty() {
+        assert_eq!(validate_filename("  note.md  ").unwrap(), "note.md");
+        assert!(validate_filename("").is_err());
+        assert!(validate_filename(".").is_err());
+        assert!(validate_filename("..").is_err());
+        assert!(validate_filename("a/b.txt").is_err());
+        assert!(validate_filename(r"a\b.txt").is_err());
+    }
+
+    #[test]
+    fn decode_base64_handles_crlf_and_padding() {
+        assert_eq!(decode_base64("aGVsbG8=").unwrap(), b"hello");
+        assert_eq!(decode_base64("aGVs\r\nbG8=\r\n").unwrap(), b"hello");
+        assert_eq!(decode_base64("YWJj").unwrap(), b"abc");
+        assert!(decode_base64("abc").is_err());
+        assert!(decode_base64("!!!=").is_err());
+    }
+}

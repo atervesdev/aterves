@@ -316,6 +316,23 @@ pub fn start_watching(
     })
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn is_noisy_path_filters_temp_and_build_artifacts() {
+        assert!(is_noisy_path(Path::new("C:/ws/.git/index")));
+        assert!(is_noisy_path(Path::new("C:/ws/node_modules/pkg/index.js")));
+        assert!(is_noisy_path(Path::new("C:/ws/.aterves/aterves.db-wal")));
+        assert!(is_noisy_path(Path::new("C:/ws/.aterves_batch_abc_0")));
+        assert!(is_noisy_path(Path::new("C:/ws/~$draft.docx")));
+        assert!(is_noisy_path(Path::new("C:/ws/file.crdownload")));
+        assert!(!is_noisy_path(Path::new("C:/ws/docs/企画書.md")));
+        assert!(!is_noisy_path(Path::new("C:/ws/src/App.tsx")));
+    }
+}
+
 /// Watches multiple directories non-recursively (used for OS Intake drop zones)
 /// and emits a trailing-debounced Tauri event whenever files are created, renamed, or written.
 pub fn start_watching_many_non_recursive(

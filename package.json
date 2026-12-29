@@ -1,7 +1,7 @@
 {
   "name": "aterves",
   "private": true,
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-alpha.8",
   "license": "Apache-2.0",
   "author": "Kur Zagin (https://github.com/kurzagin)",
   "type": "module",
@@ -10,7 +10,9 @@
     "dev:web": "vite",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "audit:loc": "node scripts/check-file-sizes.mjs",
+    "verify": "bun run typecheck && bun test && bun run audit:loc && bun run test:rust",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",

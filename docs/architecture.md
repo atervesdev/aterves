@@ -22,47 +22,36 @@ aterves/
 │   │   ├── registry.ts    # Dynamic module registry & action/slot/editor/shortcut dispatchers
 │   │   ├── theme.ts       # Theme palettes, accents, font sizes, cursor & JP UI style variants
 │   │   └── types.ts       # AtervesModule & ModuleRuntimeContext contracts
-│   └── modules/           # Self-contained frontend modules (PLG.01 – PLG.36)
+│   └── modules/           # Core pillars + native Tier-3 plugins (vault, vpn)
 │       ├── index.ts       # Single manifest calling registerBuiltinModules()
 │       ├── ai/            # PLG.13 AI Chat & Studio Tools
 │       ├── archive/       # PLG.23 Archive Inspector & Zipper
 │       ├── ashtray/       # PLG.05 Ashtray Soft-Delete
 │       ├── audio-player/  # PLG.17 Audio Player & Mini-Deck
-│       ├── bookmarks/     # PLG.28 Reference Bookmarks & Clippings
-│       ├── calculator/    # PLG.16 Quick & Full Studio Calculator
-│       ├── compare/       # PLG.22 Side-by-Side Text & Image Diff
 │       ├── csv-editor/    # PLG.07 CSV/TSV Table Editor
-│       ├── devtools/      # PLG.29 Dev & Creator Utility Belt
 │       ├── docx-viewer/   # PLG.34 Read-Only DOCX Viewer
 │       ├── downloads/     # PLG.15 Shared Downloads Inbox
-│       ├── expenses/      # PLG.20 Expense Ledger & Wallets
 │       ├── explorer/      # PLG.01 Explorer & Batch Rename
-│       ├── focus/         # PLG.19 Focus Timer & Session Log
-│       ├── git/           # PLG.26 Lightweight Git Integration
 │       ├── global-search/ # PLG.18 Unified Cross-Workspace Search
 │       ├── home/          # Editorial Home Overview
 │       ├── image-editor/  # PLG.08 Image Editor & Palette Extractor
 │       ├── library/       # PLG.30 Shared Library & OS Intake
-│       ├── media/         # PLG.09 FFmpeg Media & Image Studio
 │       ├── metadata/      # PLG.03 SQLite Metadata DB
 │       ├── moodboard/     # PLG.11 Infinite Spatial Moodboard
 │       ├── notes/         # PLG.10 Notes & Multi-Sticky Windows
-│       ├── package-runner/# PLG.36 Package Runner (npm / pnpm / yarn / bun)
 │       ├── pdf-reader/    # PLG.21 Inline PDF Reader & Extract/Merge
 │       ├── preferences/   # Preferences IPC
 │       ├── quick-create/  # PLG.02 Boilerplate File & Folder Create
 │       ├── smart-clipboard/# PLG.04 Smart Clipboard & Clipboard History
-│       ├── storage/       # PLG.25 Storage & SHA-256 Duplicate Inspector
-│       ├── swatches/      # PLG.27 Color & Token Swatch Vault
-│       ├── tasks/         # PLG.24 Workspace Tasks / Kanban & TODO.md Sync
 │       ├── text-editor/   # PLG.06 CodeMirror 6 & Markdown Live Preview
 │       ├── this-pc/       # PLG.32 Local Drives & System File Browser
-│       ├── vault/         # PLG.31 Zero-Knowledge E2EE Vault
+│       ├── vault/         # PLG.31 Zero-Knowledge E2EE Vault (optional native)
 │       ├── video-player/  # PLG.14 Inline Video Player
-│       ├── vpn/           # PLG.33 WireGuard VPN Controller (see docs/vpn.md)
-│       ├── waifu2x/       # PLG.35 Waifu2x Image Upscaler & Denoiser
-│       ├── workspaces/    # Workspaces & Portable Backup/Restore
-│       └── youtube/       # PLG.12 Embedded YouTube & yt-dlp
+│       ├── vpn/           # PLG.33 WireGuard VPN Controller (optional native; see docs/vpn.md)
+│       └── workspaces/    # Workspaces & Portable Backup/Restore
+# Note: The 16 official optional Tier 1/2 plugins (bookmarks, calculator, compare, devtools,
+# expenses, focus, git, media, package-runner, rss, storage, swatches, tasks, torrent,
+# waifu2x, youtube) live in the companion `atervesdev/plugins` repository.
 └── src-tauri/             # Rust backend
     └── src/
         ├── core/          # App state, SQLite DB, module_db, plugin_host, file_identity, FS ops, watcher, binaries
@@ -80,7 +69,7 @@ aterves/
    - Streams progress/status events (`aterves://job-progress`) from long-lived Rust tasks (FFmpeg, image processing, future Local AI) to the StatusBar.
 4. **Module Registry (`src/core/registry.ts`)**
    - Central registration point where each module declares its UI surfaces and actions without modifying core shell components.
-   - All 20 `core: true` modules are always on; all 16 optional built-in plugins start **disabled** on first install (hydrated from `getOptionalModuleIds()` when `disabledPlugins` is absent).
+   - All 20 `core: true` modules are always on; the 2 optional native built-in plugins (`vault`, `vpn`) start **disabled** on first install (hydrated from `getOptionalModuleIds()` when `disabledPlugins` is absent). The 16 official external plugins in `atervesdev/plugins` hot-install on demand from the signed R2 catalog.
 
 ## Module Extension Points (`AtervesModule`)
 Each module in `src/modules/<feature>/index.tsx` can implement any combination of these hooks:

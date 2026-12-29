@@ -6,6 +6,8 @@ mod reconcile;
 mod rename;
 mod search;
 mod shell_open;
+#[cfg(test)]
+mod tests;
 
 pub use dto::*;
 pub use helpers::*;

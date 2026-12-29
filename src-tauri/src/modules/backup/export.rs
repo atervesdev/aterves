@@ -171,15 +171,12 @@ fn query_rows_as_json(
     Ok(out)
 }
 
-#[tauri::command]
-pub async fn export_workspace_backup(
-    app: AppHandle,
+pub(crate) fn export_workspace_backup_impl(
+    state: &AppState,
     workspace_id: Option<String>,
     dest_path: String,
     format: Option<String>,
 ) -> Result<BackupExportResultDto, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
         let (counts, bundle) = {
             let ws_opt = workspace_id
                 .map(|s| s.trim().to_string())
@@ -294,6 +291,18 @@ pub async fn export_workspace_backup(
             size_bytes,
             counts,
         })
+}
+
+#[tauri::command]
+pub async fn export_workspace_backup(
+    app: AppHandle,
+    workspace_id: Option<String>,
+    dest_path: String,
+    format: Option<String>,
+) -> Result<BackupExportResultDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        export_workspace_backup_impl(&state, workspace_id, dest_path, format)
     })
     .await
     .map_err(|e| format!("backup export task failed: {e}"))?

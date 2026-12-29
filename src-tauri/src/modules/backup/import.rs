@@ -135,14 +135,14 @@ pub async fn import_workspace_backup(
 ) -> Result<BackupCountsDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        import_workspace_backup_sync(state, source_path)
+        import_workspace_backup_sync(&state, source_path)
     })
     .await
     .map_err(|e| format!("backup import task failed: {e}"))?
 }
 
-fn import_workspace_backup_sync(
-    state: tauri::State<'_, AppState>,
+pub(crate) fn import_workspace_backup_sync(
+    state: &AppState,
     source_path: String,
 ) -> Result<BackupCountsDto, String> {
     let p = Path::new(&source_path);

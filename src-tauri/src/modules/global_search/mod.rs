@@ -4,7 +4,7 @@ use std::path::Path;
 
 use rusqlite::params;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager};
 
 use crate::core::db::AppState;
 use crate::modules::explorer::classify_file;
@@ -141,14 +141,14 @@ pub async fn global_search(
 ) -> Result<Vec<GlobalSearchHitDto>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        global_search_sync(state, query, scope, active_workspace_id, kinds, limit)
+        global_search_sync(&state, query, scope, active_workspace_id, kinds, limit)
     })
     .await
     .map_err(|e| format!("global search task failed: {e}"))?
 }
 
-fn global_search_sync(
-    state: State<'_, AppState>,
+pub(crate) fn global_search_sync(
+    state: &AppState,
     query: String,
     scope: Option<String>,
     active_workspace_id: Option<String>,
@@ -461,3 +461,6 @@ fn global_search_sync(
     hits.truncate(max_results);
     Ok(hits)
 }
+
+#[cfg(test)]
+mod tests;

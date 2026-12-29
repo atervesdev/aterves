@@ -62,9 +62,9 @@
 
 ---
 
-### Built-in Optional Plugins (16 Modules)
+### Optional Plugins (2 Native Built-Ins + 16 Official Catalog Plugins)
 
-All 16 optional plugins start **disabled** on first install and can be toggled **ON / OFF** at runtime in **Settings → Plugins** (Onboarding offers a curated picker):
+The 2 Tier-3 native plugins (**Vault**, **VPN**) ship inside Aterves and start **disabled** on first install (toggleable in **Settings → Plugins**). The 16 official Tier-1/Tier-2 plugins live in `atervesdev/plugins` as Ed25519-signed `.aterves-plugin` packages and hot-install/update from **Settings → Plugins → Catalog** with zero restart (plus **RSS Reader** and **Torrent Manager** alongside the 14 modules below):
 
 #### Workspace Utilities & Security
 | Plugin | Highlights |

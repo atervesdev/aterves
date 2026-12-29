@@ -22,13 +22,13 @@ use super::helpers::{
     classify_library_bucket, is_file_settled, is_ignored_entry, resolve_bucket_root,
 };
 
-enum ConflictTarget {
+pub(crate) enum ConflictTarget {
     Noop,
     Conflict(TransferLibraryResultDto),
     Ready(String, PathBuf),
 }
 
-fn resolve_transfer_target(
+pub(crate) fn resolve_transfer_target(
     src: &Path,
     dest_dir: &Path,
     name: &str,

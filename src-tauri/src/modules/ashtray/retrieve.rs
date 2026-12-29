@@ -17,10 +17,10 @@ use crate::modules::moodboard::ArchivedMoodboardItem;
 
 use super::helpers::{sanitize_export_filename, strip_mbi_prefix};
 
-#[tauri::command]
-pub async fn retrieve_from_ashtray(app: AppHandle, ashtray_id: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
+pub(crate) fn retrieve_from_ashtray_impl(
+    state: &AppState,
+    ashtray_id: String,
+) -> Result<String, String> {
 
         let (
             file_id,
@@ -256,6 +256,13 @@ pub async fn retrieve_from_ashtray(app: AppHandle, ashtray_id: String) -> Result
             .map_err(|e| format!("failed to remove ashtray row: {e}"))?;
 
         Ok(final_rel)
+}
+
+#[tauri::command]
+pub async fn retrieve_from_ashtray(app: AppHandle, ashtray_id: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        retrieve_from_ashtray_impl(&state, ashtray_id)
     })
     .await
     .map_err(|e| format!("ashtray retrieve task failed: {e}"))?

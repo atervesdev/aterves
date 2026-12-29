@@ -10,27 +10,17 @@ import type {
 } from "../../core/types";
 import type { DragStartMeta } from "../../core/hooks/useDragAndDrop";
 import type { LibrarySidebarActions } from "../../core/components/ExplorerShellHeader";
-import { ContextMenu } from "../../core/components/ContextMenu";
-import { FileConflictModal } from "../../core/components/FileConflictModal";
 import { ZineAmbientWatermark, ZineEmptyArt } from "../../core/components/ZineArt";
 import { useFileBrowserShortcuts } from "../../core/file-browser";
 import { Button, Modal } from "../../core/ui";
 import { openInTerminal, revealInExplorer } from "../explorer/api";
-import { BatchRenameModal } from "../explorer/BatchRenameModal";
-import { NewFileModal } from "../quick-create/NewFileModal";
-import {
-  batchRenameLibraryItems,
-  type OsIntakeSnapshot,
-  type OsIntakeSweepResult,
-} from "./api";
-import {
-  buildLibraryContextMenuActions,
-  runLibraryContextAction,
-} from "./LibraryContextMenu";
-import { isCustomLibraryBucket, libraryItemToWorkspaceItem } from "./helpers";
+import type { OsIntakeSnapshot, OsIntakeSweepResult } from "./api";
+import { buildLibraryContextMenuActions } from "./LibraryContextMenu";
+import { isCustomLibraryBucket } from "./helpers";
 import { LibraryGridView } from "./LibraryGridView";
 import { LibraryHeaderBar } from "./LibraryHeaderBar";
 import { LibraryListView } from "./LibraryListView";
+import { LibraryOverlays } from "./LibraryOverlays";
 import { LibrarySelectionDock } from "./LibrarySelectionDock";
 import { useLibraryController } from "./useLibraryController";
 
@@ -492,105 +482,18 @@ export function LibraryPane(props: LibraryPaneProps) {
         />
       )}
 
-      {ctrl.contextMenu && (
-        <ContextMenu
-          t={t}
-          x={ctrl.contextMenu.x}
-          y={ctrl.contextMenu.y}
-          item={ctrl.contextMenu.item ? libraryItemToWorkspaceItem(ctrl.contextMenu.item) : null}
-          actions={contextMenuActions}
-          onClose={() => ctrl.setContextMenu(null)}
-          onAction={(action) => {
-            if (!ctrl.contextMenu) return;
-            const ctxItem = ctrl.contextMenu.item;
-            const targets =
-              ctxItem && ctrl.selection.selectedSet.has(ctxItem.relPath)
-                ? ctrl.selectedItems
-                : ctxItem
-                ? [ctxItem]
-                : [];
-            ctrl.setContextMenu(null);
-            runLibraryContextAction({
-              action,
-              ctxItem,
-              targets,
-              filtered: ctrl.filtered,
-              currentDir: ctrl.currentDir,
-              onOpenItem: ctrl.handleOpenItem,
-              onOpenImageStudio,
-              onOpenWaifu2x,
-              onOpenMediaStudio,
-              onReportJob,
-              onRefresh: ctrl.loadBucket,
-              onTransferBatch: ctrl.transferBatch,
-              onCopyOrCut: ctrl.handleCopyOrCutSelected,
-              onPaste: ctrl.handlePasteClipboard,
-              onNewFile: () => ctrl.setNewFileModalOpen(true),
-              onNewFolder: () => ctrl.setCreatingFolder(true),
-              onStartRename: (it) => {
-                ctrl.setRenamingPath(it.relPath);
-                ctrl.setRenameValue(it.name);
-              },
-              onOpenBatchRename: (list) => ctrl.setBatchRenameItemsList(list),
-              onMoveToVault,
-              onFlickBatch: ctrl.flickBatchToAshtray,
-              flashNotice: ctrl.flashNotice,
-            });
-          }}
-        />
-      )}
-
-      {ctrl.newFileModalOpen && (
-        <NewFileModal
-          t={t}
-          onClose={() => ctrl.setNewFileModalOpen(false)}
-          onCreate={(filename) => void ctrl.handleCreateFile(filename)}
-        />
-      )}
-
-      {ctrl.batchRenameItemsList && (
-        <BatchRenameModal
-          t={t}
-          items={ctrl.batchRenameItemsList.map(libraryItemToWorkspaceItem)}
-          parentFolderName={
-            ctrl.relDir
-              ? ctrl.relDir.split("/").filter(Boolean).pop() || ctrl.meta.title
-              : ctrl.meta.title
-          }
-          onClose={() => ctrl.setBatchRenameItemsList(null)}
-          onConfirm={async (entries) => {
-            const res = await batchRenameLibraryItems(
-              bucket,
-              entries.map((e) => ({ oldRelPath: e.oldRelPath, newName: e.newName }))
-            );
-            await ctrl.loadBucket();
-            onLibraryMutated();
-            if (res.renamedCount > 0) {
-              ctrl.flashNotice(`Renamed ${res.renamedCount} item${res.renamedCount > 1 ? "s" : ""}`);
-            }
-            return res.errors;
-          }}
-        />
-      )}
-
-      {ctrl.conflictPrompt && (
-        <FileConflictModal
-          existingName={ctrl.conflictPrompt.existingName}
-          suggestedName={ctrl.conflictPrompt.suggestedName}
-          targetLabel={ctrl.conflictPrompt.targetLabel || ctrl.targetLabel}
-          remainingCount={ctrl.conflictPrompt.remainingCount}
-          onResolve={(choice, applyToAll) => {
-            const { resolve } = ctrl.conflictPrompt!;
-            ctrl.setConflictPrompt(null);
-            resolve({ choice, applyToAll });
-          }}
-          onCancel={() => {
-            const { resolve } = ctrl.conflictPrompt!;
-            ctrl.setConflictPrompt(null);
-            resolve(null);
-          }}
-        />
-      )}
+      <LibraryOverlays
+        t={t}
+        bucket={bucket}
+        ctrl={ctrl}
+        contextMenuActions={contextMenuActions}
+        onMoveToVault={onMoveToVault}
+        onLibraryMutated={onLibraryMutated}
+        onOpenImageStudio={onOpenImageStudio}
+        onOpenMediaStudio={onOpenMediaStudio}
+        onOpenWaifu2x={onOpenWaifu2x}
+        onReportJob={onReportJob}
+      />
     </section>
   );
 }
