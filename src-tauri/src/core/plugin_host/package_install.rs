@@ -165,6 +165,8 @@ fn swap_staged_plugin_dir(
     plugin_id: &str,
     staged_dir: &Path,
 ) -> Result<InstalledPluginDto, String> {
+    // Release any running bundled sidecar binaries before swapping on Windows.
+    crate::core::plugin_capabilities::stop_all_sidecars_for_plugin(plugin_id);
     let dest = root.join(plugin_id);
     let backup = root.join(format!(".backup-{plugin_id}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&backup);
@@ -273,6 +275,7 @@ pub fn uninstall_plugin_package(
     if !is_valid_plugin_id(&plugin_id) {
         return Err("Invalid plugin id".to_string());
     }
+    crate::core::plugin_capabilities::stop_all_sidecars_for_plugin(&plugin_id);
     let dest = plugins_root_dir()?.join(&plugin_id);
     if dest.is_dir() {
         fs::remove_dir_all(&dest)

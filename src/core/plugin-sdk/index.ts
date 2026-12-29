@@ -13,8 +13,10 @@ import {
 } from "./storageApi";
 import {
   createPluginDataFs,
+  createPluginDir,
   createPluginFs,
   type PluginDataFsApi,
+  type PluginDirApi,
   type PluginDirEntry,
   type PluginPathStat,
   type PluginWalkWorkspaceResult,
@@ -26,18 +28,24 @@ import {
   createPluginJobsApi,
   createPluginMediaApi,
   createPluginNetApi,
+  createPluginOsApi,
   createPluginProcessApi,
   createPluginShellApi,
+  createPluginSidecarApi,
+  type OsAssociationStatus,
   type PluginBinariesInfo,
   type PluginJobsApi,
   type PluginMediaApi,
   type PluginNetApi,
   type PluginNetFetchResponse,
+  type PluginOsApi,
   type PluginProcessApi,
   type PluginProcessCwd,
   type PluginProcessExecResult,
   type PluginProcessStreamEvent,
   type PluginShellApi,
+  type PluginSidecarApi,
+  type PluginSidecarEvent,
 } from "./processAndShellApi";
 import {
   createPluginUiHostSurface,
@@ -51,6 +59,7 @@ import {
 export { createPluginEventBus, getHostEventBus };
 
 export type {
+  OsAssociationStatus,
   PluginBinariesInfo,
   PluginDataFsApi,
   PluginDbApi,
@@ -60,18 +69,22 @@ export type {
   PluginDialogReadResult,
   PluginDialogSaveResult,
   PluginDialogsApi,
+  PluginDirApi,
   PluginDirEntry,
   PluginEventBus,
   PluginJobsApi,
   PluginMediaApi,
   PluginNetApi,
   PluginNetFetchResponse,
+  PluginOsApi,
   PluginPathStat,
   PluginProcessApi,
   PluginProcessCwd,
   PluginProcessExecResult,
   PluginProcessStreamEvent,
   PluginShellApi,
+  PluginSidecarApi,
+  PluginSidecarEvent,
   PluginStorageApi,
   PluginUiHostSurface,
   PluginWalkWorkspaceResult,
@@ -84,12 +97,15 @@ export interface AtervesHostSdk extends PluginUiHostSurface {
   apiVersion: 1;
   net: PluginNetApi;
   process: PluginProcessApi;
+  sidecar: PluginSidecarApi;
+  os: PluginOsApi;
   shell: PluginShellApi;
   jobs: PluginJobsApi;
   media: PluginMediaApi;
   events: PluginEventBus;
   createPluginStorage: (pluginId: string) => PluginStorageApi;
   createPluginDataFs: (pluginId: string) => PluginDataFsApi;
+  createPluginDir: (pluginId: string) => PluginDirApi;
   createPluginDb: (pluginId: string) => PluginDbApi;
   createPluginFs: (pluginId: string) => PluginWorkspaceFsApi;
 }
@@ -110,12 +126,15 @@ export function initAtervesHostSdk(): AtervesHostSdk {
     ...createPluginUiHostSurface(),
     net: createPluginNetApi(),
     process: createPluginProcessApi(),
+    sidecar: createPluginSidecarApi(),
+    os: createPluginOsApi(),
     shell: createPluginShellApi(),
     jobs: createPluginJobsApi(),
     media: createPluginMediaApi(),
     events: getHostEventBus(),
     createPluginStorage,
     createPluginDataFs,
+    createPluginDir,
     createPluginDb,
     createPluginFs,
   });

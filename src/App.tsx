@@ -30,6 +30,7 @@ import { useVpnBridge } from "./core/shell/useVpnBridge";
 import { useLibraryFolders } from "./core/shell/useLibraryFolders";
 import { useAiAutoTagAction } from "./core/shell/useAiAutoTagAction";
 import { useShellDragAndDrop } from "./core/shell/useShellDragAndDrop";
+import { useExternalOpenRouter } from "./core/shell/useExternalOpenRouter";
 import { useShellNavigation } from "./core/shell/useShellNavigation";
 import { useGlobalShortcuts } from "./core/shell/useGlobalShortcuts";
 import { useShellLifecycles } from "./core/shell/useShellLifecycles";
@@ -274,6 +275,7 @@ export function App() {
 
   const moduleCtxRef = useRef<ModuleRuntimeContext>(moduleCtx);
   moduleCtxRef.current = moduleCtx;
+  useExternalOpenRouter(pluginEvents, moduleCtxRef, ws.hydrated);
   useEffect(() => {
     setModuleRuntimeContextGetter(() => moduleCtxRef.current);
     return () => setModuleRuntimeContextGetter(null);

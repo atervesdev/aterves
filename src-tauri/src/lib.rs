@@ -8,6 +8,18 @@ use crate::core::db::AppState;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+            for arg in args.iter().skip(1) {
+                if let Some(payload) = core::os_associations::parse_external_open_arg(arg) {
+                    core::os_associations::emit_or_queue_external_open(app, payload);
+                }
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_data = app
@@ -16,6 +28,7 @@ pub fn run() {
                 .map_err(|e| format!("failed to resolve app local data dir: {e}"))?;
             let state = AppState::init(app_data)?;
             core::file_identity::register_app_handle(app.handle().clone());
+            core::os_associations::queue_startup_external_opens();
             let webview_data_dir = state
                 .current_root_dir()
                 .map(|_| state.current_app_data_dir().join("webview"));
@@ -86,6 +99,19 @@ pub fn run() {
             core::plugin_capabilities::plugin_shell_open_terminal,
             core::plugin_capabilities::plugin_workspace_register_cloned,
             core::plugin_capabilities::plugin_emit_job_progress,
+            core::plugin_capabilities::plugin_dir_get_root,
+            core::plugin_capabilities::plugin_dir_list,
+            core::plugin_capabilities::plugin_dir_stat,
+            core::plugin_capabilities::plugin_dir_mkdir,
+            core::plugin_capabilities::plugin_dir_move,
+            core::plugin_capabilities::plugin_dir_pick_custom_root,
+            core::plugin_capabilities::plugin_sidecar_start,
+            core::plugin_capabilities::plugin_sidecar_send,
+            core::plugin_capabilities::plugin_sidecar_stop,
+            core::os_associations::consume_pending_external_opens,
+            core::os_associations::get_os_association_status,
+            core::os_associations::set_magnet_association,
+            core::os_associations::set_torrent_association,
             core::plugin_registry::plugin_registry_fetch,
             core::plugin_registry::plugin_registry_install,
             core::module_db::builtin_plugin_state_read,
@@ -325,6 +351,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
+                core::plugin_capabilities::stop_all_sidecars();
                 core::updater::maybe_spawn_on_quit(app_handle);
             }
         });

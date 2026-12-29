@@ -46,8 +46,10 @@ com.example.hello-studio/
 | `fs:workspace-read` | Read files, list directories, stat paths, find enclosing marker folders, and resolve paths strictly inside the active workspace (`sdk.createPluginFs(id)`) |
 | `fs:workspace-write` | Write text/binary files and collision-safe unique text exports strictly inside the active workspace (`sdk.createPluginFs(id)`, up to 8 MiB per write) |
 | `fs:workspace-scan` | Walk workspace directory trees and compute fast prefix / full SHA-256 file hashes (`walkWorkspace`, `hashFiles`) |
+| `fs:plugin-dir` | Access a user-visible, backup-excluded managed folder under `<AtervesRoot>/Plugins/<managedDirName>/` (`sdk.createPluginDir(id)`), plus user-picked custom roots |
 | `dialogs:file-io` | User-consented OS file open/save text I/O (`sdk.dialogs.openTextFile` / `sdk.dialogs.saveTextFile`, up to 16 MiB) |
 | `net:fetch` | SSRF-hardened HTTP/HTTPS text fetching (`sdk.net.fetchText`, blocks credentials, localhost, `.local`/`.internal`, loopback/RFC1918/link-local/CGNAT IPs on initial URL and every redirect hop, 4 MiB body cap) |
+| `process:sidecar` | Spawn a `.vsix`-style sidecar binary bundled strictly under the plugin's own `bin/` directory and declared in `manifest.sidecars` (`sdk.sidecar`); auto-stopped on upgrade/uninstall/exit |
 | `process:ffmpeg` | Spawn Aterves's configured `ffmpeg` / `ffprobe` binaries with sibling output resolution and live streaming progress |
 | `process:waifu2x` | Spawn Aterves's configured `waifu2x-ncnn-vulkan` (and `ffmpeg` decode fallback for non-native inputs) with temp file helpers |
 | `process:yt-dlp` | Spawn Aterves's configured `yt-dlp` binary with streaming stdout/stderr progress |
@@ -75,6 +77,9 @@ Aterves supports `apiVersion: 1`. External plugins externalize `react`, `react-d
 - **`createPluginStorage(pluginId)`** (`storage:kv`): Simple JSON KV (`get`, `set`, `remove`).
 - **`createPluginDataFs(pluginId)`** (`storage:files`): Private plugin files (`readText`, `writeText`, `readBytes`, `writeBytes`, `remove`, `list`).
 - **`createPluginDb(pluginId)`** (`storage:sqlite`): Isolated per-plugin SQLite database (`execute`, `query`, `transaction`).
+- **`createPluginDir(pluginId)`** (`fs:plugin-dir`): User-visible managed plugin directory under `<AtervesRoot>/Plugins/<slug>/` (`getRoot`, `listDir`, `stat`, `mkdir`, `move`, `pickCustomRoot`).
+- **`sidecar`** (`process:sidecar`): Plugin-bundled `bin/` sidecar lifecycle (`start`, `send`, `stop`, `onEvent`).
+- **`os`**: Windows protocol/file association toggles (`getAssociationStatus`, `setMagnetAssociation`, `setTorrentAssociation`).
 - **`createPluginFs(pluginId)`** (`fs:workspace-*`): Workspace I/O (`readText`, `writeText`, `readBytes`, `writeBytes`, `walkWorkspace`, `hashFiles`, `listDir`, `stat`, `findEnclosing`, `writeUniqueText`, `resolvePath`).
 - **`net`** (`net:fetch`): `{ fetchText }`.
 - **`process`** (`process:*`): `{ exec, spawnStream, getBinariesInfo, siblingOutputPath, fileSize, tempFilePath, removeTempFile }`.
@@ -100,6 +105,7 @@ Plugins never need to edit core files (`App.tsx`, `TitleBar.tsx`, `StatusBar.tsx
 - `searchProvider`: Contributes live hits to Global Search (`Ctrl+Shift+F`).
 - `aiTools`: Contributes callable tool schemas & executors to the AI Studio Assistant.
 - `quickActions` / `onKeyDown` / `onActivate(ctx)` / `onDeactivate()`: Quick Actions, global shortcuts, and lifecycle hooks.
+- `protocolHandlers` / `fileHandlers` / `onExternalOpen`: Declarative routing for OS URI schemes (e.g. `magnet:`), file associations (e.g. `.torrent`), and cross-plugin `plugin:external-open` handoffs.
 
 ---
 

@@ -13,9 +13,9 @@ pub(super) const MAX_FS_WRITE_BYTES: usize = 8 * 1024 * 1024; // 8 MiB
 pub use dialogs::*;
 pub use manifest::*;
 pub(crate) use manifest::{
-    ensure_within_workspace_read, is_valid_plugin_id,
-    require_any_plugin_permission, require_plugin_permission, resolve_safe_relative,
-    SUPPORTED_PLUGIN_API_VERSION,
+    ensure_within_workspace_read, is_valid_plugin_id, plugin_managed_dir, plugins_root_dir,
+    read_manifest_from_dir, require_any_plugin_permission, require_plugin_permission,
+    resolve_safe_relative, SUPPORTED_PLUGIN_API_VERSION,
 };
 pub use package_install::*;
 pub(crate) use package_install::install_archive_atomic;

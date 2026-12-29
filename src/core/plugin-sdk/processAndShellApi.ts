@@ -101,6 +101,38 @@ export interface PluginMediaApi {
   checkTools: typeof checkMediaTools;
 }
 
+export interface PluginSidecarEvent {
+  pluginId: string;
+  sidecar: string;
+  kind: "stdout" | "stderr" | "exit" | "error";
+  line?: string;
+  exitCode?: number;
+  message?: string;
+}
+
+export interface PluginSidecarApi {
+  start: (pluginId: string, name: string, args?: string[]) => Promise<void>;
+  send: (pluginId: string, name: string, line: string) => Promise<void>;
+  stop: (pluginId: string, name: string) => Promise<void>;
+  onEvent: (
+    pluginId: string,
+    name: string,
+    handler: (ev: PluginSidecarEvent) => void
+  ) => () => void;
+}
+
+export interface OsAssociationStatus {
+  magnetRegistered: boolean;
+  torrentRegistered: boolean;
+  supported: boolean;
+}
+
+export interface PluginOsApi {
+  getAssociationStatus: () => Promise<OsAssociationStatus>;
+  setMagnetAssociation: (enabled: boolean) => Promise<OsAssociationStatus>;
+  setTorrentAssociation: (enabled: boolean) => Promise<OsAssociationStatus>;
+}
+
 const processStreamHandlers = new Map<string, (ev: PluginProcessStreamEvent) => void>();
 let processStreamListenerPromise: Promise<void> | null = null;
 
@@ -260,5 +292,81 @@ export function createPluginMediaApi(): PluginMediaApi {
   return {
     probe: probeMedia,
     checkTools: checkMediaTools,
+  };
+}
+
+const sidecarEventHandlers = new Map<string, Set<(ev: PluginSidecarEvent) => void>>();
+let sidecarListenerPromise: Promise<void> | null = null;
+
+function ensureSidecarListener(): Promise<void> {
+  if (!isTauriRuntime()) return Promise.resolve();
+  if (!sidecarListenerPromise) {
+    sidecarListenerPromise = listen<PluginSidecarEvent>(
+      "aterves://plugin-sidecar-event",
+      (event) => {
+        const payload = event.payload;
+        if (!payload?.pluginId || !payload?.sidecar) return;
+        const key = `${payload.pluginId}::${payload.sidecar}`;
+        const set = sidecarEventHandlers.get(key);
+        if (!set) return;
+        for (const handler of set) {
+          handler(payload);
+        }
+      }
+    )
+      .then(() => undefined)
+      .catch((err) => {
+        sidecarListenerPromise = null;
+        console.error("[sdk:sidecar] failed to listen to sidecar events:", err);
+      });
+  }
+  return sidecarListenerPromise;
+}
+
+export function createPluginSidecarApi(): PluginSidecarApi {
+  return {
+    start: async (pluginId: string, name: string, args?: string[]) => {
+      await ensureSidecarListener();
+      await tauriInvoke<void>("plugin_sidecar_start", {
+        pluginId,
+        name,
+        args: args ?? null,
+      });
+    },
+    send: (pluginId: string, name: string, line: string) =>
+      tauriInvoke<void>("plugin_sidecar_send", { pluginId, name, line }),
+    stop: (pluginId: string, name: string) =>
+      tauriInvoke<void>("plugin_sidecar_stop", { pluginId, name }),
+    onEvent: (
+      pluginId: string,
+      name: string,
+      handler: (ev: PluginSidecarEvent) => void
+    ) => {
+      void ensureSidecarListener();
+      const key = `${pluginId}::${name}`;
+      let set = sidecarEventHandlers.get(key);
+      if (!set) {
+        set = new Set();
+        sidecarEventHandlers.set(key, set);
+      }
+      set.add(handler);
+      return () => {
+        set?.delete(handler);
+        if (set && set.size === 0) {
+          sidecarEventHandlers.delete(key);
+        }
+      };
+    },
+  };
+}
+
+export function createPluginOsApi(): PluginOsApi {
+  return {
+    getAssociationStatus: () =>
+      tauriInvoke<OsAssociationStatus>("get_os_association_status"),
+    setMagnetAssociation: (enabled: boolean) =>
+      tauriInvoke<OsAssociationStatus>("set_magnet_association", { enabled }),
+    setTorrentAssociation: (enabled: boolean) =>
+      tauriInvoke<OsAssociationStatus>("set_torrent_association", { enabled }),
   };
 }

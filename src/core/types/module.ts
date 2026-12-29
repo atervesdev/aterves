@@ -211,6 +211,7 @@ export type PluginIconName =
   | "package"
   | "palette"
   | "play-square"
+  | "rss"
   | "shield"
   | "sparkles"
   | "sticky-note"
@@ -386,6 +387,14 @@ export interface AtervesModule {
   shortcutDocs?: PluginShortcutDoc[];
   aiTools?: PluginAiToolDefinition[];
   homeWidgets?: PluginHomeWidget[];
+  protocolHandlers?: string[];
+  fileHandlers?: string[];
+  onExternalOpen?: (
+    payload:
+      | { kind: "uri"; scheme: string; value: string }
+      | { kind: "file"; ext: string; path: string },
+    ctx: ModuleRuntimeContext
+  ) => void | Promise<void>;
   searchProvider?: (
     query: string,
     opts: { activeWorkspaceId: string; scopeAll: boolean }

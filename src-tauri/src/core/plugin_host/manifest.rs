@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -38,6 +39,10 @@ pub struct PluginManifest {
     pub category: String,
     #[serde(default)]
     pub permissions: Vec<String>,
+    #[serde(default)]
+    pub managed_dir_name: Option<String>,
+    #[serde(default)]
+    pub sidecars: HashMap<String, String>,
 }
 
 fn default_version() -> String {
@@ -106,7 +111,52 @@ pub(crate) fn validate_manifest(manifest: &PluginManifest) -> Result<(), String>
             ));
         }
     }
+    if let Some(dir_name) = manifest
+        .managed_dir_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if !is_valid_managed_dir_name(dir_name) {
+            return Err(format!(
+                "Invalid managedDirName '{dir_name}' in plugin '{}'",
+                manifest.id
+            ));
+        }
+    }
+    for (name, rel_bin) in &manifest.sidecars {
+        if !is_valid_sidecar_name(name) {
+            return Err(format!(
+                "Invalid sidecar name '{name}' in plugin '{}'",
+                manifest.id
+            ));
+        }
+        let norm = rel_bin.trim().replace('\\', "/");
+        if !norm.starts_with("bin/") || norm.contains("..") {
+            return Err(format!(
+                "Sidecar '{name}' in plugin '{}' must point to a relative path under bin/",
+                manifest.id
+            ));
+        }
+    }
     Ok(())
+}
+
+pub(crate) fn is_valid_managed_dir_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 48
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        && !name.starts_with('.')
+}
+
+pub(crate) fn is_valid_sidecar_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 48
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 pub(crate) fn resolve_safe_relative(base: &Path, rel: &str) -> Result<PathBuf, String> {
@@ -187,6 +237,25 @@ pub(super) fn plugin_data_dir(plugin_id: &str) -> Result<PathBuf, String> {
 
 pub(super) fn plugin_private_files_dir(plugin_id: &str) -> Result<PathBuf, String> {
     Ok(plugin_data_dir(plugin_id)?.join("files"))
+}
+
+pub(crate) fn plugin_managed_dir(plugin_id: &str) -> Result<PathBuf, String> {
+    if !is_valid_plugin_id(plugin_id) {
+        return Err("Invalid plugin id".to_string());
+    }
+    let root = require_active_root_dir()?;
+    let plugin_dir = plugins_root_dir()?.join(plugin_id);
+    let slug = if plugin_dir.is_dir() {
+        read_manifest_from_dir(&plugin_dir)
+            .ok()
+            .and_then(|dto| dto.manifest.managed_dir_name)
+            .map(|s| s.trim().to_string())
+            .filter(|s| is_valid_managed_dir_name(s))
+            .unwrap_or_else(|| plugin_id.to_string())
+    } else {
+        plugin_id.to_string()
+    };
+    Ok(root.join("Plugins").join(slug))
 }
 
 pub(crate) fn read_manifest_from_dir(dir: &Path) -> Result<InstalledPluginDto, String> {

@@ -44,6 +44,15 @@ export interface PluginDataFsApi {
   list: (relDir?: string) => Promise<string[]>;
 }
 
+export interface PluginDirApi {
+  getRoot: () => Promise<string>;
+  listDir: (relDir?: string) => Promise<PluginDirEntry[]>;
+  stat: (relPath: string) => Promise<PluginPathStat>;
+  mkdir: (relDir: string) => Promise<string>;
+  move: (fromRel: string, toRel: string) => Promise<void>;
+  pickCustomRoot: (title?: string) => Promise<string | null>;
+}
+
 export interface PluginWorkspaceFsApi {
   readText: (workspaceId: string, relPath: string) => Promise<string>;
   writeText: (workspaceId: string, relPath: string, content: string) => Promise<void>;
@@ -116,6 +125,28 @@ export function createPluginDataFs(pluginId: string): PluginDataFsApi {
       tauriInvoke<void>("plugin_data_delete", { pluginId, relPath }),
     list: (relDir?: string) =>
       tauriInvoke<string[]>("plugin_data_list", { pluginId, relDir: relDir ?? null }),
+  };
+}
+
+export function createPluginDir(pluginId: string): PluginDirApi {
+  return {
+    getRoot: () => tauriInvoke<string>("plugin_dir_get_root", { pluginId }),
+    listDir: (relDir?: string) =>
+      tauriInvoke<PluginDirEntry[]>("plugin_dir_list", {
+        pluginId,
+        relDir: relDir ?? null,
+      }),
+    stat: (relPath: string) =>
+      tauriInvoke<PluginPathStat>("plugin_dir_stat", { pluginId, relPath }),
+    mkdir: (relDir: string) =>
+      tauriInvoke<string>("plugin_dir_mkdir", { pluginId, relDir }),
+    move: (fromRel: string, toRel: string) =>
+      tauriInvoke<void>("plugin_dir_move", { pluginId, fromRel, toRel }),
+    pickCustomRoot: (title?: string) =>
+      tauriInvoke<string | null>("plugin_dir_pick_custom_root", {
+        pluginId,
+        title: title ?? null,
+      }),
   };
 }
 

@@ -4,6 +4,7 @@ pub mod file_identity;
 pub mod fs_ops;
 pub mod media_core;
 pub mod module_db;
+pub mod os_associations;
 pub mod plugin_capabilities;
 pub mod plugin_host;
 pub mod plugin_registry;
