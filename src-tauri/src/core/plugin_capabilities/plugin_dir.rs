@@ -179,3 +179,25 @@ pub async fn plugin_dir_pick_custom_root(
         _ => Ok(None),
     }
 }
+
+#[tauri::command]
+pub fn plugin_dir_open(plugin_id: String, rel_path: Option<String>) -> Result<(), String> {
+    require_plugin_permission(&plugin_id, "fs:plugin-dir")?;
+    let root = plugin_managed_dir(&plugin_id)?;
+    fs::create_dir_all(&root)
+        .map_err(|e| format!("Failed to create plugin managed directory: {e}"))?;
+    let target = ensure_within_dir(&root, rel_path.as_deref().unwrap_or(""), true)?;
+    let normalized = normalize_win_path(&target);
+    crate::modules::explorer::open_with_default(normalized)
+}
+
+#[tauri::command]
+pub fn plugin_dir_reveal(plugin_id: String, rel_path: Option<String>) -> Result<(), String> {
+    require_plugin_permission(&plugin_id, "fs:plugin-dir")?;
+    let root = plugin_managed_dir(&plugin_id)?;
+    fs::create_dir_all(&root)
+        .map_err(|e| format!("Failed to create plugin managed directory: {e}"))?;
+    let target = ensure_within_dir(&root, rel_path.as_deref().unwrap_or(""), true)?;
+    let normalized = normalize_win_path(&target);
+    crate::modules::explorer::reveal_in_explorer(normalized)
+}

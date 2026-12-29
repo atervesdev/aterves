@@ -51,6 +51,8 @@ export interface PluginDirApi {
   mkdir: (relDir: string) => Promise<string>;
   move: (fromRel: string, toRel: string) => Promise<void>;
   pickCustomRoot: (title?: string) => Promise<string | null>;
+  open: (relPath?: string) => Promise<void>;
+  reveal: (relPath?: string) => Promise<void>;
 }
 
 export interface PluginWorkspaceFsApi {
@@ -146,6 +148,16 @@ export function createPluginDir(pluginId: string): PluginDirApi {
       tauriInvoke<string | null>("plugin_dir_pick_custom_root", {
         pluginId,
         title: title ?? null,
+      }),
+    open: (relPath?: string) =>
+      tauriInvoke<void>("plugin_dir_open", {
+        pluginId,
+        relPath: relPath ?? null,
+      }),
+    reveal: (relPath?: string) =>
+      tauriInvoke<void>("plugin_dir_reveal", {
+        pluginId,
+        relPath: relPath ?? null,
       }),
   };
 }

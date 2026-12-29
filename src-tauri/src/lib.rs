@@ -105,6 +105,8 @@ pub fn run() {
             core::plugin_capabilities::plugin_dir_mkdir,
             core::plugin_capabilities::plugin_dir_move,
             core::plugin_capabilities::plugin_dir_pick_custom_root,
+            core::plugin_capabilities::plugin_dir_open,
+            core::plugin_capabilities::plugin_dir_reveal,
             core::plugin_capabilities::plugin_sidecar_start,
             core::plugin_capabilities::plugin_sidecar_send,
             core::plugin_capabilities::plugin_sidecar_stop,
