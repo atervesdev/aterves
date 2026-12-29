@@ -4,8 +4,8 @@ import type {
   AccentMode,
   CursorMode,
   FontSizeMode,
-  JpStyleMode,
   ThemeMode,
+  TypographyMode,
 } from "../../theme";
 import type { CityPreference, CurrencyPreference } from "../../regional";
 import type { RequestedSubTab } from "../SettingsView";
@@ -43,8 +43,8 @@ interface AppearancePageProps {
   onAccentChange: (accent: AccentMode) => void;
   fontSize: FontSizeMode;
   onFontSizeChange: (size: FontSizeMode) => void;
-  jpStyle: JpStyleMode;
-  onJpStyleChange: (style: JpStyleMode) => void;
+  typography: TypographyMode;
+  onTypographyChange: (typography: TypographyMode) => void;
   cursorMode: CursorMode;
   onCursorModeChange: (mode: CursorMode) => void;
 }
@@ -74,8 +74,8 @@ export function AppearancePage({
   onAccentChange,
   fontSize,
   onFontSizeChange,
-  jpStyle,
-  onJpStyleChange,
+  typography,
+  onTypographyChange,
   cursorMode,
   onCursorModeChange,
 }: AppearancePageProps) {
@@ -94,7 +94,7 @@ export function AppearancePage({
         tabs={[
           {
             id: "theme",
-            label: locale === "ja" ? "テーマとスタイル" : "Theme & Style",
+            label: locale === "ja" ? "テーマと書体" : "Theme & Typography",
           },
           {
             id: "display",
@@ -115,8 +115,8 @@ export function AppearancePage({
           onThemeChange={onThemeChange}
           accent={accent}
           onAccentChange={onAccentChange}
-          jpStyle={jpStyle}
-          onJpStyleChange={onJpStyleChange}
+          typography={typography}
+          onTypographyChange={onTypographyChange}
         />
       )}
 

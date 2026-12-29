@@ -1,6 +1,6 @@
 import type { Dictionary, Locale } from "../../i18n";
 import type { AtervesRootStatus } from "../../types";
-import type { JpStyleMode, ThemeMode } from "../../theme";
+import type { ThemeMode, TypographyMode } from "../../theme";
 import type { CityPreference, CurrencyPreference } from "../../regional";
 
 export interface OnboardingViewProps {
@@ -35,8 +35,8 @@ export interface OnboardingViewProps {
   onDateFormatChange: (format: "system" | "mdy" | "dmy" | "ymd") => void;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
-  jpStyle: JpStyleMode;
-  onJpStyleChange: (style: JpStyleMode) => void;
+  typography: TypographyMode;
+  onTypographyChange: (typography: TypographyMode) => void;
   backgroundTexture: boolean;
   onBackgroundTextureChange: (enabled: boolean) => void;
 }
@@ -79,9 +79,9 @@ export const SETUP_COPY: Partial<
       "Choose a starting theme and surface texture. You can refine colors later.",
   },
   style: {
-    eyebrow: "02 / UI STYLE & TYPOGRAPHY",
-    title: "Choose your style & typography.",
-    description: "Set the fonts, border motifs, and button feel across Aterves.",
+    eyebrow: "02 / TYPOGRAPHY",
+    title: "Choose your typography.",
+    description: "Set the display and interface font pairing across Aterves.",
   },
   language: {
     eyebrow: "03 / DISPLAY LANGUAGE",
@@ -177,7 +177,7 @@ export function OnboardingChoice({
     <button
       type="button"
       onClick={onClick}
-      className="group w-full min-h-[76px] p-4 border rounded-[2px] text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
+      className="aterves-card group w-full min-h-[76px] p-4 border text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
       style={{
         borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
         backgroundColor: selected ? "var(--accent-soft)" : "var(--bg-surface)",

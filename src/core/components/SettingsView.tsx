@@ -3,8 +3,8 @@ import type {
   AccentMode,
   CursorMode,
   FontSizeMode,
-  JpStyleMode,
   ThemeMode,
+  TypographyMode,
 } from "../theme";
 import type { Dictionary, Locale } from "../i18n";
 import type { WorkspaceEntry, WorkspaceOrganizationMode } from "../types";
@@ -67,8 +67,8 @@ interface SettingsViewProps {
   onAccentChange: (accent: AccentMode) => void;
   fontSize: FontSizeMode;
   onFontSizeChange: (size: FontSizeMode) => void;
-  jpStyle: JpStyleMode;
-  onJpStyleChange: (style: JpStyleMode) => void;
+  typography: TypographyMode;
+  onTypographyChange: (typography: TypographyMode) => void;
   cursorMode: CursorMode;
   onCursorModeChange: (mode: CursorMode) => void;
   ffmpegPath: string;
@@ -133,8 +133,8 @@ export function SettingsView({
   onAccentChange,
   fontSize,
   onFontSizeChange,
-  jpStyle,
-  onJpStyleChange,
+  typography,
+  onTypographyChange,
   cursorMode,
   onCursorModeChange,
   ffmpegPath,
@@ -279,8 +279,8 @@ export function SettingsView({
                 onAccentChange={onAccentChange}
                 fontSize={fontSize}
                 onFontSizeChange={onFontSizeChange}
-                jpStyle={jpStyle}
-                onJpStyleChange={onJpStyleChange}
+                typography={typography}
+                onTypographyChange={onTypographyChange}
                 cursorMode={cursorMode}
                 onCursorModeChange={onCursorModeChange}
               />

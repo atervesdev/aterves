@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import type { Locale } from "../../i18n";
 import type { CityPreference, CurrencyPreference } from "../../regional";
-import type { JpStyleMode, ThemeMode } from "../../theme";
+import type { ThemeMode, TypographyMode } from "../../theme";
 import {
   getOnboardingPrimaryLabel,
   SETUP_COPY,
@@ -29,7 +29,7 @@ interface SetupWizardProps {
   bilingual: boolean;
   theme: ThemeMode;
   backgroundTexture: boolean;
-  jpStyle: JpStyleMode;
+  typography: TypographyMode;
   city: CityPreference;
   comparisonCity: CityPreference;
   orderedHomeCurrencies: CurrencyPreference[];
@@ -42,7 +42,7 @@ interface SetupWizardProps {
   error: string | null;
   onThemeChange: (theme: ThemeMode) => void;
   onBackgroundTextureChange: (enabled: boolean) => void;
-  onJpStyleChange: (style: JpStyleMode) => void;
+  onTypographyChange: (typography: TypographyMode) => void;
   onLocaleChange: (locale: Locale) => void;
   onBilingualChange: (bilingual: boolean) => void;
   onSelectPrimaryCity: (city: CityPreference) => void;
@@ -63,7 +63,7 @@ export function SetupWizard({
   bilingual,
   theme,
   backgroundTexture,
-  jpStyle,
+  typography,
   city,
   comparisonCity,
   orderedHomeCurrencies,
@@ -76,7 +76,7 @@ export function SetupWizard({
   error,
   onThemeChange,
   onBackgroundTextureChange,
-  onJpStyleChange,
+  onTypographyChange,
   onLocaleChange,
   onBilingualChange,
   onSelectPrimaryCity,
@@ -142,8 +142,8 @@ export function SetupWizard({
       {step === "style" && (
         <StyleStep
           locale={locale}
-          jpStyle={jpStyle}
-          onJpStyleChange={onJpStyleChange}
+          typography={typography}
+          onTypographyChange={onTypographyChange}
         />
       )}
       {step === "language" && (

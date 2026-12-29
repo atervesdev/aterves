@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import type { Locale } from "../../i18n";
-import { JP_STYLE_META } from "../../jpStyleMeta";
-import { THEME_CATALOG, type JpStyleMode, type ThemeMode } from "../../theme";
+import { TYPOGRAPHY_META } from "../../typographyMeta";
+import { THEME_CATALOG, type ThemeMode, type TypographyMode } from "../../theme";
 
 interface ThemeStepProps {
   locale: Locale;
@@ -45,7 +45,7 @@ export function ThemeStep({
             key={opt.id}
             type="button"
             onClick={() => onThemeChange(opt.id)}
-            className="group w-full min-h-[76px] p-3 border rounded-[2px] text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer flex items-center gap-3.5"
+            className="aterves-card group w-full min-h-[76px] p-3 border text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer flex items-center gap-3.5"
             style={{
               borderColor: selected ? "var(--accent)" : "var(--rule-strong)",
               backgroundColor: selected
@@ -133,7 +133,7 @@ export function ThemeStep({
       <button
         type="button"
         onClick={() => onBackgroundTextureChange(!backgroundTexture)}
-        className="w-full mt-2 p-3.5 border rounded-[2px] flex items-center justify-between gap-4 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
+        className="aterves-card w-full mt-2 p-3.5 border flex items-center justify-between gap-4 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
         style={{
           borderColor: backgroundTexture
             ? "var(--accent)"
@@ -195,25 +195,25 @@ export function ThemeStep({
 
 interface StyleStepProps {
   locale: Locale;
-  jpStyle: JpStyleMode;
-  onJpStyleChange: (style: JpStyleMode) => void;
+  typography: TypographyMode;
+  onTypographyChange: (typography: TypographyMode) => void;
 }
 
 export function StyleStep({
   locale,
-  jpStyle,
-  onJpStyleChange,
+  typography,
+  onTypographyChange,
 }: StyleStepProps) {
   return (
     <div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        {JP_STYLE_META.map((opt) => {
-          const active = jpStyle === opt.id;
+        {TYPOGRAPHY_META.map((opt) => {
+          const active = typography === opt.id;
           return (
             <button
               key={opt.id}
               type="button"
-              onClick={() => onJpStyleChange(opt.id)}
+              onClick={() => onTypographyChange(opt.id)}
               className="p-2.5 border text-left transition-colors cursor-pointer space-y-1.5 hover:bg-[var(--bg-hover)]"
               style={{
                 borderRadius: "var(--ui-card-radius, 2px)",
@@ -228,7 +228,7 @@ export function StyleStep({
                 style={{
                   backgroundColor: "var(--bg-canvas)",
                   borderColor: "var(--rule)",
-                  borderRadius: opt.btnRadius,
+                  borderRadius: "var(--ui-radius, 2px)",
                 }}
               >
                 <div className="min-w-0">
@@ -257,16 +257,17 @@ export function StyleStep({
                   </div>
                 </div>
                 <span
-                  className="px-1.5 py-0.5 text-[9.5px] shrink-0"
+                  className="px-1.5 py-0.5 text-[9.5px] shrink-0 border"
                   style={{
                     fontFamily: opt.displayFont,
                     backgroundColor: active
                       ? "var(--accent)"
                       : "var(--bg-elevated)",
                     color: active ? "var(--accent-ink)" : "var(--ink-primary)",
-                    borderRadius: opt.btnRadius,
-                    border: opt.btnBorder,
-                    boxShadow: opt.btnShadow,
+                    borderRadius: "var(--ui-radius, 2px)",
+                    borderColor: active
+                      ? "var(--accent)"
+                      : "var(--rule-strong)",
                   }}
                 >
                   {opt.kanji}

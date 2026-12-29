@@ -43,8 +43,8 @@ export interface DropdownProps<T extends string = string> {
 
 const TOOLBAR_SIZES = {
   xs: "h-6 px-2 text-[10px]",
-  sm: "h-[26px] px-2 text-[10.5px]",
-  md: "h-[30px] px-2.5 text-[11.5px]",
+  sm: "h-7 px-2 text-[10.5px]",
+  md: "h-8 px-2.5 text-[11.5px]",
   lg: "h-9 px-3 text-[12px]",
 };
 

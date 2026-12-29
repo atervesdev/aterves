@@ -20,7 +20,7 @@ export function Badge({
         "aterves-control inline-flex items-center px-1.5 py-0.5 text-[10px] leading-none",
         tone === "accent"
           ? "bg-accent-soft text-accent"
-          : "bg-surface text-ink-muted border border-rule",
+          : "aterves-border bg-surface text-ink-muted border border-rule",
         mono && "font-mono-tech",
         className
       )}
@@ -40,7 +40,7 @@ export function Kbd({
   return (
     <kbd
       className={cn(
-        "aterves-control inline-flex items-center justify-center px-1.5 h-5 border border-rule-strong bg-surface text-ink-secondary font-mono-tech text-[10px] leading-none",
+        "aterves-control aterves-border inline-flex items-center justify-center px-1.5 h-5 border border-rule-strong bg-surface text-ink-secondary font-mono-tech text-[10px] leading-none",
         className
       )}
     >

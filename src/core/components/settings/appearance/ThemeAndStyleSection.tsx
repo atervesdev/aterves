@@ -1,12 +1,12 @@
 import { Check } from "lucide-react";
 import type { Dictionary, Locale } from "../../../i18n";
-import { JP_STYLE_META } from "../../../jpStyleMeta";
+import { TYPOGRAPHY_META } from "../../../typographyMeta";
 import {
   resolveEffectiveTheme,
   THEME_CATALOG,
   type AccentMode,
-  type JpStyleMode,
   type ThemeMode,
+  type TypographyMode,
 } from "../../../theme";
 import { SettingRow, SettingSection } from "../SettingsPrimitives";
 import {
@@ -21,8 +21,8 @@ interface ThemeAndStyleSectionProps {
   onThemeChange: (mode: ThemeMode) => void;
   accent: AccentMode;
   onAccentChange: (accent: AccentMode) => void;
-  jpStyle: JpStyleMode;
-  onJpStyleChange: (style: JpStyleMode) => void;
+  typography: TypographyMode;
+  onTypographyChange: (typography: TypographyMode) => void;
 }
 
 export function ThemeAndStyleSection({
@@ -32,8 +32,8 @@ export function ThemeAndStyleSection({
   onThemeChange,
   accent,
   onAccentChange,
-  jpStyle,
-  onJpStyleChange,
+  typography,
+  onTypographyChange,
 }: ThemeAndStyleSectionProps) {
   const brandThemes = THEME_CATALOG.filter((item) => item.group === "brand");
   const secondaryThemes = THEME_CATALOG.filter(
@@ -242,29 +242,25 @@ export function ThemeAndStyleSection({
         />
       </SettingSection>
 
-      {/* UI Style & Japanese Typography */}
+      {/* Typography */}
       <SettingSection
-        title={
-          locale === "ja"
-            ? "UIデザイン・日本語書体スタイル"
-            : "UI Style & Typography"
-        }
+        title={locale === "ja" ? "書体スタイル" : "Typography"}
         description={
           locale === "ja"
-            ? "タイトル・ボタン・枠線・装飾の表現スタイルを選択します。"
-            : "Shapes display fonts, border motifs, and editorial button feel."
+            ? "見出しとUI全体に使用する書体ペアを選択します。"
+            : "Choose the display and interface font pairing across Aterves."
         }
         padded
         bodyClassName="p-3"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {JP_STYLE_META.map((opt) => {
-            const active = jpStyle === opt.id;
+          {TYPOGRAPHY_META.map((opt) => {
+            const active = typography === opt.id;
             return (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => onJpStyleChange(opt.id)}
+                onClick={() => onTypographyChange(opt.id)}
                 className="p-2 border text-left transition-colors cursor-pointer space-y-1.5 hover:bg-[var(--bg-hover)]"
                 style={{
                   borderRadius: "var(--ui-card-radius, 2px)",
@@ -279,7 +275,7 @@ export function ThemeAndStyleSection({
                   style={{
                     backgroundColor: "var(--bg-surface)",
                     borderColor: "var(--rule)",
-                    borderRadius: opt.btnRadius,
+                    borderRadius: "var(--ui-radius, 2px)",
                   }}
                 >
                   <div className="min-w-0">
@@ -309,7 +305,7 @@ export function ThemeAndStyleSection({
                   </div>
 
                   <span
-                    className="px-1.5 py-0.5 text-[9.5px] shrink-0"
+                    className="px-1.5 py-0.5 text-[9.5px] shrink-0 border"
                     style={{
                       fontFamily: opt.displayFont,
                       backgroundColor: active
@@ -318,9 +314,10 @@ export function ThemeAndStyleSection({
                       color: active
                         ? "var(--accent-ink)"
                         : "var(--ink-primary)",
-                      borderRadius: opt.btnRadius,
-                      border: opt.btnBorder,
-                      boxShadow: opt.btnShadow,
+                      borderRadius: "var(--ui-radius, 2px)",
+                      borderColor: active
+                        ? "var(--accent)"
+                        : "var(--rule-strong)",
                     }}
                   >
                     {opt.kanji}

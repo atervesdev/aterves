@@ -376,8 +376,8 @@ export function App() {
       <TitleBar
         t={t}
         bilingual={prefs.bilingual}
-        jpStyle={prefs.jpStyle}
-        onCycleJpStyle={prefs.cycleJpStyle}
+        typography={prefs.typography}
+        onCycleTypography={prefs.cycleTypography}
         settingsOpen={screen === "settings"}
         minimal={
           !ws.hydrated ||

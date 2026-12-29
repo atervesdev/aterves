@@ -72,8 +72,8 @@ export function AppSettingsScreen({
       onAccentChange={prefs.setAccentPersisted}
       fontSize={prefs.fontSize}
       onFontSizeChange={prefs.setFontSizePersisted}
-      jpStyle={prefs.jpStyle}
-      onJpStyleChange={prefs.setJpStylePersisted}
+      typography={prefs.typography}
+      onTypographyChange={prefs.setTypographyPersisted}
       cursorMode={prefs.cursorMode}
       onCursorModeChange={prefs.setCursorModePersisted}
       ffmpegPath={prefs.ffmpegPath}
@@ -167,8 +167,8 @@ export function AppOnboardingScreen({
       onDateFormatChange={prefs.setDateFormatPersisted}
       theme={prefs.theme}
       onThemeChange={prefs.setThemePersisted}
-      jpStyle={prefs.jpStyle}
-      onJpStyleChange={prefs.setJpStylePersisted}
+      typography={prefs.typography}
+      onTypographyChange={prefs.setTypographyPersisted}
       backgroundTexture={prefs.backgroundTexture}
       onBackgroundTextureChange={prefs.setBackgroundTexturePersisted}
       onFinishSetup={async (options) => {

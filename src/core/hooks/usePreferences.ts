@@ -4,13 +4,14 @@ import {
   DEFAULT_ACCENT_MODE,
   DEFAULT_THEME_MODE,
   getDefaultAccentForTheme,
-  JP_STYLE_ORDER,
   parseThemeMode,
+  parseTypographyMode,
+  TYPOGRAPHY_ORDER,
   type AccentMode,
   type CursorMode,
   type FontSizeMode,
-  type JpStyleMode,
   type ThemeMode,
+  type TypographyMode,
 } from "../theme";
 import type { Locale } from "../i18n";
 import { setRegionalFormatting } from "../formatting";
@@ -26,7 +27,7 @@ export function usePreferences() {
   const [theme, setTheme] = useState<ThemeMode>(DEFAULT_THEME_MODE);
   const [accent, setAccent] = useState<AccentMode>(DEFAULT_ACCENT_MODE);
   const [fontSize, setFontSize] = useState<FontSizeMode>("normal");
-  const [jpStyle, setJpStyle] = useState<JpStyleMode>("tokyo-editorial");
+  const [typography, setTypography] = useState<TypographyMode>("tokyo-editorial");
   const [cursorMode, setCursorMode] = useState<CursorMode>("aterves");
   const [locale, setLocale] = useState<Locale>("en");
   const [city, setCity] = useState<CityPreference>("jakarta");
@@ -69,13 +70,9 @@ export function usePreferences() {
     if (prefs.fontSize === "small" || prefs.fontSize === "normal" || prefs.fontSize === "large") {
       setFontSize(prefs.fontSize);
     }
-    if (
-      prefs.jpStyle === "tokyo-editorial" ||
-      prefs.jpStyle === "shibuya-street" ||
-      prefs.jpStyle === "kyoto-mincho" ||
-      prefs.jpStyle === "cyber-brutal"
-    ) {
-      setJpStyle(prefs.jpStyle);
+    const parsedTypography = parseTypographyMode(prefs.typography);
+    if (parsedTypography) {
+      setTypography(parsedTypography);
     }
     if (
       prefs.cursorMode === "aterves" ||
@@ -117,16 +114,16 @@ export function usePreferences() {
     setAiSettings(parseAiSettingsFromPrefs(prefs));
   }, []);
 
-  // Apply theme, accent, font-size & Japanese style attributes to <html>
+  // Apply theme, accent, font-size & typography attributes to <html>
   useEffect(() => {
-    applyThemeAttributes(theme, accent, fontSize, jpStyle);
+    applyThemeAttributes(theme, accent, fontSize, typography);
     if (theme !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const listener = () =>
-      applyThemeAttributes("system", accent, fontSize, jpStyle);
+      applyThemeAttributes("system", accent, fontSize, typography);
     mq.addEventListener("change", listener);
     return () => mq.removeEventListener("change", listener);
-  }, [theme, accent, fontSize, jpStyle]);
+  }, [theme, accent, fontSize, typography]);
 
   const setThemePersisted = useCallback((next: ThemeMode) => {
     const nextAccent = getDefaultAccentForTheme(next);
@@ -146,9 +143,9 @@ export function usePreferences() {
     void savePreference("fontSize", next);
   }, []);
 
-  const setJpStylePersisted = useCallback((next: JpStyleMode) => {
-    setJpStyle(next);
-    void savePreference("jpStyle", next);
+  const setTypographyPersisted = useCallback((next: TypographyMode) => {
+    setTypography(next);
+    void savePreference("typography", next);
   }, []);
 
   const setCursorModePersisted = useCallback((next: CursorMode) => {
@@ -156,11 +153,11 @@ export function usePreferences() {
     void savePreference("cursorMode", next);
   }, []);
 
-  const cycleJpStyle = useCallback(() => {
-    setJpStyle((prev) => {
-      const idx = JP_STYLE_ORDER.indexOf(prev);
-      const next = JP_STYLE_ORDER[(idx + 1) % JP_STYLE_ORDER.length];
-      void savePreference("jpStyle", next);
+  const cycleTypography = useCallback(() => {
+    setTypography((prev) => {
+      const idx = TYPOGRAPHY_ORDER.indexOf(prev);
+      const next = TYPOGRAPHY_ORDER[(idx + 1) % TYPOGRAPHY_ORDER.length];
+      void savePreference("typography", next);
       return next;
     });
   }, []);
@@ -269,7 +266,7 @@ export function usePreferences() {
     theme,
     accent,
     fontSize,
-    jpStyle,
+    typography,
     cursorMode,
     locale,
     city,
@@ -300,9 +297,9 @@ export function usePreferences() {
     setThemePersisted,
     setAccentPersisted,
     setFontSizePersisted,
-    setJpStylePersisted,
+    setTypographyPersisted,
     setCursorModePersisted,
-    cycleJpStyle,
+    cycleTypography,
     setLocalePersisted,
     setCityPersisted,
     setCurrencyPersisted,

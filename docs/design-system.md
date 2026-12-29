@@ -13,7 +13,7 @@ Inspired by Japanese indie culture (Amazarashi, vocalo-P, indie zines, understat
 ---
 
 ## Color System
-Supports **4 concrete palettes** plus **System Sync** (`system` follows OS light/dark using the Vesper brand pair), **4 restrained accents**, **4 Japanese UI style variants**, **3 font scales**, and a **software-rendered custom cursor**.
+Supports **4 concrete palettes** plus **System Sync** (`system` follows OS light/dark using the Vesper brand pair), **4 restrained accents**, **4 typography presets**, **3 font scales**, and a **software-rendered custom cursor**.
 
 Tokens are defined in `src/styles/index.css` and mapped into Tailwind v4 via `@theme inline` (e.g., `bg-canvas`, `bg-surface`, `bg-elevated`, `bg-glass`, `hover:bg-hover`, `text-ink-primary`, `text-ink-muted`, `border-rule`, `border-rule-strong`, `bg-accent`, `text-accent-ink`). Palette definitions live in `src/core/theme.ts`.
 
@@ -41,25 +41,26 @@ Tokens are defined in `src/styles/index.css` and mapped into Tailwind v4 via `@t
 
 ---
 
-## Japanese UI Style Variants (`data-jp-style`)
-Four real typographic, border, and shadow variants selectable in **Settings → Appearance**:
+## Typography Presets (`data-typography`)
+Four pure typographic pairings selectable in **Settings → Appearance** and the TitleBar switcher. Switching typography changes fonts and display masthead styling only—button borders, radii, cards, and modals stay consistent across presets:
 
-| Variant ID | Label | Display / UI Fonts | Radius & Borders | Character |
-| :--- | :--- | :--- | :--- | :--- |
-| **`tokyo-editorial`** *(default)* | Tokyo Editorial (`東京・編集`) | `Space Grotesk`, `Zen Kaku Gothic New` | `2px`, `1px solid` | Architectural zine & crisp hairlines |
-| `shibuya-street` | Shibuya Street (`渋谷・街角`) | `Syne`, `Dela Gothic One`, `Zen Kaku Gothic New` | `0px`, `1.5px solid`, hard ink offset shadows | Bold poster display & sharp cuts |
-| `kyoto-mincho` | Kyoto Mincho (`京都・明朝`) | `Cormorant Garamond`, `Shippori Mincho` | `1px`, `3px double` keisen | Literary print monograph serif |
-| `cyber-brutal` | Neo Blueprint (`電脳・構造`) | `DotGothic16`, `JetBrains Mono` | `0px`, `1px dashed`, `[bracket]` buttons | Pixel-gothic technical hardware |
+| Preset ID | Label | Display / UI Fonts | Character |
+| :--- | :--- | :--- | :--- |
+| **`tokyo-editorial`** *(default)* | Tokyo Editorial (`東京・編集`) | `Inter`, `Space Grotesk`, `Zen Kaku Gothic New` | Clean geometric editorial sans |
+| `shibuya-street` | Shibuya Street (`渋谷・街角`) | `Syne`, `Dela Gothic One`, `Space Grotesk` | Bold poster display typography |
+| `kyoto-mincho` | Kyoto Mincho (`京都・明朝`) | `Cormorant Garamond`, `Shippori Mincho` | Literary print monograph serif |
+| `cyber-brutal` | Neo Blueprint (`電脳・構造`) | `DotGothic16`, `JetBrains Mono` | Pixel-gothic & technical monospace |
 
 ## Typography & Font Size Presets (`data-font-size`)
-- **UI Sans (EN + JA):** `Inter`, `Noto Sans JP`, `Yu Gothic UI`, system-ui, sans-serif (overridden per `data-jp-style`)
+- **UI Sans (EN + JA):** `Inter`, `Zen Kaku Gothic New`, `Noto Sans JP`, system-ui, sans-serif (overridden per `data-typography`)
   - Default weights: `300` (Light) and `400` (Regular); `500` only for subtle emphasis
 - **Technical Monospace:** `JetBrains Mono`, `Cascadia Mono`, `Consolas`, monospace (`.font-mono-tech` adds `tabular-nums`)
   - Used for file sizes, extensions, paths, timestamps, `ffprobe` specs, CLI previews, index codes (`01`, `//`), and status telemetry
 - **Font Scale (`--font-scale`):** `small` (`1.0` / 100%), `normal` (`1.12` / 112%, default), `large` (`1.25` / 125%)
 
-## Geometry & Motion
-- **Border radius:** Driven by `--ui-radius` / `--ui-card-radius` (`2px` default in Tokyo Editorial; `0px` in Shibuya Street & Neo Blueprint; `1px` in Kyoto Mincho)
+## Geometry, Motion & Theme Plugin Token Contract
+- **Core UI Chrome Tokens:** Defined centrally in `src/styles/themes.css` (`--ui-radius: 2px`, `--ui-card-radius: 2px`, `--ui-border-style: solid`, `--ui-border-width: 1px`, `--ui-btn-border-*`, `--ui-card-border-*`, `--ui-modal-border-*`, `--ui-btn-shadow*`, `--ui-card-shadow`, `--ui-modal-shadow`).
+- **Theme Plugin Overrides:** `src/core/theme.ts` exposes `ThemeTokenName`, `ThemeTokenOverrides`, `ThemePluginPayload`, and `applyThemePlugin()` so future user theme plugins can override any color, syntax, typography, or UI chrome token (plus optional custom CSS) cleanly via `<style id="aterves-theme-plugin">` without modifying core styles.
 - **Elevation:** Flat surfaces separated by `1px` hairline rules (`border-rule` / `border-rule-strong`); translucent `bg-glass backdrop-blur-xl` for modals
 - **Window Header:** Razor-thin custom frameless titlebar (`32px`)
 - **Transitions:** `80–120ms` crisp ease-out; zero spring/bounce animations

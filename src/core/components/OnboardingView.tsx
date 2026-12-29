@@ -49,8 +49,8 @@ export function OnboardingView({
   onDateFormatChange,
   theme,
   onThemeChange,
-  jpStyle,
-  onJpStyleChange,
+  typography,
+  onTypographyChange,
   backgroundTexture,
   onBackgroundTextureChange,
 }: OnboardingViewProps) {
@@ -329,7 +329,7 @@ export function OnboardingView({
             bilingual={bilingual}
             theme={theme}
             backgroundTexture={backgroundTexture}
-            jpStyle={jpStyle}
+            typography={typography}
             city={city}
             comparisonCity={comparisonCity}
             orderedHomeCurrencies={orderedHomeCurrencies}
@@ -342,7 +342,7 @@ export function OnboardingView({
             error={error}
             onThemeChange={onThemeChange}
             onBackgroundTextureChange={onBackgroundTextureChange}
-            onJpStyleChange={onJpStyleChange}
+            onTypographyChange={onTypographyChange}
             onLocaleChange={onLocaleChange}
             onBilingualChange={onBilingualChange}
             onSelectPrimaryCity={selectPrimaryCity}

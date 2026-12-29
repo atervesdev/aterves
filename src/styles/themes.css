@@ -56,25 +56,39 @@
   --syn-type: #be9cc2;
   --syn-comment: #6e665c;
 
-  --font-sans: "Inter", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
+  /* Typography Tokens (overridden per data-typography) */
+  --font-sans: "Inter", "Zen Kaku Gothic New", "Noto Sans JP", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   --font-display: "Space Grotesk", "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
   --font-jp-display: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
   --font-jp-serif: "Shippori Mincho", "Yu Mincho", serif;
   --font-ui-control: "Space Grotesk", "Zen Kaku Gothic New", "Inter", sans-serif;
-  --ui-radius: 2px;
-  --ui-card-radius: 2px;
-  --ui-border-style: solid;
-  --ui-border-width: 1px;
-  --ui-btn-shadow: none;
-  --ui-btn-shadow-accent: none;
-  --ui-card-shadow: none;
   --ui-title-weight: 500;
-  --ui-title-tracking: 0.14em;
+  --ui-title-tracking: 0.16em;
   --ui-title-transform: uppercase;
   --ui-btn-tracking: 0.08em;
   --ui-btn-transform: none;
   --font-scale: 1.12;
+
+  /* Core UI Chrome Tokens (consistent across typography; overridable by Theme Plugins) */
+  --ui-radius: 2px;
+  --ui-card-radius: 2px;
+  --ui-border-style: solid;
+  --ui-border-width: 1px;
+  --ui-btn-border-style: solid;
+  --ui-btn-border-width: 1px;
+  --ui-card-border-style: solid;
+  --ui-card-border-width: 1px;
+  --ui-modal-border-style: solid;
+  --ui-modal-border-width: 1px;
+  --ui-modal-shadow: none;
+  --ui-btn-shadow: none;
+  --ui-btn-shadow-accent: none;
+  --ui-card-shadow: none;
+  --jp-stamp-border: 1px solid var(--accent);
+  --jp-stamp-bg: transparent;
+  --jp-stamp-transform: none;
+  --jp-slash-transform: none;
 }
 
 :root[data-palette="vesper-pearl"] {

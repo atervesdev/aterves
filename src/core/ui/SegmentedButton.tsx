@@ -33,8 +33,8 @@ function toneClasses(tone: SegmentedTone, active: boolean): string {
         : "bg-surface text-ink-secondary";
     case "accent-outline":
       return active
-        ? "border border-accent bg-accent-soft text-accent"
-        : "border border-rule bg-transparent text-ink-secondary";
+        ? "aterves-btn-outline border border-accent bg-accent-soft text-accent"
+        : "aterves-btn-outline border border-rule bg-transparent text-ink-secondary";
   }
 }
 
@@ -52,7 +52,7 @@ export function SegmentedButton({
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-[2px] transition-colors cursor-pointer",
+        "aterves-control inline-flex items-center justify-center gap-1.5 rounded-[var(--ui-radius)] transition-colors cursor-pointer",
         SIZE_CLASSES[size],
         toneClasses(tone, active),
         mono && "font-mono-tech",

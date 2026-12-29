@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import type { Dictionary } from "../i18n";
-import type { JpStyleMode } from "../theme";
+import type { TypographyMode } from "../theme";
 import {
   getNotificationsState,
   subscribeNotifications,
@@ -28,8 +28,8 @@ import { AtervesMark } from "./AtervesMark";
 interface TitleBarProps {
   t: Dictionary;
   bilingual: boolean;
-  jpStyle: JpStyleMode;
-  onCycleJpStyle: () => void;
+  typography: TypographyMode;
+  onCycleTypography: () => void;
   settingsOpen: boolean;
   onToggleSettings: () => void;
   onOpenPalette: () => void;
@@ -39,7 +39,7 @@ interface TitleBarProps {
   minimal?: boolean;
 }
 
-const JP_STYLE_BADGE: Record<JpStyleMode, { jp: string; en: string }> = {
+const TYPOGRAPHY_BADGE: Record<TypographyMode, { jp: string; en: string }> = {
   "tokyo-editorial": { jp: "東京", en: "Tokyo Editorial" },
   "shibuya-street": { jp: "渋谷", en: "Shibuya Street" },
   "kyoto-mincho": { jp: "京都", en: "Kyoto Mincho" },
@@ -58,8 +58,8 @@ function runWindowOp(op: (win: ReturnType<typeof getCurrentWindow>) => Promise<v
 export function TitleBar({
   t,
   bilingual,
-  jpStyle,
-  onCycleJpStyle,
+  typography,
+  onCycleTypography,
   settingsOpen,
   onToggleSettings,
   onOpenPalette,
@@ -68,7 +68,7 @@ export function TitleBar({
   pluginActions,
   minimal = false,
 }: TitleBarProps) {
-  const badge = JP_STYLE_BADGE[jpStyle];
+  const badge = TYPOGRAPHY_BADGE[typography];
   const notifState = useSyncExternalStore(
     subscribeNotifications,
     getNotificationsState
@@ -137,25 +137,25 @@ export function TitleBar({
         )}
       </div>
 
-      {/* Right: Style Variant Switcher + Command Palette + Gear + Window Chrome */}
+      {/* Right: Typography Switcher + Command Palette + Gear + Window Chrome */}
       <div className="flex items-center gap-0.5">
         {!minimal && (
           <>
             <button
-          onClick={onCycleJpStyle}
+          onClick={onCycleTypography}
           className="aterves-control h-[22px] px-2 mr-1 flex items-center gap-1.5 border hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
           style={{
             borderColor: "var(--rule-strong)",
             color: "var(--ink-secondary)",
           }}
-          title={`UI Style: ${badge.en} (${badge.jp}) — click to switch variant`}
-          aria-label={`Switch UI Style (${badge.en})`}
+          title={`Typography: ${badge.en} (${badge.jp}) — click to switch preset`}
+          aria-label={`Switch Typography (${badge.en})`}
         >
           <span
             className="w-1.5 h-1.5 shrink-0"
             style={{
               backgroundColor: "var(--accent)",
-              borderRadius: jpStyle === "kyoto-mincho" ? "999px" : "0px",
+              borderRadius: "var(--ui-radius)",
             }}
           />
           <span className="font-jp-display text-[10px] tracking-[0.12em]">

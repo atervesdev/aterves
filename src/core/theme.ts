@@ -9,11 +9,75 @@ export type ThemeMode = ConcreteThemePalette | "system";
 export type AccentMode = "celadon" | "ember" | "amber" | "mono";
 export type FontSizeMode = "small" | "normal" | "large";
 export type CursorMode = "aterves" | "aterves-large" | "system";
-export type JpStyleMode =
+export type TypographyMode =
   | "tokyo-editorial"
   | "shibuya-street"
   | "kyoto-mincho"
   | "cyber-brutal";
+
+export type ThemeTokenName =
+  | "--bg-canvas"
+  | "--bg-surface"
+  | "--bg-elevated"
+  | "--bg-glass"
+  | "--bg-hover"
+  | "--bg-active"
+  | "--ink-primary"
+  | "--ink-secondary"
+  | "--ink-muted"
+  | "--ink-faint"
+  | "--rule"
+  | "--rule-strong"
+  | "--accent"
+  | "--accent-soft"
+  | "--accent-ink"
+  | "--cursor-fill"
+  | "--cursor-stroke"
+  | "--cursor-shadow"
+  | "--syn-keyword"
+  | "--syn-string"
+  | "--syn-func"
+  | "--syn-number"
+  | "--syn-type"
+  | "--syn-comment"
+  | "--font-sans"
+  | "--font-mono"
+  | "--font-display"
+  | "--font-jp-display"
+  | "--font-jp-serif"
+  | "--font-ui-control"
+  | "--ui-title-weight"
+  | "--ui-title-tracking"
+  | "--ui-title-transform"
+  | "--ui-btn-tracking"
+  | "--ui-btn-transform"
+  | "--ui-radius"
+  | "--ui-card-radius"
+  | "--ui-border-style"
+  | "--ui-border-width"
+  | "--ui-btn-border-style"
+  | "--ui-btn-border-width"
+  | "--ui-card-border-style"
+  | "--ui-card-border-width"
+  | "--ui-modal-border-style"
+  | "--ui-modal-border-width"
+  | "--ui-modal-shadow"
+  | "--ui-btn-shadow"
+  | "--ui-btn-shadow-accent"
+  | "--ui-card-shadow"
+  | "--jp-stamp-border"
+  | "--jp-stamp-bg"
+  | "--jp-stamp-transform"
+  | "--jp-slash-transform";
+
+export type ThemeTokenOverrides = Partial<Record<ThemeTokenName, string>>;
+
+export interface ThemePluginPayload {
+  id: string;
+  polarity?: "light" | "dark";
+  tokens?: ThemeTokenOverrides;
+  customCss?: string;
+}
 
 export const DEFAULT_THEME_MODE: ThemeMode = "vesper-basalt";
 export const DEFAULT_ACCENT_MODE: AccentMode = "celadon";
@@ -113,12 +177,24 @@ export function getDefaultAccentForTheme(mode: ThemeMode): AccentMode {
   );
 }
 
-export const JP_STYLE_ORDER: JpStyleMode[] = [
+export const TYPOGRAPHY_ORDER: TypographyMode[] = [
   "tokyo-editorial",
   "shibuya-street",
   "kyoto-mincho",
   "cyber-brutal",
 ];
+
+export function parseTypographyMode(raw?: string | null): TypographyMode | null {
+  switch (raw) {
+    case "tokyo-editorial":
+    case "shibuya-street":
+    case "kyoto-mincho":
+    case "cyber-brutal":
+      return raw;
+    default:
+      return null;
+  }
+}
 
 export function parseThemeMode(raw?: string | null): ThemeMode | null {
   switch (raw) {
@@ -153,7 +229,7 @@ export function applyThemeAttributes(
   mode: ThemeMode,
   accent: AccentMode,
   fontSize: FontSizeMode = "normal",
-  jpStyle: JpStyleMode = "tokyo-editorial"
+  typography: TypographyMode = "tokyo-editorial"
 ): void {
   const palette = resolveEffectivePalette(mode);
   const effective = resolveEffectiveTheme(mode);
@@ -162,5 +238,42 @@ export function applyThemeAttributes(
   root.setAttribute("data-theme", effective);
   root.setAttribute("data-accent", accent);
   root.setAttribute("data-font-size", fontSize);
-  root.setAttribute("data-jp-style", jpStyle);
+  root.setAttribute("data-typography", typography);
+}
+
+const THEME_PLUGIN_STYLE_ID = "aterves-theme-plugin";
+
+export function applyThemePlugin(plugin: ThemePluginPayload | null): void {
+  const root = document.documentElement;
+  const existing = document.getElementById(THEME_PLUGIN_STYLE_ID);
+  if (!plugin) {
+    root.removeAttribute("data-theme-plugin");
+    existing?.remove();
+    return;
+  }
+
+  root.setAttribute("data-theme-plugin", plugin.id);
+  if (plugin.polarity) {
+    root.setAttribute("data-theme", plugin.polarity);
+  }
+
+  const lines: string[] = [];
+  if (plugin.tokens) {
+    const declarations = Object.entries(plugin.tokens)
+      .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+      .map(([name, value]) => `  ${name}: ${value};`);
+    if (declarations.length > 0) {
+      lines.push(`:root[data-theme-plugin="${plugin.id}"] {\n${declarations.join("\n")}\n}`);
+    }
+  }
+  if (plugin.customCss?.trim()) {
+    lines.push(plugin.customCss.trim());
+  }
+
+  const styleEl = existing ?? document.createElement("style");
+  styleEl.id = THEME_PLUGIN_STYLE_ID;
+  styleEl.textContent = lines.join("\n\n");
+  if (!existing) {
+    document.head.appendChild(styleEl);
+  }
 }
