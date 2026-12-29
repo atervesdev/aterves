@@ -6,6 +6,7 @@ import type {
   WorkspaceItem,
 } from "../../core/types";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
+import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
 import { useAshtrayDisplayPrefs } from "../../core/hooks/useExplorerDisplayPrefs";
 import { ZineEmptyArt } from "../../core/components/ZineArt";
 import { useFileBrowserShortcuts } from "../../core/file-browser";
@@ -68,7 +69,15 @@ export function AshtrayPane({
     viewMode,
     setViewMode,
   } = useAshtrayDisplayPrefs();
+  const containerRef = useRef<HTMLDivElement>(null);
   const selection = useMultiSelect<string>();
+  const marquee = useMarqueeSelect<string>({
+    containerRef,
+    selectedKeys: selection.selectedKeys,
+    anchorKey: selection.anchorKey,
+    onSelectKeys: selection.setSelection,
+    enabled: !confirmClear && !confirmBatchBurn && !burningAll,
+  });
 
   const workspaceNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -286,14 +295,14 @@ export function AshtrayPane({
         </div>
       ) : (
         <div
-          className={`flex-1 overflow-y-auto select-none flex flex-col pb-20 ${
+          ref={containerRef}
+          className={`flex-1 overflow-y-auto select-none flex flex-col pb-20 relative ${
             burningAll ? "ashtray-incinerate" : ""
           }`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              selection.clearSelection();
-              setConfirmBatchBurn(false);
-            }
+          onPointerDown={marquee.handleContainerPointerDown}
+          onClick={() => {
+            marquee.handleContainerClick();
+            setConfirmBatchBurn(false);
           }}
         >
           {viewMode === "details" ? (
@@ -397,6 +406,20 @@ export function AshtrayPane({
             </div>
           ) : null}
         </div>
+      )}
+
+      {marquee.marqueeRect && (
+        <div
+          className="fixed pointer-events-none z-40 rounded-[2px]"
+          style={{
+            left: marquee.marqueeRect.left,
+            top: marquee.marqueeRect.top,
+            width: marquee.marqueeRect.width,
+            height: marquee.marqueeRect.height,
+            backgroundColor: "var(--accent-soft)",
+            border: "1px solid var(--accent)",
+          }}
+        />
       )}
 
       <AshtrayRestoreDialog

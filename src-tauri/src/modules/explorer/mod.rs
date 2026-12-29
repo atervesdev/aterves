@@ -6,6 +6,7 @@ mod reconcile;
 mod rename;
 mod search;
 mod shell_open;
+mod transfer_conflict;
 #[cfg(test)]
 mod tests;
 

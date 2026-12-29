@@ -7,14 +7,14 @@ use crate::core::db::{new_id, now_unix, AppState};
 use crate::core::file_identity::{
     capture_fingerprint, rewrite_related_file_paths, stamp_file_fingerprint,
 };
-use crate::core::fs_ops::{
-    copy_path_with_progress, move_path_with_progress, unique_path_in_dir,
-};
+use crate::core::fs_ops::{copy_path_with_progress, move_path_with_progress};
 
+use super::dto::ExplorerTransferResultDto;
 use super::helpers::{
     classify_file, clean_virtual_path, ensure_file_record, get_workspace_root,
     is_virtual_workspace, normalize_rel_path, safe_join_rel,
 };
+use super::transfer_conflict::{ok_transfer_result, resolve_transfer_conflict, ConflictOutcome};
 
 pub(super) fn relocate_virtual_folder_tree(
     conn: &Connection,
@@ -183,11 +183,15 @@ pub async fn move_item(
     workspace_id: String,
     source_rel_path: String,
     target_rel_dir: String,
-) -> Result<String, String> {
+    conflict_strategy: Option<String>,
+) -> Result<ExplorerTransferResultDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let src_rel = source_rel_path.trim().trim_matches('/').replace('\\', "/");
         let dst_dir_rel = target_rel_dir.trim().trim_matches('/').replace('\\', "/");
+        let strategy = conflict_strategy
+            .unwrap_or_else(|| "ask".to_string())
+            .to_lowercase();
 
         if src_rel.is_empty() {
             return Err("Invalid source path".into());
@@ -218,7 +222,12 @@ pub async fn move_item(
                         .unwrap_or(clean_src.as_str());
                     let dest_vpath = normalize_rel_path(&clean_dst, name);
                     if dest_vpath == clean_src {
-                        return Ok(dest_vpath);
+                        return Ok(ExplorerTransferResultDto {
+                            status: "ok".into(),
+                            rel_path: Some(dest_vpath),
+                            existing_name: None,
+                            suggested_name: None,
+                        });
                     }
                     let exists: bool = conn
                         .query_row(
@@ -241,7 +250,12 @@ pub async fn move_item(
                         &dest_vpath,
                         "move",
                     )?;
-                    return Ok(dest_vpath);
+                    return Ok(ExplorerTransferResultDto {
+                        status: "ok".into(),
+                        rel_path: Some(dest_vpath),
+                        existing_name: None,
+                        suggested_name: None,
+                    });
                 }
 
                 let root = get_workspace_root(&conn, &workspace_id)?;
@@ -263,7 +277,12 @@ pub async fn move_item(
                 )
                 .map_err(|e| format!("failed to update virtual folder: {e}"))?;
 
-                return Ok(src_rel);
+                return Ok(ExplorerTransferResultDto {
+                    status: "ok".into(),
+                    rel_path: Some(src_rel),
+                    existing_name: None,
+                    suggested_name: None,
+                });
             }
 
             get_workspace_root(&conn, &workspace_id)?
@@ -285,15 +304,24 @@ pub async fn move_item(
             .map(|n| n.to_string_lossy().to_string())
             .ok_or_else(|| "Invalid source filename".to_string())?;
 
-        let dest_rel = normalize_rel_path(&dst_dir_rel, &name);
-        if dest_rel == src_rel {
-            return Ok(dest_rel);
+        let initial_rel = normalize_rel_path(&dst_dir_rel, &name);
+        if initial_rel == src_rel {
+            return Ok(ok_transfer_result(initial_rel));
         }
 
-        let dest_full = dst_dir_full.join(&name);
-        if dest_full.exists() {
-            return Err("An item with that name already exists in the destination folder".into());
-        }
+        let (dest_rel, dest_full) = match resolve_transfer_conflict(
+            &dst_dir_full,
+            &dst_dir_rel,
+            &name,
+            strategy.as_str(),
+            None,
+        )? {
+            ConflictOutcome::EarlyReturn(res) => return Ok(res),
+            ConflictOutcome::Proceed {
+                dest_rel,
+                dest_full,
+            } => (dest_rel, dest_full),
+        };
 
         move_path_with_progress(&app, &src_full, &dest_full)?;
 
@@ -308,7 +336,7 @@ pub async fn move_item(
             "failed to update moved metadata",
         )?;
 
-        Ok(dest_rel)
+        Ok(ok_transfer_result(dest_rel))
     })
     .await
     .map_err(|e| format!("move task failed: {e}"))?
@@ -439,11 +467,15 @@ pub async fn copy_item(
     workspace_id: String,
     source_rel_path: String,
     target_rel_dir: String,
-) -> Result<String, String> {
+    conflict_strategy: Option<String>,
+) -> Result<ExplorerTransferResultDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let src_rel = source_rel_path.trim().trim_matches('/').replace('\\', "/");
         let dst_dir_rel = target_rel_dir.trim().trim_matches('/').replace('\\', "/");
+        let strategy = conflict_strategy
+            .unwrap_or_else(|| "rename".to_string())
+            .to_lowercase();
 
         if src_rel.is_empty() {
             return Err("Invalid source path".into());
@@ -472,8 +504,19 @@ pub async fn copy_item(
             .map(|n| n.to_string_lossy().to_string())
             .ok_or_else(|| "Invalid source filename".to_string())?;
 
-        let (final_name, dest_full) = unique_path_in_dir(&dst_dir_full, &name, "copy");
-        let dest_rel = normalize_rel_path(&dst_dir_rel, &final_name);
+        let (dest_rel, dest_full) = match resolve_transfer_conflict(
+            &dst_dir_full,
+            &dst_dir_rel,
+            &name,
+            strategy.as_str(),
+            Some("copy"),
+        )? {
+            ConflictOutcome::EarlyReturn(res) => return Ok(res),
+            ConflictOutcome::Proceed {
+                dest_rel,
+                dest_full,
+            } => (dest_rel, dest_full),
+        };
 
         // Perform potentially huge recursive copy WITHOUT holding the SQLite lock
         copy_path_with_progress(&app, &src_full, &dest_full, "Copying")?;
@@ -508,7 +551,12 @@ pub async fn copy_item(
             stamp_file_fingerprint(&conn, &new_id, &dest_full);
         }
 
-        Ok(dest_rel)
+        Ok(ExplorerTransferResultDto {
+            status: "ok".into(),
+            rel_path: Some(dest_rel),
+            existing_name: None,
+            suggested_name: None,
+        })
     })
     .await
     .map_err(|e| format!("copy task failed: {e}"))?

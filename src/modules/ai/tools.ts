@@ -412,8 +412,8 @@ export async function executeAiToolCall(
       let moved = 0;
       for (const rp of relPaths) {
         try {
-          await moveItem(ctx.workspaceId, rp, folderPath);
-          moved += 1;
+          const res = await moveItem(ctx.workspaceId, rp, folderPath, "rename");
+          if (res.status === "ok") moved += 1;
         } catch {
           // continue
         }

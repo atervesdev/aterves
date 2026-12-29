@@ -138,6 +138,7 @@ pub fn run() {
             modules::workspaces::configure_aterves_root,
             modules::workspaces::register_aterves_root,
             modules::workspaces::activate_aterves_root,
+            modules::workspaces::remove_aterves_root,
             modules::workspaces::list_workspaces,
             modules::workspaces::create_workspace,
             modules::workspaces::add_workspace,

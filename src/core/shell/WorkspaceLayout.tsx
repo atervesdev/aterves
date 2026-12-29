@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import type {
   ActiveModal,
@@ -132,6 +134,45 @@ export function WorkspaceLayout({
   onExternalDossierSelection,
   reportJob,
 }: WorkspaceLayoutProps) {
+  const [splitTabId, setSplitTabId] = useState<string | null>(null);
+  const [splitRatio, setSplitRatio] = useState(0.5);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+
+  const effectiveSplitTabId =
+    splitTabId &&
+    splitTabId !== tabState.activeTabId &&
+    tabState.tabs.some((tab) => tab.id === splitTabId)
+      ? splitTabId
+      : null;
+
+  useEffect(() => {
+    if (splitTabId && !effectiveSplitTabId) {
+      setSplitTabId(null);
+    }
+  }, [splitTabId, effectiveSplitTabId]);
+
+  const handleToggleSplitTab = (tabId: string) => {
+    setSplitTabId((curr) => (curr === tabId ? null : tabId));
+  };
+
+  const handleSplitDividerDown = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const onMove = (ev: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const next = (ev.clientX - rect.left) / rect.width;
+      setSplitRatio(Math.max(0.25, Math.min(0.75, next)));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
   return (
     <div className="flex-1 flex min-h-0 overflow-hidden">
       <Sidebar
@@ -205,12 +246,19 @@ export function WorkspaceLayout({
           onCloseAll={tabState.closeAllTabs}
           onTogglePin={tabState.togglePinTab}
           onNewExplorerTab={() => tabState.openExplorerTab("", { newTab: true })}
+          splitTabId={effectiveSplitTabId}
+          onToggleSplitTab={handleToggleSplitTab}
         />
 
         <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
-          <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+          <div
+            ref={splitContainerRef}
+            className="flex-1 flex min-w-0 min-h-0 overflow-hidden relative"
+          >
             {tabState.tabs.map((tab) => {
               const isActive = tab.id === tabState.activeTabId;
+              const isSplit = tab.id === effectiveSplitTabId;
+              const isVisible = isActive || isSplit;
               const shortcutsBlocked =
                 screen !== "workspace" ||
                 paletteOpen ||
@@ -220,9 +268,36 @@ export function WorkspaceLayout({
                 <div
                   key={tab.id}
                   className={
-                    isActive ? "flex-1 flex min-w-0 min-h-0 overflow-hidden" : "hidden"
+                    isVisible
+                      ? isActive && effectiveSplitTabId
+                        ? "flex min-w-0 min-h-0 overflow-hidden shrink-0"
+                        : "flex-1 flex min-w-0 min-h-0 overflow-hidden relative"
+                      : "hidden"
+                  }
+                  style={
+                    isActive && effectiveSplitTabId
+                      ? { width: `${splitRatio * 100}%`, order: 1 }
+                      : isSplit
+                      ? { order: 3 }
+                      : undefined
                   }
                 >
+                  {isSplit && (
+                    <button
+                      type="button"
+                      onClick={() => setSplitTabId(null)}
+                      className="absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-[2px] border flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer opacity-70 hover:opacity-100"
+                      style={{
+                        borderColor: "var(--rule-strong)",
+                        backgroundColor: "var(--bg-canvas)",
+                        color: "var(--ink-secondary)",
+                      }}
+                      title="Close split pane"
+                      aria-label="Close split pane"
+                    >
+                      <X className="w-3 h-3 stroke-[1.5]" />
+                    </button>
+                  )}
                   <WorkspacePaneRouter
                     tab={tab}
                     isActive={!shortcutsBlocked && isActive}
@@ -298,6 +373,14 @@ export function WorkspaceLayout({
                 </div>
               );
             })}
+            {effectiveSplitTabId && (
+              <div
+                onPointerDown={handleSplitDividerDown}
+                className="w-[4px] shrink-0 cursor-col-resize hover:bg-[var(--accent)] transition-colors"
+                style={{ backgroundColor: "var(--rule)", order: 2 }}
+                title="Drag to resize split pane"
+              />
+            )}
           </div>
 
           <InspectorPane

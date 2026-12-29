@@ -33,11 +33,21 @@ export function MetadataTagsNotesSection({
   aiSupportsVision,
 }: MetadataTagsNotesSectionProps) {
   const [newTag, setNewTag] = useState("");
+  const [noteDraft, setNoteDraft] = useState(item.note);
   const canEdit = editingMeta && !readOnly;
 
   useEffect(() => {
     setNewTag("");
-  }, [item.id, item.path]);
+    setNoteDraft(item.note);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.path]);
+
+  // Keep draft synced with external updates when not actively editing
+  useEffect(() => {
+    if (!canEdit) {
+      setNoteDraft(item.note);
+    }
+  }, [item.note, canEdit]);
 
   const isBusy = aiAutoTaggingId === item.id || item.aiTagStatus === "running";
   const isFailed = item.aiTagStatus === "failed";
@@ -173,8 +183,17 @@ export function MetadataTagsNotesSection({
         </span>
         {canEdit ? (
           <textarea
-            value={item.note}
-            onChange={(e) => onUpdateNote(item.id, e.target.value)}
+            value={noteDraft}
+            onChange={(e) => {
+              const next = e.target.value;
+              setNoteDraft(next);
+              onUpdateNote(item.id, next);
+            }}
+            onBlur={() => {
+              if (noteDraft !== item.note) {
+                onUpdateNote(item.id, noteDraft);
+              }
+            }}
             placeholder={t.metaNotesPlaceholder}
             rows={4}
             className="w-full p-2.5 rounded-[2px] border text-[12.5px] font-light leading-relaxed outline-none resize-none placeholder:text-[var(--ink-faint)]"

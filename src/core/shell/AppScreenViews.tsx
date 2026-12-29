@@ -90,6 +90,7 @@ export function AppSettingsScreen({
       roots={ws.rootStatus.roots}
       onAddRoot={ws.addRoot}
       onSelectRoot={ws.switchRoot}
+      onRemoveRoot={ws.removeRoot}
       workspaces={ws.workspaces}
       activeWorkspaceId={ws.activeWorkspaceId}
       onSelectWorkspace={ws.selectWorkspace}

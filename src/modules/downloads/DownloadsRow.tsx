@@ -35,6 +35,7 @@ export function DownloadsRow({
 }: DownloadsRowProps) {
   return (
     <div
+      data-select-item-id={item.path}
       onClick={onClick}
       onDoubleClick={() => void openWithDefault(item.path)}
       className="group px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"

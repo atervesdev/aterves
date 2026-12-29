@@ -95,6 +95,74 @@ pub fn safe_join_rel(root: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(target)
 }
 
+pub(crate) fn validate_windows_filename(raw: &str) -> Result<String, String> {
+    if raw.ends_with('.') || raw.ends_with(' ') {
+        return Err("Name cannot end with a dot or space".into());
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Name cannot be empty".into());
+    }
+    if trimmed == "." || trimmed == ".." {
+        return Err("Invalid filename".into());
+    }
+    if trimmed.chars().any(|c| {
+        matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()
+    }) {
+        return Err("Name cannot contain < > : \" / \\ | ? * or control characters".into());
+    }
+    let stem_upper = trimmed
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_uppercase();
+    if matches!(
+        stem_upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    ) {
+        return Err(format!("\"{stem_upper}\" is a reserved Windows device name"));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub(crate) fn suggest_unique_name(parent_dir: &Path, name: &str) -> String {
+    if !parent_dir.join(name).exists() {
+        return name.to_string();
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(idx) if idx > 0 => (&name[..idx], &name[idx..]),
+        _ => (name, ""),
+    };
+    for i in 1..10_000 {
+        let candidate = format!("{stem} ({i}){ext}");
+        if !parent_dir.join(&candidate).exists() {
+            return candidate;
+        }
+    }
+    format!("{stem} ({}){ext}", now_unix())
+}
+
 pub fn normalize_rel_path(rel_dir: &str, name: &str) -> String {
     let clean_dir = rel_dir.trim().trim_matches('/').trim_matches('\\');
     if clean_dir.is_empty() {

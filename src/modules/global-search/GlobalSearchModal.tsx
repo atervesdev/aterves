@@ -73,8 +73,13 @@ export function GlobalSearchModal({
   const [kindFilter, setKindFilter] = useState<"all" | GlobalSearchKind>("all");
   const [hits, setHits] = useState<GlobalSearchHit[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const previewItemsRef = useRef(ctx.items);
+  const previewNotesRef = useRef(ctx.notes);
+  previewItemsRef.current = ctx.items;
+  previewNotesRef.current = ctx.notes;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -86,6 +91,7 @@ export function GlobalSearchModal({
     if (!q) {
       setHits([]);
       setLoading(false);
+      setSearchError(null);
       setActiveIdx(0);
       return;
     }
@@ -96,7 +102,7 @@ export function GlobalSearchModal({
         const lower = q.toLowerCase();
         const fallback: GlobalSearchHit[] = [];
         if (kindFilter === "all" || kindFilter === "file") {
-          for (const it of ctx.items) {
+          for (const it of previewItemsRef.current) {
             if (
               it.name.toLowerCase().includes(lower) ||
               it.relPath.toLowerCase().includes(lower) ||
@@ -121,7 +127,7 @@ export function GlobalSearchModal({
           }
         }
         if (kindFilter === "all" || kindFilter === "note") {
-          for (const n of ctx.notes) {
+          for (const n of previewNotesRef.current) {
             if (
               n.title.toLowerCase().includes(lower) ||
               n.content.toLowerCase().includes(lower)
@@ -146,6 +152,7 @@ export function GlobalSearchModal({
       }
 
       setLoading(true);
+      setSearchError(null);
       const activeWsId = ctx.activeWorkspace?.id ?? "";
       const wantCore = kindFilter !== "plugin";
       const wantPlugins = kindFilter === "all" || kindFilter === "plugin";
@@ -199,7 +206,10 @@ export function GlobalSearchModal({
         })
         .catch((err) => {
           console.error("Global search failed:", err);
-          if (!cancelled) setHits([]);
+          if (!cancelled) {
+            setHits([]);
+            setSearchError(err instanceof Error ? err.message : String(err));
+          }
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -210,7 +220,7 @@ export function GlobalSearchModal({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, scope, kindFilter, ctx.activeWorkspace?.id, ctx.activeWorkspace?.name, ctx.items, ctx.notes]);
+  }, [query, scope, kindFilter, ctx.activeWorkspace?.id, ctx.activeWorkspace?.name]);
 
   const activeHit = useMemo(() => hits[activeIdx] ?? null, [hits, activeIdx]);
 
@@ -332,6 +342,10 @@ export function GlobalSearchModal({
               <p className="text-[12.5px] font-light" style={{ color: "var(--ink-muted)" }}>
                 Search filenames, text/code contents, SQLite tags, Notes, Moodboard cards, YouTube bookmarks, and Ledger transactions in one place.
               </p>
+            </div>
+          ) : searchError ? (
+            <div className="py-10 px-6 text-center text-[12.5px] font-light" style={{ color: "var(--accent)" }}>
+              Search error: {searchError}
             </div>
           ) : hits.length === 0 && !loading ? (
             <div className="py-10 text-center text-[12.5px] font-light" style={{ color: "var(--ink-muted)" }}>

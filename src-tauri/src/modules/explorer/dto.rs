@@ -54,6 +54,15 @@ pub struct BatchRenameEntry {
     pub new_name: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExplorerTransferResultDto {
+    pub status: String,
+    pub rel_path: Option<String>,
+    pub existing_name: Option<String>,
+    pub suggested_name: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchRenameResultDto {

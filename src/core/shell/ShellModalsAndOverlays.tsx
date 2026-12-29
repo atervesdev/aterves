@@ -15,6 +15,8 @@ import { PluginErrorBoundary } from "../components/PluginErrorBoundary";
 import { AtervesCursor } from "../components/AtervesCursor";
 import { NewWorkspaceModal } from "../components/NewWorkspaceModal";
 import { CommandPalette, type PaletteItem } from "../components/CommandPalette";
+import { FileConflictModal } from "../components/FileConflictModal";
+import type { PendingExplorerConflictPrompt } from "../hooks/workspace/useExplorerDirectory";
 import { UnlinkedRecordsModal } from "../../modules/explorer/UnlinkedRecordsModal";
 import { Button, Modal } from "../ui";
 import { getDragBadgeLabel } from "./useShellDragAndDrop";
@@ -57,6 +59,8 @@ interface ShellModalsAndOverlaysProps {
   selectedItem: WorkspaceItem | null;
   onExecutePaletteItem: (item: PaletteItem) => void;
   onClosePalette: () => void;
+  explorerConflictPrompt?: PendingExplorerConflictPrompt | null;
+  onClearExplorerConflictPrompt?: () => void;
 }
 
 export function ShellModalsAndOverlays({
@@ -92,6 +96,8 @@ export function ShellModalsAndOverlays({
   selectedItem,
   onExecutePaletteItem,
   onClosePalette,
+  explorerConflictPrompt = null,
+  onClearExplorerConflictPrompt,
 }: ShellModalsAndOverlaysProps) {
   const dragBadgeLabel = getDragBadgeLabel(dragState, t);
   const enabledModules = getEnabledModules();
@@ -296,6 +302,24 @@ export function ShellModalsAndOverlays({
           }
           onExecute={onExecutePaletteItem}
           onClose={onClosePalette}
+        />
+      )}
+      {explorerConflictPrompt && (
+        <FileConflictModal
+          existingName={explorerConflictPrompt.existingName}
+          suggestedName={explorerConflictPrompt.suggestedName}
+          targetLabel={explorerConflictPrompt.targetLabel}
+          remainingCount={explorerConflictPrompt.remainingCount}
+          onResolve={(choice, applyToAll) => {
+            const { resolve } = explorerConflictPrompt;
+            onClearExplorerConflictPrompt?.();
+            resolve({ choice, applyToAll });
+          }}
+          onCancel={() => {
+            const { resolve } = explorerConflictPrompt;
+            onClearExplorerConflictPrompt?.();
+            resolve(null);
+          }}
         />
       )}
     </>

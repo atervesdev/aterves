@@ -69,6 +69,10 @@ export async function activateAtervesRoot(path: string): Promise<AtervesRootStat
   return tauriInvoke<AtervesRootStatus>("activate_aterves_root", { path });
 }
 
+export async function removeAtervesRoot(path: string): Promise<string[]> {
+  return tauriInvoke<string[]>("remove_aterves_root", { path });
+}
+
 export async function pickFolderDialog(): Promise<string | null> {
   return pickAtervesRootDialog();
 }

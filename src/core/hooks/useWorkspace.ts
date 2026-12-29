@@ -302,6 +302,7 @@ export function useWorkspace({
     configureRoot: root.configureRoot,
     addRoot: root.addRoot,
     switchRoot: root.switchRoot,
+    removeRoot: root.removeRoot,
     workspaces: root.workspaces,
     activeWorkspace: root.activeWorkspace,
     activeWorkspaceId: root.activeWorkspaceId,
@@ -349,6 +350,8 @@ export function useWorkspace({
     navigateUp: explorer.navigateUp,
     moveOrCopyItem: explorer.moveOrCopyItem,
     moveOrCopyItems: explorer.moveOrCopyItems,
+    explorerConflictPrompt: explorer.conflictPrompt,
+    setExplorerConflictPrompt: explorer.setConflictPrompt,
 
     // Metadata
     updateMedia: metadata.updateMedia,

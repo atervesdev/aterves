@@ -11,7 +11,7 @@ use crate::core::file_identity::rewrite_related_file_paths;
 use super::dto::{BatchRenameEntry, BatchRenameResultDto};
 use super::helpers::{
     clean_virtual_path, get_workspace_root, is_virtual_workspace, normalize_rel_path,
-    parent_virtual_path, safe_join_rel,
+    parent_virtual_path, safe_join_rel, suggest_unique_name, validate_windows_filename,
 };
 use super::mutations::{relocate_virtual_folder_tree, update_relocated_file_records};
 
@@ -21,10 +21,7 @@ pub(crate) fn rename_item_impl(
     old_rel_path: String,
     new_name: String,
 ) -> Result<String, String> {
-    let trimmed = new_name.trim().to_string();
-    if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') {
-        return Err("Invalid filename".into());
-    }
+    let trimmed = validate_windows_filename(&new_name)?;
 
     let root = {
         let conn = state.db.lock().map_err(|e| e.to_string())?;
@@ -80,7 +77,11 @@ pub(crate) fn rename_item_impl(
     let new_full = safe_join_rel(&root, &new_rel_path)?;
 
     if new_full.exists() {
-        return Err("An item with that name already exists".into());
+        let parent_dir = new_full.parent().unwrap_or(&root);
+        let suggested = suggest_unique_name(parent_dir, &trimmed);
+        return Err(format!(
+            "An item named \"{trimmed}\" already exists. Try \"{suggested}\"."
+        ));
     }
 
     // Perform filesystem rename WITHOUT holding the DB lock
@@ -138,24 +139,19 @@ pub(crate) fn batch_rename_items_impl(
     let mut target_set: HashSet<String> = HashSet::new();
 
     for entry in entries {
-        let trimmed = entry.new_name.trim();
-        if trimmed.is_empty()
-            || trimmed.contains('/')
-            || trimmed.contains('\\')
-            || trimmed.contains("..")
-            || trimmed
-                .chars()
-                .any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
-        {
-            errors.push(format!("Invalid name: {}", entry.new_name));
-            continue;
-        }
+        let trimmed = match validate_windows_filename(&entry.new_name) {
+            Ok(name) => name,
+            Err(reason) => {
+                errors.push(format!("Invalid name ({}): {reason}", entry.new_name));
+                continue;
+            }
+        };
         let old_rel = entry.old_rel_path.trim().trim_matches('/').replace('\\', "/");
         let parent_rel = Path::new(&old_rel)
             .parent()
             .map(|p| p.to_string_lossy().replace('\\', "/"))
             .unwrap_or_default();
-        let new_rel = normalize_rel_path(&parent_rel, trimmed);
+        let new_rel = normalize_rel_path(&parent_rel, &trimmed);
         if old_rel == new_rel {
             continue;
         }

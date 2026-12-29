@@ -1,34 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, ExternalLink, PanelRight, Save, Eye, Code2, Globe } from "lucide-react";
-import { EditorState, type Extension } from "@codemirror/state";
 import {
-  EditorView,
-  keymap,
-  lineNumbers,
-  highlightActiveLine,
-  highlightActiveLineGutter,
-  drawSelection,
-  placeholder,
-} from "@codemirror/view";
-import {
-  defaultKeymap,
-  history,
-  historyKeymap,
-  indentWithTab,
-} from "@codemirror/commands";
-import { bracketMatching, indentOnInput } from "@codemirror/language";
-import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { search, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
+  ArrowLeft,
+  Check,
+  Code2,
+  Columns2,
+  ExternalLink,
+  Eye,
+  Globe,
+  PanelRight,
+  Save,
+} from "lucide-react";
+import type { EditorView } from "@codemirror/view";
 import type { Dictionary } from "../../core/i18n";
 import type { WorkspaceItem } from "../../core/types";
 import { readTextFile, writeTextFile } from "./api";
-import {
-  createAtervesTheme,
-  getLanguageExtension,
-  getLanguageLabel,
-} from "./atervesTheme";
+import { getLanguageLabel } from "./atervesTheme";
 import { EditorFindBar } from "./EditorFindBar";
-import { createMarkdownLivePreview } from "./markdownLivePreview";
+import { TextEditorSplitBody } from "./TextEditorSplitBody";
+import { useCodeMirrorView } from "./useCodeMirrorView";
 
 interface TextEditorPaneProps {
   t: Dictionary;
@@ -60,6 +49,7 @@ export function TextEditorPane({
   const isHtml = ext === "html" || ext === "htm";
 
   const [mdMode, setMdMode] = useState<"live" | "source">("live");
+  const [splitView, setSplitView] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -84,6 +74,7 @@ export function TextEditorPane({
     try {
       await writeTextFile(item.path, text);
       savedDocRef.current = text;
+      currentDocRef.current = text;
       setDirty(false);
       setJustSaved(true);
       onSaved();
@@ -96,6 +87,17 @@ export function TextEditorPane({
   }, [saving, error, loading, item.path, onSaved]);
 
   saveFnRef.current = handleSave;
+
+  const openFind = useCallback((replace: boolean) => {
+    setFindReplaceInitial(replace);
+    setFindOpen(true);
+    setFindFocusNonce((n) => n + 1);
+  }, []);
+
+  const handleDocChange = useCallback((text: string) => {
+    currentDocRef.current = text;
+    setDirty(text !== savedDocRef.current);
+  }, []);
 
   // Load file from disk whenever item.path changes
   useEffect(() => {
@@ -125,122 +127,42 @@ export function TextEditorPane({
     };
   }, [item.path, item.name]);
 
-  // Mount / reconfigure CodeMirror 6 instance
+  const singleViewRef = useCodeMirrorView({
+    enabled: !loading && !error && !splitView,
+    containerRef,
+    initialDocRef: currentDocRef,
+    ext,
+    isMarkdown,
+    liveMd: isMarkdown && mdMode === "live",
+    itemPath: item.path,
+    autoFocus: !(isMarkdown && mdMode === "live"),
+    onSave: () => void saveFnRef.current(),
+    onOpenFind: openFind,
+    onDocChange: handleDocChange,
+    onCursorChange: setCursor,
+  });
+
   useEffect(() => {
-    if (loading || error || !containerRef.current) return;
-
-    const liveMd = isMarkdown && mdMode === "live";
-
-    const extensions: Extension[] = [
-      history(),
-      drawSelection(),
-      EditorState.allowMultipleSelections.of(true),
-      indentOnInput(),
-      bracketMatching(),
-      closeBrackets(),
-      search(),
-      highlightSelectionMatches(),
-      keymap.of([
-        {
-          key: "Mod-s",
-          run: () => {
-            void saveFnRef.current();
-            return true;
-          },
-        },
-        {
-          key: "Mod-f",
-          run: () => {
-            setFindReplaceInitial(false);
-            setFindOpen(true);
-            setFindFocusNonce((n) => n + 1);
-            return true;
-          },
-        },
-        {
-          key: "Mod-h",
-          run: () => {
-            setFindReplaceInitial(true);
-            setFindOpen(true);
-            setFindFocusNonce((n) => n + 1);
-            return true;
-          },
-        },
-        indentWithTab,
-        ...closeBracketsKeymap,
-        ...defaultKeymap,
-        ...historyKeymap,
-        ...searchKeymap.filter((b) => b.key !== "Mod-f" && b.key !== "Mod-h"),
-      ]),
-      createAtervesTheme(liveMd),
-      placeholder(isMarkdown ? "Start writing in Markdown…" : "Start typing…"),
-      ...getLanguageExtension(ext),
-      EditorView.updateListener.of((update) => {
-        if (update.docChanged) {
-          const text = update.state.doc.toString();
-          currentDocRef.current = text;
-          setDirty(text !== savedDocRef.current);
-        }
-        if (update.selectionSet || update.docChanged) {
-          const head = update.state.selection.main.head;
-          const line = update.state.doc.lineAt(head);
-          setCursor({ ln: line.number, col: head - line.from + 1 });
-        }
-      }),
-    ];
-
-    if (liveMd) {
-      const normalizedPath = item.path.replace(/\\/g, "/");
-      const lastSlash = normalizedPath.lastIndexOf("/");
-      const baseDir = lastSlash > 0 ? normalizedPath.slice(0, lastSlash) : undefined;
-      extensions.push(EditorView.lineWrapping, createMarkdownLivePreview({ baseDir }));
-    } else {
-      extensions.push(
-        lineNumbers(),
-        highlightActiveLine(),
-        highlightActiveLineGutter()
-      );
-      if (isMarkdown || ext === "txt") {
-        extensions.push(EditorView.lineWrapping);
-      }
+    if (!splitView) {
+      viewRef.current = singleViewRef.current;
     }
-
-    const state = EditorState.create({
-      doc: currentDocRef.current,
-      extensions,
-    });
-
-    const view = new EditorView({
-      state,
-      parent: containerRef.current,
-    });
-    viewRef.current = view;
-
-    // For code files focus right away; for Markdown Live Preview leave unfocused initially
-    // so the whole document renders cleanly as Obsidian preview until the user clicks to edit!
-    if (!liveMd) {
-      view.focus();
-    }
-
-    return () => {
-      currentDocRef.current = view.state.doc.toString();
-      view.destroy();
-      viewRef.current = null;
-    };
-  }, [loading, error, ext, isMarkdown, mdMode, item.path]);
+  });
 
   // Report dirty state up to the tab bar
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
-  // Global Ctrl+S fallback when editor isn't focused
+  // Global Ctrl+S and Ctrl+\ shortcuts when editor is active
   useEffect(() => {
     if (!isActive) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void saveFnRef.current();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
+        e.preventDefault();
+        setSplitView((v) => !v);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -289,9 +211,23 @@ export function TextEditorPane({
           </div>
         </div>
 
-        {/* Right: Markdown Live/Source toggle + Save + Open External + Dossier */}
+        {/* Right: Split + Markdown Live/Source toggle + Save + Open External + Dossier */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {isMarkdown && (
+          <button
+            type="button"
+            onClick={() => setSplitView((v) => !v)}
+            className="h-7 px-2.5 rounded-[2px] flex items-center gap-1.5 text-[11px] font-light hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            style={{
+              backgroundColor: splitView ? "var(--bg-active)" : "transparent",
+              color: splitView ? "var(--accent)" : "var(--ink-muted)",
+            }}
+            title="Toggle Split Pane (Ctrl+\\)"
+          >
+            <Columns2 className="w-3.5 h-3.5 stroke-[1.35]" />
+            <span>Split</span>
+          </button>
+
+          {isMarkdown && !splitView && (
             <button
               onClick={() =>
                 setMdMode((m) => (m === "live" ? "source" : "live"))
@@ -404,7 +340,7 @@ export function TextEditorPane({
         </div>
       ) : (
         <>
-          <div className="flex-1 min-h-0 relative overflow-hidden">
+          <div className="flex-1 min-h-0 relative flex flex-col overflow-hidden">
             <EditorFindBar
               viewRef={viewRef}
               open={findOpen}
@@ -412,11 +348,26 @@ export function TextEditorPane({
               focusNonce={findFocusNonce}
               onClose={() => setFindOpen(false)}
             />
-            <div
-              ref={containerRef}
-              className="w-full h-full overflow-hidden"
-              onContextMenu={(e) => e.stopPropagation()}
-            />
+            {splitView ? (
+              <TextEditorSplitBody
+                enabled={!loading && !error && splitView}
+                ext={ext}
+                isMarkdown={isMarkdown}
+                itemPath={item.path}
+                docRef={currentDocRef}
+                primaryViewRef={viewRef}
+                onSave={() => void saveFnRef.current()}
+                onOpenFind={openFind}
+                onDocChange={handleDocChange}
+                onCursorChange={setCursor}
+              />
+            ) : (
+              <div
+                ref={containerRef}
+                className="w-full h-full overflow-hidden"
+                onContextMenu={(e) => e.stopPropagation()}
+              />
+            )}
           </div>
 
           {/* Whisper-quiet Editor Meta Strip */}
@@ -432,7 +383,13 @@ export function TextEditorPane({
             </span>
             <span>
               UTF-8 · {getLanguageLabel(ext)}
-              {isMarkdown ? (mdMode === "live" ? " · Live" : " · Source") : ""}
+              {splitView
+                ? " · Split"
+                : isMarkdown
+                ? mdMode === "live"
+                  ? " · Live"
+                  : " · Source"
+                : ""}
             </span>
           </div>
         </>

@@ -16,6 +16,7 @@ import {
   getAtervesRootStatus,
   listWorkspaces,
   registerAtervesRoot,
+  removeAtervesRoot,
   removeWorkspace,
   setWorkspaceAutoSort,
   setWorkspaceAutoTag,
@@ -224,6 +225,11 @@ export function useRootAndWorkspaces({
     [hydrateFromConfiguredRoot, onLibraryMutated, onResetExplorerSelection]
   );
 
+  const removeRoot = useCallback(async (rootPath: string) => {
+    const roots = await removeAtervesRoot(rootPath);
+    setRootStatus((current) => ({ ...current, roots }));
+  }, []);
+
   const createNewWorkspace = useCallback(
     async (name: string, enterAfterCreate = true): Promise<WorkspaceEntry | null> => {
       const clean = name.trim();
@@ -384,6 +390,7 @@ export function useRootAndWorkspaces({
     configureRoot,
     addRoot,
     switchRoot,
+    removeRoot,
     createNewWorkspace,
     registerExistingWorkspace,
     updateMemo,

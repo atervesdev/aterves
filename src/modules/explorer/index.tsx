@@ -389,12 +389,8 @@ export const explorerModule: AtervesModule = {
     const handleRenameConfirm = async (newName: string) => {
       if (!ctx.activeWorkspace) return;
       if (isTauriRuntime()) {
-        try {
-          await renameItem(ctx.activeWorkspace.id, target.relPath, newName);
-          await ctx.refreshWorkspace();
-        } catch (err) {
-          console.error("Rename failed:", err);
-        }
+        await renameItem(ctx.activeWorkspace.id, target.relPath, newName);
+        await ctx.refreshWorkspace();
         return;
       }
       ctx.setItems((prev) =>
@@ -402,13 +398,26 @@ export const explorerModule: AtervesModule = {
       );
     };
 
+    const targetParent = target.relPath.includes("/")
+      ? target.relPath.slice(0, target.relPath.lastIndexOf("/"))
+      : "";
+    const siblingNames = ctx.items
+      .filter((it) => {
+        const parent = it.relPath.includes("/")
+          ? it.relPath.slice(0, it.relPath.lastIndexOf("/"))
+          : "";
+        return parent === targetParent;
+      })
+      .map((it) => it.name);
+
     return (
       <RenameModal
         t={ctx.t}
         currentName={target.name}
+        siblingNames={siblingNames}
         isDir={target.category === "folder"}
         onClose={ctx.closeModal}
-        onRename={(newName) => void handleRenameConfirm(newName)}
+        onRename={handleRenameConfirm}
       />
     );
   },

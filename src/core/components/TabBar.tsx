@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Archive,
+  Columns2,
   FileCode,
   FileText,
   Film,
@@ -34,6 +35,8 @@ interface TabBarProps {
   onCloseAll: () => void;
   onTogglePin: (tabId: string) => void;
   onNewExplorerTab: () => void;
+  splitTabId?: string | null;
+  onToggleSplitTab?: (tabId: string) => void;
 }
 
 function getTabIcon(tab: WorkspaceTab) {
@@ -135,6 +138,8 @@ export function TabBar({
   onCloseAll,
   onTogglePin,
   onNewExplorerTab,
+  splitTabId = null,
+  onToggleSplitTab,
 }: TabBarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
@@ -393,6 +398,35 @@ export function TabBar({
             borderColor: "var(--rule-strong)",
           }}
         >
+          {onToggleSplitTab && (
+            <>
+              <button
+                type="button"
+                disabled={menu.tab.id === activeTabId && splitTabId !== menu.tab.id}
+                onClick={() => {
+                  onToggleSplitTab(menu.tab.id);
+                  setMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left text-[11.5px] font-light flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                style={{
+                  color:
+                    splitTabId === menu.tab.id ? "var(--accent)" : "var(--ink-primary)",
+                }}
+              >
+                <Columns2 className="w-3 h-3 stroke-[1.4]" />
+                <span>
+                  {splitTabId === menu.tab.id
+                    ? "Close Split Pane"
+                    : "Open in Split Pane"}
+                </span>
+              </button>
+              <div
+                className="my-1 border-t"
+                style={{ borderColor: "var(--rule)" }}
+              />
+            </>
+          )}
+
           {menu.tab.kind !== "home" && (
             <>
               <button

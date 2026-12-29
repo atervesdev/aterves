@@ -9,13 +9,23 @@ import type {
   WorkspaceEntry,
   WorkspaceItem,
 } from "../../types";
+import type { FileConflictChoice } from "../../components/FileConflictModal";
 import {
   copyItem,
   listDirectory,
   listFolderTree,
   moveItem,
+  type ExplorerConflictStrategy,
 } from "../../../modules/explorer/api";
 import { transferPcToWorkspace } from "../../../modules/this-pc/api";
+
+export interface PendingExplorerConflictPrompt {
+  existingName: string;
+  suggestedName: string;
+  targetLabel: string;
+  remainingCount: number;
+  resolve: (decision: { choice: FileConflictChoice; applyToAll: boolean } | null) => void;
+}
 
 interface UseExplorerDirectoryOptions {
   activeWorkspaceId: string;
@@ -34,6 +44,29 @@ export function useExplorerDirectory({
   const [selectedIds, setSelectedIdsState] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [fileClipboard, setFileClipboard] = useState<FileClipboardState | null>(null);
+  const [conflictPrompt, setConflictPrompt] =
+    useState<PendingExplorerConflictPrompt | null>(null);
+
+  const askConflict = useCallback(
+    (
+      existingName: string,
+      suggestedName: string,
+      targetLabel: string,
+      remainingCount: number
+    ) =>
+      new Promise<{ choice: FileConflictChoice; applyToAll: boolean } | null>(
+        (resolve) => {
+          setConflictPrompt({
+            existingName,
+            suggestedName,
+            targetLabel,
+            remainingCount,
+            resolve,
+          });
+        }
+      ),
+    []
+  );
 
   const selectedId = selectedIds.length > 0 ? selectedIds[selectedIds.length - 1] : null;
   const selectedItem = items.find((i) => i.id === selectedId) ?? null;
@@ -166,8 +199,13 @@ export function useExplorerDirectory({
       let changed = false;
 
       if (isTauriRuntime()) {
+        const targetLabel = targetRelDir || activeWorkspace?.name || "workspace root";
+        let defaultChoice: FileConflictChoice | null = null;
+
         await runWithBatchGuard(async () => {
-          for (const item of targets) {
+          for (let i = 0; i < targets.length; i++) {
+            const item = targets[i];
+            const remaining = targets.length - i;
             const parentRel = item.relPath.includes("/")
               ? item.relPath.slice(0, item.relPath.lastIndexOf("/"))
               : "";
@@ -179,14 +217,52 @@ export function useExplorerDirectory({
             ) {
               continue;
             }
+            if (defaultChoice === "skip") continue;
+
+            const strategy: ExplorerConflictStrategy =
+              defaultChoice === "replace"
+                ? "replace"
+                : defaultChoice === "rename"
+                ? "rename"
+                : copyMode
+                ? "rename"
+                : "ask";
+
             try {
-              if (copyMode) {
-                await copyItem(activeWorkspaceId, item.relPath, targetRelDir);
-              } else {
-                await moveItem(activeWorkspaceId, item.relPath, targetRelDir);
-                movedIds.add(item.id);
+              let res = copyMode
+                ? await copyItem(activeWorkspaceId, item.relPath, targetRelDir, strategy)
+                : await moveItem(activeWorkspaceId, item.relPath, targetRelDir, strategy);
+
+              if (res.status === "conflict") {
+                const decision = await askConflict(
+                  res.existingName || item.name,
+                  res.suggestedName || item.name,
+                  targetLabel,
+                  remaining
+                );
+                if (!decision) break;
+                if (decision.applyToAll) defaultChoice = decision.choice;
+                if (decision.choice === "skip") continue;
+
+                res = copyMode
+                  ? await copyItem(
+                      activeWorkspaceId,
+                      item.relPath,
+                      targetRelDir,
+                      decision.choice
+                    )
+                  : await moveItem(
+                      activeWorkspaceId,
+                      item.relPath,
+                      targetRelDir,
+                      decision.choice
+                    );
               }
-              changed = true;
+
+              if (res.status === "ok") {
+                if (!copyMode) movedIds.add(item.id);
+                changed = true;
+              }
             } catch (err) {
               console.error(copyMode ? "Copy failed:" : "Move failed:", err);
               notifyError(
@@ -211,7 +287,9 @@ export function useExplorerDirectory({
     },
     [
       activeRelDir,
+      activeWorkspace?.name,
       activeWorkspaceId,
+      askConflict,
       pruneSelectedIds,
       refreshDirectoryAndTree,
       runWithBatchGuard,
@@ -357,5 +435,7 @@ export function useExplorerDirectory({
     navigateUp,
     moveOrCopyItem,
     moveOrCopyItems,
+    conflictPrompt,
+    setConflictPrompt,
   };
 }

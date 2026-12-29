@@ -3,6 +3,7 @@ import { Copy, Flame, FolderInput, FolderOpen, RefreshCw, X } from "lucide-react
 import type { Dictionary } from "../../core/i18n";
 import type { DownloadItem, FileCategory } from "../../core/types";
 import { useMultiSelect } from "../../core/hooks/useMultiSelect";
+import { useMarqueeSelect } from "../../core/hooks/useMarqueeSelect";
 import {
   FileConflictModal,
   type FileConflictChoice,
@@ -65,8 +66,17 @@ export function DownloadsPane({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [conflictPrompt, setConflictPrompt] = useState<PendingConflictPrompt | null>(null);
 
+  const containerRef = useRef<HTMLDivElement>(null);
   const selection = useMultiSelect<string>();
   const noticeTimerRef = useRef<number | null>(null);
+
+  const marquee = useMarqueeSelect<string>({
+    containerRef,
+    selectedKeys: selection.selectedKeys,
+    anchorKey: selection.anchorKey,
+    onSelectKeys: selection.setSelection,
+    enabled: !conflictPrompt,
+  });
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -240,12 +250,12 @@ export function DownloadsPane({
 
       {/* Downloads List */}
       <div
-        className={`flex-1 overflow-y-auto px-6 py-4 select-none ${
+        ref={containerRef}
+        className={`flex-1 overflow-y-auto px-6 py-4 select-none relative ${
           filtered.length === 0 ? "flex flex-col" : "pb-20"
         }`}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) selection.clearSelection();
-        }}
+        onPointerDown={marquee.handleContainerPointerDown}
+        onClick={marquee.handleContainerClick}
       >
         {filtered.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center px-8 gap-5 text-center select-none">
@@ -328,7 +338,10 @@ export function DownloadsPane({
                 isBusy={busyPaths.has(item.path)}
                 isSelected={selection.isSelected(item.path)}
                 targetLabel={targetLabel}
-                onClick={(e) => selection.handleItemClick(item.path, orderedPaths, e)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  selection.handleItemClick(item.path, orderedPaths, e);
+                }}
                 onToggleSelect={() => selection.toggleKey(item.path)}
                 onMove={() => void transferBatch([item], false)}
                 onCopy={() => void transferBatch([item], true)}
@@ -368,6 +381,20 @@ export function DownloadsPane({
           label="Ashtray"
         />
       </FileBrowserBatchDock>
+
+      {marquee.marqueeRect && (
+        <div
+          className="fixed pointer-events-none z-40 rounded-[2px]"
+          style={{
+            left: marquee.marqueeRect.left,
+            top: marquee.marqueeRect.top,
+            width: marquee.marqueeRect.width,
+            height: marquee.marqueeRect.height,
+            backgroundColor: "var(--accent-soft)",
+            border: "1px solid var(--accent)",
+          }}
+        />
+      )}
 
       {conflictPrompt && (
         <FileConflictModal

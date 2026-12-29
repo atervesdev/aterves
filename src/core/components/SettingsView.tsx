@@ -85,6 +85,7 @@ interface SettingsViewProps {
   roots: string[];
   onAddRoot: (path: string) => Promise<void>;
   onSelectRoot: (path: string) => Promise<void>;
+  onRemoveRoot: (path: string) => Promise<void>;
   workspaces: WorkspaceEntry[];
   activeWorkspaceId: string;
   onSelectWorkspace: (id: string) => void;
@@ -151,6 +152,7 @@ export function SettingsView({
   roots,
   onAddRoot,
   onSelectRoot,
+  onRemoveRoot,
   workspaces,
   activeWorkspaceId,
   onSelectWorkspace,
@@ -298,6 +300,7 @@ export function SettingsView({
                 roots={roots}
                 onAddRoot={onAddRoot}
                 onSelectRoot={onSelectRoot}
+                onRemoveRoot={onRemoveRoot}
                 workspaces={workspaces}
                 activeWorkspaceId={activeWorkspaceId}
                 onSelectWorkspace={onSelectWorkspace}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ArrowRightLeft, FolderOpen, ShieldCheck } from "lucide-react";
+import { ArrowRightLeft, FolderOpen, ShieldCheck, Trash2 } from "lucide-react";
 import { isTauriRuntime } from "../../../ipc";
 import { notifyError, notifyInfo, notifySuccess } from "../../../notifications";
 import { Dropdown } from "../../../ui";
@@ -23,6 +23,7 @@ interface RootAndIntakeSectionProps {
   onChangeRoot: () => void;
   onAddRoot: (path: string) => Promise<void>;
   onSelectRoot: (path: string) => Promise<void>;
+  onRemoveRoot: (path: string) => Promise<void>;
   osIntake?: OsIntakeSnapshot;
   onUpdateOsIntakeMode?: (
     sourceId: string,
@@ -39,6 +40,7 @@ export function RootAndIntakeSection({
   onChangeRoot,
   onAddRoot,
   onSelectRoot,
+  onRemoveRoot,
   osIntake,
   onUpdateOsIntakeMode,
   onSweepOsIntakeNow,
@@ -73,6 +75,19 @@ export function RootAndIntakeSection({
       notifySuccess("Active Aterves root changed", { message: path });
     } catch (err) {
       notifyError("Could not switch Aterves root", err);
+    } finally {
+      setRootBusy(false);
+    }
+  };
+
+  const handleRemoveRoot = async (path: string) => {
+    if (!path || path === rootDir) return;
+    setRootBusy(true);
+    try {
+      await onRemoveRoot(path);
+      notifySuccess("Aterves root removed", { message: path });
+    } catch (err) {
+      notifyError("Could not remove Aterves root", err);
     } finally {
       setRootBusy(false);
     }
@@ -196,6 +211,87 @@ export function RootAndIntakeSection({
             </div>
           }
         />
+
+        {roots.length > 0 && (
+          <div className="px-4 py-2.5 space-y-1.5 border-t" style={{ borderColor: "var(--rule)" }}>
+            <div
+              className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em]"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              Saved roots ({roots.length})
+            </div>
+            <div className="space-y-1">
+              {roots.map((path) => {
+                const isActiveRoot =
+                  Boolean(rootDir) &&
+                  rootDir!.replace(/[\\/]+$/, "").toLowerCase() ===
+                    path.replace(/[\\/]+$/, "").toLowerCase();
+                return (
+                  <div
+                    key={path}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 border rounded-[2px]"
+                    style={{
+                      borderColor: isActiveRoot ? "var(--accent)" : "var(--rule)",
+                      backgroundColor: "var(--bg-canvas)",
+                    }}
+                  >
+                    <span
+                      className="font-mono-tech text-[10.5px] truncate min-w-0 flex-1"
+                      style={{
+                        color: isActiveRoot ? "var(--ink-primary)" : "var(--ink-secondary)",
+                      }}
+                      title={path}
+                    >
+                      {path}
+                    </span>
+                    {isActiveRoot ? (
+                      <span
+                        className="font-mono-tech text-[9px] uppercase tracking-[0.1em] px-1.5 py-[1px] rounded-[2px] shrink-0"
+                        style={{
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        Active
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={rootBusy}
+                          onClick={() => void handleSelectRoot(path)}
+                          className="h-6 px-2 border text-[10px] font-light hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40"
+                          style={{
+                            borderRadius: "var(--ui-radius, 2px)",
+                            borderColor: "var(--rule-strong)",
+                            color: "var(--ink-secondary)",
+                          }}
+                        >
+                          Switch
+                        </button>
+                        <button
+                          type="button"
+                          disabled={rootBusy}
+                          onClick={() => void handleRemoveRoot(path)}
+                          className="w-6 h-6 border flex items-center justify-center hover:bg-[var(--accent-soft)] cursor-pointer disabled:opacity-40"
+                          style={{
+                            borderRadius: "var(--ui-radius, 2px)",
+                            borderColor: "var(--rule)",
+                            color: "var(--accent)",
+                          }}
+                          title={`Remove ${path} from saved roots`}
+                          aria-label={`Remove ${path}`}
+                        >
+                          <Trash2 className="w-3 h-3 stroke-[1.4]" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </SettingSection>
 
       {/* System Drive -> Library Intake */}

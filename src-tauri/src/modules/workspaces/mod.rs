@@ -222,6 +222,31 @@ pub async fn activate_aterves_root(app: AppHandle, path: String) -> Result<Aterv
 }
 
 #[tauri::command]
+pub fn remove_aterves_root(state: State<'_, AppState>, path: String) -> Result<Vec<String>, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Aterves root path cannot be empty".into());
+    }
+    let active = state
+        .current_root_dir()
+        .ok_or_else(|| "No active Aterves root".to_string())?;
+    let active_norm = active.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+    let target_norm = trimmed.trim_end_matches(['\\', '/']).to_lowercase();
+    if active_norm == target_norm {
+        return Err("Cannot remove the active Aterves root. Switch to another root first.".into());
+    }
+    let existing = read_bootstrap_config(&state.bootstrap_dir)
+        .map(|c| c.roots)
+        .unwrap_or_default();
+    let next: Vec<String> = existing
+        .into_iter()
+        .filter(|p| p.trim_end_matches(['\\', '/']).to_lowercase() != target_norm)
+        .collect();
+    write_bootstrap_roots(&state.bootstrap_dir, &active, &next)?;
+    Ok(next)
+}
+
+#[tauri::command]
 pub async fn list_workspaces(app: AppHandle) -> Result<Vec<WorkspaceDto>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();

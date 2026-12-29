@@ -230,7 +230,7 @@ pub(crate) fn global_search_sync(
                     Ok((rel, (id, tags, note)))
                 }) {
                     for (rel, val) in rows.flatten() {
-                        meta_map.insert(rel, val);
+                        meta_map.insert(rel.replace('\\', "/").to_lowercase(), val);
                     }
                 }
             }
@@ -244,7 +244,7 @@ pub(crate) fn global_search_sync(
             for (name, rel, ext, full_path) in walked {
                 let category = classify_file(&ext, false);
                 let (file_id, tags, note) = meta_map
-                    .get(&rel)
+                    .get(&rel.replace('\\', "/").to_lowercase())
                     .cloned()
                     .unwrap_or_else(|| (format!("{ws_id}:{rel}"), Vec::new(), String::new()));
 

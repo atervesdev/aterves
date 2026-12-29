@@ -365,7 +365,10 @@ export function LibraryPane(props: LibraryPaneProps) {
             onCancelRename={() => ctrl.setRenamingPath(null)}
             onToggleSelect={(rp) => ctrl.selection.toggleKey(rp)}
             onItemPointerDown={ctrl.handleItemPointerDown}
-            onItemClick={(e, it) => ctrl.selection.handleItemClick(it.relPath, ctrl.orderedKeys, e)}
+            onItemClick={(e, it) => {
+              e.stopPropagation();
+              ctrl.selection.handleItemClick(it.relPath, ctrl.orderedKeys, e);
+            }}
             onOpenItem={ctrl.handleOpenItem}
             onItemContextMenu={ctrl.handleItemContextMenu}
             onFlickItem={(it) => void ctrl.flickBatchToAshtray([it])}
@@ -399,7 +402,10 @@ export function LibraryPane(props: LibraryPaneProps) {
               ctrl.setRenameValue(it.name);
             }}
             onItemPointerDown={ctrl.handleItemPointerDown}
-            onItemClick={(e, it) => ctrl.selection.handleItemClick(it.relPath, ctrl.orderedKeys, e)}
+            onItemClick={(e, it) => {
+              e.stopPropagation();
+              ctrl.selection.handleItemClick(it.relPath, ctrl.orderedKeys, e);
+            }}
             onOpenItem={ctrl.handleOpenItem}
             onItemContextMenu={ctrl.handleItemContextMenu}
             onTransferItem={(it, copyMode) => void ctrl.transferBatch([it], copyMode)}

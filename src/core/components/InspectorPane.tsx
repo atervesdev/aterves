@@ -116,10 +116,11 @@ export function InspectorPane({
     };
   }, [item?.id, item?.path, item?.category, hasMediaSubtitleTracks]);
 
-  // Reset edit mode when switching selected file
+  // Reset edit mode only when switching to a different file path
+  // (item.id may change mid-edit when a lazy record is materialized in SQLite)
   useEffect(() => {
     setEditingMeta(false);
-  }, [item?.id, item?.path]);
+  }, [item?.path]);
 
   const headerTitle = item
     ? t.inspectorTitle

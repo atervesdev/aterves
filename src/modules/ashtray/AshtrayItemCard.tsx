@@ -194,7 +194,11 @@ export function AshtrayItemCard({
   if (variant === "details") {
     return (
       <div
-        onClick={onClick}
+        data-select-item-id={item.id}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick(e);
+        }}
         className={`group grid ${detailsGridCols} items-center gap-3 px-2 h-[42px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer`}
         style={{
           backgroundColor: isSelected ? "var(--bg-active)" : undefined,
@@ -301,13 +305,35 @@ export function AshtrayItemCard({
   if (variant === "list") {
     return (
       <div
-        onClick={onClick}
+        data-select-item-id={item.id}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick(e);
+        }}
         className="group flex items-center justify-between gap-3 px-2.5 h-[30px] rounded-[2px] hover:bg-[var(--bg-hover)] transition-colors duration-100 cursor-pointer"
         style={{
           backgroundColor: isSelected ? "var(--bg-active)" : undefined,
         }}
       >
         <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSelect();
+            }}
+            className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 transition-opacity cursor-pointer ${
+              isSelected ? "opacity-100" : "opacity-30 group-hover:opacity-85"
+            }`}
+            style={{
+              borderColor: isSelected ? "var(--accent)" : "var(--rule-strong)",
+              backgroundColor: isSelected ? "var(--accent)" : "transparent",
+              color: "var(--accent-ink)",
+            }}
+            aria-label={`Select ${item.name}`}
+          >
+            {isSelected && <Check className="w-2.5 h-2.5 stroke-[2]" />}
+          </button>
           <span style={{ color: isMoodboard ? "var(--accent)" : "var(--ink-faint)" }}>
             <FileItemIcon
               category={item.category}
@@ -352,7 +378,11 @@ export function AshtrayItemCard({
   if (variant === "small") {
     return (
       <div
-        onClick={onClick}
+        data-select-item-id={item.id}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick(e);
+        }}
         className="group flex items-center justify-between gap-2 px-2.5 h-[34px] rounded-[2px] border hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
         style={{
           borderColor: isSelected ? "var(--accent)" : "var(--rule)",
@@ -360,6 +390,24 @@ export function AshtrayItemCard({
         }}
       >
         <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSelect();
+            }}
+            className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 transition-opacity cursor-pointer ${
+              isSelected ? "opacity-100" : "opacity-30 group-hover:opacity-85"
+            }`}
+            style={{
+              borderColor: isSelected ? "var(--accent)" : "var(--rule-strong)",
+              backgroundColor: isSelected ? "var(--accent)" : "transparent",
+              color: "var(--accent-ink)",
+            }}
+            aria-label={`Select ${item.name}`}
+          >
+            {isSelected && <Check className="w-2.5 h-2.5 stroke-[2]" />}
+          </button>
           <span style={{ color: isMoodboard ? "var(--accent)" : "var(--ink-faint)" }}>
             <FileItemIcon
               category={item.category}
@@ -385,7 +433,11 @@ export function AshtrayItemCard({
   const cfg = gridConfig ?? { minCol: 124, previewH: 68, iconCls: "w-6 h-6 stroke-[1.2]" };
   return (
     <div
-      onClick={onClick}
+      data-select-item-id={item.id}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(e);
+      }}
       onDoubleClick={(e) => {
         const target = ashtrayItemToWorkspaceItem(item);
         if (target && onOpenItem) {
@@ -427,9 +479,28 @@ export function AshtrayItemCard({
             </div>
           </>
         )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSelect();
+          }}
+          className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-[2px] border flex items-center justify-center transition-opacity cursor-pointer z-10 ${
+            isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-90"
+          }`}
+          style={{
+            borderColor: isSelected ? "var(--accent)" : "rgba(255,255,255,0.65)",
+            backgroundColor: isSelected ? "var(--accent)" : "rgba(0,0,0,0.45)",
+            color: "var(--accent-ink)",
+          }}
+          aria-label={`Select ${item.name}`}
+        >
+          {isSelected && <Check className="w-2.5 h-2.5 stroke-[2]" />}
+        </button>
+
         {isMoodboard && (
           <span
-            className="absolute top-1.5 right-2 font-mono-tech text-[8.5px] px-1 py-[1px] rounded-[2px] border"
+            className="absolute top-1.5 right-7 font-mono-tech text-[8.5px] px-1 py-[1px] rounded-[2px] border"
             style={{
               borderColor: "var(--rule-strong)",
               color: "var(--accent)",

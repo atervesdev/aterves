@@ -17,6 +17,11 @@ export {
   type UseFileBrowserShortcutsOptions,
 } from "./useFileBrowserShortcuts";
 export {
+  validateFilename,
+  suggestUniqueFilename,
+  type FilenameValidationResult,
+} from "./filenameValidation";
+export {
   normalizePathKey,
   buildPathSet,
   computeGridColumns,

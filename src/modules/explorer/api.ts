@@ -115,15 +115,26 @@ export async function batchRenameItems(
   });
 }
 
+export type ExplorerConflictStrategy = "ask" | "rename" | "replace" | "skip";
+
+export interface ExplorerTransferResult {
+  status: "ok" | "conflict" | "skipped";
+  relPath?: string | null;
+  existingName?: string | null;
+  suggestedName?: string | null;
+}
+
 export async function moveItem(
   workspaceId: string,
   sourceRelPath: string,
-  targetRelDir: string
-): Promise<string> {
-  return tauriInvoke<string>("move_item", {
+  targetRelDir: string,
+  conflictStrategy: ExplorerConflictStrategy = "ask"
+): Promise<ExplorerTransferResult> {
+  return tauriInvoke<ExplorerTransferResult>("move_item", {
     workspaceId,
     sourceRelPath,
     targetRelDir,
+    conflictStrategy,
   });
 }
 
@@ -142,12 +153,14 @@ export async function transferWorkspaceItem(
 export async function copyItem(
   workspaceId: string,
   sourceRelPath: string,
-  targetRelDir: string
-): Promise<string> {
-  return tauriInvoke<string>("copy_item", {
+  targetRelDir: string,
+  conflictStrategy: ExplorerConflictStrategy = "rename"
+): Promise<ExplorerTransferResult> {
+  return tauriInvoke<ExplorerTransferResult>("copy_item", {
     workspaceId,
     sourceRelPath,
     targetRelDir,
+    conflictStrategy,
   });
 }
 

@@ -560,6 +560,8 @@ export function App() {
         selectedItem={ws.selectedItem}
         onExecutePaletteItem={palette.handleExecutePaletteItem}
         onClosePalette={() => palette.setPaletteOpen(false)}
+        explorerConflictPrompt={ws.explorerConflictPrompt}
+        onClearExplorerConflictPrompt={() => ws.setExplorerConflictPrompt(null)}
       />
     </div>
   );

@@ -19,6 +19,7 @@ export function useFileMetadata({
   swapMaterializedItemId,
 }: UseFileMetadataOptions) {
   const metaSaveTimer = useRef<number | null>(null);
+  const pendingMetaRef = useRef<WorkspaceItem | null>(null);
   const probedIdsRef = useRef<Set<string>>(new Set());
 
   // Auto-probe media telemetry via ffprobe when selecting a media file with empty codec
@@ -49,11 +50,20 @@ export function useFileMetadata({
   const persistFileMeta = useCallback(
     (item: WorkspaceItem, immediate = false) => {
       if (!isTauriRuntime()) return;
+      pendingMetaRef.current = item;
       const run = () => {
-        void saveFileMetadata(item.id, item.tags, item.note, item.media ?? null)
+        const latest = pendingMetaRef.current ?? item;
+        pendingMetaRef.current = null;
+        void saveFileMetadata(latest.id, latest.tags, latest.note, latest.media ?? null)
           .then((persistedId) => {
-            if (persistedId && persistedId !== item.id) {
-              swapMaterializedItemId(item.id, persistedId);
+            if (persistedId && persistedId !== latest.id) {
+              if (pendingMetaRef.current?.id === latest.id) {
+                pendingMetaRef.current = {
+                  ...pendingMetaRef.current,
+                  id: persistedId,
+                };
+              }
+              swapMaterializedItemId(latest.id, persistedId);
             }
           })
           .catch((err) => {
@@ -61,7 +71,7 @@ export function useFileMetadata({
             notifyError("Failed to save file metadata", err, {
               category: "files",
               source: "Metadata",
-              message: item.name,
+              message: latest.name,
             });
           });
       };
@@ -77,6 +87,23 @@ export function useFileMetadata({
     },
     [swapMaterializedItemId]
   );
+
+  // Flush any pending debounced metadata write on unmount
+  useEffect(() => {
+    return () => {
+      if (metaSaveTimer.current) {
+        window.clearTimeout(metaSaveTimer.current);
+        metaSaveTimer.current = null;
+      }
+      const latest = pendingMetaRef.current;
+      if (latest && isTauriRuntime()) {
+        pendingMetaRef.current = null;
+        void saveFileMetadata(latest.id, latest.tags, latest.note, latest.media ?? null).catch(
+          console.error
+        );
+      }
+    };
+  }, []);
 
   const updateMedia = useCallback(
     (id: string, patch: Partial<MediaSpecs>) => {

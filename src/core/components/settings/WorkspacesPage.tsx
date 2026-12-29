@@ -29,6 +29,7 @@ interface WorkspacesPageProps {
   onChangeRoot: () => void;
   onAddRoot: (path: string) => Promise<void>;
   onSelectRoot: (path: string) => Promise<void>;
+  onRemoveRoot: (path: string) => Promise<void>;
   onRemoveWorkspace: (id: string) => void;
   onToggleAutoTag: (id: string, enabled: boolean) => void;
   onToggleAutoSort: (id: string, enabled: boolean) => void;
@@ -58,6 +59,7 @@ export function WorkspacesPage({
   onChangeRoot,
   onAddRoot,
   onSelectRoot,
+  onRemoveRoot,
   onRemoveWorkspace,
   onToggleAutoTag,
   onToggleAutoSort,
@@ -116,6 +118,7 @@ export function WorkspacesPage({
           onChangeRoot={onChangeRoot}
           onAddRoot={onAddRoot}
           onSelectRoot={onSelectRoot}
+          onRemoveRoot={onRemoveRoot}
           osIntake={osIntake}
           onUpdateOsIntakeMode={onUpdateOsIntakeMode}
           onSweepOsIntakeNow={onSweepOsIntakeNow}
