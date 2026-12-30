@@ -100,6 +100,39 @@ pub(super) fn update_relocated_file_records(
     let mut conn = state.db.lock().map_err(|e| e.to_string())?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     let now = now_unix();
+    let old_prefix = format!("{}/", old_rel.trim_end_matches('/'));
+    let new_prefix = format!("{}/", new_rel.trim_end_matches('/'));
+    let descendants: Vec<(String, String)> = {
+        let mut stmt = tx
+            .prepare("SELECT id, rel_path FROM files WHERE workspace_id = ?1 AND rel_path LIKE ?2")
+            .map_err(|e| e.to_string())?;
+        let collected = stmt
+            .query_map(params![workspace_id, format!("{old_prefix}%")], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .collect();
+        collected
+    };
+
+    // Remove any replaced or stale destination records before moving rows into new_rel.
+    if old_rel != new_rel {
+        tx.execute(
+            "DELETE FROM files WHERE workspace_id = ?1 AND rel_path = ?2",
+            params![workspace_id, new_rel],
+        )
+        .map_err(|e| format!("{err_label}: {e}"))?;
+
+        if new_full.is_dir() {
+            tx.execute(
+                "DELETE FROM files WHERE workspace_id = ?1 AND rel_path LIKE ?2 AND rel_path NOT LIKE ?3",
+                params![workspace_id, format!("{new_prefix}%"), format!("{old_prefix}%")],
+            )
+            .map_err(|e| format!("{err_label}: {e}"))?;
+        }
+    }
+
     if let Some(ref fp) = new_fp {
         tx.execute(
             "UPDATE files
@@ -134,29 +167,19 @@ pub(super) fn update_relocated_file_records(
         new_full,
     );
 
-    let old_prefix = format!("{}/", old_rel.trim_end_matches('/'));
-    let new_prefix = format!("{}/", new_rel.trim_end_matches('/'));
-    let descendants: Vec<(String, String)> = {
-        let mut stmt = tx
-            .prepare("SELECT id, rel_path FROM files WHERE workspace_id = ?1 AND rel_path LIKE ?2")
-            .map_err(|e| e.to_string())?;
-        let collected = stmt
-            .query_map(params![workspace_id, format!("{old_prefix}%")], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
-            .map_err(|e| e.to_string())?
-            .filter_map(Result::ok)
-            .collect();
-        collected
-    };
-
     for (child_id, child_rel) in descendants {
         if let Some(suffix) = child_rel.strip_prefix(&old_prefix) {
             let updated_child = format!("{new_prefix}{suffix}");
-            let _ = tx.execute(
+            tx.execute(
+                "DELETE FROM files WHERE workspace_id = ?1 AND rel_path = ?2 AND id != ?3",
+                params![workspace_id, &updated_child, &child_id],
+            )
+            .map_err(|e| format!("{err_label}: {e}"))?;
+            tx.execute(
                 "UPDATE files SET rel_path = ?1, missing_since = 0, updated_at = ?2 WHERE id = ?3",
                 params![&updated_child, now, &child_id],
-            );
+            )
+            .map_err(|e| format!("{err_label}: {e}"))?;
             if let (Ok(c_old), Ok(c_new)) = (
                 safe_join_rel(root, &child_rel),
                 safe_join_rel(root, &updated_child),
